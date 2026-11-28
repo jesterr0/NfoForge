@@ -88,11 +88,14 @@ class ImageViewer(QWidget):
         tab1 = self._build_image_tab()
         self.tabbed_widget.addTab(tab1, "Images")
 
-        if self.comparison_mode in {
+        # FrameForge 2.0 skips the sync images when it confirmed the sync itself
+        # (`--sync-images auto`), leaving nothing for a Sync tab to show.
+        sync_images = sorted(self.img_sync_dir.glob("*.png"))
+        if sync_images and self.comparison_mode in {
             ScreenShotMode.SIMPLE_SS_COMP,
             ScreenShotMode.ADV_SS_COMP,
         }:
-            self.sync_images = [x for x in self.img_sync_dir.glob("*.png")]
+            self.sync_images = sync_images
             self.sync_image_index = 0
             self.sync_image = self.sync_images[self.sync_image_index]
             self.reference_label = ImageLabel()
