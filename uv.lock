@@ -729,7 +729,7 @@ wheels = [
 
 [[package]]
 name = "nfoforge"
-version = "1.4.0"
+version = "1.4.2"
 source = { editable = "." }
 dependencies = [
     { name = "aiohttp" },
