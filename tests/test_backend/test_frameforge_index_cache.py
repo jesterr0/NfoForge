@@ -289,3 +289,55 @@ def test_fallback_cache_root_is_not_in_shared_temp(
     assert fallback.is_relative_to(Path("/somewhere/user_data"))
     assert tempfile.gettempdir() not in str(fallback)
     assert not fallback.is_relative_to(media_root)
+
+
+def test_frameforge_2_gets_no_index_path(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """FrameForge 2.0 caches indexes itself and reuses VideoForge's (next to the
+    source); an explicit --encode-index-path would be used instead of those."""
+    from nfoforge.backend import images
+
+    source, encode, release_dir = _media_pair(tmp_path)
+    command: list[str] = []
+    media_info = SimpleNamespace(
+        video_tracks=[SimpleNamespace(other_hdr_format=None, width=1920, height=1080)]
+    )
+    monkeypatch.setattr(images, "supports_json_progress", lambda _path: True)
+    monkeypatch.setattr(
+        FrameForgeImageGeneration,
+        "run_frame_forge_command",
+        lambda self, args, _signal: command.extend(args) or 0,
+    )
+
+    result = FrameForgeImageGeneration().frame_forge_image_generation(
+        source_input=source,
+        source_file_mi_obj=media_info,  # type: ignore
+        media_input=encode,
+        media_file_mi_obj=media_info,  # type: ignore
+        output_directory=tmp_path / "images",
+        total_images=12,
+        trim=(12, 12),
+        subtitle_color="#ffffff",
+        subtitle_outline_color="#000000",
+        sub_names=None,
+        sub_size=24,
+        subtitle_alignment=SubtitleAlignment.CENTER_CENTER,
+        crop_mode=Cropping.DISABLED,
+        crop_values=None,
+        advanced_resize=None,
+        re_sync=0,
+        indexer=Indexer.LSMASH,
+        image_plugin=ImagePlugin.FPNG,
+        frame_forge_path=tmp_path / "FrameForge.exe",
+        ffmpeg_path=None,
+        signal=object(),  # type: ignore
+        index_cache_root=tmp_path / "work",
+        protected_media_root=release_dir,
+    )
+
+    assert result == 0
+    assert command[command.index("--progress") + 1] == "json"
+    assert "--encode-index-path" not in command
+    assert "--source-index-path" not in command
+    assert not (tmp_path / "work" / "frameforge_indexes").exists()

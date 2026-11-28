@@ -8,6 +8,10 @@ from typing import Any
 from pymediainfo import MediaInfo
 
 from nfoforge.backend.utils.frameforge_index_cache import FrameForgeIndexCache
+from nfoforge.backend.utils.frameforge_progress import (
+    FrameForgeProgress,
+    supports_json_progress,
+)
 from nfoforge.backend.utils.images import (
     compare_res,
     compare_resolutions,
@@ -118,8 +122,7 @@ class ImageGeneration(ABC):
     def run_frame_forge_command(
         self, command: list[str], signal: ProgressSignal
     ) -> int:
-        completed = False
-        progress = 0
+        tracker = FrameForgeProgress()
         LOG.debug(LOG.LOG_SOURCE.BE, f"FrameForge command: {' '.join(command)}")
         with subprocess.Popen(  # noqa: S603 - list argv, no shell; FrameForge path is the configured binary, return code checked below
             command,
@@ -128,31 +131,21 @@ class ImageGeneration(ABC):
             creationflags=get_subprocess_creation_flags(new_process_group=True),
             bufsize=1,
             text=True,
+            errors="replace",
         ) as job:
             if job and job.stdout:
-                for img_progress in job.stdout:
-                    LOG.info(LOG.LOG_SOURCE.BE, img_progress)
-                    if "Source index complete" in img_progress:
-                        progress += 15
-                    elif "Encode index completed" in img_progress:
-                        progress += 15
-                    elif "No de-interlacing detected" in img_progress:
-                        progress += 15
-                    elif "Finished generating 12 'B' frames" in img_progress:
-                        progress += 15
-                    elif "Folder creation completed" in img_progress:
-                        progress += 15
-                    elif "Generating a few sync frames" in img_progress:
-                        progress += 15
-                    elif "Output:" in img_progress:
-                        completed = True
-                        progress = 100
-                    signal.emit(img_progress.replace("\n", ""), progress)
+                for line in job.stdout:
+                    LOG.info(LOG.LOG_SOURCE.BE, line.rstrip())
+                    message = tracker.feed(line)
+                    if message is not None:
+                        signal.emit(message, tracker.progress)
 
                 job.stdout.close()
                 job.wait()
                 LOG.info(LOG.LOG_SOURCE.BE, f"FrameForge return code: {job.returncode}")
-                if completed and job.returncode == 0:
+                if tracker.error:
+                    LOG.error(LOG.LOG_SOURCE.BE, f"FrameForge error: {tracker.error}")
+                if tracker.completed and job.returncode == 0:
                     return job.returncode
         return 1
 
@@ -994,12 +987,20 @@ class FrameForgeImageGeneration(ImageGeneration):
         signal: ProgressSignal,
         index_cache_root: Path | None = None,
         protected_media_root: Path | None = None,
+        auto_accept: bool = False,
     ) -> int:
-        index_cache = FrameForgeIndexCache(index_cache_root)
-        index_paths = index_cache.prepare(
-            media_input,
-            indexer,
-            protected_media_root=protected_media_root,
+        # FrameForge 2.0 keeps its own index cache and reuses the indexes VideoForge
+        # left next to the source; an explicit index path would be used instead of those.
+        frameforge_2 = supports_json_progress(frame_forge_path)
+        index_cache = None if frameforge_2 else FrameForgeIndexCache(index_cache_root)
+        index_paths = (
+            index_cache.prepare(
+                media_input,
+                indexer,
+                protected_media_root=protected_media_root,
+            )
+            if index_cache
+            else None
         )
         generate_args = [
             str(frame_forge_path),
@@ -1008,19 +1009,26 @@ class FrameForgeImageGeneration(ImageGeneration):
             "--encode",
             str(media_input),
         ]
+        if frameforge_2:
+            generate_args.extend(["--progress", "json"])
+            if auto_accept:
+                # Nobody looks at these before they're used: pick sharp, still frames,
+                # and write the img_sync images only when the sync check can't confirm
+                # the sync (their presence is what sends the run back to review).
+                generate_args.extend(["--smart-picks", "--sync-images", "auto"])
         generate_args.extend(["--sub-color", subtitle_color])
         generate_args.extend(["--sub-outline-color", subtitle_outline_color])
         generate_args.extend(["--sub-size", str(sub_size)])
         generate_args.extend(["--sub-alignment", str(subtitle_alignment.value)])
 
         generate_args.extend(["--indexer", str(indexer)])
-        generate_args.extend(["--img-lib", str(image_plugin)])
-        generate_args.extend(
-            [
-                "--encode-index-path",
-                str(index_paths.path),
-            ]
-        )
+        if index_paths:
+            generate_args.extend(
+                [
+                    "--encode-index-path",
+                    str(index_paths.path),
+                ]
+            )
 
         img_comparison = create_directories(output_directory, sync_dir=True)[0]
         generate_args.extend(["--image-dir", str(img_comparison.parent)])
@@ -1122,8 +1130,7 @@ class FrameForgeImageGeneration(ImageGeneration):
                     ["--adv-resize-bottom", str(advanced_resize.src_height)]
                 )
 
-        if media_file_mi_obj.video_tracks[0].other_hdr_format:
-            generate_args.extend(["--tone-map"])
+        # FrameForge 2+ tone maps PQ video on its own (--tone-map auto); pass --no-tone-map to turn it off.
 
         generate_args.extend(["--comparison-count", str(total_images)])
 
@@ -1143,12 +1150,14 @@ class FrameForgeImageGeneration(ImageGeneration):
         try:
             result = self.run_frame_forge_command(generate_args, signal)
         except Exception:
-            index_cache.discard_failed(index_paths)
+            if index_cache and index_paths:
+                index_cache.discard_failed(index_paths)
             raise
-        if result == 0:
-            index_cache.mark_success(index_paths)
-        else:
-            index_cache.discard_failed(index_paths)
+        if index_cache and index_paths:
+            if result == 0:
+                index_cache.mark_success(index_paths)
+            else:
+                index_cache.discard_failed(index_paths)
         return result
 
     @staticmethod
@@ -1306,6 +1315,7 @@ class ImagesBackEnd:
         signal: ProgressSignal,
         index_cache_root: Path | None = None,
         protected_media_root: Path | None = None,
+        auto_accept: bool = False,
     ) -> int:
         """
         Generate comparison images utilizing FrameForge and emit progress signals.
@@ -1335,6 +1345,9 @@ class ImagesBackEnd:
             index_cache_root (Optional[Path]): Injectable base directory for FrameForge indexes.
             protected_media_root (Optional[Path]): Upload tree that the private
                 FrameForge encode index must remain outside.
+            auto_accept (bool): The images are used without review. FrameForge 2.0
+                then picks sharp, still frames and writes sync images only when it
+                can't confirm the sync.
 
         """
         return FrameForgeImageGeneration().generate_images(
@@ -1361,4 +1374,5 @@ class ImagesBackEnd:
             signal=signal,
             index_cache_root=index_cache_root,
             protected_media_root=protected_media_root,
+            auto_accept=auto_accept,
         )

@@ -1002,6 +1002,9 @@ class TypedTomlOperations:
             screen_shot_data["max_required_selected_screens"] = (
                 self.settings.screenshots.max_required_selected
             )
+            screen_shot_data["auto_accept_comparisons"] = (
+                self.settings.screenshots.auto_accept_comparisons
+            )
             screen_shot_data["ss_mode"] = ScreenShotMode(
                 self.settings.screenshots.mode
             ).value
@@ -1966,6 +1969,9 @@ class TypedTomlOperations:
                     ),
                     max_required_selected=int(
                         screen_shot_data["max_required_selected_screens"]
+                    ),
+                    auto_accept_comparisons=bool(
+                        screen_shot_data["auto_accept_comparisons"]
                     ),
                     mode=ScreenShotMode(screen_shot_data["ss_mode"]),
                     subtitle_height_720=int(screen_shot_data["sub_size_height_720"]),

@@ -393,6 +393,7 @@ class ScreenshotSettings:
     trim_end: int
     min_required_selected: int
     max_required_selected: int
+    auto_accept_comparisons: bool
     comparison_subtitles: bool
     comparison_source_name: str
     comparison_encode_name: str

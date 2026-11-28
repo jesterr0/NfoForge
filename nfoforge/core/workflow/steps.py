@@ -81,11 +81,13 @@ from nfoforge.core.rename.series import (
     episode_token,
 )
 from nfoforge.core.screenshots.plan import (
+    SYNC_DIR_NAME,
     CropSource,
     auto_select_screenshots,
     generate_screenshots,
     plan_screenshots,
     resolve_crop,
+    sync_confirmed,
 )
 from nfoforge.core.series.match import EpisodeMatcher, parsed_file_summary
 from nfoforge.core.trackers.image_hosts import default_image_hosts
@@ -765,7 +767,11 @@ def screenshots(run: Run) -> None:
             "Manual cropping needs the desktop app; generating without a crop",
             LogLevel.WARNING,
         )
-    plan = plan_screenshots(run.context, settings, script_values=script_values)
+    # No viewer here: an advanced comparison is always picked for use as is, and
+    # its sync must be confirmed (below).
+    plan = plan_screenshots(
+        run.context, settings, script_values=script_values, auto_accept=True
+    )
     if run.request.screenshot_count:
         plan = replace(plan, total_images=run.request.screenshot_count)
     if run.request.dry_run:
@@ -776,6 +782,16 @@ def screenshots(run: Run) -> None:
     code = generate_screenshots(plan, run.images_backend, _ProgressSignal(run))
     if code != 0:
         raise WorkflowError(f"Screenshot generation failed ({code})")
+
+    if sync_confirmed(plan) is False and not run.decide(
+        Decision(
+            DecisionKind.SCREENSHOTS,
+            "FrameForge could not confirm that the source and encode are in sync; "
+            "check the images in "
+            f"{plan.output_directory / SYNC_DIR_NAME}. Use the comparison anyway?",
+        )
+    ):
+        raise WorkflowError("Comparison sync not confirmed")
 
     shots = settings.screenshots
     images = auto_select_screenshots(

@@ -518,6 +518,10 @@ trim_start = 20
 trim_end = 20
 min_required_selected_screens = 4
 max_required_selected_screens = 12
+# Advanced comparisons (FrameForge 2.0): use the generated images without
+# opening the image viewer when FrameForge confirms the sync. Off opens the
+# viewer every time, as before.
+auto_accept_comparisons = true
 comparison_subtitles = true
 comparison_subtitle_source_name = "Source"
 comparison_subtitle_encode_name = "Encode"
