@@ -13,6 +13,7 @@ from nfoforge.core.screenshots.plan import (
     SELECTED_DIR_NAME,
     CropSource,
     auto_select_screenshots,
+    comparison_pairs,
     evenly_spaced,
     generate_screenshots,
     plan_screenshots,
@@ -352,3 +353,22 @@ def test_no_maximum_selects_everything(tmp_path: Path) -> None:
     chosen = auto_select_screenshots(tmp_path, comparison=False, maximum=0)
 
     assert len(chosen) == 2
+
+
+def test_comparison_pairs_group_by_pair_number_in_order(tmp_path: Path) -> None:
+    names = [
+        "02b_encode__200.png",
+        "01a_source__100.png",
+        "notes.png",
+        "02a_source__200.png",
+        "01b_encode__100.png",
+        "10a_source__900.png",
+    ]
+    pairs = comparison_pairs(tmp_path / name for name in names)
+
+    assert [[image.name for image in pair] for pair in pairs] == [
+        ["01a_source__100.png", "01b_encode__100.png"],
+        ["02a_source__200.png", "02b_encode__200.png"],
+        ["10a_source__900.png"],
+        ["notes.png"],  # kept on its own, never dropped
+    ]
