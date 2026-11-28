@@ -1022,7 +1022,6 @@ class FrameForgeImageGeneration(ImageGeneration):
         generate_args.extend(["--sub-alignment", str(subtitle_alignment.value)])
 
         generate_args.extend(["--indexer", str(indexer)])
-        generate_args.extend(["--img-lib", str(image_plugin)])
         if index_paths:
             generate_args.extend(
                 [
@@ -1131,8 +1130,7 @@ class FrameForgeImageGeneration(ImageGeneration):
                     ["--adv-resize-bottom", str(advanced_resize.src_height)]
                 )
 
-        if media_file_mi_obj.video_tracks[0].other_hdr_format:
-            generate_args.extend(["--tone-map"])
+        # FrameForge 2+ tone maps PQ video on its own (--tone-map auto); pass --no-tone-map to turn it off.
 
         generate_args.extend(["--comparison-count", str(total_images)])
 
