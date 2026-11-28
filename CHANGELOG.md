@@ -1,6 +1,12 @@
 # Changelog
 
-## [1.4.1] - 2026-11-21
+## [1.4.2] - 2026-11-28
+
+### Fixed
+
+- Version string in application.
+
+## [1.4.1] - 2026-11-27
 
 ### Added
 
