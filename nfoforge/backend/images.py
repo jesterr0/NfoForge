@@ -988,11 +988,18 @@ class FrameForgeImageGeneration(ImageGeneration):
         index_cache_root: Path | None = None,
         protected_media_root: Path | None = None,
     ) -> int:
-        index_cache = FrameForgeIndexCache(index_cache_root)
-        index_paths = index_cache.prepare(
-            media_input,
-            indexer,
-            protected_media_root=protected_media_root,
+        # FrameForge 2.0 keeps its own index cache and reuses the indexes VideoForge
+        # left next to the source; an explicit index path would be used instead of those.
+        frameforge_2 = supports_json_progress(frame_forge_path)
+        index_cache = None if frameforge_2 else FrameForgeIndexCache(index_cache_root)
+        index_paths = (
+            index_cache.prepare(
+                media_input,
+                indexer,
+                protected_media_root=protected_media_root,
+            )
+            if index_cache
+            else None
         )
         generate_args = [
             str(frame_forge_path),
@@ -1001,7 +1008,7 @@ class FrameForgeImageGeneration(ImageGeneration):
             "--encode",
             str(media_input),
         ]
-        if supports_json_progress(frame_forge_path):
+        if frameforge_2:
             generate_args.extend(["--progress", "json"])
         generate_args.extend(["--sub-color", subtitle_color])
         generate_args.extend(["--sub-outline-color", subtitle_outline_color])
@@ -1010,12 +1017,13 @@ class FrameForgeImageGeneration(ImageGeneration):
 
         generate_args.extend(["--indexer", str(indexer)])
         generate_args.extend(["--img-lib", str(image_plugin)])
-        generate_args.extend(
-            [
-                "--encode-index-path",
-                str(index_paths.path),
-            ]
-        )
+        if index_paths:
+            generate_args.extend(
+                [
+                    "--encode-index-path",
+                    str(index_paths.path),
+                ]
+            )
 
         img_comparison = create_directories(output_directory, sync_dir=True)[0]
         generate_args.extend(["--image-dir", str(img_comparison.parent)])
@@ -1138,12 +1146,14 @@ class FrameForgeImageGeneration(ImageGeneration):
         try:
             result = self.run_frame_forge_command(generate_args, signal)
         except Exception:
-            index_cache.discard_failed(index_paths)
+            if index_cache and index_paths:
+                index_cache.discard_failed(index_paths)
             raise
-        if result == 0:
-            index_cache.mark_success(index_paths)
-        else:
-            index_cache.discard_failed(index_paths)
+        if index_cache and index_paths:
+            if result == 0:
+                index_cache.mark_success(index_paths)
+            else:
+                index_cache.discard_failed(index_paths)
         return result
 
     @staticmethod
