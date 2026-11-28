@@ -8,6 +8,10 @@ from typing import Any
 from pymediainfo import MediaInfo
 
 from nfoforge.backend.utils.frameforge_index_cache import FrameForgeIndexCache
+from nfoforge.backend.utils.frameforge_progress import (
+    FrameForgeProgress,
+    supports_json_progress,
+)
 from nfoforge.backend.utils.images import (
     compare_res,
     compare_resolutions,
@@ -118,8 +122,7 @@ class ImageGeneration(ABC):
     def run_frame_forge_command(
         self, command: list[str], signal: ProgressSignal
     ) -> int:
-        completed = False
-        progress = 0
+        tracker = FrameForgeProgress()
         LOG.debug(LOG.LOG_SOURCE.BE, f"FrameForge command: {' '.join(command)}")
         with subprocess.Popen(  # noqa: S603 - list argv, no shell; FrameForge path is the configured binary, return code checked below
             command,
@@ -128,31 +131,21 @@ class ImageGeneration(ABC):
             creationflags=get_subprocess_creation_flags(new_process_group=True),
             bufsize=1,
             text=True,
+            errors="replace",
         ) as job:
             if job and job.stdout:
-                for img_progress in job.stdout:
-                    LOG.info(LOG.LOG_SOURCE.BE, img_progress)
-                    if "Source index complete" in img_progress:
-                        progress += 15
-                    elif "Encode index completed" in img_progress:
-                        progress += 15
-                    elif "No de-interlacing detected" in img_progress:
-                        progress += 15
-                    elif "Finished generating 12 'B' frames" in img_progress:
-                        progress += 15
-                    elif "Folder creation completed" in img_progress:
-                        progress += 15
-                    elif "Generating a few sync frames" in img_progress:
-                        progress += 15
-                    elif "Output:" in img_progress:
-                        completed = True
-                        progress = 100
-                    signal.emit(img_progress.replace("\n", ""), progress)
+                for line in job.stdout:
+                    LOG.info(LOG.LOG_SOURCE.BE, line.rstrip())
+                    message = tracker.feed(line)
+                    if message is not None:
+                        signal.emit(message, tracker.progress)
 
                 job.stdout.close()
                 job.wait()
                 LOG.info(LOG.LOG_SOURCE.BE, f"FrameForge return code: {job.returncode}")
-                if completed and job.returncode == 0:
+                if tracker.error:
+                    LOG.error(LOG.LOG_SOURCE.BE, f"FrameForge error: {tracker.error}")
+                if tracker.completed and job.returncode == 0:
                     return job.returncode
         return 1
 
@@ -1008,6 +1001,8 @@ class FrameForgeImageGeneration(ImageGeneration):
             "--encode",
             str(media_input),
         ]
+        if supports_json_progress(frame_forge_path):
+            generate_args.extend(["--progress", "json"])
         generate_args.extend(["--sub-color", subtitle_color])
         generate_args.extend(["--sub-outline-color", subtitle_outline_color])
         generate_args.extend(["--sub-size", str(sub_size)])
