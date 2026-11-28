@@ -1,5 +1,18 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+
+- **Auto-accept comparisons** (Settings -> Screenshots, on by default). An advanced comparison made with FrameForge 2.0 is used without opening the Image Viewer when FrameForge confirms the source and encode are in sync. Only the pairs that will be used are generated (the screenshot count, within the selection limits), and FrameForge picks sharp, still frames for them. If the sync cannot be confirmed, the Image Viewer opens with the sync images as before. Turn the setting off to review every comparison.
+- The command line stops to ask (the `screenshots` question) when FrameForge cannot confirm a comparison's sync, instead of uploading it.
+- FrameForge 2.0 support: its progress is read as structured events, so the progress bar follows each step and image. FrameForge 1.x keeps working as before.
+
+### Fixed
+
+- FrameForge 2.0 now finds the indexes VideoForge leaves next to the source and keeps its own index cache. NfoForge used to hand it an encode index of its own, which skipped both. NfoForge's private index cache is now only used with FrameForge 1.x.
+- The FrameForge 1.x progress bar counts the frame-picking step for any screenshot count, not only 12.
+
 ## [1.4.2] - 2026-11-28
 
 ### Fixed
