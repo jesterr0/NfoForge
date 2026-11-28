@@ -987,6 +987,7 @@ class FrameForgeImageGeneration(ImageGeneration):
         signal: ProgressSignal,
         index_cache_root: Path | None = None,
         protected_media_root: Path | None = None,
+        auto_accept: bool = False,
     ) -> int:
         # FrameForge 2.0 keeps its own index cache and reuses the indexes VideoForge
         # left next to the source; an explicit index path would be used instead of those.
@@ -1010,6 +1011,11 @@ class FrameForgeImageGeneration(ImageGeneration):
         ]
         if frameforge_2:
             generate_args.extend(["--progress", "json"])
+            if auto_accept:
+                # Nobody looks at these before they're used: pick sharp, still frames,
+                # and write the img_sync images only when the sync check can't confirm
+                # the sync (their presence is what sends the run back to review).
+                generate_args.extend(["--smart-picks", "--sync-images", "auto"])
         generate_args.extend(["--sub-color", subtitle_color])
         generate_args.extend(["--sub-outline-color", subtitle_outline_color])
         generate_args.extend(["--sub-size", str(sub_size)])
@@ -1311,6 +1317,7 @@ class ImagesBackEnd:
         signal: ProgressSignal,
         index_cache_root: Path | None = None,
         protected_media_root: Path | None = None,
+        auto_accept: bool = False,
     ) -> int:
         """
         Generate comparison images utilizing FrameForge and emit progress signals.
@@ -1340,6 +1347,9 @@ class ImagesBackEnd:
             index_cache_root (Optional[Path]): Injectable base directory for FrameForge indexes.
             protected_media_root (Optional[Path]): Upload tree that the private
                 FrameForge encode index must remain outside.
+            auto_accept (bool): The images are used without review. FrameForge 2.0
+                then picks sharp, still frames and writes sync images only when it
+                can't confirm the sync.
 
         """
         return FrameForgeImageGeneration().generate_images(
@@ -1366,4 +1376,5 @@ class ImagesBackEnd:
             signal=signal,
             index_cache_root=index_cache_root,
             protected_media_root=protected_media_root,
+            auto_accept=auto_accept,
         )

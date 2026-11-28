@@ -24,12 +24,15 @@ from nfoforge.backend.utils.images import (
 from nfoforge.config.config import ConfigManager
 from nfoforge.context.processing_context import ProcessingContext
 from nfoforge.core.screenshots.plan import (
+    COMPARISON_DIR_NAME,
     CropSource,
     ScreenshotPlan,
+    auto_select_screenshots,
     generate_screenshots,
     plan_screenshots,
     resolve_crop,
     screenshot_mode,
+    sync_confirmed,
 )
 from nfoforge.enums.screen_shot_mode import ScreenShotMode
 from nfoforge.exceptions.utils import get_full_traceback
@@ -109,6 +112,7 @@ class ImagesPage(BaseWizardPage):
 
         self.image_viewer: ImageViewer | None = None
         self.image_dir: Path | None = None
+        self.plan: ScreenshotPlan | None = None
         self.script_values: ScriptValues | None = None
 
         # we need to keep track of the type of images that are dropped/generated
@@ -307,6 +311,7 @@ class ImagesPage(BaseWizardPage):
             )
             return
         self.image_dir = plan.output_directory
+        self.plan = plan
 
         GSigs().main_window_set_disabled.emit(True)
         self.text_box.clear()
@@ -364,6 +369,9 @@ class ImagesPage(BaseWizardPage):
             self.image_viewer.deleteLater()
             self.image_viewer = None
 
+        if self._auto_accept():
+            return
+
         # Opening the viewer is what re-enables the main window on this path,
         # so nothing else will if it fails: `_execute_image_generation`
         # disabled the window before starting the worker, and it would stay
@@ -399,6 +407,43 @@ class ImagesPage(BaseWizardPage):
         GSigs().main_window_set_disabled.emit(False)
         self.image_viewer.exit_viewer.connect(self._on_exit_viewer)
         self.image_viewer.re_sync_images.connect(self._re_sync)
+
+    def _auto_accept(self) -> bool:
+        """Use the generated comparison without the viewer, when it is safe to.
+
+        Only when auto-accept is on and FrameForge confirmed the sync. Anything
+        short of that (sync not confirmed, too few images) opens the viewer.
+        """
+        plan = self.plan
+        if plan is None or not plan.auto_accept:
+            return False
+        confirmed = sync_confirmed(plan)
+        if not confirmed:
+            if confirmed is False:
+                self._update_text_box(
+                    "FrameForge could not confirm the sync, so the viewer is opening: "
+                    "check the comparison and the sync images before continuing."
+                )
+            return False
+        shots = self.config.settings.screenshots
+        generated = list((plan.output_directory / COMPARISON_DIR_NAME).glob("*.png"))
+        if not generated or len(generated) < shots.min_required_selected:
+            return False
+        try:
+            images = auto_select_screenshots(
+                plan.output_directory,
+                comparison=True,
+                maximum=shots.max_required_selected,
+            )
+        except OSError as error:
+            LOG.error(LOG.LOG_SOURCE.FE, get_full_traceback(error))
+            return False
+        self._update_text_box(
+            f"Sync confirmed: using {len(images)} images without review "
+            "(Settings -> Screenshots -> Auto-accept comparisons)."
+        )
+        self._load_images(images, True)
+        return True
 
     @Slot(list)
     def _on_exit_viewer(self, images: list[Path]) -> None:
@@ -506,3 +551,4 @@ class ImagesPage(BaseWizardPage):
     def _reset_vars(self) -> None:
         self.image_dir = None
         self.script_values = None
+        self.plan = None

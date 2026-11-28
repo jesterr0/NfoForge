@@ -19,6 +19,7 @@ from typing import TYPE_CHECKING
 from pymediainfo import MediaInfo
 
 from nfoforge.backend.images import ImagesBackEnd
+from nfoforge.backend.utils.frameforge_progress import supports_json_progress
 from nfoforge.backend.utils.images import compare_resolutions, determine_sub_size
 from nfoforge.backend.utils.script_parser import ScriptParser
 from nfoforge.context.processing_context import ProcessingContext
@@ -33,10 +34,11 @@ from nfoforge.packages.custom_types import SubNames
 from nfoforge.payloads.script import ScriptValues
 
 if TYPE_CHECKING:
-    from nfoforge.config.models import AppConfig
+    from nfoforge.config.models import AppConfig, ScreenshotSettings
 
 COMPARISON_DIR_NAME = "img_comparison"
 SELECTED_DIR_NAME = "img_selected"
+SYNC_DIR_NAME = "img_sync"
 
 # `01a_source.png` / `01b_encode.png` (FrameForge may append `__<frame>`):
 # the number is what pairs a source frame with its encode frame.
@@ -82,6 +84,9 @@ class ScreenshotPlan:
     protected_media_root: Path
     disc: Disc | None = None
     """A full disc: shots are spread over its feature, not one clip."""
+    auto_accept: bool = False
+    """The images are used without the viewer when FrameForge confirms the sync
+    (see `sync_confirmed`); `total_images` is then what will be used."""
 
     @property
     def is_comparison(self) -> bool:
@@ -137,8 +142,12 @@ def plan_screenshots(
     *,
     script_values: ScriptValues | None = None,
     re_sync: int = 0,
+    auto_accept: bool | None = None,
 ) -> ScreenshotPlan:
     """Work out one generation run.
+
+    `auto_accept` (default: the Auto-accept comparisons setting) only applies to
+    advanced comparisons, the mode whose sync FrameForge checks.
 
     Raises `FileNotFoundError`/`RuntimeError` when the media, the working
     directory or FFmpeg is missing, and `KeyError` when MediaInfo is missing
@@ -174,14 +183,21 @@ def plan_screenshots(
     media_mediainfo = mediainfo[media_file]
 
     input_path = media_input.require_input_path()
+    mode = screenshot_mode(context, settings)
+    if auto_accept is None:
+        auto_accept = shots.auto_accept_comparisons
+    # a disc always gets basic generation (`generate_screenshots`)
+    auto_accept = (
+        auto_accept and mode is ScreenShotMode.ADV_SS_COMP and not media_input.discs
+    )
     return ScreenshotPlan(
-        mode=screenshot_mode(context, settings),
+        mode=mode,
         media_file=media_file,
         media_mediainfo=media_mediainfo,
         source_file=source_file,
         source_mediainfo=source_mediainfo,
         output_directory=media_input.working_dir / "images",
-        total_images=shots.count,
+        total_images=accepted_pair_count(shots) if auto_accept else shots.count,
         trim=(shots.trim_start, shots.trim_end),
         subtitle_color=shots.subtitle_color,
         subtitle_outline_color=shots.subtitle_outline_color,
@@ -204,7 +220,39 @@ def plan_screenshots(
         # the upload tree must stay free of FrameForge's private encode index
         protected_media_root=input_path if input_path.is_dir() else input_path.parent,
         disc=media_input.discs[0] if media_input.discs else None,
+        auto_accept=auto_accept,
     )
+
+
+def accepted_pair_count(shots: ScreenshotSettings) -> int:
+    """Comparison pairs to generate when all of them are used: the screenshot count,
+    kept within the selection limits (counted in images, two per pair)."""
+    pairs = shots.count
+    if shots.max_required_selected:
+        pairs = min(pairs, shots.max_required_selected // 2)
+    if shots.min_required_selected:
+        pairs = max(pairs, -(-shots.min_required_selected // 2))
+    return max(1, pairs)
+
+
+def sync_confirmed(plan: ScreenshotPlan) -> bool | None:
+    """Whether FrameForge confirmed the comparison's sync; None when it can't say.
+
+    Only an auto-accept run with FrameForge 2.0 can say: it asks for
+    `--sync-images auto`, which writes the img_sync images only when the sync
+    check is inconclusive, so their absence is the confirmation. FrameForge 1.x
+    always writes them and has no sync check.
+    """
+    if (
+        not plan.auto_accept
+        or plan.disc is not None
+        or plan.mode is not ScreenShotMode.ADV_SS_COMP
+        or not plan.frame_forge_path
+        or not supports_json_progress(plan.frame_forge_path)
+    ):
+        return None
+    sync_dir = plan.output_directory / SYNC_DIR_NAME
+    return not any(sync_dir.rglob("*.png"))
 
 
 def generate_screenshots(
@@ -276,6 +324,7 @@ def generate_screenshots(
         progress,
         index_cache_root=plan.index_cache_root,
         protected_media_root=plan.protected_media_root,
+        auto_accept=plan.auto_accept,
     )
 
 

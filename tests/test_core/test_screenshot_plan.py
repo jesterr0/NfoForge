@@ -44,12 +44,17 @@ def _settings(
     *,
     mode: ScreenShotMode = ScreenShotMode.BASIC_SS_GEN,
     crop_mode: Cropping = Cropping.DISABLED,
+    auto_accept: bool = True,
+    max_required: int = 0,
 ) -> Any:
     return SimpleNamespace(
         screenshots=SimpleNamespace(
             mode=mode,
             crop_mode=crop_mode,
             count=6,
+            min_required_selected=0,
+            max_required_selected=max_required,
+            auto_accept_comparisons=auto_accept,
             trim_start=10,
             trim_end=5,
             subtitle_color="#fff",
@@ -202,6 +207,49 @@ def test_a_comparison_plan_carries_both_files_and_labels(tmp_path: Path) -> None
     assert (plan.source_file, plan.media_file) == (pair.source, pair.media)
     assert plan.sub_names and plan.sub_names.source == "Source"
     assert plan.re_sync == 3
+
+
+def test_an_advanced_comparison_is_auto_accepted(tmp_path: Path) -> None:
+    plan = plan_screenshots(
+        _context(tmp_path, comparison=True),
+        _settings(tmp_path, mode=ScreenShotMode.ADV_SS_COMP, max_required=4),
+    )
+
+    assert plan.auto_accept
+    # only the pairs that will be used: 4 images at most
+    assert plan.total_images == 2
+
+
+@pytest.mark.parametrize(
+    ("mode", "comparison", "setting"),
+    [
+        (ScreenShotMode.ADV_SS_COMP, True, False),  # opted out: review everything
+        (ScreenShotMode.SIMPLE_SS_COMP, True, True),  # no sync check to rely on
+        (ScreenShotMode.ADV_SS_COMP, False, True),  # nothing to compare: basic
+    ],
+)
+def test_everything_else_is_reviewed(
+    tmp_path: Path, mode: ScreenShotMode, comparison: bool, setting: bool
+) -> None:
+    plan = plan_screenshots(
+        _context(tmp_path, comparison=comparison),
+        _settings(tmp_path, mode=mode, auto_accept=setting, max_required=4),
+    )
+
+    assert not plan.auto_accept
+    assert plan.total_images == 6
+
+
+def test_a_headless_run_auto_accepts_regardless_of_the_setting(
+    tmp_path: Path,
+) -> None:
+    plan = plan_screenshots(
+        _context(tmp_path, comparison=True),
+        _settings(tmp_path, mode=ScreenShotMode.ADV_SS_COMP, auto_accept=False),
+        auto_accept=True,
+    )
+
+    assert plan.auto_accept
 
 
 def test_planning_without_ffmpeg_fails(tmp_path: Path) -> None:

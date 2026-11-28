@@ -89,6 +89,15 @@ class ScreenShotSettings(BaseSettings):
         )
         self.max_ss_required_count_spinbox = self._build_spinbox(1, (0, 100), self)
 
+        auto_accept_comparisons_lbl = QLabel("Auto-accept Comparisons", self)
+        auto_accept_comparisons_lbl.setToolTip(
+            "Advanced comparisons (FrameForge 2.0): generate only the pairs that will be "
+            "used, pick sharp, still frames, and use them without opening the Image "
+            "Viewer once FrameForge confirms the sync. If it can't, the Image Viewer "
+            "opens as usual. Off: always review in the Image Viewer."
+        )
+        self.auto_accept_comparisons_btn = QCheckBox(self)
+
         crop_mode_lbl = QLabel("Crop Mode", self)
         crop_mode_lbl.setToolTip("Sets which cropping method will be used")
         self.crop_mode_combo = CustomComboBox(
@@ -236,6 +245,11 @@ class ScreenShotSettings(BaseSettings):
                 max_ss_required_count_lbl, self.max_ss_required_count_spinbox
             )
         )
+        self.add_layout(
+            create_form_layout(
+                auto_accept_comparisons_lbl, self.auto_accept_comparisons_btn
+            )
+        )
         self.add_layout(create_form_layout(crop_mode_lbl, self.crop_mode_combo))
         self.add_layout(create_form_layout(indexer_lbl, self.indexer_combo))
         self.add_layout(create_form_layout(image_plugin_lbl, self.image_plugin_combo))
@@ -326,6 +340,7 @@ class ScreenShotSettings(BaseSettings):
         self.ss_trim_end.setValue(payload.trim_end)
         self.min_ss_required_count_spinbox.setValue(payload.min_required_selected)
         self.max_ss_required_count_spinbox.setValue(payload.max_required_selected)
+        self.auto_accept_comparisons_btn.setChecked(payload.auto_accept_comparisons)
         self.load_combo_box(self.crop_mode_combo, Cropping, payload.crop_mode)
         self.load_combo_box(self.indexer_combo, Indexer, payload.indexer)
         self.load_combo_box(self.image_plugin_combo, ImagePlugin, payload.image_plugin)
@@ -368,6 +383,9 @@ class ScreenShotSettings(BaseSettings):
         )
         self.config.settings.screenshots.max_required_selected = (
             self.max_ss_required_count_spinbox.value()
+        )
+        self.config.settings.screenshots.auto_accept_comparisons = (
+            self.auto_accept_comparisons_btn.isChecked()
         )
         self.config.settings.screenshots.crop_mode = self.crop_mode_combo.currentData()
         self.config.settings.screenshots.indexer = self.indexer_combo.currentData()
@@ -429,6 +447,9 @@ class ScreenShotSettings(BaseSettings):
         )
         self.max_ss_required_count_spinbox.setValue(
             self.config.defaults.screenshots.max_required_selected
+        )
+        self.auto_accept_comparisons_btn.setChecked(
+            self.config.defaults.screenshots.auto_accept_comparisons
         )
         self.crop_mode_combo.setCurrentIndex(
             self.config.defaults.screenshots.crop_mode.value - 1
