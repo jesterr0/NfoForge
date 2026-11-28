@@ -95,17 +95,18 @@ def test_text_output_from_frameforge_1x_still_tracks_milestones() -> None:
         "Source index completed\n",
         "Encode index completed\n",
         "No de-interlacing detected\n",
+        "Generating 6 'B' frames for comparison images (Trimmed Range: 1 - 9)\n",
         "Finished generating 6 'B' frames\n",
         "Writing file: 01a_source__100.png, frame: 100\n",
         "\n",
         "Output: C:\\out\\img_comparison\n",
     ]
 
-    for line in lines[:4]:
+    for line in lines[:5]:
         tracker.feed(line)
     assert tracker.progress == 60
 
-    for line in lines[4:]:
+    for line in lines[5:]:
         tracker.feed(line)
     assert tracker.completed
     assert tracker.progress == 100

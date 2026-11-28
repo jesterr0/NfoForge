@@ -30,7 +30,7 @@ _TEXT_MILESTONES = (
     "Source index complete",
     "Encode index completed",
     "No de-interlacing detected",
-    "'B' frames",
+    "Finished generating",
     "Folder creation completed",
     "Generating a few sync frames",
 )
