@@ -6,10 +6,13 @@ must never count as accepting the images.
 
 from pathlib import Path
 
+from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor, QImage
-from PySide6.QtWidgets import QToolButton
+from PySide6.QtWidgets import QDialog, QToolButton
+import pytest
 
 from nfoforge.frontend.custom_widgets.auto_accept_preview_dialog import (
+    MAX_THUMBNAIL_WIDTH,
     THUMBNAIL_WIDTH,
     AutoAcceptChoice,
     AutoAcceptPreviewDialog,
@@ -79,3 +82,56 @@ def test_an_unreadable_image_gives_an_empty_thumbnail(tmp_path: Path) -> None:
     broken.write_bytes(b"not a png")
 
     assert load_thumbnail(broken).isNull()
+
+
+def test_the_dialog_can_be_maximized(tmp_path: Path) -> None:
+    dialog = AutoAcceptPreviewDialog(_pairs(tmp_path))
+
+    assert dialog.windowFlags() & Qt.WindowType.WindowMaximizeButtonHint
+
+
+def test_the_full_size_view_can_be_maximized(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    images = _pairs(tmp_path)
+    dialog = AutoAcceptPreviewDialog(images)
+    flags: list[Qt.WindowType] = []
+    monkeypatch.setattr(
+        QDialog, "exec", lambda viewer: flags.append(viewer.windowFlags()) or 0
+    )
+
+    dialog._enlarge(images[0])
+
+    assert len(flags) == 1
+    assert flags[0] & Qt.WindowType.WindowMaximizeButtonHint
+
+
+def _icon_widths(dialog: AutoAcceptPreviewDialog) -> set[int]:
+    return {button.iconSize().width() for button in dialog.findChildren(QToolButton)}
+
+
+def test_thumbnails_grow_with_the_window_up_to_a_limit(tmp_path: Path) -> None:
+    dialog = AutoAcceptPreviewDialog(_pairs(tmp_path))
+    assert _icon_widths(dialog) == {THUMBNAIL_WIDTH}
+
+    dialog.fit_thumbnails(1600)
+    (grown,) = _icon_widths(dialog)
+    assert THUMBNAIL_WIDTH < grown < MAX_THUMBNAIL_WIDTH
+
+    dialog.fit_thumbnails(10_000)
+    assert _icon_widths(dialog) == {MAX_THUMBNAIL_WIDTH}
+
+    dialog.fit_thumbnails(200)
+    assert _icon_widths(dialog) == {THUMBNAIL_WIDTH}
+
+
+def test_thumbnails_are_decoded_large_enough_to_grow_into(tmp_path: Path) -> None:
+    dialog = AutoAcceptPreviewDialog(_pairs(tmp_path))
+
+    dialog.load_all_thumbnails()
+
+    sizes = {
+        button.icon().availableSizes()[0].width()
+        for button in dialog.findChildren(QToolButton)
+    }
+    assert sizes == {MAX_THUMBNAIL_WIDTH}

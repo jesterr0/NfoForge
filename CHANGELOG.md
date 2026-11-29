@@ -4,7 +4,7 @@
 
 ### Added
 
-- **Check an auto-accepted comparison before it is used.** When auto-accept comparisons picks the images, a window now shows the pairs it picked (click one to see it full size). **Use these images** continues as before. **Regenerate and pick** generates the full set again and opens the Image Viewer. Closing the window uses nothing. Auto-accept picks frames without looking at what is in them, so this is the place to catch, say, a frame with nudity.
+- **Check an auto-accepted comparison before it is used.** When auto-accept comparisons picks the images, a window now shows the pairs it picked (click one to see it full size). **Use these images** continues as before. **Regenerate and pick** generates the full set again and opens the Image Viewer. Closing the window uses nothing. Auto-accept picks frames without looking at what is in them, so this is the place to catch, say, a frame with nudity. The window and the full-size view both have a maximize button, and the pictures grow to fill a larger window.
 - **Review images** checkbox next to Generate: opens the Image Viewer for that run even with auto-accept on. It resets after the run, and the setting is not changed.
 - **Skip renaming for this run** checkbox on the Rename and Series Rename pages: files and folders keep their current names, and the choices on the page still feed the release titles and the NFO. It resets for each run, and the Rename Movies/Series setting is not changed.
 
