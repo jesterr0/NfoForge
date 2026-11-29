@@ -384,8 +384,18 @@ class RenameEncode(BaseWizardPage):
         self.disc_note = QLabel(self, wordWrap=True)
         self.disc_note.hide()
 
+        # one run's answer, never saved: renaming stays on in the settings
+        self.skip_rename_checkbox = QCheckBox(
+            "Skip renaming for this run (keep current names)", self
+        )
+        self.skip_rename_checkbox.setToolTip(
+            "Leave the files on disk as they are. The choices above still "
+            "feed the release titles and the NFO."
+        )
+
         output_layout.addWidget(self.output_entry)
         output_layout.addWidget(self.disc_note)
+        output_layout.addWidget(self.skip_rename_checkbox)
 
         layout = QVBoxLayout(self)
         layout.addWidget(input_group_box)
@@ -412,6 +422,11 @@ class RenameEncode(BaseWizardPage):
             )
         self.disc_note.setVisible(media_input.is_disc())
         self._set_disc_mode(media_input.is_disc())
+        self.skip_rename_checkbox.setChecked(False)
+        # a disc left alone by the settings has nothing to skip
+        self.skip_rename_checkbox.setVisible(
+            not media_input.is_disc() or self.config.settings.disc.rename_root_folder
+        )
 
         choices = detect_movie_choices(self.context, self.config.settings)
         for combo, value in (
@@ -449,9 +464,17 @@ class RenameEncode(BaseWizardPage):
         if self._rename_operation.is_running:
             return False
 
+        media_input = self.context.media_input
+        if self.skip_rename_checkbox.isChecked():
+            # nothing moves, so the names that go out are the current ones
+            if not self._quality_validations() or not confirm_release_names(
+                self, self.config, self.context, [media_input.release_name()]
+            ):
+                return False
+            return self._complete_validation()
+
         if not self._name_validations() or not self._quality_validations():
             return False
-        media_input = self.context.media_input
         output_name = self.output_entry.text().strip()
         if not confirm_release_names(self, self.config, self.context, [output_name]):
             return False
