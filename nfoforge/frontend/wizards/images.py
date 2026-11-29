@@ -4,6 +4,7 @@ from typing import TYPE_CHECKING
 from PySide6.QtCore import QObject, QSize, Qt, QThread, Signal, SignalInstance, Slot
 from PySide6.QtWidgets import (
     QApplication,
+    QCheckBox,
     QFileDialog,
     QFrame,
     QGroupBox,
@@ -36,6 +37,10 @@ from nfoforge.core.screenshots.plan import (
 )
 from nfoforge.enums.screen_shot_mode import ScreenShotMode
 from nfoforge.exceptions.utils import get_full_traceback
+from nfoforge.frontend.custom_widgets.auto_accept_preview_dialog import (
+    AutoAcceptChoice,
+    AutoAcceptPreviewDialog,
+)
 from nfoforge.frontend.custom_widgets.custom_splitter import CustomSplitter
 from nfoforge.frontend.custom_widgets.dnd_factory import (
     DNDThumbnailListWidget,
@@ -123,6 +128,17 @@ class ImagesPage(BaseWizardPage):
         self.generate_images.setToolTip("Generates images from media file(s).")
         self.generate_images.clicked.connect(self._generate_images)
 
+        # One run only: the images open in the viewer even when "Auto-accept
+        # Comparisons" is on (for titles where an unseen pick could be explicit).
+        self.review_images = QCheckBox("Review images", self)
+        self.review_images.setToolTip(
+            "Open the images in the viewer for this run, even when auto-accept "
+            "comparisons is on. Auto-accept still shows its picks before they are "
+            "used; tick this when you already know you want to choose them "
+            "yourself (a title with nudity, say). Resets after the run."
+        )
+        self._review_this_run = False
+
         self.progress_bar = QProgressBar(self)
 
         open_images_btn = DNDToolButton(self)
@@ -142,6 +158,7 @@ class ImagesPage(BaseWizardPage):
         image_gen_control = QGroupBox("Control")
         progress_layout = QHBoxLayout(image_gen_control)
         progress_layout.addWidget(self.generate_images)
+        progress_layout.addWidget(self.review_images)
         progress_layout.addWidget(self.progress_bar, stretch=10)
         progress_layout.addWidget(build_v_line((1, 0, 1, 0)))
         progress_layout.addWidget(open_images_btn)
@@ -265,6 +282,8 @@ class ImagesPage(BaseWizardPage):
             )
             return
 
+        # Kept for the whole run, so a re-sync from the viewer is reviewed too.
+        self._review_this_run = self.review_images.isChecked()
         crop_source, script_values = resolve_crop(self.context, self.config.settings)
         if crop_source is CropSource.SCRIPT:
             self._execute_image_generation(script_values=script_values)
@@ -302,6 +321,7 @@ class ImagesPage(BaseWizardPage):
                 self.config.settings,
                 script_values=script_values,
                 re_sync=re_sync,
+                auto_accept=False if self._review_this_run else None,
             )
         except (FileNotFoundError, KeyError, RuntimeError) as error:
             QMessageBox.critical(
@@ -369,7 +389,9 @@ class ImagesPage(BaseWizardPage):
             self.image_viewer.deleteLater()
             self.image_viewer = None
 
-        if self._auto_accept():
+        auto_accepted = self._auto_accepted_images()
+        if auto_accepted is not None:
+            self._confirm_auto_accepted(auto_accepted)
             return
 
         # Opening the viewer is what re-enables the main window on this path,
@@ -408,27 +430,53 @@ class ImagesPage(BaseWizardPage):
         self.image_viewer.exit_viewer.connect(self._on_exit_viewer)
         self.image_viewer.re_sync_images.connect(self._re_sync)
 
-    def _auto_accept(self) -> bool:
-        """Use the generated comparison without the viewer, when it is safe to.
+    def _auto_accepted_images(self) -> list[Path] | None:
+        """Pick the generated comparison without the viewer, when it is safe to.
 
         Only when auto-accept is on and FrameForge confirmed the sync. Anything
-        short of that (sync not confirmed, too few images) opens the viewer.
+        short of that (sync not confirmed, too few images) returns None, which
+        opens the viewer. With the setting on, the log says why, since the
+        viewer opening is otherwise indistinguishable from auto-accept being off.
         """
         plan = self.plan
-        if plan is None or not plan.auto_accept:
-            return False
-        confirmed = sync_confirmed(plan)
-        if not confirmed:
-            if confirmed is False:
-                self._update_text_box(
-                    "FrameForge could not confirm the sync, so the viewer is opening: "
-                    "check the comparison and the sync images before continuing."
-                )
-            return False
         shots = self.config.settings.screenshots
+        if plan is None:
+            return None
+        if not plan.auto_accept:
+            if not shots.auto_accept_comparisons:
+                return None  # the setting is off: the viewer is expected
+            if self._review_this_run:
+                reason = "Review images is ticked"
+            elif plan.mode is not ScreenShotMode.ADV_SS_COMP:
+                reason = (
+                    "auto-accept only applies to advanced comparisons "
+                    f"(the screenshot mode is {plan.mode})"
+                )
+            else:
+                reason = "auto-accept doesn't apply to discs"
+            self._update_text_box(f"Opening the viewer: {reason}.")
+            return None
+        confirmed = sync_confirmed(plan)
+        if confirmed is False:
+            self._update_text_box(
+                "FrameForge could not confirm the sync, so the viewer is opening: "
+                "check the comparison and the sync images before continuing."
+            )
+            return None
+        if confirmed is None:
+            self._update_text_box(
+                "Opening the viewer: confirming the sync needs FrameForge 2.0 or "
+                f"later, and the configured FrameForge ({plan.frame_forge_path}) "
+                "is older or could not be run."
+            )
+            return None
         generated = list((plan.output_directory / COMPARISON_DIR_NAME).glob("*.png"))
         if not generated or len(generated) < shots.min_required_selected:
-            return False
+            self._update_text_box(
+                f"Opening the viewer: {len(generated)} image(s) were generated, "
+                f"fewer than the {shots.min_required_selected} required."
+            )
+            return None
         try:
             images = auto_select_screenshots(
                 plan.output_directory,
@@ -437,13 +485,61 @@ class ImagesPage(BaseWizardPage):
             )
         except OSError as error:
             LOG.error(LOG.LOG_SOURCE.FE, get_full_traceback(error))
-            return False
+            self._update_text_box(
+                f"Opening the viewer: the picked images could not be moved ({error})."
+            )
+            return None
+        return images or None
+
+    def _confirm_auto_accepted(self, images: list[Path]) -> None:
+        """Show the auto-accepted images, read-only, before they are used.
+
+        The frames were picked without anyone looking at them (a title with
+        nudity is the case this is for), so the user either uses them as they
+        are or regenerates with the viewer. Closing the window uses nothing.
+        """
         self._update_text_box(
-            f"Sync confirmed: using {len(images)} images without review "
-            "(Settings -> Screenshots -> Auto-accept comparisons)."
+            f"Sync confirmed: {len(images)} images picked "
+            "(Settings -> Screenshots -> Auto-accept comparisons). Check them before "
+            "they are used."
         )
-        self._load_images(images, True)
-        return True
+        # The window was disabled for the generation. The preview is modal, so
+        # it is what blocks the page now, and every answer below either leaves
+        # the page idle or disables the window again for a new generation.
+        GSigs().main_window_set_disabled.emit(False)
+        dialog = AutoAcceptPreviewDialog(images, parent=self)
+        dialog.exec()
+        choice = dialog.choice
+        dialog.deleteLater()
+
+        if choice is AutoAcceptChoice.USE:
+            self._update_text_box(f"Using the {len(images)} images.")
+            self._load_images(images, True)
+        elif choice is AutoAcceptChoice.REVIEW:
+            self._update_text_box(
+                "Regenerating the full set of candidates for the viewer."
+            )
+            self._regenerate_for_review()
+        else:
+            self._update_text_box(
+                "The images were not used. Generate again, or tick Review images "
+                "to pick them yourself."
+            )
+            self._complete_loading()
+
+    def _regenerate_for_review(self) -> None:
+        """Run the same generation again with the viewer, as Review images does."""
+        # `job_finished` is emitted from inside the worker's `run()`, so the
+        # thread may still be winding down, and `_execute_image_generation`
+        # would see it running and do nothing.
+        if self.queued_worker is not None:
+            self.queued_worker.wait()
+        script_values = self.script_values
+        # Back to idle first, so a setup failure in the new generation (which
+        # only shows a message) leaves a page that can generate again.
+        self._complete_loading()
+        self._review_this_run = True
+        self._execute_image_generation(script_values=script_values)
 
     @Slot(list)
     def _on_exit_viewer(self, images: list[Path]) -> None:
@@ -552,3 +648,5 @@ class ImagesPage(BaseWizardPage):
         self.image_dir = None
         self.script_values = None
         self.plan = None
+        self._review_this_run = False
+        self.review_images.setChecked(False)

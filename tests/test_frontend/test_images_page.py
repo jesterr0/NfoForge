@@ -10,8 +10,10 @@ from nfoforge.context.processing_context import ProcessingContext
 from nfoforge.enums.cropping import Cropping
 from nfoforge.enums.media_type import MediaType
 from nfoforge.enums.screen_shot_mode import ScreenShotMode
+from nfoforge.frontend.custom_widgets.auto_accept_preview_dialog import AutoAcceptChoice
 from nfoforge.frontend.global_signals import GSigs
 from nfoforge.frontend.windows.image_viewer import ImageViewer
+from nfoforge.frontend.wizards import images as images_module
 from nfoforge.frontend.wizards.images import ImagesPage, QueuedWorker
 from nfoforge.packages.custom_types import ComparisonPair
 from nfoforge.payloads.media_inputs import MediaInputPayload
@@ -455,3 +457,107 @@ def test_no_comparison_pair_skips_crop_logic(
 
     assert not _DialogSpy.instances
     assert generated == [None]
+
+
+class _PreviewStub:
+    """Stands in for AutoAcceptPreviewDialog, answering with `choice`."""
+
+    choice = AutoAcceptChoice.NONE
+    shown: list[list[Path]] = []
+
+    def __init__(self, images: list[Path], parent: object = None) -> None:
+        _PreviewStub.shown.append(list(images))
+        self.choice = _PreviewStub.choice
+
+    def exec(self) -> int:
+        return 0
+
+    def deleteLater(self) -> None:
+        pass
+
+
+def _preview_page(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, choice: AutoAcceptChoice
+) -> tuple[ImagesPage, list[Path]]:
+    page = _images_page(tmp_path, monkeypatch)
+    images = [tmp_path / "01a_source.png", tmp_path / "01b_encode.png"]
+    monkeypatch.setattr(page, "_auto_accepted_images", lambda: images)
+    _PreviewStub.choice = choice
+    _PreviewStub.shown = []
+    monkeypatch.setattr(
+        "nfoforge.frontend.wizards.images.AutoAcceptPreviewDialog", _PreviewStub
+    )
+    return page, images
+
+
+def test_auto_accepted_images_are_shown_before_they_are_used(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    page, images = _preview_page(tmp_path, monkeypatch, AutoAcceptChoice.USE)
+    loaded: list[tuple[list[Path], bool]] = []
+    monkeypatch.setattr(
+        page, "_load_images", lambda imgs, generated: loaded.append((imgs, generated))
+    )
+
+    page._generate_finished(0)
+
+    assert _PreviewStub.shown == [images]
+    assert loaded == [(images, True)]
+    assert page.image_viewer is None
+
+
+def test_closing_the_preview_uses_nothing_and_leaves_the_page_idle(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    page, _images = _preview_page(tmp_path, monkeypatch, AutoAcceptChoice.NONE)
+    page.generate_images.setEnabled(False)
+    loaded: list[object] = []
+    monkeypatch.setattr(page, "_load_images", lambda *a: loaded.append(a))
+
+    page._generate_finished(0)
+
+    assert loaded == []
+    assert page.image_viewer is None
+    assert page.generate_images.isEnabled()
+    assert page.isComplete()
+
+
+def test_regenerate_and_pick_runs_again_with_the_viewer(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    page, _images = _preview_page(tmp_path, monkeypatch, AutoAcceptChoice.REVIEW)
+    script_values = ScriptValues()
+    page.script_values = script_values
+    runs: list[tuple[ScriptValues | None, bool]] = []
+    monkeypatch.setattr(
+        page,
+        "_execute_image_generation",
+        lambda script_values=None, re_sync=0: runs.append(
+            (script_values, page._review_this_run)
+        ),
+    )
+
+    page._generate_finished(0)
+
+    # the crop is kept, and the new run skips auto-accept
+    assert runs == [(script_values, True)]
+
+
+def test_the_review_run_asks_for_no_auto_accept(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    page = _images_page(tmp_path, monkeypatch)
+    monkeypatch.setattr(QueuedWorker, "start", lambda self: None)
+    asked: list[bool | None] = []
+    real_plan = images_module.plan_screenshots
+
+    def plan_spy(*args: object, auto_accept: bool | None = None, **kwargs: object):
+        asked.append(auto_accept)
+        return real_plan(*args, auto_accept=auto_accept, **kwargs)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(images_module, "plan_screenshots", plan_spy)
+
+    page._execute_image_generation()
+    page._regenerate_for_review()
+
+    assert asked == [None, False]
