@@ -1,5 +1,7 @@
 from pathlib import Path
+from typing import cast
 
+from pymediainfo import MediaInfo
 from PySide6.QtCore import Qt
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QDialog, QMessageBox
@@ -1159,3 +1161,47 @@ def test_the_page_prefills_the_same_tokens_core_produces(
         detect_series_choices(page.context, page.config.settings)
     )
     assert page.backend.override_tokens == expected
+
+
+def test_skipping_the_rename_keeps_every_episode_and_still_advances(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    folder = tmp_path / "Show Season 1"
+    folder.mkdir()
+    first, second = folder / "Show.S01E01.mkv", folder / "Show.S01E02.mkv"
+    for episode in (first, second):
+        episode.write_text("data")
+    page = _make_series_rename_page(
+        tmp_path,
+        monkeypatch,
+        episode_map={
+            first: {"season": 1, "episode": 1},
+            second: {"season": 1, "episode": 2},
+        },
+    )
+    page.context.media_input.input_path = folder
+    page.context.media_input.file_list_mediainfo = {
+        first: cast(MediaInfo, object()),
+        second: cast(MediaInfo, object()),
+    }
+    page.context.media_input.working_dir = tmp_path / "work"
+    page.skip_rename_checkbox.setChecked(True)
+
+    checked: list[list[str]] = []
+    monkeypatch.setattr(page, "_quality_validations", lambda: True)
+    monkeypatch.setattr(
+        "nfoforge.frontend.wizards.rename_encode_series.confirm_release_names",
+        lambda _parent, _config, _context, names: checked.append(list(names)) or True,
+    )
+
+    def _no_build(*args: object, **kwargs: object) -> None:
+        raise AssertionError("a skipped rename builds no targets")
+
+    monkeypatch.setattr(
+        "nfoforge.frontend.wizards.rename_encode_series.build_series_rename", _no_build
+    )
+
+    assert page.validatePage() is True
+    assert not page._rename_operation.is_running
+    assert first.is_file() and second.is_file()
+    assert checked == [["Show Season 1", "Show.S01E01", "Show.S01E02"]]

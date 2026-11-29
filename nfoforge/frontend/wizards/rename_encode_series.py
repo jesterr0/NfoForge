@@ -56,6 +56,7 @@ from nfoforge.core.rename.name_checks import series_release_names
 from nfoforge.core.rename.series import (
     SeriesNotMappedError,
     SeriesRenameError,
+    SeriesRenameTargets,
     build_series_rename,
     commit_series_rename,
     detect_episode_claims,
@@ -370,9 +371,19 @@ class RenameEncodeSeries(BaseWizardPage):
         group_box_layout.addWidget(self.pack_name_preview)
         group_box_layout.addWidget(self.options_scroll_area)
 
+        # one run's answer, never saved: renaming stays on in the settings
+        self.skip_rename_checkbox = QCheckBox(
+            "Skip renaming for this run (keep current names)", self
+        )
+        self.skip_rename_checkbox.setToolTip(
+            "Leave the episodes and folders on disk as they are. The choices "
+            "above still feed the release titles and the NFO."
+        )
+
         # Add all sections to main layout
         main_layout.addWidget(episode_list_group)
         main_layout.addWidget(options_group_box)
+        main_layout.addWidget(self.skip_rename_checkbox)
         main_layout.setAlignment(Qt.AlignmentFlag.AlignTop)
 
         # Set main scroll as the page layout
@@ -453,6 +464,7 @@ class RenameEncodeSeries(BaseWizardPage):
         self.quality_combo.setCurrentIndex(max(quality_idx, 0))
 
         self.release_group_entry.setText(choices.release_group)
+        self.skip_rename_checkbox.setChecked(False)
 
         # Initial call to update_generated_name populates the override token
         # grid (using the first mapped episode as a representative preview)
@@ -469,6 +481,17 @@ class RenameEncodeSeries(BaseWizardPage):
         if not self.context.media_input.file_list:
             QMessageBox.warning(self, "Error", "No episodes found to rename.")
             return False
+
+        if self.skip_rename_checkbox.isChecked():
+            # nothing moves, so the names that go out are the current ones
+            current_names = series_release_names(
+                self.context.media_input, SeriesRenameTargets()
+            )
+            if not self._quality_validations() or not confirm_release_names(
+                self, self.config, self.context, current_names
+            ):
+                return False
+            return self._complete_validation()
 
         if not self._name_validations() or not self._quality_validations():
             return False

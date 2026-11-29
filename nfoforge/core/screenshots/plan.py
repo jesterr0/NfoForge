@@ -10,6 +10,7 @@ page shows a crop dialog and an image viewer, a headless run uses
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import dataclass
 from enum import Enum, auto
 from pathlib import Path
@@ -375,12 +376,11 @@ def auto_select_screenshots(
 
     groups: list[list[Path]]
     if comparison:
-        by_number: dict[int, list[Path]] = {}
-        for image in candidates:
-            match = _PAIR_NUMBER.match(image.name)
-            if match:
-                by_number.setdefault(int(match.group(1)), []).append(image)
-        groups = [sorted(by_number[number]) for number in sorted(by_number)]
+        groups = [
+            group
+            for group in comparison_pairs(candidates)
+            if _PAIR_NUMBER.match(group[0].name)
+        ]
     else:
         groups = [[image] for image in candidates]
 
@@ -394,6 +394,23 @@ def auto_select_screenshots(
             image.rename(target)
             selected.append(target)
     return sorted(selected)
+
+
+def comparison_pairs(images: Iterable[Path]) -> list[list[Path]]:
+    """Group comparison images by their pair number, in pair order.
+
+    A name without a pair number (`01a_`, `01b_`) stays on its own, so nothing
+    passed in is dropped.
+    """
+    by_number: dict[int, list[Path]] = {}
+    unpaired: list[list[Path]] = []
+    for image in images:
+        match = _PAIR_NUMBER.match(image.name)
+        if match:
+            by_number.setdefault(int(match.group(1)), []).append(image)
+        else:
+            unpaired.append([image])
+    return [sorted(by_number[number]) for number in sorted(by_number)] + unpaired
 
 
 def evenly_spaced(total: int, count: int) -> list[int]:

@@ -402,3 +402,49 @@ def test_a_file_after_a_disc_gets_its_controls_back(
     assert page.region_combo.isHidden()
     assert page.output_group_box.title() == "Output"
     assert "region" not in page.backend.override_tokens
+
+
+def test_skipping_the_rename_keeps_the_file_and_still_advances(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    source = tmp_path / "old.mkv"
+    source.write_text("data")
+    page = _make_movie_rename_page(tmp_path, monkeypatch, source)
+    page.context.media_input.input_path = source
+    page.context.media_input.file_list_mediainfo = {source: cast(MediaInfo, object())}
+    page.context.media_input.working_dir = tmp_path / "work"
+    page._input_ext = ".mkv"
+    page.output_entry.setText("Movie.2020")
+    page.skip_rename_checkbox.setChecked(True)
+
+    checked: list[list[str]] = []
+    monkeypatch.setattr(page, "_quality_validations", lambda: True)
+    monkeypatch.setattr(
+        "nfoforge.frontend.wizards.rename_encode.confirm_release_names",
+        lambda _parent, _config, _context, names: checked.append(list(names)) or True,
+    )
+
+    def _no_preview(self: object) -> QDialog.DialogCode:
+        raise AssertionError("a skipped rename shows no preview")
+
+    monkeypatch.setattr(
+        "nfoforge.frontend.wizards.rename_encode.RenamePreviewDialog.exec", _no_preview
+    )
+
+    assert page.validatePage() is True
+    assert not page._rename_operation.is_running
+    assert source.is_file()
+    assert page.context.media_input.file_list == [source]
+    # the name rules judge what goes out: the name the file already has
+    assert checked == [["old"]]
+
+
+def test_skip_rename_is_cleared_for_each_run(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    page = _make_movie_rename_page(tmp_path, monkeypatch)
+    page.skip_rename_checkbox.setChecked(True)
+
+    page.initializePage()
+
+    assert not page.skip_rename_checkbox.isChecked()

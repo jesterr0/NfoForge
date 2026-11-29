@@ -1,10 +1,12 @@
 name: CI
 
 on:
+  # Pull requests (into dev or main) run CI. Pushing to a branch that already
+  # has an open pull request would run every job twice, so only main runs on
+  # push, to verify the merge result.
   push:
     branches:
       - main
-      - dev
   pull_request:
 
 permissions:
