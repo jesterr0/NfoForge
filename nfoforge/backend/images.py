@@ -1022,6 +1022,9 @@ class FrameForgeImageGeneration(ImageGeneration):
         generate_args.extend(["--sub-alignment", str(subtitle_alignment.value)])
 
         generate_args.extend(["--indexer", str(indexer)])
+        if frameforge_2:
+            # FrameForge otherwise prefers the VideoForge job's indexer for the source.
+            generate_args.extend(["--source-indexer", str(indexer)])
         if index_paths:
             generate_args.extend(
                 [

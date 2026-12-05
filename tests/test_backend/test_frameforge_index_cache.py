@@ -187,6 +187,8 @@ def test_frameforge_command_uses_existing_private_encode_index(
 
     encode_index = Path(command[command.index("--encode-index-path") + 1])
     assert result == 0
+    assert command[command.index("--indexer") + 1] == "lsmash"
+    assert "--source-indexer" not in command
     assert "--source-index-path" not in command
     assert encode_index.is_relative_to(tmp_path / "work" / "frameforge_indexes")
     assert not list(release_dir.glob("*.lwi"))
@@ -291,11 +293,10 @@ def test_fallback_cache_root_is_not_in_shared_temp(
     assert not fallback.is_relative_to(media_root)
 
 
-def test_frameforge_2_gets_no_index_path(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize("indexer", [Indexer.LSMASH, Indexer.FFMS2])
+def test_frameforge_2_uses_selected_indexer_for_both_inputs(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, indexer: Indexer
 ) -> None:
-    """FrameForge 2.0 caches indexes itself and reuses VideoForge's (next to the
-    source); an explicit --encode-index-path would be used instead of those."""
     from nfoforge.backend import images
 
     source, encode, release_dir = _media_pair(tmp_path)
@@ -327,7 +328,7 @@ def test_frameforge_2_gets_no_index_path(
         crop_values=None,
         advanced_resize=None,
         re_sync=0,
-        indexer=Indexer.LSMASH,
+        indexer=indexer,
         image_plugin=ImagePlugin.FPNG,
         frame_forge_path=tmp_path / "FrameForge.exe",
         ffmpeg_path=None,
@@ -338,6 +339,8 @@ def test_frameforge_2_gets_no_index_path(
 
     assert result == 0
     assert command[command.index("--progress") + 1] == "json"
+    assert command[command.index("--indexer") + 1] == str(indexer)
+    assert command[command.index("--source-indexer") + 1] == str(indexer)
     assert "--encode-index-path" not in command
     assert "--source-index-path" not in command
     assert not (tmp_path / "work" / "frameforge_indexes").exists()
