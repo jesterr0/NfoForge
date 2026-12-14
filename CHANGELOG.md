@@ -6,6 +6,12 @@
 
 - FrameForge 2 now uses the **Image Indexer** setting for both the source and the encode. With L-SMASH selected, FrameForge automatically reuses compatible `.lwi` indexes created by VideoForge's FrameForge plugin.
 
+## [Unreleased]
+
+### Added
+
+- Support for SpeedApp tracker.
+
 ## [1.4.4] - 2026-11-28
 
 ### Added
