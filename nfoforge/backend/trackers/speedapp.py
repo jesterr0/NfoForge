@@ -96,7 +96,8 @@ class SpeedApp:
         return scrub_secrets(text)
 
     def _expect(self, response: Response, *statuses: int) -> dict[str, Any]:
-        if response.status_code not in statuses:
+        status_code = response.status_code
+        if status_code not in statuses:
             try:
                 detail = self._detail(self._json(response))
             except TrackerError:
@@ -105,7 +106,8 @@ class SpeedApp:
             raise TrackerError(
                 f"SpeedApp rejected the request (HTTP {response.status_code}){suffix}",
                 status_code=response.status_code,
-                retryable=response.status_code == 429 or response.status_code >= 500,
+                retryable=status_code == 429
+                or (status_code is not None and status_code >= 500),
             )
         return self._json(response)
 
@@ -350,7 +352,10 @@ class SpeedApp:
             )
             if response.status_code != 200:
                 raise ValueError(f"HTTP {response.status_code}")
-            data = flatbencode.decode(response.content)
+            content = response.content
+            if content is None:
+                raise ValueError("response is missing torrent metadata")
+            data = flatbencode.decode(content)
             if not isinstance(data, dict):
                 raise ValueError("response is missing torrent metadata")
             info = data.get(b"info")
@@ -365,7 +370,7 @@ class SpeedApp:
                 dir=destination.parent, suffix=".part", delete=False
             ) as stream:
                 temporary_path = Path(stream.name)
-                stream.write(response.content)
+                stream.write(content)
             temporary_path.replace(destination)
         except (RequestException, ValueError, OSError) as error:
             raise TrackerError(
