@@ -44,6 +44,7 @@ Movies are supported, and series support is now available for standard TV episod
 - UTP
 - Yu-Scene
 - FearNoPeer
+- SpeedApp (personal API token with `torrent.upload` and `torrent.download`)
 
 <!-- prettier-ignore -->
 !!! info

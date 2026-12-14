@@ -75,10 +75,12 @@ async def check_dupes(
     trackers = list(trackers)
     names = [str(tracker) for tracker in trackers]
     try:
+        options = {"context": context} if TrackerSelection.SPEEDAPP in trackers else {}
         results = await backend.dupe_checks(
             processing_queue=trackers,
             media_input_payload=context.media_input,
             media_search_payload=context.media_search,
+            **options,
         )
     except Exception as error:
         reason = scrub_secrets(str(error)) or type(error).__name__

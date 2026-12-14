@@ -346,6 +346,18 @@ internal = false
 personal_release = false
 image_width = 500
 
+[tracker.speedapp]
+upload_enabled = true
+enabled = false
+comments = ""
+source = ""
+nfo_template = ""
+url_type = 1
+column_s = 1
+column_space = 1
+row_space = 0
+api_token = ""
+
 [torrent_client]
 
 [torrent_client.qbittorrent]

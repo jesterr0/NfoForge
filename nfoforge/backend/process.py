@@ -91,6 +91,7 @@ from nfoforge.backend.trackers.media_support import (
     supports_disc,
 )
 from nfoforge.backend.trackers.passthepopcorn import TwoFactorPrompt
+from nfoforge.backend.trackers.speedapp import SpeedApp
 from nfoforge.backend.trackers.title_render import normalise_title, render_tracker_title
 from nfoforge.backend.trackers.title_rules import TITLE_RULES, ReleaseProperties
 from nfoforge.backend.trackers.unit3d_base import Unit3dBaseSearch
@@ -117,6 +118,7 @@ from nfoforge.backend.utils.images import (
     get_parity_images,
     get_parity_images_to_str,
 )
+from nfoforge.backend.utils.media_info_utils import MinimalMediaInfo
 from nfoforge.backend.utils.token_utils import get_prompt_tokens
 from nfoforge.backend.utils.tvdb_episodes import season_episode_numbers
 from nfoforge.config.config import ConfigManager
@@ -317,6 +319,8 @@ class ProcessBackEnd:
         processing_queue: list[TrackerSelection],
         media_input_payload: MediaInputPayload,
         media_search_payload: MediaSearchPayload,
+        *,
+        context: ProcessingContext | None = None,
     ) -> dict[
         TrackerSelection, tuple[TrackerSelection, bool, list[TrackerSearchResult] | str]
     ]:
@@ -415,6 +419,8 @@ class ProcessBackEnd:
                 tasks.append(
                     self._dupe_yuscene(tracker_sel=tracker_sel, file_input=search_input)
                 )
+            elif tracker_sel is TrackerSelection.SPEEDAPP:
+                tasks.append(self._dupe_speedapp(search_input, release_info, context))
             elif tracker_sel is TrackerSelection.FEAR_NO_PEER:
                 tasks.append(
                     self._dupe_fearnopeer(
@@ -717,6 +723,32 @@ class ProcessBackEnd:
             file_input,
             YuSceneSearch,
             {"api_key": self.config.settings.trackers.yuscene.api_key},
+        )
+
+    async def _dupe_speedapp(
+        self,
+        search_input: Path,
+        release_info: SeriesReleaseInfo,
+        context: ProcessingContext | None,
+    ) -> tuple[TrackerSelection, bool, list[TrackerSearchResult] | str]:
+        tracker = TrackerSelection.SPEEDAPP
+        name = release_stem(search_input)
+        if context is not None:
+            name = (
+                self.resolve_tracker_title(
+                    tracker,
+                    self.generate_tracker_title(tracker, context, release_info),
+                    context.media_input.require_input_path(),
+                )
+                or name
+            )
+        client = self._speedapp_client()
+        return tracker, True, await asyncio.to_thread(client.check, name)
+
+    def _speedapp_client(self) -> SpeedApp:
+        return SpeedApp(
+            self.config.settings.trackers.speedapp.api_token,
+            self.config.settings.general.timeout,
         )
 
     async def _dupe_fearnopeer(
@@ -1476,11 +1508,17 @@ class ProcessBackEnd:
                         "<br /><span>Checking tracker availability and uploading "
                         "release</span>"
                     )
+                    speedapp = (
+                        self._speedapp_client()
+                        if cur_tracker is TrackerSelection.SPEEDAPP
+                        else None
+                    )
+                    speedapp_options = {"speedapp": speedapp} if speedapp else {}
                     execute_upload, skipped_upload = self._upload_tracker_with_retry(
                         tracker=cur_tracker,
                         torrent_path=torrent_path,
                         tracker_health_cache=tracker_health_cache,
-                        upload_request=lambda cur_tracker=cur_tracker, torrent_path=torrent_path, nfo=nfo, cur_tracker_title=cur_tracker_title, context=context, release_info=release_info: (
+                        upload_request=lambda cur_tracker=cur_tracker, torrent_path=torrent_path, nfo=nfo, cur_tracker_title=cur_tracker_title, context=context, release_info=release_info, speedapp_options=speedapp_options: (
                             self.upload(
                                 tracker=cur_tracker,
                                 torrent_file=torrent_path,
@@ -1488,6 +1526,7 @@ class ProcessBackEnd:
                                 tracker_title=cur_tracker_title,
                                 context=context,
                                 release_info=release_info,
+                                **speedapp_options,
                             )
                         ),
                         queued_status_update=queued_status_update,
@@ -2723,6 +2762,8 @@ class ProcessBackEnd:
         tracker_title: str,
         context: ProcessingContext,
         release_info: SeriesReleaseInfo,
+        *,
+        speedapp: SpeedApp | None = None,
     ) -> Path | bool | str | None:
         first_file = context.media_input.require_first_file()
         mediainfo_obj = context.media_input.require_mediainfo(first_file)
@@ -3157,6 +3198,19 @@ class ProcessBackEnd:
                 season_number=release_info.season,
                 episode_number=release_info.episode_start,
                 season_pack=release_info.is_pack,
+            )
+        elif tracker is TrackerSelection.SPEEDAPP:
+            client = speedapp or self._speedapp_client()
+            images = _usable_uploads(context.shared_data.uploaded_images.get(tracker))
+            return client.upload(
+                torrent_file,
+                name=tracker_title,
+                nfo=nfo,
+                media_info=MinimalMediaInfo(first_file).get_full_mi_str(),
+                media=media_search_obj,
+                screenshots=[
+                    image.url for _, image in sorted(images.items()) if image.url
+                ],
             )
         elif tracker is TrackerSelection.FEAR_NO_PEER:
             fearnopeer_payload = self.config.settings.trackers.fearnopeer
