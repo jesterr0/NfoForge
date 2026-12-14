@@ -113,6 +113,7 @@ _TRACKER_MAP = {
     TrackerSelection.SEEDPOOL: _basic_bbcode_formatting,
     TrackerSelection.UTOPIA: _basic_bbcode_formatting,
     TrackerSelection.YU_SCENE: _basic_bbcode_formatting,
+    TrackerSelection.SPEEDAPP: _basic_bbcode_formatting,
     TrackerSelection.FEAR_NO_PEER: _basic_bbcode_formatting,
 }
 

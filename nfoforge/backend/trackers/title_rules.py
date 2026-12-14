@@ -351,6 +351,7 @@ TITLE_RULES: Mapping[TrackerSelection, TrackerTitleEntry] = MappingProxyType(
         TrackerSelection.YU_SCENE: TrackerTitleEntry(
             normalisation=Normalisation(),
         ),
+        TrackerSelection.SPEEDAPP: TrackerTitleEntry(normalisation=Normalisation()),
         TrackerSelection.FEAR_NO_PEER: TrackerTitleEntry(
             normalisation=Normalisation(),
         ),

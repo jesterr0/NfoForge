@@ -84,6 +84,7 @@ from nfoforge.payloads.trackers import (
     ReelFlixInfo,
     SeedPoolInfo,
     ShareIslandInfo,
+    SpeedAppInfo,
     TorrentLeechInfo,
     UploadCXInfo,
     UTPInfo,
@@ -756,6 +757,19 @@ class TypedTomlOperations:
             fearnopeer_data["image_width"] = (
                 self.settings.trackers.fearnopeer.image_width
             )
+
+            speedapp_data = self._ensure_toml_table(tracker_data, "speedapp")
+            speedapp = self.settings.trackers.speedapp
+            speedapp_data["upload_enabled"] = speedapp.upload_enabled
+            speedapp_data["enabled"] = speedapp.enabled
+            speedapp_data["comments"] = speedapp.comments
+            speedapp_data["source"] = speedapp.source
+            speedapp_data["nfo_template"] = speedapp.nfo_template
+            speedapp_data["url_type"] = URLType(speedapp.url_type).value
+            speedapp_data["column_s"] = speedapp.column_s
+            speedapp_data["column_space"] = speedapp.column_space
+            speedapp_data["row_space"] = speedapp.row_space
+            speedapp_data["api_token"] = speedapp.api_token
 
             for tracker_key in (
                 "torrent_leech",
@@ -1646,6 +1660,20 @@ class TypedTomlOperations:
                 image_width=fearnopeer_tracker_data["image_width"],
             )
 
+            speedapp_data = tracker_data["speedapp"]
+            speedapp_tracker = SpeedAppInfo(
+                upload_enabled=speedapp_data["upload_enabled"],
+                enabled=speedapp_data["enabled"],
+                comments=speedapp_data["comments"],
+                source=speedapp_data["source"],
+                nfo_template=speedapp_data["nfo_template"],
+                url_type=URLType(speedapp_data["url_type"]),
+                column_s=speedapp_data["column_s"],
+                column_space=speedapp_data["column_space"],
+                row_space=speedapp_data["row_space"],
+                api_token=speedapp_data["api_token"],
+            )
+
             # torrent clients
             torrent_client_data = self._toml_mapping(toml_data, "torrent_client")
 
@@ -1855,6 +1883,7 @@ class TypedTomlOperations:
                     seedpool=seedpool_tracker,
                     utp=utp_tracker,
                     yuscene=yuscene_tracker,
+                    speedapp=speedapp_tracker,
                     fearnopeer=fearnopeer_tracker,
                 ),
                 torrent_clients=TorrentClientSettings(

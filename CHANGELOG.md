@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.4.6] - 2026-12-13
+
+### Added
+
+- Support for SpeedApp tracker.
+
 ## [1.4.5] - 2026-12-05
 
 ### Fixed

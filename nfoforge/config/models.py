@@ -50,6 +50,7 @@ from nfoforge.payloads.trackers import (
     ReelFlixInfo,
     SeedPoolInfo,
     ShareIslandInfo,
+    SpeedAppInfo,
     TorrentLeechInfo,
     TrackerInfo,
     UploadCXInfo,
@@ -148,6 +149,7 @@ class TrackerSettings:
     utp: UTPInfo
     yuscene: YuSceneInfo
     fearnopeer: FearNoPeerInfo
+    speedapp: SpeedAppInfo = field(default_factory=SpeedAppInfo)
 
     def by_selection(self) -> dict[TrackerSelection, TrackerInfo]:
         return {
@@ -167,6 +169,7 @@ class TrackerSettings:
             TrackerSelection.SEEDPOOL: self.seedpool,
             TrackerSelection.UTOPIA: self.utp,
             TrackerSelection.YU_SCENE: self.yuscene,
+            TrackerSelection.SPEEDAPP: self.speedapp,
             TrackerSelection.FEAR_NO_PEER: self.fearnopeer,
         }
 

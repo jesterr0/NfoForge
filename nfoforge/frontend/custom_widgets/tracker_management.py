@@ -1589,6 +1589,48 @@ class YuSceneEdit(TrackerEditBase):
             self.config.settings.trackers.yuscene.row_space = row_space
 
 
+class SpeedAppEdit(TrackerEditBase):
+    def __init__(self, config: ConfigManager, parent: QWidget | None = None) -> None:
+        super().__init__(config, parent)
+        self.common_layout.setRowVisible(self.announce_url, False)
+        self.api_token = MaskedQLineEdit(masked=True, parent=self)
+        token_label = QLabel("Personal API Token", self)
+        token_label.setToolTip("Requires torrent.upload and torrent.download scopes.")
+        self.add_pair_to_layout(token_label, self.api_token)
+        token_link = QLabel(
+            '<a href="https://speedapp.io/profile/api-tokens">Create a SpeedApp API token</a>',
+            self,
+        )
+        token_link.setOpenExternalLinks(True)
+        self.add_widget_to_layout(token_link)
+        self.add_screen_shot_settings()
+
+    def load_settings(self) -> None:
+        tracker = self.config.settings.trackers.speedapp
+        self.upload_enabled.setChecked(tracker.upload_enabled)
+        self.comments.setText(tracker.comments or "")
+        self.source.setText(tracker.source or "")
+        self.api_token.setText(tracker.api_token or "")
+        if self.screen_shot_settings:
+            self.screen_shot_settings.load_settings(
+                url_type=URLType(tracker.url_type),
+                columns=tracker.column_s,
+                col_space=tracker.column_space,
+                row_space=tracker.row_space,
+            )
+
+    def save_settings(self) -> None:
+        tracker = self.config.settings.trackers.speedapp
+        tracker.upload_enabled = self.upload_enabled.isChecked()
+        tracker.comments = self.comments.text().strip()
+        tracker.source = self.source.text().strip()
+        tracker.api_token = self.api_token.text().strip()
+        if self.screen_shot_settings:
+            tracker.column_s, tracker.column_space, tracker.row_space = (
+                self.screen_shot_settings.current_settings()
+            )
+
+
 class FearNoPeerEdit(TrackerEditBase):
     def __init__(self, config: ConfigManager, parent: QWidget | None = None) -> None:
         super().__init__(config, parent)

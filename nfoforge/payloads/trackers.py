@@ -25,6 +25,11 @@ class TrackerInfo:
 
 
 @dataclass(slots=True)
+class SpeedAppInfo(TrackerInfo):
+    api_token: str | None = None
+
+
+@dataclass(slots=True)
 class TorrentLeechInfo(TrackerInfo):
     username: str | None = None
     password: str | None = None

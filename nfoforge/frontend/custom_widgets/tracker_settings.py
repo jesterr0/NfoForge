@@ -36,6 +36,7 @@ from nfoforge.frontend.custom_widgets.tracker_management import (
     RFTrackerEdit,
     SeedPoolEdit,
     ShareIslandEdit,
+    SpeedAppEdit,
     TLTrackerEdit,
     TrackerEditBase,
     UploadCXEdit,
@@ -62,6 +63,7 @@ TRACKER_EDITOR_TYPES: Mapping[TrackerSelection, TrackerEditorType] = {
     TrackerSelection.SEEDPOOL: SeedPoolEdit,
     TrackerSelection.UTOPIA: UTPEdit,
     TrackerSelection.YU_SCENE: YuSceneEdit,
+    TrackerSelection.SPEEDAPP: SpeedAppEdit,
     TrackerSelection.FEAR_NO_PEER: FearNoPeerEdit,
 }
 

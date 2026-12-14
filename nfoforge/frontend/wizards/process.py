@@ -773,11 +773,17 @@ class ProcessPage(BaseWizardPage):
                 "<table style='border-collapse:collapse; margin-top:6px;'>"
             )
             for item in matches:
+                name = escape(item.name or "")
+                if item.url:
+                    name = (
+                        f'<a href="{escape(item.url)}" rel="noreferrer nofollow" '
+                        'style="color: #1976d2; text-decoration: underline; '
+                        f'font-weight: bold;">{name}</a>'
+                    )
                 duplicates += (
                     "<tr>"
                     "<td style='padding: 10px 4px; border-bottom: 1px solid #eee;'>"
-                    f'📄 <a href="{item.url}" rel="noreferrer nofollow" style="color: #1976d2; '
-                    f'text-decoration: underline; font-weight: bold;">{item.name}</a>'
+                    f"📄 {name}"
                     "</td>"
                     "</tr>"
                 )
@@ -788,7 +794,7 @@ class ProcessPage(BaseWizardPage):
                 "margin: 10px 0 16px 0; padding: 8px 10px;'>"
                 f"<b style='font-size: 1.08em;'>{tracker}</b>"
                 f"<br /><span style='color: red;'>Error: "
-                f"{result.errors.get(tracker, '')}</span>"
+                f"{escape(result.errors.get(tracker, ''))}</span>"
                 "</div>"
             )
 
