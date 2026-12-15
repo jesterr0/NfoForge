@@ -405,6 +405,7 @@ class ProcessPage(BaseWizardPage):
 
         self.processing_mode = UploadProcessMode.DUPE_CHECK
         self.dupe_worker: DupeWorker | None = None
+        self._dupe_tracker_data: dict[str, Any] | None = None
         self.process_worker: ProcessWorker | None = None
 
         # Per-run only, and deliberately not on the payload: this must never
@@ -687,6 +688,9 @@ class ProcessPage(BaseWizardPage):
         self.prepare_job_btn.setDisabled(True)
 
         if self.processing_mode is UploadProcessMode.DUPE_CHECK:
+            # kept so a clean check can go straight to upload without
+            # gathering again (which would repeat the overwrite prompt)
+            self._dupe_tracker_data = tracker_data
             self.dupe_worker = DupeWorker(
                 backend=self.backend,
                 processing_queue=[TrackerSelection(x) for x in tracker_data.keys()],
@@ -807,8 +811,27 @@ class ProcessPage(BaseWizardPage):
             )
 
         self.processing_mode = UploadProcessMode.UPLOAD
-        self._job_ended()
+        tracker_data, self._dupe_tracker_data = self._dupe_tracker_data, None
         GSigs().wizard_process_btn_change_txt.emit("Process (Generate and Upload)")
+
+        # a clean result: nothing found and no tracker left unverified
+        if (
+            total_dupes == 0
+            and not duplicates
+            and tracker_data
+            and self.config.settings.general.auto_upload_no_dupes
+        ):
+            self.dupe_worker = None
+            self._on_text_update(
+                "<br /><span>▶️ Auto upload is on, continuing to upload...</span>"
+                "<br /><br />"
+            )
+            # the UI stays disabled from the dupe pass; the process worker's
+            # own end re-enables it
+            self._start_process_worker(tracker_data, RunPhase.FULL)
+            return
+
+        self._job_ended()
 
     @Slot(str, str)
     def _on_dupes_failed(self, e: str, trace_back: str) -> None:

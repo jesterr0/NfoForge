@@ -167,6 +167,13 @@ class GeneralSettings(BaseSettings):
             "(titles are shown for review, NFOs can be edited)"
         )
 
+        self.auto_upload_no_dupes = QCheckBox("Auto Upload When No Dupes Found", self)
+        self.auto_upload_no_dupes.setToolTip(
+            "If enabled, a dupe check that finds nothing (and has no failed\n"
+            "trackers) goes straight into generating and uploading, without\n"
+            "a second press of Process"
+        )
+
         self.check_for_updates = QCheckBox("Check for Updates", self)
         self.check_for_updates.setToolTip(
             "Periodically checks GitHub for a newer NfoForge release and "
@@ -334,6 +341,7 @@ class GeneralSettings(BaseSettings):
         self.add_layout(create_form_layout(tmdb_api_key_lbl, self.tmdb_api_key_entry))
         self.add_widget(build_h_line((10, 1, 10, 1)))
         self.add_layout(create_form_layout(self.enable_prompt_overview))
+        self.add_layout(create_form_layout(self.auto_upload_no_dupes))
         self.add_layout(create_form_layout(self.check_for_updates))
         self.add_widget(build_h_line((10, 1, 10, 1)))
         self.add_layout(create_form_layout(log_level_lbl, self.log_level_combo))
@@ -368,6 +376,7 @@ class GeneralSettings(BaseSettings):
         )
         self.tmdb_api_key_entry.setText(self.config.settings.api_keys.tmdb_api_key)
         self.enable_prompt_overview.setChecked(payload.enable_prompt_overview)
+        self.auto_upload_no_dupes.setChecked(payload.auto_upload_no_dupes)
         self.check_for_updates.setChecked(payload.check_for_updates)
         self.load_combo_box(self.log_level_combo, LogLevel, payload.log_level)
         self.max_log_files_spinbox.setValue(payload.log_total)
@@ -722,6 +731,9 @@ class GeneralSettings(BaseSettings):
         self.config.settings.general.enable_prompt_overview = (
             self.enable_prompt_overview.isChecked()
         )
+        self.config.settings.general.auto_upload_no_dupes = (
+            self.auto_upload_no_dupes.isChecked()
+        )
         self.config.settings.general.check_for_updates = (
             self.check_for_updates.isChecked()
         )
@@ -758,7 +770,10 @@ class GeneralSettings(BaseSettings):
         self.tmdb_api_key_entry.clear()
         self.global_timeout_spinbox.setValue(self.config.defaults.general.timeout)
         self.enable_prompt_overview.setChecked(
-            self.config.settings.general.enable_prompt_overview
+            self.config.defaults.general.enable_prompt_overview
+        )
+        self.auto_upload_no_dupes.setChecked(
+            self.config.defaults.general.auto_upload_no_dupes
         )
         self.check_for_updates.setChecked(
             self.config.defaults.general.check_for_updates

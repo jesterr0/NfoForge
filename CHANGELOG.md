@@ -2,8 +2,13 @@
 
 ## [Unreleased]
 
+### Added
+
+- **Auto Upload When No Dupes Found** (Settings → General, off by default). When the dupe check finds nothing and every tracker was checked successfully, processing goes straight on to generating and uploading, so you don't have to press Process a second time. If any dupes are found or any tracker check fails, it still stops and waits for you.
+
 ### Fixed
 
+- Settings → General → **Reset** now restores **Prompt for Overview** to its default. It used to put back your current saved value, so the reset did nothing for that setting.
 - Image uploads (ImgBB, Pixhost and other aiohttp hosts) failing with `CERTIFICATE_VERIFY_FAILED: certificate has expired` on machines whose certificate store is out of date. TLS is now verified by the operating system (via `truststore`) for every connection, the same way the browser does.
 
 ## [1.4.6] - 2026-12-13
