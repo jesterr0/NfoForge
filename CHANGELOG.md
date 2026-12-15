@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased]
+
+### Fixed
+
+- Image uploads (ImgBB, Pixhost and other aiohttp hosts) failing with `CERTIFICATE_VERIFY_FAILED: certificate has expired` on machines whose certificate store is out of date. TLS is now verified by the operating system (via `truststore`) for every connection, the same way the browser does.
+
 ## [1.4.6] - 2026-12-13
 
 ### Added

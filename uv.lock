@@ -760,6 +760,7 @@ dependencies = [
     { name = "tomlkit" },
     { name = "torf" },
     { name = "transmission-rpc" },
+    { name = "truststore" },
     { name = "typing-extensions" },
     { name = "unidecode" },
     { name = "urllib3" },
@@ -846,6 +847,7 @@ requires-dist = [
     { name = "tomlkit", specifier = ">=0.15.2" },
     { name = "torf", specifier = ">=4.3.1" },
     { name = "transmission-rpc", specifier = ">=7.0.12" },
+    { name = "truststore", specifier = ">=0.10.4" },
     { name = "types-psutil", marker = "extra == 'dev'" },
     { name = "typing-extensions", specifier = ">=4.16.0" },
     { name = "unidecode", specifier = ">=1.4.0" },
@@ -1568,6 +1570,15 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/bb/9d/c4e24d5bd0a1166935ca146dfb99b7041e54a38a6eed600e6c9798e98f58/transmission_rpc-7.0.12.tar.gz", hash = "sha256:b65f195a26bf3db792f88ee93211929144321fbc3a4f018bf7029996304fcfa5", size = 26897, upload-time = "2026-08-09T14:37:41.519Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/80/9c/edc8ee0d9ab7a05f0cb334fc506ce3749ff869a8d41683108313096ce5ab/transmission_rpc-7.0.12-py3-none-any.whl", hash = "sha256:85e26b7ca13e1e102a695fe19f19f4236bd42bb4920b0edb9e35f6bb46bbe86e", size = 29103, upload-time = "2026-08-09T14:37:40.272Z" },
+]
+
+[[package]]
+name = "truststore"
+version = "0.10.5"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/ee/9f/c5201d42a484c061e528825fc8e2d565f5abd50a4ced6fb7d29c4ec99b2b/truststore-0.10.5.tar.gz", hash = "sha256:30d36967ccaded5cbb38d602c433f53600036c79d502f4533a49b60a03bbefcd", size = 28091, upload-time = "2026-10-12T22:27:31.808Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/51/e9/3a7820be2bb0fe53b6bc9c3be26d3d1158004e4c3ab953aa6840b955b1e9/truststore-0.10.5-py3-none-any.whl", hash = "sha256:9aaaedaefaf06d8b206278cf8b5012bc897f485a874503501e12d776df78951c", size = 19017, upload-time = "2026-10-12T22:27:30.377Z" },
 ]
 
 [[package]]

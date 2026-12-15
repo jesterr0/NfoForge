@@ -37,6 +37,7 @@ dependencies = [
     "tenacity>=9.2.1",
     "python-dotenv>=1.2.4",
     "typing-extensions>=4.16.0",
+    "truststore>=0.10.4",
 ]
 
 [project.optional-dependencies]

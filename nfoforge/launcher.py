@@ -44,10 +44,33 @@ def _report(message: str) -> None:
         ctypes.windll.user32.MessageBoxW(None, message, "NfoForge", 0x10)
 
 
+def _use_system_trust_store() -> None:
+    """Verify every TLS connection with the operating system's own verifier.
+
+    Python's `ssl` checks certificates with OpenSSL against whatever roots it
+    can read, and on Windows that is a snapshot of the certificate store.
+    Windows keeps that store current only when its own verifier asks for a
+    root it lacks, which a browser does and OpenSSL never will. A machine
+    whose store has gone stale therefore fails with "certificate has expired"
+    on hosts that open fine in its browser. `truststore` hands verification
+    to the OS (CryptoAPI, Security.framework, or OpenSSL with the system
+    store on Linux), so NfoForge trusts exactly what the browser does.
+
+    It works by replacing `ssl.SSLContext`, so it has to come before anything
+    that builds a context as it is imported -- aiohttp makes its default
+    contexts at import time. A context that disables verification or adds a
+    private CA (rTorrent's settings) keeps doing so.
+    """
+    import truststore
+
+    truststore.inject_into_ssl()
+
+
 def _start() -> None:
     # a multiprocessing child re-runs the executable; this is where it takes
     # over, before either interface starts
     freeze_support()
+    _use_system_trust_store()
     use_data_dir(data_dir_from_argv(sys.argv[1:]))
 
 
