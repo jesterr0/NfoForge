@@ -1,6 +1,6 @@
 [project]
 name = "NfoForge"
-version = "1.4.6"
+version = "1.4.7"
 description = "NFO generator and upload assistant"
 license = "GPL-3.0-or-later"
 readme = "README.md"
@@ -37,6 +37,7 @@ dependencies = [
     "tenacity>=9.2.1",
     "python-dotenv>=1.2.4",
     "typing-extensions>=4.16.0",
+    "truststore>=0.10.4",
 ]
 
 [project.optional-dependencies]

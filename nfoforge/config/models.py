@@ -115,6 +115,10 @@ class GeneralSettings:
     log_total: int
     working_dir: Path
     check_for_updates: bool
+    # Go straight from a clean dupe check into the upload instead of waiting
+    # for a second press of Process. Off by default: that press is the last
+    # chance to stop before a public upload.
+    auto_upload_no_dupes: bool = False
 
 
 @dataclass(slots=True)

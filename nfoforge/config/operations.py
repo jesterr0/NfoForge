@@ -243,6 +243,9 @@ class TypedTomlOperations:
             general_data["enable_prompt_overview"] = (
                 self.settings.general.enable_prompt_overview
             )
+            general_data["auto_upload_no_dupes"] = (
+                self.settings.general.auto_upload_no_dupes
+            )
             general_data["check_for_updates"] = self.settings.general.check_for_updates
             general_data["log_level"] = LogLevel(self.settings.general.log_level).value
             general_data["log_total"] = self.settings.general.log_total
@@ -1845,6 +1848,9 @@ class TypedTomlOperations:
                     timeout=int(general_data["timeout"]),
                     enable_prompt_overview=bool(general_data["enable_prompt_overview"]),
                     check_for_updates=bool(general_data["check_for_updates"]),
+                    auto_upload_no_dupes=bool(
+                        general_data.get("auto_upload_no_dupes", False)
+                    ),
                     log_level=LogLevel(general_data["log_level"]),
                     log_total=int(general_data["log_total"]),
                     working_dir=Path(general_data["working_dir"])
