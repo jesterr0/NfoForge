@@ -13,6 +13,7 @@ from __future__ import annotations
 from collections.abc import Iterable
 from dataclasses import dataclass
 from enum import Enum, auto
+import json
 from pathlib import Path
 import re
 from typing import TYPE_CHECKING
@@ -364,30 +365,115 @@ def auto_select_screenshots(
 
     Returns the selected images, sorted.
     """
+    groups = screenshot_groups(output_directory, comparison=comparison)
+    picks = auto_picks(len(groups), comparison=comparison, maximum=maximum)
+    return move_to_selected(output_directory, [groups[index] for index in picks])
+
+
+def screenshot_groups(output_directory: Path, *, comparison: bool) -> list[list[Path]]:
+    """The generated screenshots a selection is made from, in release order.
+
+    One group per choice: a comparison pair's source and encode frames are one
+    group, since they are never split; otherwise each image is its own.
+    """
     candidates = sorted((output_directory / COMPARISON_DIR_NAME).glob("*.png"))
+    if not comparison:
+        return [[image] for image in candidates]
+    return [
+        group
+        for group in comparison_pairs(candidates)
+        if _PAIR_NUMBER.match(group[0].name)
+    ]
+
+
+def auto_picks(total: int, *, comparison: bool, maximum: int) -> list[int]:
+    """Indices of the groups an automatic selection takes, out of `total`.
+
+    `maximum` counts images (0 means no limit), two per comparison pair.
+    """
+    size = 2 if comparison else 1
+    wanted = total if maximum <= 0 else min(total, maximum // size)
+    return evenly_spaced(total, wanted)
+
+
+def move_to_selected(
+    output_directory: Path, groups: Iterable[Iterable[Path]]
+) -> list[Path]:
+    """Move `groups` into the selected folder, as the desktop viewer does.
+
+    Returns the selected images, sorted.
+    """
     selected_dir = output_directory / SELECTED_DIR_NAME
     selected_dir.mkdir(parents=True, exist_ok=True)
-
-    groups: list[list[Path]]
-    if comparison:
-        groups = [
-            group
-            for group in comparison_pairs(candidates)
-            if _PAIR_NUMBER.match(group[0].name)
-        ]
-    else:
-        groups = [[image] for image in candidates]
-
-    size = 2 if comparison else 1
-    wanted = len(groups) if maximum <= 0 else min(len(groups), maximum // size)
-
     selected: list[Path] = []
-    for index in evenly_spaced(len(groups), wanted):
-        for image in groups[index]:
+    for group in groups:
+        for image in group:
             target = selected_dir / image.name
             image.rename(target)
             selected.append(target)
     return sorted(selected)
+
+
+def restore_candidates(output_directory: Path) -> None:
+    """Move anything already selected back among the candidates.
+
+    A selection that stopped part way (a move that failed, say) would
+    otherwise lose those images from the next selection.
+    """
+    selected_dir = output_directory / SELECTED_DIR_NAME
+    if not selected_dir.is_dir():
+        return
+    candidates = output_directory / COMPARISON_DIR_NAME
+    candidates.mkdir(parents=True, exist_ok=True)
+    for image in selected_dir.glob("*.png"):
+        image.rename(candidates / image.name)
+
+
+GENERATED_MARKER = ".nfoforge-generated.json"
+"""Written beside the images once a generation finishes: what it was asked for."""
+
+
+def _plan_fingerprint(plan: ScreenshotPlan) -> dict[str, object]:
+    return {
+        "mode": plan.mode.name,
+        "media": str(plan.media_file),
+        "source": str(plan.source_file) if plan.source_file else None,
+        "total": plan.total_images,
+        "trim": list(plan.trim),
+        "re_sync": plan.re_sync,
+        "auto_accept": plan.auto_accept,
+    }
+
+
+def forget_generated(plan: ScreenshotPlan) -> None:
+    """Drop the record of an earlier generation, before starting a new one."""
+    (plan.output_directory / GENERATED_MARKER).unlink(missing_ok=True)
+
+
+def mark_generated(plan: ScreenshotPlan) -> None:
+    """Record that `plan`'s images are complete, so a resumed run can reuse them."""
+    marker = plan.output_directory / GENERATED_MARKER
+    marker.write_text(json.dumps(_plan_fingerprint(plan)), encoding="utf-8")
+
+
+def already_generated(plan: ScreenshotPlan) -> bool:
+    """Whether `plan`'s images were generated before and are still there.
+
+    A run that stops at a question about its screenshots resumes in the same
+    stage. Generating again would replace the very images the question was
+    about (and that someone may have reviewed) with new ones nobody has seen.
+    """
+    marker = plan.output_directory / GENERATED_MARKER
+    try:
+        recorded = json.loads(marker.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    if recorded != _plan_fingerprint(plan):
+        return False
+    return any(
+        any((plan.output_directory / folder).glob("*.png"))
+        for folder in (COMPARISON_DIR_NAME, SELECTED_DIR_NAME)
+    )
 
 
 def comparison_pairs(images: Iterable[Path]) -> list[list[Path]]:

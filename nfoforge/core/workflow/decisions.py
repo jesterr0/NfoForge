@@ -44,7 +44,10 @@ class DecisionKind(StrEnum):
     MULTI_SEASON_PACK = "multi_season_pack"
     """A multi-season pack would be filed under one season on some trackers."""
     SCREENSHOTS = "screenshots"
-    """Continue without screenshots, or confirm the selection."""
+    """Use a comparison whose sync was not confirmed (`screenshots:sync`), or
+    go on with fewer screenshots than the profile needs (`screenshots:count`)."""
+    SCREENSHOT_PICK = "screenshot_pick"
+    """Which of the generated screenshots to use, from the review page."""
     PROMPT_TOKENS = "prompt_tokens"
     """Values for the `prompt_*` tokens an NFO template asks for."""
     OVERVIEW = "overview"

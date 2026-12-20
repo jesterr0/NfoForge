@@ -5,6 +5,17 @@
 ### Added
 
 - **FrameForge 3.0 support.** FrameForge 3.0 reads video with FFmpeg instead of VapourSynth, so there is nothing to install beside it and nothing is indexed. NfoForge hands it the FFmpeg and FFprobe set in Settings → Dependencies.
+- **Command line: comparison screenshots.** `--source FILE` (and optionally `--script FILE`) makes the screenshots source/encode comparisons. Until now the command line could only generate plain screenshots.
+- **Command line: review screenshots.** `--review-screenshots` writes a `review.html` page beside the images, where you pick which to use (with a full-size viewer that flips between source and encode), then answer the waiting job with the numbers, or `auto`. Presets can set `review_screenshots`.
+
+### Changed
+
+- **Command line:** the two screenshot questions now have their own ids, `screenshots:sync` and `screenshots:count`, so answering one no longer answers the other. A job waiting on the old `screenshots` id asks again under the new one when resumed.
+- **Command line:** a screenshot count below the profile's minimum is raised to the minimum, instead of always ending at the "not enough screenshots" question.
+
+### Fixed
+
+- **Command line:** resuming a job that stopped at a screenshot question no longer generates the screenshots again. It used to replace the images the question was about, so the comparison whose sync you had checked was not the one uploaded.
 
 ### Removed
 

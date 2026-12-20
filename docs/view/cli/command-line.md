@@ -90,6 +90,9 @@ Before any work starts, the run checks everything it can without reading the rel
 | `--token NAME=VALUE` | Answer an NFO template's prompt token (repeatable) |
 | `--screenshots N` / `--screenshot-dir DIR` / `--no-screenshots` | Generate N, use existing images, or none |
 | `--image-host NAME` | Upload every tracker's screenshots here, e.g. `Pixhost` (`Disabled` for none) |
+| `--source FILE` | The source the release was encoded from: screenshots become source/encode comparisons |
+| `--script FILE` | The encode's script, for the comparison's crop and resize (needs `--source`) |
+| `--review-screenshots` | Pick the screenshots from a review page instead of automatically |
 | `--skip-dupe-check` | Upload without checking the trackers for duplicates |
 | `--no-inject` | Do not hand the torrent to any torrent client |
 | `--dry-run` | Work everything out and report it; rename, generate and upload nothing |
@@ -97,7 +100,21 @@ Before any work starts, the run checks everything it can without reading the rel
 
 Without `--image-host`, each tracker uses the image host it last used in the desktop app. A tracker with none uploads no screenshots, and the run says so.
 
-Screenshots are generated as the desktop app would, then chosen automatically: evenly spaced frames, up to the profile's maximum, with each source/encode comparison pair kept together.
+Screenshots are generated as the desktop app would, then chosen automatically: evenly spaced frames, up to the profile's maximum, with each source/encode comparison pair kept together. If the profile's screenshot count (or `--screenshots N`) is below its minimum, the minimum is generated instead.
+
+With `--source`, the screenshots are comparisons of the release's first file against that source, using the desktop app's comparison mode setting (an advanced comparison needs FrameForge). FrameForge checks the sync; if it cannot confirm it, the run asks (`screenshots:sync`) and points at the sync images. A full disc is never compared.
+
+### Reviewing screenshots
+
+`--review-screenshots` generates the profile's full screenshot count, writes `review.html` next to the images, and asks which to use (`screenshot_pick`). The page shows every candidate, numbered, with the automatic selection ticked. Click one to view it full size: the arrow keys move, Space flips between source and encode, `P` picks it. The page shows the answer to give: the numbers picked (`2,5,7`, `1-4`), or `auto` for the automatic selection.
+
+```bash
+nfoforge upload PATH --trackers AITHER --source SOURCE.mkv --review-screenshots --mode safe
+# open the review.html the run names (the folder can be copied elsewhere), then:
+nfoforge jobs answer 4fHb2 2,5,7,9
+```
+
+The page links its images by relative path, so on a headless server you can copy the `images` folder to another computer and open it there. A resumed job reuses the images it generated before it stopped, so the ones you reviewed are the ones uploaded. An unattended run with `--review-screenshots` is refused before it starts, unless `--answer screenshot_pick=...` is given.
 
 ## Questions
 
@@ -151,7 +168,7 @@ token_overrides = { edition = "Directors Cut" }
 nfoforge upload PATH --preset bhd-encode
 ```
 
-An option given on the command line wins over the preset, and the preset wins over the profile. Token tables merge. A preset can set `trackers`, `image_host`, `screenshot_count`, `no_screenshots`, `rename`, `filename_token`, `mode`, `skip_dupe_check`, `no_inject`, `token_overrides` and `prompt_tokens`. A misspelled key stops the profile from loading, naming it.
+An option given on the command line wins over the preset, and the preset wins over the profile. Token tables merge. A preset can set `trackers`, `image_host`, `screenshot_count`, `no_screenshots`, `review_screenshots`, `rename`, `filename_token`, `mode`, `skip_dupe_check`, `no_inject`, `token_overrides` and `prompt_tokens`. A misspelled key stops the profile from loading, naming it.
 
 ## Searching
 

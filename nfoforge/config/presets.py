@@ -34,6 +34,7 @@ class RunPreset:
     """An image host by name, e.g. "Pixhost", or "Disabled" for none."""
     screenshot_count: int | None = None
     no_screenshots: bool | None = None
+    review_screenshots: bool | None = None
     rename: bool | None = None
     filename_token: str | None = None
     mode: AutomationMode | None = None
@@ -45,7 +46,13 @@ class RunPreset:
 
 _STRINGS = {"image_host", "filename_token"}
 _INTS = {"screenshot_count"}
-_BOOLS = {"no_screenshots", "rename", "skip_dupe_check", "no_inject"}
+_BOOLS = {
+    "no_screenshots",
+    "review_screenshots",
+    "rename",
+    "skip_dupe_check",
+    "no_inject",
+}
 _TABLES = {"token_overrides", "prompt_tokens"}
 
 

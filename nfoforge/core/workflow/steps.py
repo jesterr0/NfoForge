@@ -83,11 +83,24 @@ from nfoforge.core.rename.series import (
 from nfoforge.core.screenshots.plan import (
     SYNC_DIR_NAME,
     CropSource,
-    auto_select_screenshots,
+    ScreenshotPlan,
+    already_generated,
+    auto_picks,
+    forget_generated,
     generate_screenshots,
+    mark_generated,
+    move_to_selected,
     plan_screenshots,
     resolve_crop,
+    restore_candidates,
+    screenshot_groups,
     sync_confirmed,
+)
+from nfoforge.core.screenshots.review import (
+    AUTO,
+    parse_picks,
+    pick_problem,
+    write_review_page,
 )
 from nfoforge.core.series.match import EpisodeMatcher, parsed_file_summary
 from nfoforge.core.trackers.image_hosts import default_image_hosts
@@ -113,6 +126,7 @@ from nfoforge.enums.media_type import MediaType
 from nfoforge.enums.series import EpisodeFormat
 from nfoforge.enums.tracker_selection import TrackerSelection
 from nfoforge.enums.upload_process import RunPhase
+from nfoforge.packages.custom_types import ComparisonPair
 from nfoforge.payloads.series import (
     build_series_release_info,
     describe_missing_upload_fields,
@@ -265,6 +279,33 @@ def collect_input(
     return files, None
 
 
+def comparison_pair(
+    request: ReleaseRequest, files: Sequence[Path], disc: Disc | None
+) -> ComparisonPair | None:
+    """The source/encode pair the request's `--source` describes, if it has one.
+
+    The encode is the release's first file: for a pack, the episode the
+    source belongs to is expected to sort first.
+    """
+    source, script = request.comparison_source, request.comparison_script
+    if source is None:
+        if script is not None:
+            raise WorkflowError("--script needs --source: it crops a comparison")
+        return None
+    if disc is not None:
+        raise WorkflowError("A full disc is never compared against a source")
+    source = source.expanduser()
+    if not source.is_file():
+        raise WorkflowError(f"Comparison source does not exist: {source}")
+    if script is not None:
+        script = script.expanduser()
+        if not script.is_file():
+            raise WorkflowError(f"Comparison script does not exist: {script}")
+    if not files:
+        raise WorkflowError("There is no file to compare against the source")
+    return ComparisonPair(source=source, media=files[0], script=script)
+
+
 def read_input(run: Run) -> None:
     media_input = run.context.media_input
     input_path = run.request.path.expanduser()
@@ -292,9 +333,20 @@ def read_input(run: Run) -> None:
         run.settings.general.working_dir
     ) / generate_unique_date_name(input_path.stem)
 
+    pair = comparison_pair(run.request, files, disc)
+    media_input.comparison_pair = pair
+    # the source is read too (screenshots need its MediaInfo), but it is not
+    # part of the release
+    to_read = list(files)
+    if pair is not None:
+        if len(files) > 1:
+            run.log(f"Comparing {pair.media.name} against {pair.source.name}")
+        if pair.source not in to_read:
+            to_read.append(pair.source)
+
     run.log(f"Reading {len(files)} file(s) from {input_path}")
     parsed, failures = MediaInputBackEnd(_FileProgressSignal(run)).get_media_info_files(
-        files
+        to_read
     )
     if failures:
         # the input page refuses too: a file MediaInfo cannot read cannot be
@@ -761,56 +813,167 @@ def screenshots(run: Run) -> None:
         return
 
     settings = run.settings
+    shots = settings.screenshots
+    review = run.request.review_screenshots
     source, script_values = resolve_crop(run.context, settings)
     if source is CropSource.MANUAL:
         run.log(
-            "Manual cropping needs the desktop app; generating without a crop",
+            "Manual cropping needs the desktop app; generating without a crop "
+            "(pass --script to crop from the encode's script)",
             LogLevel.WARNING,
         )
-    # No viewer here: an advanced comparison is always picked for use as is, and
-    # its sync must be confirmed (below).
+    # No viewer here: an advanced comparison is checked for sync by FrameForge
+    # (below), and the images are chosen automatically or from the review page.
     plan = plan_screenshots(
         run.context, settings, script_values=script_values, auto_accept=True
     )
+    if review:
+        # a reviewer needs more to choose from than will be used
+        plan = replace(plan, total_images=max(plan.total_images, shots.count))
     if run.request.screenshot_count:
         plan = replace(plan, total_images=run.request.screenshot_count)
+    plan = _meet_minimum(run, plan)
     if run.request.dry_run:
         run.log(f"Would generate {plan.total_images} screenshot(s) ({plan.mode})")
         return
 
-    run.log(f"Generating {plan.total_images} screenshot(s) ({plan.mode})")
-    code = generate_screenshots(plan, run.images_backend, _ProgressSignal(run))
-    if code != 0:
-        raise WorkflowError(f"Screenshot generation failed ({code})")
+    if already_generated(plan):
+        # resumed after a question about these very images: keep them
+        run.log("Using the screenshots generated before the run stopped")
+        restore_candidates(plan.output_directory)
+    else:
+        forget_generated(plan)
+        run.log(f"Generating {plan.total_images} screenshot(s) ({plan.mode})")
+        code = generate_screenshots(plan, run.images_backend, _ProgressSignal(run))
+        if code != 0:
+            raise WorkflowError(f"Screenshot generation failed ({code})")
+        mark_generated(plan)
 
-    if sync_confirmed(plan) is False and not run.decide(
-        Decision(
-            DecisionKind.SCREENSHOTS,
-            "FrameForge could not confirm that the source and encode are in sync; "
-            "check the images in "
-            f"{plan.output_directory / SYNC_DIR_NAME}. Use the comparison anyway?",
-        )
-    ):
-        raise WorkflowError("Comparison sync not confirmed")
-
-    shots = settings.screenshots
-    images = auto_select_screenshots(
-        plan.output_directory,
-        comparison=plan.is_comparison,
-        maximum=shots.max_required_selected,
+    comparison = plan.is_comparison
+    groups = screenshot_groups(plan.output_directory, comparison=comparison)
+    automatic = auto_picks(
+        len(groups), comparison=comparison, maximum=shots.max_required_selected
     )
-    if shots.min_required_selected and len(images) < shots.min_required_selected:
+    unsynced = sync_confirmed(plan) is False
+    page = (
+        write_review_page(
+            plan.output_directory,
+            groups,
+            comparison=comparison,
+            automatic=automatic,
+            minimum=shots.min_required_selected,
+            maximum=shots.max_required_selected,
+            title=run.context.media_input.require_first_file().name,
+            sync_images=(
+                sorted((plan.output_directory / SYNC_DIR_NAME).rglob("*.png"))
+                if unsynced
+                else ()
+            ),
+            labels=(shots.comparison_source_name, shots.comparison_encode_name),
+        )
+        if review
+        else None
+    )
+
+    if unsynced:
+        where = page or plan.output_directory / SYNC_DIR_NAME
         if not run.decide(
             Decision(
                 DecisionKind.SCREENSHOTS,
-                f"Only {len(images)} screenshot(s) were produced; this profile "
-                f"requires {shots.min_required_selected}. Continue anyway?",
+                "FrameForge could not confirm that the source and encode are in "
+                f"sync; check the images in {where}. Use the comparison anyway?",
+                subject="sync",
+                hint="check the images, then pass --answer screenshots:sync=yes",
+                context={"images": str(where)},
+            )
+        ):
+            raise WorkflowError("Comparison sync not confirmed")
+
+    picks = automatic
+    if page is not None:
+        picks = _reviewed_picks(run, page, groups, automatic, comparison)
+
+    size = 2 if comparison else 1
+    minimum = shots.min_required_selected
+    if minimum and len(picks) * size < minimum:
+        if not run.decide(
+            Decision(
+                DecisionKind.SCREENSHOTS,
+                f"Only {len(picks) * size} screenshot(s) were produced; this "
+                f"profile requires {minimum}. Continue anyway?",
+                subject="count",
+                hint="pass --answer screenshots:count=yes",
             )
         ):
             raise WorkflowError("Not enough screenshots")
+
+    images = move_to_selected(plan.output_directory, [groups[i] for i in picks])
     shared.loaded_images = images
     shared.generated_images = True
-    shared.is_comparison_images = plan.is_comparison
+    shared.is_comparison_images = comparison
+
+
+def _meet_minimum(run: Run, plan: ScreenshotPlan) -> ScreenshotPlan:
+    """`plan`, generating at least as many images as the profile requires.
+
+    A count below the minimum could only ever end at the "not enough
+    screenshots" question, so it is raised rather than asked about.
+    """
+    minimum = run.settings.screenshots.min_required_selected
+    size = 2 if plan.is_comparison else 1
+    needed = -(-minimum // size) if minimum else 0
+    if plan.total_images >= needed:
+        return plan
+    run.log(
+        f"Generating {needed} rather than {plan.total_images}: this profile needs "
+        f"at least {minimum} screenshot image(s)",
+        LogLevel.WARNING,
+    )
+    return replace(plan, total_images=needed)
+
+
+def _reviewed_picks(
+    run: Run,
+    page: Path,
+    groups: list[list[Path]],
+    automatic: list[int],
+    comparison: bool,
+) -> list[int]:
+    """The groups a person picked on the review page (0-based)."""
+    shots = run.settings.screenshots
+    answer = run.decide(
+        Decision(
+            DecisionKind.SCREENSHOT_PICK,
+            f"Pick the screenshots to use from {page}: their numbers (e.g. "
+            f"1,4,7), or auto for the {len(automatic)} ticked there.",
+            default=AUTO,
+            hint="pass --answer screenshot_pick=1,4,7 (or auto)",
+            context={
+                "review_page": str(page),
+                "candidates": len(groups),
+                "automatic": [index + 1 for index in automatic],
+                "comparison": comparison,
+                "minimum": shots.min_required_selected,
+                "maximum": shots.max_required_selected,
+            },
+        )
+    )
+    resume = "; resume the job with --answer screenshot_pick=NUMBERS once fixed"
+    try:
+        picks = parse_picks(answer, len(groups))
+    except ValueError as error:
+        raise WorkflowError(f"{error}{resume}") from error
+    if picks is None:
+        return automatic
+    problem = pick_problem(
+        len(picks),
+        comparison=comparison,
+        minimum=shots.min_required_selected,
+        maximum=shots.max_required_selected,
+    )
+    if problem:
+        raise WorkflowError(f"{problem}{resume}")
+    return picks
 
 
 # --------------------------------------------------------------------------

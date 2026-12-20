@@ -16,6 +16,7 @@ import re
 import sys
 from typing import Any, TextIO
 
+from nfoforge.core.screenshots.review import AUTO, parse_picks, pick_problem
 from nfoforge.core.workflow.decisions import DECLINED, Decision, DecisionKind
 from nfoforge.core.workflow.events import (
     Event,
@@ -158,6 +159,8 @@ class TerminalPrompter:
             return self._values(decision.context.get("tokens", []), "{}: ")
         if kind is DecisionKind.EPISODE_MAPPING:
             return self._episodes(decision.context.get("files", []))
+        if kind is DecisionKind.SCREENSHOT_PICK:
+            return self._picks(decision.context)
         answer = self._read("> ")
         return DECLINED if answer is None else answer
 
@@ -210,6 +213,31 @@ class TerminalPrompter:
                 return DECLINED
             values[name] = answer
         return values
+
+    def _picks(self, context: dict[str, Any]) -> Any:
+        total = int(context.get("candidates", 0))
+        comparison = bool(context.get("comparison"))
+        while True:
+            answer = self._read(f"Numbers 1-{total} (Enter for auto): ")
+            if answer is None:
+                return DECLINED
+            try:
+                picks = parse_picks(answer, total)
+            except ValueError as error:
+                self._say(str(error))
+                continue
+            if picks is None:
+                return AUTO
+            problem = pick_problem(
+                len(picks),
+                comparison=comparison,
+                minimum=int(context.get("minimum") or 0),
+                maximum=int(context.get("maximum") or 0),
+            )
+            if problem:
+                self._say(problem)
+                continue
+            return ",".join(str(index + 1) for index in picks)
 
     def _episodes(self, files: list[str]) -> Any:
         self._say("Give each file's season and episode, e.g. S01E02 or 1 2.")

@@ -379,3 +379,32 @@ def test_missing_saved_folder_is_refused_before_any_work(
     assert "--data-dir PATH" in err.getvalue()
     assert str(missing) in err.getvalue()
     assert not missing.exists()
+
+
+def test_the_prompter_takes_screenshot_picks_within_the_limits() -> None:
+    pick = Decision(
+        DecisionKind.SCREENSHOT_PICK,
+        "Pick",
+        context={"candidates": 6, "comparison": True, "minimum": 4, "maximum": 8},
+    )
+    assert _ask(pick, "\n") == "auto"
+    assert _ask(pick, "9\n1\n1-5\n5,2\n") == "2,5"  # off the end, too few, too many
+    assert _ask(pick, "") is DECLINED
+
+
+def test_comparison_and_review_arguments() -> None:
+    args = build_parser().parse_args(
+        [
+            "upload",
+            "x.mkv",
+            "--source",
+            "src.mkv",
+            "--script",
+            "enc.vpy",
+            "--review-screenshots",
+        ]
+    )
+
+    assert args.comparison_source == Path("src.mkv")
+    assert args.comparison_script == Path("enc.vpy")
+    assert args.review_screenshots is True

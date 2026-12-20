@@ -179,6 +179,28 @@ def build_parser() -> argparse.ArgumentParser:
     shots.add_argument(
         "--image-host", metavar="NAME", help='e.g. "Pixhost", or "Disabled".'
     )
+    shots.add_argument(
+        "--source",
+        type=Path,
+        metavar="FILE",
+        dest="comparison_source",
+        help="The source the release was encoded from: screenshots become "
+        "source/encode comparisons.",
+    )
+    shots.add_argument(
+        "--script",
+        type=Path,
+        metavar="FILE",
+        dest="comparison_script",
+        help="The encode's script, for the comparison's crop and resize.",
+    )
+    shots.add_argument(
+        "--review-screenshots",
+        action="store_true",
+        default=None,
+        help="Pick the screenshots from a review page (review.html beside "
+        "them) instead of automatically.",
+    )
     safety = upload.add_argument_group("safety")
     safety.add_argument("--skip-dupe-check", action="store_true", default=None)
     safety.add_argument("--no-inject", action="store_true", default=None)
@@ -366,6 +388,9 @@ def cmd_upload(
         "screenshot_dir": args.screenshot_dir,
         "no_screenshots": args.no_screenshots,
         "image_host": args.image_host,
+        "comparison_source": args.comparison_source,
+        "comparison_script": args.comparison_script,
+        "review_screenshots": args.review_screenshots,
         "skip_dupe_check": args.skip_dupe_check,
         "no_inject": args.no_inject,
         "dry_run": args.dry_run or None,
