@@ -250,3 +250,49 @@ def test_a_comparison_source_is_paired_and_saved(
     pair = load_job(result.job_path).context["media_input"]["comparison_pair"]
     assert Path(pair["source"]) == source
     assert Path(pair["media"]) == movie
+
+
+def test_an_interactive_dry_run_generates_screenshots_to_review(
+    shots_config: ConfigManager,
+    movie: Path,  # noqa: F811
+) -> None:
+    images = FakeImages()
+    asked: list[str] = []
+    workflow = _workflow(shots_config, images)
+    workflow.ask = lambda decision: asked.append(decision.id) or "2,5"
+
+    result = workflow.start(
+        _shots_request(
+            movie,
+            mode=AutomationMode.INTERACTIVE,
+            review_screenshots=True,
+            dry_run=True,
+        )
+    )
+
+    assert result.state is JobState.COMPLETE, result.error
+    assert images.calls == 1
+    assert "screenshot_pick" in asked
+    assert result.job_path is None
+
+
+@pytest.mark.parametrize(
+    ("mode", "review"),
+    [(AutomationMode.INTERACTIVE, False), (AutomationMode.SAFE, True)],
+)
+def test_other_dry_runs_generate_no_screenshots(
+    shots_config: ConfigManager,
+    movie: Path,  # noqa: F811
+    mode: AutomationMode,
+    review: bool,
+) -> None:
+    images = FakeImages()
+    workflow = _workflow(shots_config, images)
+    workflow.ask = lambda _decision: True
+
+    result = workflow.start(
+        _shots_request(movie, mode=mode, review_screenshots=review, dry_run=True)
+    )
+
+    assert result.state is JobState.COMPLETE, result.error
+    assert images.calls == 0

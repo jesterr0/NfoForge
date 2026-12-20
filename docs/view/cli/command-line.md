@@ -117,6 +117,8 @@ nfoforge jobs answer 4fHb2 2,5,7,9
 
 The page links its images by relative path, so on a headless server you can copy the `images` folder to another computer and open it there. A resumed job reuses the images it generated before it stopped, so the ones you reviewed are the ones uploaded. An unattended run with `--review-screenshots` is refused before it starts, unless `--answer screenshot_pick=...` is given.
 
+A dry run generates no screenshots, except an interactive one with `--review-screenshots`: it generates them and asks for the pick, so the review can be tried out. It still stops before anything, images included, is uploaded.
+
 ### Input plugins
 
 A profile can hand its input to a plugin: the **Wizard input** plugin in Settings → Plugins, which in the desktop app replaces the input page. On the command line the plugin's input preparer does that page's work instead: it reads PATH its own way, asks what it needs to know as [questions](#questions), and gathers the release's files. Its questions have ids starting `plugin:`, e.g. `plugin:myplugin:version`, and are answered like any other.

@@ -126,6 +126,7 @@ from nfoforge.core.workflow.events import EventSink, LogLevel, LogLine, Progress
 from nfoforge.core.workflow.request import ReleaseRequest
 from nfoforge.core.workflow.stages import Stage
 from nfoforge.core.workflow.upload import check_dupes, dupe_decision, run_tracker_data
+from nfoforge.enums.automation import AutomationMode
 from nfoforge.enums.media_type import MediaType
 from nfoforge.enums.series import EpisodeFormat
 from nfoforge.enums.tracker_selection import TrackerSelection
@@ -954,7 +955,12 @@ def screenshots(run: Run) -> None:
     if run.request.screenshot_count:
         plan = replace(plan, total_images=run.request.screenshot_count)
     plan = _meet_minimum(run, plan)
-    if run.request.dry_run:
+    # Reviewing needs real images, so an interactive dry run that asks to
+    # review generates them; they are still never uploaded. A safe-mode dry
+    # run could only stop at the pick with no job to answer it in.
+    if run.request.dry_run and not (
+        review and run.request.mode is AutomationMode.INTERACTIVE
+    ):
         run.log(f"Would generate {plan.total_images} screenshot(s) ({plan.mode})")
         return
 
