@@ -1072,6 +1072,9 @@ def _reviewed_picks(
             context={
                 "review_page": str(page),
                 "candidates": len(groups),
+                # each candidate's image files, so an interface can show them
+                # without reading the page
+                "images": [[str(image) for image in group] for group in groups],
                 "automatic": [index + 1 for index in automatic],
                 "comparison": comparison,
                 "minimum": shots.min_required_selected,

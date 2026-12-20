@@ -137,6 +137,25 @@ Some calls are left to a person: which search result is the release, whether to 
 
 With no terminal -- a pipe, cron, `--no-input` -- an interactive run is treated as unattended.
 
+### The full-screen interface
+
+At a terminal, an interactive run opens a full-screen view: the stages, the progress and the log, with each question asked as a form when it comes up. It works over SSH, inside tmux or screen, and in an 80x24 terminal.
+
+| Question | Keys |
+| --- | --- |
+| yes/no | `Y` or `N`, or the buttons |
+| one choice | the arrow keys, then Enter |
+| several choices | Space ticks, Enter is done |
+| a value, fields | Enter moves to the next field, and is done on the last |
+| a value per row | a picker per row (type to search it), Ctrl+S is done |
+| screenshots | the arrow keys move, Space picks, `A` goes back to the automatic picks, `O` opens the review page, Enter is done |
+
+Ctrl+Q stops the run at the question on screen, as declining at a prompt does. While the run is working, Ctrl+Q stops it at its next question; a second Ctrl+Q leaves straight away. When the run ends the screen stays, so the log can be read, until Enter closes it. The warnings and errors are then printed again in the terminal, followed by how the run ended.
+
+Screenshot previews are drawn as well as the terminal can: real pixels in terminals with the kitty graphics protocol or sixel (kitty, WezTerm, iTerm2, Windows Terminal), coloured blocks elsewhere (PuTTY, most tmux setups). Enough to tell frames apart, not to judge an encode: for that, open the review page (`O` opens it on a desktop; over SSH it shows the page's path).
+
+`--plain` asks line by line instead, as does a source install without the `tui` extra (`uv sync --extra tui`; the release includes it).
+
 A search result is taken without asking when it is the clear best title-and-year match. It is asked about when no result is a confident match, when two results share a title and year (a remake), or when the title was read only from folder names.
 
 Answer questions in advance with `--answer`, using the question's id, which every stop reports:
@@ -165,6 +184,7 @@ A safe-mode run that stops is kept as a job, with everything done so far:
 nfoforge jobs list --waiting
 nfoforge jobs show 4fHb2          # what it is waiting on
 nfoforge jobs answer 4fHb2 603    # answer it and carry on
+nfoforge jobs answer 4fHb2        # at a terminal: ask it in the full-screen interface, then carry on
 ```
 
 An unattended run that stops at a question is kept too, as a failed job holding the question, so `jobs answer` works on it the same way.

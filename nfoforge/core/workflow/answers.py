@@ -20,7 +20,9 @@ What each shape reads from a decision:
   map to nothing, None) and `context["row_labels"]`. Takes a dict of row to
   option.
 - `IMAGES`: `context["candidates"]`, and `minimum`, `maximum`, `comparison` as
-  the review page sets them. Takes numbers, 1-based, or `auto`.
+  the review page sets them; `images`, each candidate's files, and `automatic`,
+  the numbers taken by `auto`, for an interface that shows them. Takes
+  numbers, 1-based, or `auto`.
 """
 
 from __future__ import annotations

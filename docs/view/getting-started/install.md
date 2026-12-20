@@ -45,7 +45,8 @@ Run from [Release](#run-from-release) or [Run From Source](#run-from-source).
     ```
 
     The `gui` extra is Qt, which the desktop app needs. Leave it out on a
-    server where you only want the [command line](../cli/command-line.md). Use
+    server where you only want the [command line](../cli/command-line.md),
+    and add the `tui` extra there for its full-screen interface. Use
     `uv sync --locked --all-extras` instead when you also need every optional
     extra. The extras control which optional dependencies are installed; they
     do not replace the environment variable above.

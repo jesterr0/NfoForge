@@ -12,16 +12,17 @@ Every command reads the same config profiles the desktop app uses, read-only.
 from __future__ import annotations
 
 import argparse
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 import json
 from pathlib import Path
 import sys
-from typing import Any, TextIO
+from typing import Any, TextIO, cast
 
 from nfoforge.backend.jobs import JobListing, list_jobs, load_job
 from nfoforge.backend.media_search import MediaSearchBackEnd
 from nfoforge.backend.upload_retry import TrackerRunOutcome
 from nfoforge.backend.utils.title_inference import MediaTitleInferer
+from nfoforge.cli import tui
 from nfoforge.cli.app import PROGRAM, CliError, choose_profile, load_config
 from nfoforge.cli.console import ConsoleSink, TerminalPrompter, is_interactive
 from nfoforge.cli.exit_codes import ExitCode
@@ -39,6 +40,7 @@ from nfoforge.core.workflow.answers import (
 )
 from nfoforge.core.workflow.decisions import DECLINED, Decision, DecisionShape
 from nfoforge.core.workflow.engine import Workflow, WorkflowResult
+from nfoforge.core.workflow.events import EventSink, LogLevel
 from nfoforge.core.workflow.presets import PresetError, build_request, find_preset
 from nfoforge.core.workflow.steps import WorkflowError, collect_media_files
 from nfoforge.enums.automation import AutomationMode, JobState
@@ -129,6 +131,11 @@ def build_parser() -> argparse.ArgumentParser:
         "--no-input",
         action="store_true",
         help="Never ask anything, even at a terminal (rehearses a scheduled run).",
+    )
+    parser.add_argument(
+        "--plain",
+        action="store_true",
+        help="Ask questions line by line instead of in the full-screen interface.",
     )
     commands = parser.add_subparsers(dest="command", metavar="COMMAND", required=True)
 
@@ -380,6 +387,41 @@ def report(
     return ExitCode.OK
 
 
+def _use_tui(args: argparse.Namespace, interactive: bool, err: TextIO) -> bool:
+    """Whether this run's questions go to the full-screen interface."""
+    if not interactive or args.plain:
+        return False
+    if tui.available():
+        return True
+    err.write(f"note: {tui.MISSING}\n")
+    return False
+
+
+def _in_tui[T](
+    title: str,
+    job: Callable[[Callable[[Decision], Any], EventSink], T],
+    err: TextIO,
+) -> tuple[T, set[str]]:
+    """Run `job` in the full-screen interface.
+
+    The screen is gone once it returns, so the run's warnings and errors are
+    printed again here, where they stay in the terminal. Returns what `job`
+    returned and the errors already printed.
+    """
+    from nfoforge.cli.tui.app import run_in_tui
+
+    outcome = run_in_tui(title, job)
+    for line in outcome.notices:
+        err.write(f"{line.level}: {line.message}\n")
+    if outcome.interrupted:
+        raise KeyboardInterrupt
+    if outcome.error is not None:
+        raise outcome.error
+    shown = {line.message for line in outcome.notices if line.level is LogLevel.ERROR}
+    # it ended without raising, so it returned
+    return cast("T", outcome.result), shown
+
+
 def _workflow(
     config: ConfigManager,
     args: argparse.Namespace,
@@ -449,6 +491,16 @@ def cmd_upload(
         key: parse_answer(value)
         for key, value in _pairs(args.answer, "--answer").items()
     }
+    if _use_tui(args, interactive, err):
+        result, shown = _in_tui(
+            str(args.path),
+            lambda ask, sink: Workflow(config, sink=sink, ask=ask).start(
+                request, answers
+            ),
+            err,
+        )
+        return report(result, out, err, shown)
+
     workflow, sink = _workflow(config, args, out, err, interactive)
     result = workflow.start(request, answers)
     sink.finish()
@@ -551,11 +603,28 @@ def cmd_jobs(
         return ExitCode.OK
 
     interactive = is_interactive(no_input=args.no_input)
+    full_screen = _use_tui(args, interactive, err)
     answers: dict[str, Any] = {}
     if action == "answer":
         if not saved.pending_decision:
             raise CliError(f"Job {job.path.name} is not waiting on a question")
         decision = Decision.from_dict(saved.pending_decision)
+        if args.value is None and full_screen:
+            # the question, then the rest of the run, on the one screen
+            def answer_and_resume(
+                ask: Callable[[Decision], Any], sink: EventSink
+            ) -> WorkflowResult | None:
+                value = ask(decision)
+                if value is DECLINED:
+                    return None
+                return Workflow(config, sink=sink, ask=ask).resume(
+                    job.path, {decision.id: value}
+                )
+
+            result, shown = _in_tui(saved.name, answer_and_resume, err)
+            if result is None:
+                raise CliError("No answer was given")
+            return report(result, out, err, shown)
         if args.value is not None:
             value: Any = parse_answer(args.value)
         elif interactive:
@@ -574,6 +643,16 @@ def cmd_jobs(
             key: parse_answer(value)
             for key, value in _pairs(args.answer, "--answer").items()
         }
+
+    if full_screen:
+        result, shown = _in_tui(
+            saved.name,
+            lambda ask, sink: Workflow(config, sink=sink, ask=ask).resume(
+                job.path, answers
+            ),
+            err,
+        )
+        return report(result, out, err, shown)
 
     workflow, sink = _workflow(config, args, out, err, interactive)
     result = workflow.resume(job.path, answers)

@@ -503,3 +503,122 @@ def test_the_prompter_asks_each_shape() -> None:
     out = io.StringIO()
     assert TerminalPrompter(io.StringIO("2\n"), out)(choice) == "v2"
     assert "Version two" in out.getvalue()
+
+
+# --------------------------------------------------------------------------
+# the full-screen interface, stubbed
+# --------------------------------------------------------------------------
+@pytest.fixture
+def at_terminal(
+    monkeypatch: pytest.MonkeyPatch, stubbed: SimpleNamespace
+) -> SimpleNamespace:
+    """A terminal, and a full-screen interface that answers with `answer`."""
+    from nfoforge.cli.tui import app as tui_app
+    from nfoforge.core.workflow.events import CollectingSink
+
+    seen = SimpleNamespace(asked=[], answer="2", interrupted=False, config=stubbed)
+
+    def run_in_tui(_title: str, job: Any) -> tui_app.TuiOutcome[Any]:
+        def ask(decision: Decision) -> Any:
+            seen.asked.append(decision.id)
+            return seen.answer
+
+        outcome: tui_app.TuiOutcome[Any] = tui_app.TuiOutcome(
+            notices=[LogLine("careful", LogLevel.WARNING)]
+        )
+        if seen.interrupted:
+            outcome.interrupted = True
+            return outcome
+        outcome.result = job(ask, CollectingSink())
+        outcome.ended = True
+        return outcome
+
+    monkeypatch.setattr(cli_main, "is_interactive", lambda **_k: True)
+    monkeypatch.setattr(tui_app, "run_in_tui", run_in_tui)
+    return seen
+
+
+def _run_at_terminal(*argv: str) -> tuple[int, str, str]:
+    out, err = io.StringIO(), io.StringIO()
+    code = main(list(argv), out, err)
+    return code, out.getvalue(), err.getvalue()
+
+
+def _waiting_job(tmp_path: Path) -> Path:
+    from nfoforge.backend.jobs import build_job, save_job
+    from nfoforge.backend.jobs.models import JobSummary
+
+    job = build_job(name="Waiting", summary=JobSummary(), context={})
+    job.state = JobState.WAITING_FOR_INPUT
+    job.pending_decision = PICK.to_dict()
+    return save_job(job, tmp_path)
+
+
+def test_upload_at_a_terminal_opens_the_full_screen_interface(
+    at_terminal: SimpleNamespace,
+) -> None:
+    code, _out, err = _run_at_terminal("upload", "x.mkv", "--trackers", "BHD")
+
+    assert code == ExitCode.OK
+    request, _answers = _Workflow.started[0]
+    assert request.mode is AutomationMode.INTERACTIVE
+    # its warnings stay in the terminal once the screen is gone
+    assert "warning: careful" in err
+
+
+def test_plain_keeps_the_line_prompter(at_terminal: SimpleNamespace) -> None:
+    code, _out, err = _run_at_terminal(
+        "--plain", "upload", "x.mkv", "--trackers", "BHD"
+    )
+
+    assert code == ExitCode.OK
+    assert _Workflow.started
+    assert "careful" not in err
+
+
+def test_without_textual_questions_are_asked_line_by_line(
+    at_terminal: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from nfoforge.cli import tui
+
+    monkeypatch.setattr(tui, "available", lambda: False)
+    code, _out, err = _run_at_terminal("upload", "x.mkv", "--trackers", "BHD")
+
+    assert code == ExitCode.OK
+    assert "line by line" in err
+    assert "careful" not in err
+
+
+def test_leaving_the_interface_mid_run_is_an_interruption(
+    at_terminal: SimpleNamespace,
+) -> None:
+    at_terminal.interrupted = True
+    code, _out, err = _run_at_terminal("upload", "x.mkv", "--trackers", "BHD")
+
+    assert code == 130
+    assert "interrupted" in err
+
+
+def test_jobs_answer_without_a_value_asks_in_the_interface(
+    at_terminal: SimpleNamespace, tmp_path: Path
+) -> None:
+    path = _waiting_job(tmp_path)
+
+    code, _out, _err = _run_at_terminal("jobs", "answer", path.name)
+
+    assert code == ExitCode.OK
+    assert at_terminal.asked == ["search_result"]
+    assert _Workflow.resumed == [(path, {"search_result": "2"})]
+
+
+def test_jobs_answer_declined_in_the_interface_resumes_nothing(
+    at_terminal: SimpleNamespace, tmp_path: Path
+) -> None:
+    path = _waiting_job(tmp_path)
+    at_terminal.answer = DECLINED
+
+    code, _out, err = _run_at_terminal("jobs", "answer", path.name)
+
+    assert code == ExitCode.FAILED
+    assert "No answer was given" in err
+    assert _Workflow.resumed == []

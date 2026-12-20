@@ -45,9 +45,12 @@ dependencies = [
 # the command line installs and runs where Qt is not available (a server, a
 # container); `tests/test_core/test_core_is_qt_free.py` holds that boundary.
 gui = ["pyside6-essentials==6.12.0", "qtawesome>=1.4.2"]
+# The command line's full-screen interface. Without it the command line asks
+# its questions line by line (`--plain`).
+tui = ["textual>=8.2.8", "textual-image[textual]>=0.14.4"]
 dev = [
     # the suite covers the desktop app too
-    "nfoforge[gui]",
+    "nfoforge[gui,tui]",
     "basedpyright",
     "ruff>=0.16.2",
     "cython>=3.2.9,!=3.3.0",
@@ -60,8 +63,9 @@ dev = [
     "poethepoet>=0.49.0",
 ]
 build = [
-    # the release ships the desktop app, so the build needs it installed
-    "nfoforge[gui]",
+    # the release ships the desktop app and the command line's full-screen
+    # interface, so the build needs both installed
+    "nfoforge[gui,tui]",
     "pyinstaller-hooks-contrib>=2026.9",
     "pyinstaller>=6.22.3",
     # PyInstaller's altgraph dependency does an unconditional `import
