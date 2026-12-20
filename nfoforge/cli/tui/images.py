@@ -68,7 +68,7 @@ class Candidate(Vertical, can_focus=True):
     Candidate.picked { border: round $success; }
     Candidate.picked:focus { border: double $success; }
     Candidate Horizontal { height: auto; }
-    Candidate Image { width: 1fr; height: 6; }
+    Candidate Image { width: 1fr; height: auto; }
     Candidate .missing { width: 1fr; height: 6; color: $text-muted; }
     """
 
