@@ -67,7 +67,7 @@ Movies are supported, and series support is now available for standard TV episod
 
 ## Requirements
 
-- FFMPEG and/or [FrameForge **1.4.0+**](https://github.com/jessielw/FrameForge/) depending on your preferred image generation type
+- FFMPEG and/or [FrameForge **1.4.0+**](https://github.com/jessielw/FrameForge/) depending on your preferred image generation type. FrameForge **3.0+** needs only FFmpeg and FFprobe (set in Settings → Dependencies); older versions need VapourSynth.
 
 ## Support
 

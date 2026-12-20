@@ -97,6 +97,7 @@ def _frameforge_command(
     *,
     frameforge_2: bool,
     auto_accept: bool,
+    frameforge_3: bool = False,
 ) -> list[str]:
     source = tmp_path / "source.mkv"
     encode = tmp_path / "release" / "encode.mkv"
@@ -108,6 +109,11 @@ def _frameforge_command(
         video_tracks=[SimpleNamespace(other_hdr_format=None, width=1920, height=1080)]
     )
     monkeypatch.setattr(images, "supports_json_progress", lambda _path: frameforge_2)
+    monkeypatch.setattr(images, "uses_ffmpeg", lambda _path: frameforge_3)
+    tools = tmp_path / "tools"
+    tools.mkdir()
+    (tools / "ffmpeg.exe").write_bytes(b"exe")
+    (tools / "ffprobe.exe").write_bytes(b"exe")
     monkeypatch.setattr(
         FrameForgeImageGeneration,
         "run_frame_forge_command",
@@ -133,11 +139,12 @@ def _frameforge_command(
         indexer=Indexer.LSMASH,
         image_plugin=ImagePlugin.FPNG,
         frame_forge_path=tmp_path / "FrameForge.exe",
-        ffmpeg_path=None,
+        ffmpeg_path=tools / "ffmpeg.exe",
         signal=object(),  # type: ignore
         index_cache_root=tmp_path / "work",
         protected_media_root=encode.parent,
         auto_accept=auto_accept,
+        ffprobe_path=tools / "ffprobe.exe",
     )
     assert result == 0
     return command
@@ -172,3 +179,30 @@ def test_frameforge_1_gets_no_new_flags(
     )
     assert "--smart-picks" not in command
     assert "--sync-images" not in command
+
+
+def test_frameforge_3_gets_ffmpeg_and_no_indexer(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    command = _frameforge_command(
+        tmp_path, monkeypatch, frameforge_2=True, auto_accept=True, frameforge_3=True
+    )
+    assert command[command.index("--ffmpeg") + 1] == str(
+        tmp_path / "tools" / "ffmpeg.exe"
+    )
+    assert command[command.index("--ffprobe") + 1] == str(
+        tmp_path / "tools" / "ffprobe.exe"
+    )
+    assert "--indexer" not in command
+    assert "--source-indexer" not in command
+    assert "--smart-picks" in command
+
+
+def test_frameforge_2_keeps_its_indexer_flags(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    command = _frameforge_command(
+        tmp_path, monkeypatch, frameforge_2=True, auto_accept=False
+    )
+    assert command[command.index("--indexer") + 1] == str(Indexer.LSMASH)
+    assert "--ffmpeg" not in command

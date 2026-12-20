@@ -106,7 +106,8 @@ class ScreenShotSettings(BaseSettings):
 
         indexer_lbl = QLabel("Image Indexer", self)
         indexer_lbl.setToolTip(
-            "Indexing library used to index files for screenshots with FrameForge"
+            "Indexing library used to index files for screenshots with FrameForge 2.x "
+            "(FrameForge 3.0 reads video with FFmpeg and ignores this)"
         )
         self.indexer_combo = CustomComboBox(
             completer=True, disable_mouse_wheel=True, parent=self
@@ -114,7 +115,8 @@ class ScreenShotSettings(BaseSettings):
 
         image_plugin_lbl = QLabel("Image Plugin", self)
         image_plugin_lbl.setToolTip(
-            "Image library used when generating screenshots with FrameForge"
+            "Image library used when generating screenshots with FrameForge 2.x "
+            "(FrameForge 3.0 ignores this)"
         )
         self.image_plugin_combo = CustomComboBox(
             completer=True, disable_mouse_wheel=True, parent=self

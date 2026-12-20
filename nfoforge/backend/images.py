@@ -11,6 +11,7 @@ from nfoforge.backend.utils.frameforge_index_cache import FrameForgeIndexCache
 from nfoforge.backend.utils.frameforge_progress import (
     FrameForgeProgress,
     supports_json_progress,
+    uses_ffmpeg,
 )
 from nfoforge.backend.utils.images import (
     compare_res,
@@ -988,10 +989,13 @@ class FrameForgeImageGeneration(ImageGeneration):
         index_cache_root: Path | None = None,
         protected_media_root: Path | None = None,
         auto_accept: bool = False,
+        ffprobe_path: Path | None = None,
     ) -> int:
         # FrameForge 2.0 keeps its own index cache and reuses the indexes VideoForge
         # left next to the source; an explicit index path would be used instead of those.
         frameforge_2 = supports_json_progress(frame_forge_path)
+        # FrameForge 3.0 reads video with FFmpeg: no VapourSynth, indexer or index.
+        frameforge_3 = uses_ffmpeg(frame_forge_path)
         index_cache = None if frameforge_2 else FrameForgeIndexCache(index_cache_root)
         index_paths = (
             index_cache.prepare(
@@ -1021,10 +1025,17 @@ class FrameForgeImageGeneration(ImageGeneration):
         generate_args.extend(["--sub-size", str(sub_size)])
         generate_args.extend(["--sub-alignment", str(subtitle_alignment.value)])
 
-        generate_args.extend(["--indexer", str(indexer)])
-        if frameforge_2:
-            # FrameForge otherwise prefers the VideoForge job's indexer for the source.
-            generate_args.extend(["--source-indexer", str(indexer)])
+        if frameforge_3:
+            # the same FFmpeg NfoForge uses (FrameForge would otherwise search PATH)
+            if ffmpeg_path and ffmpeg_path.is_file():
+                generate_args.extend(["--ffmpeg", str(ffmpeg_path)])
+            if ffprobe_path and ffprobe_path.is_file():
+                generate_args.extend(["--ffprobe", str(ffprobe_path)])
+        else:
+            generate_args.extend(["--indexer", str(indexer)])
+            if frameforge_2:
+                # FrameForge otherwise prefers the VideoForge job's indexer for the source.
+                generate_args.extend(["--source-indexer", str(indexer)])
         if index_paths:
             generate_args.extend(
                 [
@@ -1319,6 +1330,7 @@ class ImagesBackEnd:
         index_cache_root: Path | None = None,
         protected_media_root: Path | None = None,
         auto_accept: bool = False,
+        ffprobe_path: Path | None = None,
     ) -> int:
         """
         Generate comparison images utilizing FrameForge and emit progress signals.
@@ -1351,6 +1363,7 @@ class ImagesBackEnd:
             auto_accept (bool): The images are used without review. FrameForge 2.0
                 then picks sharp, still frames and writes sync images only when it
                 can't confirm the sync.
+            ffprobe_path (Optional[Path]): Path to FFprobe, for FrameForge 3.0+.
 
         """
         return FrameForgeImageGeneration().generate_images(
@@ -1378,4 +1391,5 @@ class ImagesBackEnd:
             index_cache_root=index_cache_root,
             protected_media_root=protected_media_root,
             auto_accept=auto_accept,
+            ffprobe_path=ffprobe_path,
         )

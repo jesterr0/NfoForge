@@ -149,7 +149,7 @@ def test_supports_json_progress_probes_version(
         calls.append(args)
         return SimpleNamespace(stdout=output, stderr="")
 
-    progress_module._supports_json_progress.cache_clear()
+    progress_module._probe_version.cache_clear()
     monkeypatch.setattr(progress_module.subprocess, "run", fake_run)
 
     assert supports_json_progress(exe) is expected
@@ -166,8 +166,36 @@ def test_supports_json_progress_is_false_when_binary_fails(
     def fake_run(args, **_kwargs):
         raise subprocess.TimeoutExpired(args, 60)
 
-    progress_module._supports_json_progress.cache_clear()
+    progress_module._probe_version.cache_clear()
     monkeypatch.setattr(progress_module.subprocess, "run", fake_run)
 
     assert supports_json_progress(exe) is False
     assert supports_json_progress(tmp_path / "missing.exe") is False
+
+
+@pytest.mark.parametrize(
+    ("output", "json_progress", "ffmpeg"),
+    [
+        ("FrameForge v3.0.0\n", True, True),
+        ("FrameForge v2.0.1\n", True, False),
+        ("FrameForge v1.4.0\n", False, False),
+    ],
+)
+def test_uses_ffmpeg_from_version_3(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    output: str,
+    json_progress: bool,
+    ffmpeg: bool,
+) -> None:
+    exe = tmp_path / "frameforge.exe"
+    exe.write_bytes(output.encode())
+
+    def fake_run(args, **_kwargs):
+        return SimpleNamespace(stdout=output, stderr="")
+
+    progress_module._probe_version.cache_clear()
+    monkeypatch.setattr(progress_module.subprocess, "run", fake_run)
+
+    assert supports_json_progress(exe) is json_progress
+    assert progress_module.uses_ffmpeg(exe) is ffmpeg

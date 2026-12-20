@@ -20,7 +20,10 @@ from typing import TYPE_CHECKING
 from pymediainfo import MediaInfo
 
 from nfoforge.backend.images import ImagesBackEnd
-from nfoforge.backend.utils.frameforge_progress import supports_json_progress
+from nfoforge.backend.utils.frameforge_progress import (
+    supports_json_progress,
+    uses_ffmpeg,
+)
 from nfoforge.backend.utils.images import compare_resolutions, determine_sub_size
 from nfoforge.backend.utils.script_parser import ScriptParser
 from nfoforge.context.processing_context import ProcessingContext
@@ -88,6 +91,8 @@ class ScreenshotPlan:
     auto_accept: bool = False
     """The images are used without the viewer when FrameForge confirms the sync
     (see `sync_confirmed`); `total_images` is then what will be used."""
+    ffprobe_path: Path | None = None
+    """Passed to FrameForge 3.0+, which reads the video with FFmpeg/FFprobe."""
 
     @property
     def is_comparison(self) -> bool:
@@ -217,6 +222,7 @@ def plan_screenshots(
         image_plugin=shots.image_plugin,
         ffmpeg_path=ffmpeg,
         frame_forge_path=settings.dependencies.frame_forge,
+        ffprobe_path=settings.dependencies.ffprobe,
         index_cache_root=settings.general.working_dir,
         # the upload tree must stay free of FrameForge's private encode index
         protected_media_root=input_path if input_path.is_dir() else input_path.parent,
@@ -297,9 +303,14 @@ def generate_screenshots(
             plan.re_sync,
         )
 
-    if not plan.indexer or not plan.image_plugin or not plan.frame_forge_path:
+    if not plan.frame_forge_path:
+        raise RuntimeError("An advanced comparison needs FrameForge")
+    # FrameForge 3.0 reads video with FFmpeg: the indexer and image plugin are 2.x settings
+    if not uses_ffmpeg(plan.frame_forge_path) and (
+        not plan.indexer or not plan.image_plugin
+    ):
         raise RuntimeError(
-            "An advanced comparison needs FrameForge, an indexer and an image plugin"
+            "An advanced comparison with FrameForge 2.x needs an indexer and an image plugin"
         )
     return backend.frame_forge_image_generation(
         plan.source_file,
@@ -318,14 +329,15 @@ def generate_screenshots(
         crop_values,
         plan.script_values.advanced_resize if plan.script_values else None,
         plan.re_sync,
-        plan.indexer,
-        plan.image_plugin,
+        plan.indexer or Indexer.LSMASH,  # unused by FrameForge 3.0
+        plan.image_plugin or ImagePlugin.FPNG,
         plan.frame_forge_path,
         plan.ffmpeg_path,
         progress,
         index_cache_root=plan.index_cache_root,
         protected_media_root=plan.protected_media_root,
         auto_accept=plan.auto_accept,
+        ffprobe_path=plan.ffprobe_path,
     )
 
 

@@ -70,7 +70,9 @@ def _settings(
             indexer=None,
             image_plugin=None,
         ),
-        dependencies=SimpleNamespace(ffmpeg=tmp_path / "ffmpeg", frame_forge=None),
+        dependencies=SimpleNamespace(
+            ffmpeg=tmp_path / "ffmpeg", ffprobe=None, frame_forge=None
+        ),
         general=SimpleNamespace(working_dir=tmp_path / "work-root"),
     )
 

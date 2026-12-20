@@ -108,19 +108,35 @@ def parse_version(text: str) -> tuple[int, int, int] | None:
     return int(major), int(minor), int(patch or 0)
 
 
-def supports_json_progress(frame_forge_path: Path) -> bool:
-    """Whether this FrameForge build takes `--progress json` (2.0 and later)."""
+def frameforge_version(frame_forge_path: Path) -> tuple[int, int, int] | None:
+    """The configured FrameForge's version, or None when it can't be run."""
     try:
         stat = frame_forge_path.stat()
     except OSError:
-        return False
-    return _supports_json_progress(
-        str(frame_forge_path), stat.st_size, stat.st_mtime_ns
-    )
+        return None
+    return _probe_version(str(frame_forge_path), stat.st_size, stat.st_mtime_ns)
+
+
+def supports_json_progress(frame_forge_path: Path) -> bool:
+    """Whether this FrameForge build takes `--progress json` (2.0 and later)."""
+    version = frameforge_version(frame_forge_path)
+    return version is not None and version >= (2, 0, 0)
+
+
+def uses_ffmpeg(frame_forge_path: Path) -> bool:
+    """Whether this FrameForge reads video with FFmpeg (3.0 and later).
+
+    It then takes `--ffmpeg`/`--ffprobe` and needs no indexer: VapourSynth, its
+    plugins and indexes are gone.
+    """
+    version = frameforge_version(frame_forge_path)
+    return version is not None and version >= (3, 0, 0)
 
 
 @lru_cache(maxsize=8)
-def _supports_json_progress(path: str, _size: int, _mtime_ns: int) -> bool:
+def _probe_version(
+    path: str, _size: int, _mtime_ns: int
+) -> tuple[int, int, int] | None:
     # size and mtime are part of the cache key so an updated binary is probed again
     try:
         result = subprocess.run(  # noqa: S603 - list argv, no shell; the configured FrameForge binary
@@ -132,6 +148,5 @@ def _supports_json_progress(path: str, _size: int, _mtime_ns: int) -> bool:
             check=False,
         )
     except (OSError, subprocess.SubprocessError):
-        return False
-    version = parse_version(f"{result.stdout}\n{result.stderr}")
-    return version is not None and version >= (2, 0, 0)
+        return None
+    return parse_version(f"{result.stdout}\n{result.stderr}")
