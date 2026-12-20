@@ -21,8 +21,8 @@ from pathlib import Path
 import tomllib
 
 from nfoforge.backend.utils.file_utilities import file_bytes_to_str, get_dir_size
-from nfoforge.backend.utils.frameforge_index_cache import FrameForgeIndexCache
 from nfoforge.backend.utils.working_dir import (
+    FRAMEFORGE_INDEX_DIR_NAME,
     JOBS_DIR_NAME,
     PROCESSING_DIR_NAME,
     WORKSPACE_DIR_NAME,
@@ -344,7 +344,7 @@ _KNOWN_ROOT_NAMES = frozenset(
         PLUGINS_DIR_NAME,
         WORKSPACE_DIR_NAME,
         JOBS_DIR_NAME,
-        FrameForgeIndexCache.CACHE_DIR_NAME,
+        FRAMEFORGE_INDEX_DIR_NAME,
     }
 )
 """Everything the data directory holds, before and after the move.
@@ -406,15 +406,13 @@ def plan_migration(
             )
         )
 
-    index_cache = state_root / FrameForgeIndexCache.CACHE_DIR_NAME
+    index_cache = state_root / FRAMEFORGE_INDEX_DIR_NAME
     if index_cache.is_dir():
         actions.append(
             PlannedAction(
                 kind=ActionKind.MOVE,
                 source=index_cache,
-                destination=state_root
-                / WORKSPACE_DIR_NAME
-                / FrameForgeIndexCache.CACHE_DIR_NAME,
+                destination=state_root / WORKSPACE_DIR_NAME / FRAMEFORGE_INDEX_DIR_NAME,
                 size=get_dir_size(index_cache),
             )
         )

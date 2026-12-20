@@ -56,8 +56,6 @@ from nfoforge.enums.audio_channels import AudioChannels
 from nfoforge.enums.audio_formats import AudioFormats
 from nfoforge.enums.cropping import Cropping
 from nfoforge.enums.image_host import ImageHost, ImageSource
-from nfoforge.enums.image_plugin import ImagePlugin
-from nfoforge.enums.indexer import Indexer
 from nfoforge.enums.media_search_mode import MediaSearchMode
 from nfoforge.enums.media_type import MediaType
 from nfoforge.enums.multi_episode_style import MultiEpisodeStyle
@@ -109,9 +107,7 @@ ENUM_REGISTRY: dict[str, type[Enum]] = {
         Cropping,
         EpisodeFormat,
         ImageHost,
-        ImagePlugin,
         ImageSource,
-        Indexer,
         MediaSearchMode,
         MediaType,
         MetadataMediaKind,

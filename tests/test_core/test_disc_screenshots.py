@@ -113,12 +113,8 @@ def _plan(disc: Disc, mediainfo: MediaInfo, tmp_path: Path) -> ScreenshotPlan:
         crop_mode=Cropping.DISABLED,
         script_values=None,
         re_sync=0,
-        indexer=None,
-        image_plugin=None,
         ffmpeg_path=Path("ffmpeg"),
         frame_forge_path=None,
-        index_cache_root=None,
-        protected_media_root=disc.root,
         disc=disc,
     )
 

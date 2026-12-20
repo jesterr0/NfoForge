@@ -40,8 +40,6 @@ from nfoforge.config.persistence import atomic_write_text
 from nfoforge.config.presets import parse_presets
 from nfoforge.enums.cropping import Cropping
 from nfoforge.enums.image_host import ImageSource
-from nfoforge.enums.image_plugin import ImagePlugin
-from nfoforge.enums.indexer import Indexer
 from nfoforge.enums.logging_settings import LogLevel
 from nfoforge.enums.media_search_mode import MediaSearchMode
 from nfoforge.enums.multi_episode_style import MultiEpisodeStyle
@@ -1063,12 +1061,9 @@ class TypedTomlOperations:
             screen_shot_data["optimize_dl_url_images_percentage"] = (
                 self.settings.screenshots.optimize_downloaded_images_percentage
             )
-            screen_shot_data["indexer"] = Indexer(
-                self.settings.screenshots.indexer
-            ).value
-            screen_shot_data["image_plugin"] = ImagePlugin(
-                self.settings.screenshots.image_plugin
-            ).value
+            # FrameForge 3 reads video with FFmpeg: no indexer or image plugin
+            screen_shot_data.pop("indexer", None)
+            screen_shot_data.pop("image_plugin", None)
 
             # image hosts
             image_hosts = self._toml_table(self._toml_data, "image_hosts")
@@ -2037,8 +2032,6 @@ class TypedTomlOperations:
                     optimize_downloaded_images_percentage=float(
                         screen_shot_data["optimize_dl_url_images_percentage"]
                     ),
-                    indexer=Indexer(screen_shot_data["indexer"]),
-                    image_plugin=ImagePlugin(screen_shot_data["image_plugin"]),
                 ),
                 image_hosts=ImageHostSettings(
                     chevereto_v3=chevereto_v3,

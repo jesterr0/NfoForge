@@ -465,9 +465,8 @@ class ImagesPage(BaseWizardPage):
             return None
         if confirmed is None:
             self._update_text_box(
-                "Opening the viewer: confirming the sync needs FrameForge 2.0 or "
-                f"later, and the configured FrameForge ({plan.frame_forge_path}) "
-                "is older or could not be run."
+                "Opening the viewer: FrameForge could not say whether the sync "
+                f"is right (FrameForge: {plan.frame_forge_path})."
             )
             return None
         generated = list((plan.output_directory / COMPARISON_DIR_NAME).glob("*.png"))

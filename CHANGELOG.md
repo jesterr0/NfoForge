@@ -4,11 +4,13 @@
 
 ### Added
 
-- **FrameForge 3.0 support.** FrameForge 3.0 reads video with FFmpeg instead of VapourSynth, so there is nothing to install beside it and nothing is indexed. NfoForge hands it the FFmpeg and FFprobe set in Settings → Dependencies, and leaves out the indexer flags it no longer needs. FrameForge 1.x and 2.x keep working as before.
+- **FrameForge 3.0 support.** FrameForge 3.0 reads video with FFmpeg instead of VapourSynth, so there is nothing to install beside it and nothing is indexed. NfoForge hands it the FFmpeg and FFprobe set in Settings → Dependencies.
 
-### Changed
+### Removed
 
-- The **Image Indexer** and **Image Plugin** settings now say they only apply to FrameForge 2.x.
+- **FrameForge 1.x and 2.x are no longer supported.** Advanced comparisons need FrameForge 3.0 or newer; an older one stops the run with a message naming the version found.
+- The **Image Indexer** and **Image Plugin** settings (Settings → Screenshots). They only applied to the VapourSynth versions of FrameForge, and are dropped from the config the next time settings are saved.
+- NfoForge's FrameForge index cache. Clean up still removes a `frameforge_indexes` folder left in the working directory.
 
 ## [1.4.7] - 2026-12-15
 

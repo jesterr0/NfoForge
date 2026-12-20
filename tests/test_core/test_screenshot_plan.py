@@ -67,8 +67,6 @@ def _settings(
             comparison_subtitles=True,
             comparison_source_name="Source",
             comparison_encode_name="Encode",
-            indexer=None,
-            image_plugin=None,
         ),
         dependencies=SimpleNamespace(
             ffmpeg=tmp_path / "ffmpeg", ffprobe=None, frame_forge=None
@@ -193,8 +191,6 @@ def test_a_basic_plan(tmp_path: Path) -> None:
     assert plan.total_images == 6
     assert plan.trim == (10, 5)
     assert plan.sub_size == 20
-    # a single-file input protects the folder it lives in
-    assert plan.protected_media_root == tmp_path
 
 
 def test_a_comparison_plan_carries_both_files_and_labels(tmp_path: Path) -> None:
