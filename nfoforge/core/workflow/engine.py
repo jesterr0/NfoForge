@@ -41,6 +41,7 @@ from nfoforge.backend.process import ProcessBackEnd
 from nfoforge.backend.upload_retry import TrackerRunOutcome
 from nfoforge.backend.utils.media_info_utils import clear_restored_mediainfo
 from nfoforge.context.factory import create_processing_context
+from nfoforge.core.workflow.answers import secret_fields
 from nfoforge.core.workflow.decisions import (
     Answered,
     Decision,
@@ -98,7 +99,11 @@ class _RecordingPolicy:
 
     def resolve(self, decision: Decision, /) -> Resolution:
         resolution = self._inner.resolve(decision)
-        if isinstance(resolution, Answered):
+        if secret_fields(decision):
+            # never written into the job, even when given in advance; a
+            # resumed run asks again
+            self._answers.pop(decision.id, None)
+        elif isinstance(resolution, Answered):
             self._answers[decision.id] = resolution.value
         return resolution
 
@@ -415,11 +420,25 @@ class Workflow:
         """Write the run as a job, or say why it could not be. Returns its path.
 
         Nothing is saved for a run that never read its input: there is no
-        release to save yet, and starting over costs nothing.
+        release to save yet, and starting over costs nothing. The exception is
+        a question asked while reading it (a disc's playlist, an input
+        plugin's): the job is what that question waits in.
         """
         context = run.context
-        if run.request.dry_run or not context.media_input.file_list_mediainfo:
+        media_input = context.media_input
+        waiting_at_input = (
+            state is JobState.WAITING_FOR_INPUT and run.stage is Stage.INPUT
+        )
+        if run.request.dry_run or (
+            not media_input.file_list_mediainfo and not waiting_at_input
+        ):
             return None
+        if not media_input.file_list_mediainfo:
+            # waiting at input: the files are found again on resume, and a
+            # job cannot hold files it has no MediaInfo for
+            media_input.file_list.clear()
+            if media_input.input_path is None:
+                media_input.input_path = run.request.path.expanduser()
         try:
             if job_path is None:
                 job, job_path = save_new_job(

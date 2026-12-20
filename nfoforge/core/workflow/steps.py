@@ -15,6 +15,7 @@ from dataclasses import dataclass, field, replace
 import html
 from pathlib import Path
 import re
+import traceback
 from typing import TYPE_CHECKING, Any
 
 from nfoforge.backend.images import ImagesBackEnd
@@ -112,10 +113,13 @@ from nfoforge.core.trackers.validate import (
     series_unsupported_trackers,
     tracker_profile_problems,
 )
+from nfoforge.core.workflow.answers import AnswerError, check_answer
 from nfoforge.core.workflow.decisions import (
     Decision,
     DecisionKind,
     DecisionPolicy,
+    DecisionStop,
+    Refused,
     require,
 )
 from nfoforge.core.workflow.events import EventSink, LogLevel, LogLine, ProgressEvent
@@ -126,11 +130,19 @@ from nfoforge.enums.media_type import MediaType
 from nfoforge.enums.series import EpisodeFormat
 from nfoforge.enums.tracker_selection import TrackerSelection
 from nfoforge.enums.upload_process import RunPhase
+from nfoforge.exceptions import PluginError
 from nfoforge.packages.custom_types import ComparisonPair
 from nfoforge.payloads.series import (
     build_series_release_info,
     describe_missing_upload_fields,
 )
+from nfoforge.plugins.api import (
+    InputPreparer,
+    InputPrepareRequest,
+    PluginInputError,
+    PluginRecord,
+)
+from nfoforge.plugins.manager import resolve_input_preparer
 
 if TYPE_CHECKING:
     from nfoforge.config.config import ConfigManager
@@ -162,7 +174,22 @@ class Run:
         return self.config.settings
 
     def decide(self, decision: Decision) -> Any:
-        return require(self.policy, decision)
+        """The answer to `decision`, held to its shape.
+
+        An answer that does not fit refuses the run at that question, so it
+        can be answered again and resumed.
+        """
+        value = require(self.policy, decision)
+        try:
+            return check_answer(decision, value)
+        except AnswerError as error:
+            raise DecisionStop(
+                Refused(
+                    decision,
+                    f"Not an answer to {decision.id}: {error}. Answer it again "
+                    f"with --answer {decision.id}=VALUE",
+                )
+            ) from None
 
     def log(self, message: str, level: LogLevel = LogLevel.INFO) -> None:
         self.sink.emit(LogLine(message, level))
@@ -306,7 +333,46 @@ def comparison_pair(
     return ComparisonPair(source=source, media=files[0], script=script)
 
 
+def input_plugin(config: ConfigManager) -> tuple[PluginRecord, InputPreparer] | None:
+    """The plugin that prepares this profile's input, and its preparer.
+
+    None when the profile reads its input the built-in way. Raises
+    `WorkflowError` when it names an input plugin a run cannot use: one that
+    is not loaded, or one with a wizard page but no preparer, whose page the
+    command line cannot show.
+    """
+    settings = config.settings
+    plugin_id = settings.plugins.wizard_page
+    if not settings.general.enable_plugins or not plugin_id:
+        return None
+    record = config.plugin_manager.get(plugin_id)
+    if record is None:
+        raise WorkflowError(
+            f"This profile's input plugin {plugin_id!r} is not loaded. Install "
+            "it, or choose no wizard input plugin in the profile's settings"
+        )
+    definition = record.definition
+    if definition.input_preparer is None:
+        if definition.wizard_page is None:
+            return None
+        raise WorkflowError(
+            f"This profile's input plugin, {definition.display_name}, has no "
+            "command-line support: its input page only runs in the desktop app. "
+            "Use the desktop app, or choose no wizard input plugin in a profile "
+            "for the command line"
+        )
+    try:
+        return record, resolve_input_preparer(definition.input_preparer)
+    except PluginError as error:
+        raise WorkflowError(f"{definition.display_name}: {error}") from error
+
+
 def read_input(run: Run) -> None:
+    plugin = input_plugin(run.config)
+    if plugin is not None:
+        _prepare_with_plugin(run, *plugin)
+        return
+
     media_input = run.context.media_input
     input_path = run.request.path.expanduser()
     # an ambiguous disc is asked about below rather than refused here
@@ -329,22 +395,39 @@ def read_input(run: Run) -> None:
         )
         for warning in disc_warnings(disc):
             run.log(warning, LogLevel.WARNING)
-    media_input.working_dir = processing_dir(
-        run.settings.general.working_dir
-    ) / generate_unique_date_name(input_path.stem)
+    media_input.working_dir = _new_working_dir(run, input_path)
 
     pair = comparison_pair(run.request, files, disc)
     media_input.comparison_pair = pair
-    # the source is read too (screenshots need its MediaInfo), but it is not
-    # part of the release
-    to_read = list(files)
-    if pair is not None:
-        if len(files) > 1:
-            run.log(f"Comparing {pair.media.name} against {pair.source.name}")
-        if pair.source not in to_read:
-            to_read.append(pair.source)
+    if pair is not None and len(files) > 1:
+        run.log(f"Comparing {pair.media.name} against {pair.source.name}")
 
     run.log(f"Reading {len(files)} file(s) from {input_path}")
+    _read_media_info(run)
+    if disc:
+        _describe_disc(run, disc)
+
+
+def _new_working_dir(run: Run, input_path: Path) -> Path:
+    return processing_dir(run.settings.general.working_dir) / generate_unique_date_name(
+        input_path.stem
+    )
+
+
+def _read_media_info(run: Run) -> None:
+    """Read every input file, and the comparison source, not read yet.
+
+    The source is read too (screenshots need its MediaInfo), but it is not
+    part of the release.
+    """
+    media_input = run.context.media_input
+    to_read = list(media_input.file_list)
+    pair = media_input.comparison_pair
+    if pair is not None and pair.source not in to_read:
+        to_read.append(pair.source)
+    to_read = [path for path in to_read if path not in media_input.file_list_mediainfo]
+    if not to_read:
+        return
     parsed, failures = MediaInputBackEnd(_FileProgressSignal(run)).get_media_info_files(
         to_read
     )
@@ -354,8 +437,46 @@ def read_input(run: Run) -> None:
         details = "\n".join(f"  {path}: {reason}" for path, reason in failures.items())
         raise WorkflowError(f"MediaInfo could not read:\n{details}")
     media_input.file_list_mediainfo.update(parsed)
-    if disc:
-        _describe_disc(run, disc)
+
+
+def _prepare_with_plugin(
+    run: Run, record: PluginRecord, preparer: InputPreparer
+) -> None:
+    """Let the input plugin fill the input, as its wizard page would."""
+    name = record.definition.display_name
+    media_input = run.context.media_input
+    run.log(f"Preparing the input with {name}")
+    request = InputPrepareRequest(
+        config=run.config,
+        context=run.context,
+        release=run.request,
+        ask=run.decide,
+        log=run.log,
+        warn=lambda message: run.log(message, LogLevel.WARNING),
+        progress=lambda message, percent=None: run.progress(message, percent=percent),
+    )
+    try:
+        preparer(request)
+    except (DecisionStop, WorkflowError):
+        raise
+    except PluginInputError as error:
+        raise WorkflowError(f"{name}: {error}") from error
+    except Exception as error:
+        run.log(traceback.format_exc(), LogLevel.DEBUG)
+        raise WorkflowError(f"{name} failed to prepare the input: {error}") from error
+
+    files = list(media_input.file_list)
+    if not files:
+        raise WorkflowError(f"{name} found no files to release")
+    if media_input.input_path is None:
+        media_input.input_path = run.request.path.expanduser()
+    if media_input.working_dir is None:
+        media_input.working_dir = _new_working_dir(run, media_input.input_path)
+    if run.request.comparison_source is not None:
+        # given for this run, so it wins over the plugin's
+        media_input.comparison_pair = comparison_pair(run.request, files, None)
+    _read_media_info(run)
+    run.log(f"{name} prepared {len(files)} file(s)")
 
 
 def _settle_playlist(run: Run, disc: Disc) -> Path:

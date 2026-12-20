@@ -18,7 +18,7 @@ from nfoforge.core.workflow.request import ReleaseRequest
 if TYPE_CHECKING:
     from nfoforge.config.models import AppConfig
 
-_MERGED = {"token_overrides", "prompt_tokens"}
+_MERGED = {"token_overrides", "prompt_tokens", "plugin_options"}
 
 
 class PresetError(LookupError):

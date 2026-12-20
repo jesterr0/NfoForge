@@ -14,6 +14,11 @@ All three take answers given beforehand (the request's IDs, answers supplied on
 resume), keyed by `Decision.id`, and use them before doing anything else. No
 policy guesses: a run that nobody answered stops rather than picking for
 itself.
+
+Every decision has a `DecisionShape`: the form its answer takes, whatever the
+question is. An interface renders each shape once, and `answers.check_answer`
+holds every answer to its shape, so each way of answering rejects the same bad
+input.
 """
 
 from __future__ import annotations
@@ -60,6 +65,60 @@ class DecisionKind(StrEnum):
     UPLOAD_RETRY = "upload_retry"
     IMAGE_RETRY = "image_retry"
     TWO_FACTOR = "two_factor"
+    PLUGIN = "plugin"
+    """A plugin's own question. Its subject is `<plugin id>:<name>[:<item>]`
+    and it always names its shape."""
+
+
+class DecisionShape(StrEnum):
+    """The form an answer takes. `answers.check_answer` holds answers to it."""
+
+    CONFIRM = "confirm"
+    """Yes or no: a bool."""
+    CHOICE = "choice"
+    """One of `options`."""
+    MULTI = "multi"
+    """A list of `options`; `context` may give a `minimum` and `maximum`."""
+    TEXT = "text"
+    """One value; `context` may make it `numeric` or `optional`."""
+    FIELDS = "fields"
+    """A value per field: a dict of name to text. `context["fields"]` lists the
+    fields (see `answers.Field`)."""
+    MAPPING = "mapping"
+    """A value per row: a dict of row to one of `options`. `context["rows"]`
+    lists the rows."""
+    IMAGES = "images"
+    """Screenshot numbers, 1-based, or `auto`."""
+
+
+_DEFAULT_SHAPES: Final = {
+    DecisionKind.SEARCH_RESULT: DecisionShape.CHOICE,
+    DecisionKind.PLAYLIST: DecisionShape.CHOICE,
+    DecisionKind.CONTINUE_WITHOUT_TVDB: DecisionShape.CONFIRM,
+    DecisionKind.EPISODE_MAPPING: DecisionShape.MAPPING,
+    DecisionKind.RENAME: DecisionShape.CONFIRM,
+    DecisionKind.RELEASE_NAME: DecisionShape.CONFIRM,
+    DecisionKind.MULTI_SEASON_PACK: DecisionShape.CONFIRM,
+    DecisionKind.SCREENSHOTS: DecisionShape.CONFIRM,
+    DecisionKind.SCREENSHOT_PICK: DecisionShape.IMAGES,
+    DecisionKind.PROMPT_TOKENS: DecisionShape.FIELDS,
+    DecisionKind.DUPES_FOUND: DecisionShape.CONFIRM,
+    DecisionKind.DUPE_CHECK_FAILED: DecisionShape.CONFIRM,
+    DecisionKind.TORRENT_OVERWRITE: DecisionShape.CONFIRM,
+}
+"""Each built-in kind's shape. Any other kind is free `TEXT`."""
+
+
+def plugin_subject(plugin_id: str, name: str, item: str | None = None) -> str:
+    """The subject of a plugin's question, e.g. `myplugin:log:S01E03`.
+
+    The question's id is `plugin:` followed by it, which is what `--answer`
+    and a resumed job find it by, so it must not change between runs.
+    """
+    parts = [plugin_id, name] + ([item] if item else [])
+    if not all(part and part.strip() for part in parts):
+        raise ValueError("A plugin question needs a plugin id and a name")
+    return ":".join(parts)
 
 
 @dataclass(frozen=True, slots=True)
@@ -76,7 +135,27 @@ class Decision:
     hint: str = ""
     """How to answer it in advance, e.g. "pass --tmdb-id"."""
     context: dict[str, Any] = field(default_factory=dict)
-    """JSON-able details a person needs to answer it."""
+    """JSON-able details a person needs to answer it, and what its shape
+    needs (`fields`, `rows`, limits)."""
+    shape: DecisionShape | None = None
+    """The form of its answer. None takes the kind's usual shape."""
+
+    def __post_init__(self) -> None:
+        if self.kind is DecisionKind.PLUGIN:
+            if self.shape is None:
+                raise ValueError("A plugin question must name its shape")
+            if ":" not in self.subject:
+                raise ValueError(
+                    "A plugin question's subject is <plugin id>:<name>; "
+                    "build it with plugin_subject"
+                )
+
+    @property
+    def answer_shape(self) -> DecisionShape:
+        """The shape its answer takes: its own, or its kind's usual one."""
+        if self.shape is not None:
+            return self.shape
+        return _DEFAULT_SHAPES.get(self.kind, DecisionShape.TEXT)
 
     @property
     def id(self) -> str:
@@ -93,18 +172,29 @@ class Decision:
             "default": self.default,
             "hint": self.hint,
             "context": dict(self.context),
+            "shape": str(self.answer_shape),
         }
 
     @classmethod
     def from_dict(cls, document: Mapping[str, Any]) -> Decision:
+        kind = DecisionKind(document["kind"])
+        shape = DecisionShape(document["shape"]) if document.get("shape") else None
+        if shape is not None and kind is not DecisionKind.PLUGIN:
+            # written out for readers of the job; the kind's own is not stored
+            shape = (
+                None
+                if shape == _DEFAULT_SHAPES.get(kind, DecisionShape.TEXT)
+                else shape
+            )
         return cls(
-            kind=DecisionKind(document["kind"]),
+            kind=kind,
             prompt=str(document.get("prompt", "")),
             subject=str(document.get("subject", "")),
             options=tuple(str(option) for option in document.get("options", ())),
             default=document.get("default"),
             hint=str(document.get("hint", "")),
             context=dict(document.get("context") or {}),
+            shape=shape,
         )
 
 

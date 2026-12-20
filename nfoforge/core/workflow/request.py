@@ -85,6 +85,10 @@ class ReleaseRequest:
     dry_run: bool = False
     """Resolve and report everything, then stop before changing anything."""
 
+    plugin_options: dict[str, str] = field(default_factory=dict)
+    """Settings for the profile's input plugin, by name, e.g. a folder it
+    reads from. Never a secret: a request is saved with its job."""
+
     preset: str | None = None
     """The profile preset this request was filled from, for the record."""
 

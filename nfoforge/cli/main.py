@@ -30,7 +30,14 @@ from nfoforge.config.config import ConfigManager
 from nfoforge.config.paths import DATA_DIR_OPTION, data_location_problems, default_paths
 from nfoforge.core.config_check import Severity, check_profile, trackers_to_check
 from nfoforge.core.metadata.resolve import run_media_search
-from nfoforge.core.workflow.decisions import Decision
+from nfoforge.core.workflow.answers import (
+    AnswerError,
+    check_answer,
+    fields_of,
+    label_of,
+    rows_of,
+)
+from nfoforge.core.workflow.decisions import DECLINED, Decision, DecisionShape
 from nfoforge.core.workflow.engine import Workflow, WorkflowResult
 from nfoforge.core.workflow.presets import PresetError, build_request, find_preset
 from nfoforge.core.workflow.steps import WorkflowError, collect_media_files
@@ -71,6 +78,30 @@ def parse_answer(text: str) -> Any:
         return json.loads(text)
     except ValueError:
         return text
+
+
+_ANSWER_FORMS = {
+    DecisionShape.CONFIRM: "yes or no",
+    DecisionShape.CHOICE: "one of the options below",
+    DecisionShape.MULTI: "a JSON list of options below, or them comma-separated",
+    DecisionShape.TEXT: "a value",
+    DecisionShape.IMAGES: "screenshot numbers, e.g. 1,4,7, or auto",
+}
+
+
+def _answer_form(decision: Decision) -> str:
+    """How an answer to `decision` is written on the command line."""
+    shape = decision.answer_shape
+    if shape is DecisionShape.FIELDS:
+        names = ", ".join(
+            f'"{item.name}": "..."' + ("" if item.required else " (optional)")
+            for item in fields_of(decision)
+        )
+        return f"a JSON object: {{{names}}}"
+    if shape is DecisionShape.MAPPING:
+        rows = ", ".join(f'"{row}": ...' for row in rows_of(decision))
+        return f"a JSON object of each row to its answer: {{{rows}}}"
+    return _ANSWER_FORMS.get(shape, "a value")
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -200,6 +231,13 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help="Pick the screenshots from a review page (review.html beside "
         "them) instead of automatically.",
+    )
+    upload.add_argument(
+        "--plugin-opt",
+        action="append",
+        metavar="KEY=VALUE",
+        help="A setting for the profile's input plugin, e.g. a folder it reads "
+        "from. Repeatable. Never a password or key: shells keep a history.",
     )
     safety = upload.add_argument_group("safety")
     safety.add_argument("--skip-dupe-check", action="store_true", default=None)
@@ -384,6 +422,7 @@ def cmd_upload(
         "token_overrides": _disc_overrides(args) | _pairs(args.override, "--override")
         or None,
         "prompt_tokens": _pairs(args.token, "--token") or None,
+        "plugin_options": _pairs(args.plugin_opt, "--plugin-opt") or None,
         "screenshot_count": args.screenshot_count,
         "screenshot_dir": args.screenshot_dir,
         "no_screenshots": args.no_screenshots,
@@ -504,8 +543,9 @@ def cmd_jobs(
             waiting = saved.state is JobState.WAITING_FOR_INPUT
             label = "waiting on" if waiting else "stopped at"
             out.write(f"  {label} [{decision.id}]: {decision.prompt}\n")
+            out.write(f"  answer: {_answer_form(decision)}\n")
             for option in decision.options:
-                out.write(f"    {option}: {decision.context.get(option, option)}\n")
+                out.write(f"    {option}: {label_of(decision, option)}\n")
             if decision.hint:
                 out.write(f"  ({decision.hint})\n")
         return ExitCode.OK
@@ -522,6 +562,12 @@ def cmd_jobs(
             value = TerminalPrompter(sys.stdin, out)(decision)
         else:
             raise CliError("Give the answer as VALUE; there is nobody to ask here")
+        if value is DECLINED:
+            raise CliError("No answer was given")
+        try:
+            value = check_answer(decision, value)
+        except AnswerError as error:
+            raise CliError(f"Not an answer to {decision.id}: {error}") from None
         answers[decision.id] = value
     else:
         answers = {

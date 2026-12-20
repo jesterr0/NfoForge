@@ -107,3 +107,11 @@ def test_a_named_host_is_every_trackers_host(monkeypatch: pytest.MonkeyPatch) ->
     assert {host.img_to for host in hosts.values()} == {PIXHOST}
     assert all(host.img_from is ImageSource.IMAGES for host in hosts.values())
     assert notes == []
+
+
+def test_plugin_options_merge_with_the_runs_winning() -> None:
+    preset = RunPreset(plugin_options={"root": "/srv", "logs": "/logs"})
+    request = build_request(
+        {"path": Path("x"), "plugin_options": {"root": "/elsewhere"}}, preset
+    )
+    assert request.plugin_options == {"root": "/elsewhere", "logs": "/logs"}

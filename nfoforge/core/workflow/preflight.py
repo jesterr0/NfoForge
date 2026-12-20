@@ -32,6 +32,7 @@ from nfoforge.core.workflow.steps import (
     WorkflowError,
     collect_input,
     comparison_pair,
+    input_plugin,
     screenshot_dir_images,
 )
 from nfoforge.enums.automation import AutomationMode
@@ -66,7 +67,14 @@ def preflight_problems(
     stages = list(Stage)
     shooting_ahead = stages.index(from_stage) <= stages.index(Stage.SCREENSHOTS)
 
-    if from_stage is Stage.INPUT:
+    try:
+        plugin_input = input_plugin(config) is not None
+    except WorkflowError as error:
+        problems.append(str(error))
+        plugin_input = True
+
+    # an input plugin reads the path its own way, so only it can judge it
+    if from_stage is Stage.INPUT and not plugin_input:
         # A disc with several main candidates is a question, not a problem:
         # only a run with nobody to ask is refused over it here, where the
         # candidates can still be listed.

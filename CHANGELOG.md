@@ -6,6 +6,9 @@
 
 - **FrameForge 3.0 support.** FrameForge 3.0 reads video with FFmpeg instead of VapourSynth, so there is nothing to install beside it and nothing is indexed. NfoForge hands it the FFmpeg and FFprobe set in Settings → Dependencies.
 - **Command line: comparison screenshots.** `--source FILE` (and optionally `--script FILE`) makes the screenshots source/encode comparisons. Until now the command line could only generate plain screenshots.
+- **Command line: input plugins.** A plugin can now do its wizard input page's work on the command line, through a new input preparer. Its questions are asked, saved and answered like the built-in ones (`plugin:...` ids), and a safe-mode run that stops at one is kept as a job, even though no file has been read yet, and `--plugin-opt KEY=VALUE` (or a preset's `plugin_options`) gives it settings. A profile whose input plugin has only a desktop page is now refused before the run starts, instead of silently skipping the plugin.
+- **Command line:** every question takes one form of answer (yes/no, a choice, fields, a value per row, screenshot numbers...), which `jobs show` names. An answer that does not fit is refused at its question, saying why, instead of being misread; `jobs answer` refuses it before resuming.
+- **Plugins:** the plugin API is now version 3: `PluginDefinition.input_preparer`, `InputPrepareRequest`, `PluginInputError`, and plugin questions (`DecisionKind.PLUGIN`, `DecisionShape`). Plugins that set `api_version=2` explicitly need to move to 3.
 - **Command line: review screenshots.** `--review-screenshots` writes a `review.html` page beside the images, where you pick which to use (with a full-size viewer that flips between source and encode), then answer the waiting job with the numbers, or `auto`. Presets can set `review_screenshots`.
 
 ### Changed

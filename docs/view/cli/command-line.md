@@ -97,6 +97,7 @@ Before any work starts, the run checks everything it can without reading the rel
 | `--no-inject` | Do not hand the torrent to any torrent client |
 | `--dry-run` | Work everything out and report it; rename, generate and upload nothing |
 | `--answer ID=VALUE` | Answer a question in advance (see [Questions](#questions)) |
+| `--plugin-opt KEY=VALUE` | A setting for the profile's input plugin (repeatable; see [Input plugins](#input-plugins)) |
 
 Without `--image-host`, each tracker uses the image host it last used in the desktop app. A tracker with none uploads no screenshots, and the run says so.
 
@@ -115,6 +116,14 @@ nfoforge jobs answer 4fHb2 2,5,7,9
 ```
 
 The page links its images by relative path, so on a headless server you can copy the `images` folder to another computer and open it there. A resumed job reuses the images it generated before it stopped, so the ones you reviewed are the ones uploaded. An unattended run with `--review-screenshots` is refused before it starts, unless `--answer screenshot_pick=...` is given.
+
+### Input plugins
+
+A profile can hand its input to a plugin: the **Wizard input** plugin in Settings → Plugins, which in the desktop app replaces the input page. On the command line the plugin's input preparer does that page's work instead: it reads PATH its own way, asks what it needs to know as [questions](#questions), and gathers the release's files. Its questions have ids starting `plugin:`, e.g. `plugin:myplugin:version`, and are answered like any other.
+
+`--plugin-opt KEY=VALUE` gives the plugin a setting, such as a folder to read from; the plugin's own documentation lists its keys. Presets can set them as a `plugin_options` table. Never pass a password or API key this way: the shell keeps a history and the job keeps its options. A plugin asks for a secret as a question instead, and the answer is never written into a job, so a resumed run asks for it again.
+
+A run is refused before it starts when the profile's input plugin is not loaded, or has an input page but no input preparer: that page only runs in the desktop app. Choose no wizard input plugin in a profile kept for the command line, or use the desktop app.
 
 ## Questions
 
@@ -135,6 +144,18 @@ Answer questions in advance with `--answer`, using the question's id, which ever
 ```bash
 nfoforge upload PATH --trackers AITHER --mode unattended --answer search_result=603
 ```
+
+Each question takes one form of answer, which `jobs show` names. An answer that does not fit is refused at that question, saying why, so it can be answered again:
+
+| Form | Answer with | Example |
+| --- | --- | --- |
+| yes/no | `yes` or `no` | `--answer rename=yes` |
+| one choice | one of the listed options | `--answer playlist=00800` |
+| several choices | a JSON list, or options separated by commas | `--answer 'plugin:x:tracks=["1","3"]'` |
+| a value | text, or a number where one is asked for | `--answer mal_id=1535` |
+| fields | a JSON object of field to value | `--answer 'prompt_tokens={"prompt_notes":"hi"}'` |
+| a value per row | a JSON object of row to answer | `--answer 'episode_mapping={"a.mkv":"S01E02"}'` |
+| screenshots | numbers, ranges, or `auto` | `--answer screenshot_pick=1,4,7` |
 
 ## Jobs
 
@@ -168,7 +189,7 @@ token_overrides = { edition = "Directors Cut" }
 nfoforge upload PATH --preset bhd-encode
 ```
 
-An option given on the command line wins over the preset, and the preset wins over the profile. Token tables merge. A preset can set `trackers`, `image_host`, `screenshot_count`, `no_screenshots`, `review_screenshots`, `rename`, `filename_token`, `mode`, `skip_dupe_check`, `no_inject`, `token_overrides` and `prompt_tokens`. A misspelled key stops the profile from loading, naming it.
+An option given on the command line wins over the preset, and the preset wins over the profile. Token tables and `plugin_options` merge. A preset can set `trackers`, `image_host`, `screenshot_count`, `no_screenshots`, `review_screenshots`, `rename`, `filename_token`, `mode`, `skip_dupe_check`, `no_inject`, `token_overrides`, `prompt_tokens` and `plugin_options`. A misspelled key stops the profile from loading, naming it.
 
 ## Searching
 

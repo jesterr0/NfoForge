@@ -42,6 +42,8 @@ class RunPreset:
     no_inject: bool | None = None
     token_overrides: dict[str, str] = field(default_factory=dict)
     prompt_tokens: dict[str, str] = field(default_factory=dict)
+    plugin_options: dict[str, str] = field(default_factory=dict)
+    """Settings for the profile's input plugin; never a secret."""
 
 
 _STRINGS = {"image_host", "filename_token"}
@@ -53,7 +55,7 @@ _BOOLS = {
     "skip_dupe_check",
     "no_inject",
 }
-_TABLES = {"token_overrides", "prompt_tokens"}
+_TABLES = {"token_overrides", "prompt_tokens", "plugin_options"}
 
 
 def _parse_one(name: str, table: object) -> RunPreset:

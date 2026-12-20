@@ -12,6 +12,8 @@ if TYPE_CHECKING:
     )
     from nfoforge.config.config import ConfigManager
     from nfoforge.context.processing_context import ProcessingContext
+    from nfoforge.core.workflow.decisions import Decision
+    from nfoforge.core.workflow.request import ReleaseRequest
     from nfoforge.enums.media_type import MediaType
     from nfoforge.enums.tracker_selection import TrackerSelection
     from nfoforge.frontend.wizards.wizard_base_page import BaseWizardPage
@@ -21,7 +23,7 @@ if TYPE_CHECKING:
     from nfoforge.payloads.tracker_search_result import TrackerSearchResult
 
 
-PLUGIN_API_VERSION = 2
+PLUGIN_API_VERSION = 3
 
 
 class MetadataMediaKind(Enum):
@@ -227,6 +229,56 @@ class CustomEditionContribution:
     is_cut: bool = False
 
 
+class PluginInputError(Exception):
+    """An input preparer cannot prepare this input; the message says why.
+
+    The run fails with it. Raise it rather than returning half-filled input.
+    """
+
+
+@dataclass(frozen=True, slots=True)
+class InputPrepareRequest:
+    """Inputs supplied to a plugin's input preparer, once per run.
+
+    The preparer does on the command line what the plugin's wizard page does
+    in the desktop app: it fills `context.media_input` -- `input_path`,
+    `file_list`, `working_dir`, and, as the page would, `comparison_pair`,
+    `series_episode_map` and its own `context.shared_data.dynamic_data`.
+    Files left out of `file_list_mediainfo` are read for it afterwards.
+
+    Everything it needs from a person goes through `ask`, as a `Decision` of
+    kind `PLUGIN` with a shape. `ask` returns the answer, held to that shape,
+    or raises to stop the run there: let that through, never catch it. A
+    stopped run is resumed by running the preparer again from the start, with
+    the answers already given, so ask every question before moving or writing
+    anything.
+    """
+
+    config: ConfigManager
+    context: ProcessingContext
+    release: ReleaseRequest
+    """The whole request: `path`, `season`, `plugin_options` and the rest."""
+    ask: Callable[[Decision], Any]
+    log: Callable[[str], None]
+    warn: Callable[[str], None]
+    progress: Callable[[str, float | None], None]
+    """A status line, and a percentage when there is one."""
+
+    @property
+    def path(self) -> Path:
+        """The file or folder the run was given."""
+        return self.release.path.expanduser()
+
+    @property
+    def plugin_options(self) -> Mapping[str, str]:
+        """`--plugin-opt KEY=VALUE` and the preset's `plugin_options`."""
+        return self.release.plugin_options
+
+
+class InputPreparer(Protocol):
+    def __call__(self, request: InputPrepareRequest, /) -> None: ...
+
+
 @dataclass(frozen=True, slots=True)
 class PluginDefinition:
     """The single typed object exported by an NfoForge plugin."""
@@ -243,6 +295,11 @@ class PluginDefinition:
     the whole plugin, token replacer and all, would fail to load there. The
     string is only imported when the desktop app builds its wizard.
     """
+    input_preparer: InputPreparer | str | None = None
+    """What stands in for `wizard_page` on the command line: the function, or
+    where to find it as `"package.module:function"`, imported only when a run
+    needs it. A plugin with a wizard page and no preparer cannot be the input
+    plugin of a command-line run."""
     token_replacer: TokenReplacer | None = None
     pre_upload: PreUploadProcessor | None = None
     post_upload: PostUploadProcessor | None = None
