@@ -201,3 +201,32 @@ def test_labels_come_from_labels_or_the_legacy_context() -> None:
     )
     assert label_of(labelled, "v1") == "Version 1"
     assert label_of(labelled, "v2") == "v2"
+
+
+@pytest.mark.parametrize(
+    ("given", "expected"),
+    [
+        ('"Z:\\enc\\a b.mkv"', "Z:\\enc\\a b.mkv"),
+        ("'/srv/a b.mkv'", "/srv/a b.mkv"),
+        ('  "/srv/a.mkv"  ', "/srv/a.mkv"),
+        ('/srv/"odd".mkv', '/srv/"odd".mkv'),
+        ('"half', '"half'),
+    ],
+)
+def test_a_quoted_path_loses_its_quotes(given: str, expected: str) -> None:
+    text = Decision(
+        DecisionKind.PLUGIN,
+        "Where?",
+        subject="someplugin:encode",
+        shape=DecisionShape.TEXT,
+    )
+    fields = Decision(
+        DecisionKind.PLUGIN,
+        "Where?",
+        subject="someplugin:paths",
+        shape=DecisionShape.FIELDS,
+        context={"fields": [Field("encode", kind=FieldKind.PATH).to_dict()]},
+    )
+
+    assert check_answer(text, given) == expected
+    assert check_answer(fields, {"encode": given}) == {"encode": expected}

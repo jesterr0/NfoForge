@@ -214,7 +214,7 @@ button:hover { border-color: var(--accent); }
 .tip { position: absolute; inset-block-start: 100%; inset-inline-start: 0; font-size: 12px; color: var(--picked); white-space: nowrap; opacity: 0; transition: opacity .15s; }
 .tip:not(:empty) { opacity: 1; }
 main { padding: 1rem 1.25rem 3rem; }
-.grid { list-style: none; margin: 0; padding: 0; display: grid; gap: 1rem; grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr)); }
+.grid { list-style: none; margin: 0; padding: 0; display: grid; gap: 1rem; grid-template-columns: repeat(auto-fill, minmax(min(100%, max(36rem, calc((100% - 2rem) / 3))), 1fr)); }
 .card { background: var(--panel); border: 2px solid var(--line); border-radius: 8px; padding: .5rem; }
 .card:has(input:checked) { border-color: var(--picked); }
 .card .head { display: flex; justify-content: space-between; align-items: center; gap: .5rem; padding: 0 .1rem .4rem; }

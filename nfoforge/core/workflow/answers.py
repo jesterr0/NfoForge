@@ -13,7 +13,8 @@ What each shape reads from a decision:
 - `MULTI`: `options`, and `context["minimum"]` / `["maximum"]` if set. Takes a
   list, or a comma-separated string.
 - `TEXT`: `context["numeric"]` (a whole number) and `context["optional"]`
-  (nothing is an answer too, returned as None).
+  (nothing is an answer too, returned as None). Quotes around the whole
+  answer are dropped, as a pasted path has them.
 - `FIELDS`: `context["fields"]`, a list of `Field.to_dict()`. Takes a dict of
   field name to value.
 - `MAPPING`: `context["rows"]` and `options`, `context["optional"]` (a row may
@@ -166,8 +167,21 @@ def text_rules(decision: Decision) -> tuple[bool, bool]:
     return bool(context.get("numeric")), bool(context.get("optional"))
 
 
+def _unquoted(text: str) -> str:
+    """`text` without one pair of quotes around all of it.
+
+    A path copied from a file manager ("Copy as path" on Windows) or a shell
+    comes quoted, and the quotes are never part of the name.
+    """
+    if len(text) >= 2 and text[0] == text[-1] and text[0] in "\"'":
+        return text[1:-1].strip()
+    return text
+
+
 def _as_text(decision: Decision, value: Any) -> str | int | None:
     numeric, optional = text_rules(decision)
+    if isinstance(value, str):
+        value = _unquoted(value.strip())
     empty = value is None or value is False or not str(value).strip()
     if empty:
         if optional:
@@ -204,6 +218,8 @@ def _as_fields(decision: Decision, value: Any) -> dict[str, str]:
                 raise AnswerError(f"{item.title} is needed")
             continue
         text = str(given)
+        if item.kind is FieldKind.PATH:
+            text = _unquoted(text.strip())
         if item.required and not text.strip():
             raise AnswerError(f"{item.title} is needed")
         answer[name] = text
