@@ -1,6 +1,11 @@
 # Changelog
 
-## [Unreleased]
+## [2.0.0] - 2026-12-20
+
+### Breaking
+
+- **Plugins must use plugin API 3.** NfoForge loads only plugins built for API 3 and refuses the rest outright. Update each plugin to a release made for NfoForge 2.0.0 (one that sets `api_version=3`).
+- **FrameForge 3.0 or newer is required** for advanced comparisons. FrameForge 1.x and 2.x (the VapourSynth versions) are no longer supported. Install FrameForge 3, which needs only the FFmpeg and FFprobe set in Settings → Dependencies.
 
 ### Added
 
