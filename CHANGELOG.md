@@ -1,5 +1,17 @@
 # Changelog
 
+## [2.0.0] - 2026-12-21
+
+### Added
+
+- **Command line: short tracker codes.** `--trackers`, `config check --trackers` and a preset's `trackers` take each tracker's short code, e.g. `--trackers TL,BHD,RFX`, as well as its full name. An unknown tracker is reported with every code and name it could have been.
+- **Command line: `config edit`.** Opens the profile in your editor (`$VISUAL`, `$EDITOR`, or Notepad / nano / vim), then loads it the way a run would. A profile that loads is checked with `config check`, and the original is kept in `old_configs`; one that does not shows why, and you edit it again, restore the original, or keep it.
+- **Command line: `trackers` and `presets`.** `nfoforge trackers` lists the profile's trackers in its order, with each one's code, whether uploads are on, whether its credentials are filled in and its NFO template. `nfoforge presets` lists each preset and only the settings it gives. Neither prints a credential.
+
+### Changed
+
+- **Profiles spell their choices by name.** A setting with a fixed set of choices is written as its name, with the choices in a comment beside it: `crop_mode = "AUTO" # one of: DISABLED, AUTO, MANUAL` instead of `crop_mode = 2`. The template flags are written `true`/`false` instead of `1`/`0`. Names are read without regard to case, the desktop app's labels work too, and a name that is not a choice stops the profile loading with a message naming the setting and its choices. Profiles move to schema 14 the first time NfoForge opens them (the command line asks for `nfoforge setup`), keeping the old copy in `old_configs`; an older NfoForge refuses a schema 14 profile as too new.
+
 ## [2.0.0] - 2026-12-20
 
 ### Breaking

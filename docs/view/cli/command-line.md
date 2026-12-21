@@ -3,7 +3,7 @@
 NfoForge can run a release from a path to its trackers without the desktop app:
 
 ```bash
-nfoforge upload "/media/The.Movie.2024.1080p.BluRay.x264-GRP.mkv" --trackers AITHER
+nfoforge upload "/media/The.Movie.2024.1080p.BluRay.x264-GRP.mkv" --trackers ATH
 ```
 
 It runs the same steps the wizard does, reading the same config profiles, and asks the same questions. When nobody is there to answer them, it stops instead of guessing.
@@ -43,13 +43,51 @@ nfoforge --data-dir /config setup --no-import
 
 ## Profiles
 
-Every command reads a config profile, read-only, so it is safe to run while the desktop app is open. With one profile it is used automatically; with several, name one:
+Every command reads a config profile, read-only, so it is safe to run while the desktop app is open. The one exception is `config edit`, which you run to change it. With one profile it is used automatically; with several, name one:
 
 ```bash
 nfoforge --config main upload ...
 ```
 
-Set up trackers, templates, image hosts and torrent clients in the desktop app, or by editing the profile's `.toml` file in `config/profiles` inside the data folder. `nfoforge config path` prints where that file and the rest of the data folder are.
+Set up trackers, templates, image hosts and torrent clients in the desktop app, or by [editing the profile](#editing-a-profile-by-hand) with `nfoforge config edit`. `nfoforge config path` prints where the profile's `.toml` file and the rest of the data folder are.
+
+### Editing a Profile by Hand
+
+```bash
+nfoforge --config main config edit
+```
+
+Opens the profile in your editor: `$VISUAL`, else `$EDITOR`, else Notepad on Windows, or the first of `nano`, `vim` and `vi` found elsewhere. When you close the editor the profile is loaded the way a run would load it:
+
+- **It loads:** the original is kept in `old_configs`, and [`config check`](#checking-a-profile) runs on the new one.
+- **It does not load:** the error is shown and you choose: **e**dit again, **r**estore the original, or **k**eep it anyway (nothing runs with it until it is fixed).
+- **Nothing changed:** nothing is kept, and you are told if the profile did not load to begin with.
+
+`config edit` waits for the editor to close. An editor that returns at once, such as VS Code, needs its wait flag: `EDITOR="code --wait"`. The desktop app writes its own copy of the profile whenever it saves a setting, so close it before editing a profile it has open.
+
+A profile is a plain TOML file. A setting with a fixed set of choices is written by name, with its choices in a comment beside it, so you can change it without looking anything up:
+
+```toml
+crop_mode = "AUTO" # one of: DISABLED, AUTO, MANUAL
+ss_mode = "ADV_SS_COMP" # one of: BASIC_SS_GEN, SIMPLE_SS_COMP, ADV_SS_COMP
+```
+
+A name is read without regard to case, and the label the desktop app shows (`"Automatic"`, `"Advanced Comparison"`) works too. A name that is none of the choices stops the profile from loading, naming the setting and its choices:
+
+```text
+error: Invalid value at screenshots.crop_mode: 'AUTOO' is not one of DISABLED, AUTO, MANUAL
+```
+
+Yes/no settings are `true` or `false`. Run `nfoforge config check` after editing to see that the profile loads and is ready to upload.
+
+### Listing Trackers and Presets
+
+```bash
+nfoforge trackers
+nfoforge presets
+```
+
+`trackers` lists the profile's trackers in its order: the [code](#tracker-codes) to name each by, whether uploads are on, whether its credentials are filled in (`set`, `none`, or `1 of 2`; optional ones such as a two-factor seed are not counted), and its NFO template. `presets` lists each [preset](#presets) and only the settings it gives; everything else comes from the profile. Neither prints a credential.
 
 ### Checking a Profile
 
@@ -73,10 +111,27 @@ nfoforge --data-dir /config --config main upload ...
 ## Uploading
 
 ```bash
-nfoforge upload PATH --trackers AITHER,HUNO [options]
+nfoforge upload PATH --trackers ATH,HUNO [options]
 ```
 
 Trackers are never inferred from the profile: name them with `--trackers` or a [preset](#presets).
+
+### Tracker codes
+
+Name a tracker by its short code or its full name, in any case: `--trackers tl,bhd` and `--trackers TorrentLeech,BeyondHD` are the same. Presets and `config check --trackers` take them too.
+
+| Code | Tracker | Code | Tracker |
+| --- | --- | --- | --- |
+| `ATH` | Aither | `OE` | OnlyEncodes |
+| `BHD` | BeyondHD | `PTP` | PassThePopcorn |
+| `BLU` | Blutopia | `RFX` (or `RF`) | ReelFliX |
+| `DP` | DarkPeers | `SHRI` | ShareIsland |
+| `FNP` | FearNoPeer | `SP` | SeedPool |
+| `HDB` | HDBits | `SPD` | SpeedApp |
+| `HUNO` | HUNO | `TL` | TorrentLeech |
+| `LST` | LST | `ULCX` | UploadCX |
+| | | `UTP` | UTP |
+| | | `YUS` | Yu-scene |
 
 Before any work starts, the run checks everything it can without reading the release: that the trackers exist, are enabled and have an NFO template, that `--image-host` and `--screenshot-dir` are usable, and that the profile has a TMDB API key. An unattended run also checks that every prompt token the templates ask for has a `--token`. Every problem found is reported at once, and nothing is renamed, generated or uploaded.
 
@@ -110,7 +165,7 @@ With `--source`, the screenshots are comparisons of the release's first file aga
 `--review-screenshots` generates the profile's full screenshot count, writes `review.html` next to the images, and asks which to use (`screenshot_pick`). The page shows every candidate, numbered, with the automatic selection ticked. Click one to view it full size: the arrow keys move, Space flips between source and encode, `P` picks it. The page shows the answer to give: the numbers picked (`2,5,7`, `1-4`), or `auto` for the automatic selection.
 
 ```bash
-nfoforge upload PATH --trackers AITHER --source SOURCE.mkv --review-screenshots --mode safe
+nfoforge upload PATH --trackers ATH --source SOURCE.mkv --review-screenshots --mode safe
 # open the review.html the run names (the folder can be copied elsewhere), then:
 nfoforge jobs answer 4fHb2 2,5,7,9
 ```
@@ -172,7 +227,7 @@ A search result is taken without asking when it is the clear best title-and-year
 Answer questions in advance with `--answer`, using the question's id, which every stop reports:
 
 ```bash
-nfoforge upload PATH --trackers AITHER --mode unattended --answer search_result=603
+nfoforge upload PATH --trackers ATH --mode unattended --answer search_result=603
 ```
 
 Each question takes one form of answer, which `jobs show` names. An answer that does not fit is refused at that question, saying why, so it can be answered again:

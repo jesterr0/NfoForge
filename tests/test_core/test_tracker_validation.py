@@ -14,8 +14,10 @@ from nfoforge.backend.trackers.media_support import (
 from nfoforge.context.processing_context import ProcessingContext
 from nfoforge.core.trackers.validate import (
     job_profile_problems,
+    known_tracker_names,
     missing_nfo_templates,
     multi_season_pack_warning,
+    resolve_tracker_names,
     series_unsupported_trackers,
     stale_template_warnings,
     tracker_profile_problems,
@@ -143,3 +145,43 @@ def test_multi_season_warning_needs_a_unit3d_tracker(
     assert multi_season_pack_warning(non_unit3d, context) is None
     # a single-file movie is never a multi-season pack
     assert multi_season_pack_warning([AITHER], context) is None
+
+
+# --------------------------------------------------------------------------
+# naming trackers
+# --------------------------------------------------------------------------
+def test_every_tracker_has_a_short_code_that_names_no_other() -> None:
+    owners: dict[str, TrackerSelection] = {}
+    for tracker in TrackerSelection:
+        names = (*tracker.short_names, str(tracker), tracker.name)
+        for name in {name.casefold() for name in names}:
+            assert owners.setdefault(name, tracker) is tracker, name
+
+
+@pytest.mark.parametrize(
+    ("name", "tracker"),
+    [
+        ("tl", TrackerSelection.TORRENT_LEECH),
+        ("RFX", TrackerSelection.REELFLIX),
+        ("rf", TrackerSelection.REELFLIX),
+        (" lst ", TrackerSelection.LST),
+        ("TorrentLeech", TrackerSelection.TORRENT_LEECH),
+        ("torrent_leech", TrackerSelection.TORRENT_LEECH),
+    ],
+)
+def test_a_tracker_is_named_by_code_label_or_enum_name(
+    name: str, tracker: TrackerSelection
+) -> None:
+    tracker_map = {member: object() for member in TrackerSelection}
+    assert resolve_tracker_names([name], tracker_map) == ([tracker], [])
+
+
+def test_a_short_code_for_a_tracker_not_in_the_profile_is_unknown() -> None:
+    assert resolve_tracker_names(["tl", "ath"], {AITHER: object()}) == (
+        [AITHER],
+        ["tl"],
+    )
+
+
+def test_known_tracker_names_lists_code_then_label() -> None:
+    assert known_tracker_names([HUNO, AITHER]) == "ATH (Aither), HUNO (HUNO)"

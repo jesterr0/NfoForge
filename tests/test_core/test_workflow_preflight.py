@@ -107,7 +107,7 @@ def test_unknown_trackers_are_named_with_the_known_ones(
     (problem,) = _problems(config, _request(release, trackers=("aither", "nope")))
 
     assert "nope" in problem
-    assert "AITHER" in problem
+    assert "ATH (Aither)" in problem
 
 
 def test_a_tracker_the_profile_cannot_serve_is_reported(

@@ -365,7 +365,7 @@ def _archive(existing: Path) -> Path:
     """Move an installed plugin aside, keeping it findable.
 
     Under `old_plugins` beside it, timestamped, which is the shape
-    `ConfigManager._backup_path` already uses for a replaced profile. Moved
+    `ConfigManager.backup_path` already uses for a replaced profile. Moved
     rather than deleted because nothing in this application's config layer
     deletes the user's own files, and a plugin repository can hold work the
     user did in place.

@@ -1,8 +1,9 @@
 """`nfoforge`: run NfoForge's workflow from a terminal.
 
-    nfoforge upload PATH --trackers AITHER,HUNO
+    nfoforge upload PATH --trackers ATH,HUNO
     nfoforge upload PATH --preset bhd-encode --mode unattended
     nfoforge search PATH
+    nfoforge trackers
     nfoforge jobs list
     nfoforge jobs answer JOB 2
 
@@ -13,7 +14,9 @@ from __future__ import annotations
 
 import argparse
 from collections.abc import Callable, Sequence
+from dataclasses import fields
 import json
+import os
 from pathlib import Path
 import sys
 from typing import Any, TextIO, cast
@@ -23,15 +26,30 @@ from nfoforge.backend.media_search import MediaSearchBackEnd
 from nfoforge.backend.upload_retry import TrackerRunOutcome
 from nfoforge.backend.utils.title_inference import MediaTitleInferer
 from nfoforge.cli import tui
-from nfoforge.cli.app import PROGRAM, CliError, choose_profile, load_config
+from nfoforge.cli.app import (
+    PROGRAM,
+    CliError,
+    choose_profile,
+    load_config,
+    require_data_folder_ready,
+)
 from nfoforge.cli.console import ConsoleSink, TerminalPrompter, is_interactive
+from nfoforge.cli.edit import edit_profile, find_editor, run_editor
 from nfoforge.cli.exit_codes import ExitCode
 from nfoforge.cli.review_server import DEFAULT_PORT
 from nfoforge.cli.setup import SetupOptions, run_setup
 from nfoforge.config.config import ConfigManager
 from nfoforge.config.paths import DATA_DIR_OPTION, data_location_problems, default_paths
-from nfoforge.core.config_check import Severity, check_profile, trackers_to_check
+from nfoforge.config.presets import RunPreset
+from nfoforge.core.config_check import (
+    OPTIONAL_CREDENTIALS,
+    Severity,
+    check_profile,
+    tracker_credentials,
+    trackers_to_check,
+)
 from nfoforge.core.metadata.resolve import run_media_search
+from nfoforge.core.trackers.validate import resolve_tracker_names
 from nfoforge.core.workflow.answers import (
     AnswerError,
     check_answer,
@@ -45,6 +63,7 @@ from nfoforge.core.workflow.events import EventSink, LogLevel
 from nfoforge.core.workflow.presets import PresetError, build_request, find_preset
 from nfoforge.core.workflow.steps import WorkflowError, collect_media_files
 from nfoforge.enums.automation import AutomationMode, JobState
+from nfoforge.exceptions import ConfigError, ProfileMigrationRequired
 from nfoforge.version import __version__
 
 _FAILED_OUTCOMES = {
@@ -161,7 +180,8 @@ def build_parser() -> argparse.ArgumentParser:
     upload.add_argument(
         "--trackers",
         metavar="A,B",
-        help="Trackers to upload to (required unless a preset names them).",
+        help="Trackers to upload to, by short code or name, e.g. TL,BHD "
+        "(required unless a preset names them).",
     )
     upload.add_argument(
         "--mode",
@@ -302,6 +322,11 @@ def build_parser() -> argparse.ArgumentParser:
     config_commands.add_parser(
         "path", help="Where the data folder, profiles, templates and plugins are."
     )
+    config_commands.add_parser(
+        "edit",
+        help="Open the profile in your editor ($VISUAL or $EDITOR), and check "
+        "it still loads when you close it.",
+    )
     config_check = config_commands.add_parser(
         "check", help="Check the profile is ready to upload, reporting every problem."
     )
@@ -311,6 +336,13 @@ def build_parser() -> argparse.ArgumentParser:
         help="Check these trackers (default: those the presets name, and every "
         "tracker with a credential set).",
     )
+
+    commands.add_parser(
+        "trackers",
+        help="The profile's trackers: the code to name each by, and whether it "
+        "is set up.",
+    )
+    commands.add_parser("presets", help="The profile's presets and what each sets.")
 
     search = commands.add_parser("search", help="Show what TMDB matches a release.")
     search.add_argument("path", type=Path, metavar="PATH")
@@ -723,19 +755,87 @@ def cmd_config_path(args: argparse.Namespace, out: TextIO) -> ExitCode:
     return ExitCode.OK
 
 
+def _load_problem(profile: str) -> str | None:
+    """Why the profile does not load, or None when it does."""
+    try:
+        ConfigManager(profile, read_only=True)
+    except ConfigError as error:
+        return str(error)
+    except Exception as error:
+        return f"{type(error).__name__}: {error}"
+    return None
+
+
+def cmd_config_edit(args: argparse.Namespace, out: TextIO, err: TextIO) -> ExitCode:
+    """Runs without loading the profile first: fixing one that will not load
+    is part of what it is for."""
+    if not is_interactive(no_input=args.no_input):
+        raise CliError("config edit needs a terminal to run your editor in")
+    require_data_folder_ready()
+    profile = choose_profile(args.config)
+    path = default_paths().user_configs / f"{profile}.toml"
+    try:
+        ConfigManager(profile, read_only=True)
+    except ProfileMigrationRequired as error:
+        raise CliError(f"{error} Upgrade it first with: {PROGRAM} setup") from error
+    except Exception:  # noqa: S110 - it is opened to be fixed
+        pass
+    editor = find_editor(os.environ)
+    out.write(
+        f"Opening {path} in {editor[0]}.\n"
+        "If the desktop app has this profile open, close it first: it saves "
+        "its own copy over the file.\n"
+    )
+    out.flush()
+
+    def ask(prompt: str) -> str:
+        out.write(prompt)
+        out.flush()
+        return sys.stdin.readline()
+
+    outcome = edit_profile(
+        path,
+        open_editor=lambda target: run_editor(editor, target),
+        load_problem=lambda: _load_problem(profile),
+        backup=lambda original: _keep(path, original),
+        ask=ask,
+        out=out,
+    )
+    if not outcome.loads:
+        return ExitCode.FAILED
+    if outcome.changed:
+        out.write("\n")
+        cmd_config(args, load_config(profile, warn=_warner(err)), out, err)
+    return ExitCode.OK
+
+
+def _keep(path: Path, original: bytes) -> Path:
+    copy = ConfigManager.backup_path(path)
+    copy.write_bytes(original)
+    return copy
+
+
+def _warner(err: TextIO) -> Callable[[str], None]:
+    def warn(text: str) -> None:
+        err.write(f"warning: {text}\n")
+
+    return warn
+
+
 def cmd_config(
     args: argparse.Namespace, config: ConfigManager, out: TextIO, _err: TextIO
 ) -> ExitCode:
     """`config check`: every reason the profile could not upload, at once."""
+    trackers_option = getattr(args, "trackers", None)
     named = (
-        [name.strip() for name in args.trackers.split(",") if name.strip()]
-        if args.trackers
+        [name.strip() for name in trackers_option.split(",") if name.strip()]
+        if trackers_option
         else None
     )
     trackers, _unknown = trackers_to_check(config.settings, named)
     out.write(f"Profile: {config.program.current_config}\n")
     if trackers:
-        out.write(f"Trackers checked: {', '.join(t.name for t in trackers)}\n")
+        out.write(f"Trackers checked: {', '.join(t.short_name for t in trackers)}\n")
 
     findings = check_profile(config, named)
     for severity in (Severity.PROBLEM, Severity.WARNING):
@@ -752,8 +852,109 @@ def cmd_config(
     return ExitCode.OK
 
 
+def _table(rows: Sequence[Sequence[str]], out: TextIO) -> None:
+    """`rows` in left-aligned columns, the first row as the heading."""
+    widths = [max(len(row[col]) for row in rows) for col in range(len(rows[0]))]
+    for row in rows:
+        cells = (cell.ljust(width) for cell, width in zip(row, widths, strict=True))
+        out.write("  ".join(cells).rstrip() + "\n")
+
+
+def _credentials_state(info: object) -> str:
+    """How many of a tracker's required credentials are filled in."""
+    values = [
+        value
+        for name, value in tracker_credentials(info).items()
+        if name not in OPTIONAL_CREDENTIALS
+    ]
+    filled = sum(bool(value) for value in values)
+    if not values or filled == len(values):
+        return "set"
+    return "none" if not filled else f"{filled} of {len(values)}"
+
+
+def cmd_trackers(
+    _args: argparse.Namespace, config: ConfigManager, out: TextIO, _err: TextIO
+) -> ExitCode:
+    """The profile's trackers, in its order, with the code that names each."""
+    settings = config.settings
+    tracker_map = settings.trackers.by_selection()
+    trackers, _ = resolve_tracker_names(
+        [tracker.name for tracker in tracker_map], tracker_map, settings.trackers.order
+    )
+    rows = [("Code", "Tracker", "Uploads", "Credentials", "NFO template")]
+    for tracker in trackers:
+        info = tracker_map[tracker]
+        rows.append(
+            (
+                tracker.short_name,
+                str(tracker),
+                "on" if info.upload_enabled else "off",
+                _credentials_state(info),
+                info.nfo_template or "-",
+            )
+        )
+    out.write(f"Profile: {config.program.current_config}\n\n")
+    _table(rows, out)
+    ready = [t for t in trackers if _credentials_state(tracker_map[t]) == "set"]
+    example = ",".join(t.short_name for t in (ready or trackers)[:2])
+    out.write(
+        f"\nName them by code: --trackers {example}"
+        f". Check one is ready with: {PROGRAM} config check --trackers CODE\n"
+    )
+    return ExitCode.OK
+
+
+def _preset_value(name: str, value: object, settings: Any) -> str:
+    """A preset's setting as it reads in the profile."""
+    if name == "trackers":
+        tracker_map = settings.trackers.by_selection()
+        named = cast("tuple[str, ...]", value)
+        known, unknown = resolve_tracker_names(named, tracker_map)
+        return ", ".join(
+            [t.short_name for t in known] + [f"{n} (unknown)" for n in unknown]
+        )
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, dict):
+        pairs = cast("dict[str, object]", value)
+        return ", ".join(f"{key}={item}" for key, item in pairs.items())
+    return str(value)
+
+
+def cmd_presets(
+    _args: argparse.Namespace, config: ConfigManager, out: TextIO, _err: TextIO
+) -> ExitCode:
+    """Each preset, and the settings it gives (the rest come from the profile)."""
+    settings = config.settings
+    presets: dict[str, RunPreset] = settings.presets
+    out.write(f"Profile: {config.program.current_config}\n")
+    if not presets:
+        out.write(
+            "No presets. Add a [presets.NAME] table to the profile "
+            f"(see: {PROGRAM} config path).\n"
+        )
+        return ExitCode.OK
+    for name, preset in presets.items():
+        given = {
+            item.name: getattr(preset, item.name)
+            for item in fields(preset)
+            if getattr(preset, item.name) not in (None, (), {})
+        }
+        out.write(f"\n{name}\n")
+        width = max(map(len, given), default=0) + 1
+        for key, value in given.items():
+            out.write(f"  {key + ':':<{width}} {_preset_value(key, value, settings)}\n")
+        if not given:
+            out.write("  (sets nothing)\n")
+    out.write(f"\nUse one with: {PROGRAM} upload PATH --preset NAME\n")
+    return ExitCode.OK
+
+
 COMMANDS = {
     "upload": cmd_upload,
+    "trackers": cmd_trackers,
+    "presets": cmd_presets,
     "search": cmd_search,
     "jobs": cmd_jobs,
     "config": cmd_config,
@@ -783,6 +984,8 @@ def main(
             return int(cmd_setup(args, stdout))
         if args.command == "config" and args.config_command == "path":
             return int(cmd_config_path(args, stdout))
+        if args.command == "config" and args.config_command == "edit":
+            return int(cmd_config_edit(args, stdout, stderr))
         config = load_config(args.config, warn=warn)
         return int(COMMANDS[args.command](args, config, stdout, stderr))
     except (CliError, PresetError) as error:

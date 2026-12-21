@@ -20,6 +20,7 @@ from typing import TYPE_CHECKING, Any
 from nfoforge.backend.template_selector import TemplateSelectorBackEnd
 from nfoforge.core.trackers.image_hosts import available_image_hosts, find_image_host
 from nfoforge.core.trackers.validate import (
+    known_tracker_names,
     missing_nfo_templates,
     resolve_tracker_names,
     tracker_profile_problems,
@@ -165,7 +166,7 @@ def _preset_findings(config: ConfigManager) -> list[Finding]:
 # --------------------------------------------------------------------------
 # trackers
 # --------------------------------------------------------------------------
-def _credentials(info: object) -> dict[str, str]:
+def tracker_credentials(info: object) -> dict[str, str]:
     """A tracker's credential fields and their values, "" for unset."""
     return {
         item.name: str(getattr(info, item.name) or "")
@@ -188,7 +189,7 @@ def trackers_to_check(
     with_credentials = [
         tracker.name
         for tracker, info in tracker_map.items()
-        if any(_credentials(info).values())
+        if any(tracker_credentials(info).values())
     ]
     chosen, _unknown = resolve_tracker_names(
         [*from_presets, *with_credentials], tracker_map, order
@@ -205,12 +206,11 @@ def _tracker_findings(
     trackers, unknown = trackers_to_check(settings, named)
     findings: list[Finding] = []
     if unknown:
-        known = ", ".join(sorted(tracker.name for tracker in tracker_map))
         findings.append(
             Finding(
                 Severity.PROBLEM,
                 "Trackers",
-                f"unknown tracker(s): {', '.join(unknown)} (known: {known})",
+                f"unknown tracker(s): {', '.join(unknown)} (known: {known_tracker_names(tracker_map)})",
             )
         )
     if not trackers and not unknown:
@@ -241,7 +241,7 @@ def _empty_credentials(
     for tracker in trackers:
         empty = [
             name
-            for name, value in _credentials(tracker_map[tracker]).items()
+            for name, value in tracker_credentials(tracker_map[tracker]).items()
             if not value and name not in OPTIONAL_CREDENTIALS
         ]
         if empty:

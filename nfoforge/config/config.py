@@ -7,6 +7,7 @@ from typing import Any
 import tomlkit
 from tomlkit.exceptions import ParseError
 
+from nfoforge.config.choices import read_choices
 from nfoforge.config.codec import TomlConfigCodec
 from nfoforge.config.dependencies import FindDependencies
 from nfoforge.config.migrations import document_version, migrate_document
@@ -246,10 +247,11 @@ class ConfigManager(TypedTomlOperations):
                 raise ConfigError(
                     f"Profile '{config_path.stem}' does not exist: {config_path}"
                 )
-            atomic_write_text(config_path, default_toml)
+            written = self.codec.dumps(tomlkit.parse(default_toml))
+            atomic_write_text(config_path, written)
             self._toml_data = tomlkit.parse(default_toml)
             self.decode(self._toml_data)
-            self._config_snapshot = default_toml
+            self._config_snapshot = written
             if config_file:
                 self.program.current_config = config_file
         self._active_profile_path = config_path
@@ -278,6 +280,9 @@ class ConfigManager(TypedTomlOperations):
         """
         self.codec.validate_schema(document)
         merged = self.codec.merge_defaults(document, tomlkit.parse(default_toml))
+        # a profile spells its choices by name; everything past here reads
+        # the numbers the packaged default holds
+        read_choices(merged)
         # Normalize legacy integer 0/1 tracker flags to bool where the default
         # declares a bool, before per-key type validation. This self-heals both
         # a config the app previously wrote as a real bool (default now bool ->
@@ -401,7 +406,8 @@ class ConfigManager(TypedTomlOperations):
             ) from error
 
     @staticmethod
-    def _backup_path(config_path: Path) -> Path:
+    def backup_path(config_path: Path) -> Path:
+        """A new file in ``old_configs`` to keep a copy of `config_path` in."""
         backup_dir = config_path.parent / "old_configs"
         backup_dir.mkdir(parents=True, exist_ok=True)
         timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
@@ -419,7 +425,7 @@ class ConfigManager(TypedTomlOperations):
         """Copy a profile into ``old_configs`` before a lossy rewrite."""
         if not config_path.exists():
             raise ConfigError(f"Cannot archive missing config file: {config_path}")
-        backup_path = cls._backup_path(config_path)
+        backup_path = cls.backup_path(config_path)
         try:
             shutil.copy2(config_path, backup_path)
         except OSError as error:
@@ -441,7 +447,7 @@ class ConfigManager(TypedTomlOperations):
             )
             return config_path
 
-        backup_path = cls._backup_path(config_path)
+        backup_path = cls.backup_path(config_path)
         config_path.replace(backup_path)
         atomic_write_text(
             config_path,
