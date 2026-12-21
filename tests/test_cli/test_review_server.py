@@ -121,3 +121,38 @@ def test_the_line_prompter_serves_the_page_until_answered(page: Path) -> None:
     assert f"http://localhost:{port}/review.html" in out.getvalue()
     with pytest.raises(OSError):
         urllib.request.urlopen(f"http://127.0.0.1:{port}/", timeout=2)
+
+
+EVERY_ADDRESS = "0.0.0.0"  # noqa: S104 -- what a container serves on
+
+
+def test_review_host_variable_binds_that_address(
+    page: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A container serves on every address, so its published port reaches it."""
+    monkeypatch.setenv(review_server.HOST_ENV_VAR, EVERY_ADDRESS)
+    monkeypatch.setattr(review_server, "can_open_browser", lambda: False)
+    server = ReviewServer(page, port=0)
+    try:
+        lines = show_review_page(server)
+        assert server._server is not None
+        assert server._server.server_address[0] == EVERY_ADDRESS
+        assert any("in place of localhost" in line for line in lines)
+        status, body = _get(server.url)
+        assert (status, body) == (200, b"<p>review</p>")
+    finally:
+        server.stop()
+
+
+def test_review_host_variable_does_not_fall_back_to_another_port(
+    page: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Only the published port is reachable, so a taken one is an error."""
+    monkeypatch.setenv(review_server.HOST_ENV_VAR, EVERY_ADDRESS)
+    with socket.socket() as taken:
+        taken.bind((EVERY_ADDRESS, 0))
+        taken.listen()
+        server = ReviewServer(page, port=taken.getsockname()[1])
+        with pytest.raises(OSError):
+            server.start()
+        assert not server.running
