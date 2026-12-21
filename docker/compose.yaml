@@ -1,0 +1,24 @@
+# NfoForge's command line in a container. Nothing runs until you run a command:
+#   docker compose run --rm nfoforge setup --no-import
+#   docker compose run --rm nfoforge config edit
+#   docker compose run --rm --service-ports nfoforge upload /data/Movie.2024.1080p.BluRay.x264-GRP.mkv --trackers TL
+services:
+  nfoforge:
+    image: ghcr.io/jesterr0/nfoforge:latest
+    stdin_open: true
+    tty: true
+    environment:
+      # the user and group that own what NfoForge writes (Unraid: nobody:users is 99:100)
+      PUID: "99"
+      PGID: "100"
+      UMASK: "022"
+      # TMDB_API_KEY or other secrets your profile reads from the environment go here
+    volumes:
+      # profiles, credentials, plugins, templates, jobs, logs
+      - /mnt/user/appdata/nfoforge:/config
+      # your media. If NfoForge hands torrents to a client in another container, mount the media
+      # at the same path in both (/data here), so the client finds the files
+      - /mnt/user/data:/data
+    ports:
+      # the screenshot review page (--review-screenshots)
+      - "8765:8765"

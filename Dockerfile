@@ -1,0 +1,86 @@
+# syntax=docker/dockerfile:1
+# NfoForge's command line in a container, for a server with no desktop (Unraid, a seedbox, a NAS).
+# Carries the command line, its full-screen interface (Textual) and the tools it runs: FFmpeg and
+# FFprobe, FrameForge, bdinfo-rs and mkbrr. No Qt: the desktop app is not in this image.
+# See docs/view/cli/docker.md.
+#   docker build -t nfoforge .
+#   docker run --rm -it -v /mnt/user/appdata/nfoforge:/config -v /mnt/user/data:/data nfoforge upload PATH ...
+
+ARG PYTHON_IMAGE=python:3.13.15-slim-trixie
+# static FFmpeg with zimg, which FrameForge's tonemapping (zscale) needs
+ARG FFMPEG_IMAGE=mwader/static-ffmpeg:9.1-1
+ARG UV_IMAGE=ghcr.io/astral-sh/uv:0.9
+
+FROM ${FFMPEG_IMAGE} AS ffmpeg
+FROM ${UV_IMAGE} AS uv
+
+# --- the release binaries, checked against their sums ---
+FROM debian:trixie-slim AS tools
+ARG FRAMEFORGE_VERSION=3.0.0
+ARG FRAMEFORGE_SHA256=f1e9c24727562a066f8d781c30585b1aa4f7d77a3895d6f85f33df61110732e9
+ARG BDINFO_VERSION=5.0.0
+ARG BDINFO_SHA256=1533c1abdc88fc557b50a6cee6255d1769b7d5998581a64a2417f3f1a8a0c184
+ARG MKBRR_VERSION=1.30.0
+ARG MKBRR_SHA256=d64d3783b1cd3c7a493aef33b26fa9ee623217cad373c084b6916909a3d5bf09
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl \
+    && rm -rf /var/lib/apt/lists/*
+WORKDIR /dl
+RUN set -eux; \
+    fetch() { curl -fsSL -o "$1" "$2"; echo "$3  $1" | sha256sum -c -; }; \
+    fetch ff.tar.gz "https://github.com/jessielw/FrameForge/releases/download/${FRAMEFORGE_VERSION}/FrameForge-${FRAMEFORGE_VERSION}-linux-x64.tar.gz" "${FRAMEFORGE_SHA256}"; \
+    fetch bd.tar.gz "https://github.com/agentjp/bdinfo-rs/releases/download/v${BDINFO_VERSION}/bdinfo-rs-x86_64-unknown-linux-musl.tar.gz" "${BDINFO_SHA256}"; \
+    fetch mk.tar.gz "https://github.com/autobrr/mkbrr/releases/download/v${MKBRR_VERSION}/mkbrr_${MKBRR_VERSION}_linux_x86_64.tar.gz" "${MKBRR_SHA256}"; \
+    mkdir -p /out; \
+    tar xzf ff.tar.gz --strip-components=1 -C /out "FrameForge-${FRAMEFORGE_VERSION}-linux-x64/frameforge"; \
+    tar xzf bd.tar.gz --strip-components=1 -C /out bdinfo-rs-x86_64-unknown-linux-musl/bdinfo-rs; \
+    tar xzf mk.tar.gz -C /out mkbrr; \
+    chmod 0755 /out/*
+
+# --- NfoForge ---
+FROM ${PYTHON_IMAGE}
+LABEL org.opencontainers.image.title="NfoForge" \
+      org.opencontainers.image.description="NfoForge's command line, with FFmpeg, FrameForge, bdinfo-rs and mkbrr" \
+      org.opencontainers.image.source="https://github.com/jesterr0/NfoForge" \
+      org.opencontainers.image.licenses="GPL-3.0-or-later"
+
+# tini reaps the tools' processes and passes Ctrl+C on; nano is `nfoforge config edit`'s editor
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates tini nano \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY --from=ffmpeg /ffmpeg /ffprobe /usr/local/bin/
+COPY --from=tools /out/ /usr/local/bin/
+COPY --from=uv /uv /usr/local/bin/uv
+
+ENV UV_COMPILE_BYTECODE=1 \
+    UV_LINK_MODE=copy \
+    UV_NO_CACHE=1 \
+    UV_PYTHON_DOWNLOADS=never \
+    UV_PROJECT_ENVIRONMENT=/opt/venv
+WORKDIR /app
+# dependencies first, so a code change does not reinstall them
+COPY pyproject.toml uv.lock ./
+RUN uv sync --locked --no-dev --extra tui --no-install-project
+COPY . .
+RUN uv sync --locked --no-dev --extra tui \
+    && chmod -R a+rX /app /opt/venv
+
+COPY docker/entrypoint.sh /usr/local/bin/entrypoint.sh
+RUN chmod 0755 /usr/local/bin/entrypoint.sh
+
+# Everything the user owns (profiles, credentials, plugins, jobs, logs, tools of their own) is in
+# /config; media goes in /data. The review page is served on every address so a published port
+# reaches it (-p 8765:8765).
+ENV PATH="/opt/venv/bin:${PATH}" \
+    NFOFORGE_DATA_DIR=/config \
+    NFOFORGE_REVIEW_HOST=0.0.0.0 \
+    HOME=/tmp/home \
+    EDITOR=nano \
+    TERM=xterm-256color \
+    PUID=99 \
+    PGID=100 \
+    UMASK=022
+VOLUME ["/config"]
+EXPOSE 8765
+WORKDIR /data
+ENTRYPOINT ["/usr/bin/tini", "--", "/usr/local/bin/entrypoint.sh"]
+CMD ["--help"]

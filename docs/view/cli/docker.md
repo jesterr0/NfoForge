@@ -1,0 +1,88 @@
+# Docker
+
+NfoForge's [command line](command-line.md) comes as a container image for servers with no desktop, such as Unraid, a seedbox or a NAS. The image has everything a run needs:
+
+| Tool | Used for |
+| --- | --- |
+| FFmpeg, FFprobe | Screenshots, and reading video for FrameForge |
+| FrameForge 3 | Advanced comparisons |
+| bdinfo-rs | BDInfo reports for full Blu-ray discs |
+| mkbrr | Building torrents |
+| Textual | The [full-screen interface](command-line.md#the-full-screen-interface) |
+
+The desktop app is not in the image. The image is built for `linux/amd64`.
+
+## Running It
+
+```bash
+docker run --rm -it \
+  -v /mnt/user/appdata/nfoforge:/config \
+  -v /mnt/user/data:/data \
+  -p 8765:8765 \
+  ghcr.io/jesterr0/nfoforge:latest \
+  upload "/data/movies/The.Movie.2024.1080p.BluRay.x264-GRP.mkv" --trackers TL
+```
+
+Everything after the image name is an `nfoforge` command: `upload ...` runs `nfoforge upload ...`. A program's name runs that program instead, e.g. `frameforge --help` or `sh`.
+
+Keep `-it` so the run can ask its questions. Without a terminal, nobody is there to answer them, and a run that needs an answer stops (see [Questions](command-line.md#questions)).
+
+## First Run
+
+```bash
+docker run --rm -it -v /mnt/user/appdata/nfoforge:/config ghcr.io/jesterr0/nfoforge setup --no-import
+docker run --rm -it -v /mnt/user/appdata/nfoforge:/config ghcr.io/jesterr0/nfoforge config edit
+docker run --rm -it -v /mnt/user/appdata/nfoforge:/config ghcr.io/jesterr0/nfoforge config check
+```
+
+`setup` creates the profile, `config edit` opens it in nano, and `config check` reports what is still missing. To bring over a profile from the desktop app instead, copy your data folder into `/config` and run `setup`, which upgrades it.
+
+The tool paths are filled in for you: setup finds the image's FFmpeg, FFprobe, FrameForge, bdinfo-rs and mkbrr in `/usr/local/bin`. A profile copied from Windows still points at `.exe` paths. Clear those (`ffmpeg = ""`) and the next run finds the image's tools.
+
+## Folders
+
+| Path | Holds |
+| --- | --- |
+| `/config` | The data folder: profiles, credentials, templates, plugins, saved jobs, logs. Mount it, or everything is lost when the container is removed |
+| `/data` | Your media. It is also the working directory, so relative paths start here |
+
+Plugins go in `/config/plugins`, the same as the data folder's `plugins` folder on a desktop. To use your own build of a tool, put it under `/config` and set its path in the profile's `[dependencies]`.
+
+If NfoForge hands torrents to a client running in another container, mount the media at the same path in both, so the save path NfoForge sends is one the client can find.
+
+## Settings
+
+| Variable | Default | What it does |
+| --- | --- | --- |
+| `PUID`, `PGID` | `99`, `100` | The user and group NfoForge runs as, and so the owner of what it writes. `99:100` is Unraid's `nobody:users`; on other systems use your own (`id -u`, `id -g`) |
+| `UMASK` | `022` | Permissions of new files |
+| `NFOFORGE_REVIEW_HOST` | `0.0.0.0` | The address the screenshot review page is served on |
+
+Running with `--user UID:GID` skips `PUID`/`PGID`.
+
+## Reviewing Screenshots
+
+With `--review-screenshots`, the review page is served on port 8765 while the question is open. Publish the port (`-p 8765:8765`) and open `http://SERVER:8765/review.html`, with SERVER being your server's address. The run prints the page's URL with `localhost`; put the server's address in its place. If port 8765 is already in use, the page cannot be served. Publish a different port, e.g. `-p 9000:9000`, and pass `--review-port 9000`.
+
+The page is served to anyone who can reach the published port. On a server open to the internet, publish it only to the machine itself (`-p 127.0.0.1:8765:8765`) and reach it through an SSH tunnel.
+
+## Compose
+
+`docker/compose.yaml` in the repository holds the settings above. Nothing starts with `docker compose up`: run each command on its own.
+
+```bash
+docker compose run --rm nfoforge setup --no-import
+docker compose run --rm --service-ports nfoforge upload /data/Movie.2024.1080p.BluRay.x264-GRP.mkv --trackers TL
+```
+
+`--service-ports` publishes the review page's port for that run.
+
+## Building It Yourself
+
+```bash
+git clone https://github.com/jesterr0/NfoForge.git
+cd NfoForge
+docker build -t nfoforge .
+```
+
+The tools' versions are build arguments at the top of the `Dockerfile` (`FRAMEFORGE_VERSION`, `BDINFO_VERSION`, `MKBRR_VERSION`, `FFMPEG_IMAGE`), each with the SHA-256 its download is checked against.

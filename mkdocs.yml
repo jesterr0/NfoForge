@@ -13,6 +13,7 @@ nav:
       - How Torrents Are Built: view/getting-started/how-torrents-are-built.md
       - Series Support: view/getting-started/series-support.md
       - Command Line: view/cli/command-line.md
+      - Docker: view/cli/docker.md
   - TokenReplacer:
       - Introduction: view/token-replacer/introduction.md
       - Tokens: view/token-replacer/tokens.md

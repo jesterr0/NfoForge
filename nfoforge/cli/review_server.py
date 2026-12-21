@@ -25,6 +25,14 @@ DEFAULT_PORT = 8765
 """The port tried first. A fixed one lets a `LocalForward` in `~/.ssh/config`
 be set up once."""
 LOOPBACK = "127.0.0.1"
+HOST_ENV_VAR = "NFOFORGE_REVIEW_HOST"
+"""The address to serve on in place of loopback. A container sets it to
+`0.0.0.0`: its loopback is its own, so a published port reaches nothing
+bound there. The container's port mapping is then what limits who can see it."""
+
+
+def bind_host() -> str:
+    return os.environ.get(HOST_ENV_VAR, "").strip() or LOOPBACK
 
 
 def over_ssh() -> bool:
@@ -92,10 +100,14 @@ class ReviewServer:
         if self._server is not None:
             return
         handler = partial(_Handler, directory=str(self.page.parent))
+        host = bind_host()
         try:
-            server = ThreadingHTTPServer((LOOPBACK, self.port), handler)
+            server = ThreadingHTTPServer((host, self.port), handler)
         except OSError:
-            server = ThreadingHTTPServer((LOOPBACK, 0), handler)
+            if host != LOOPBACK:
+                # a container publishes this one port; any other is unreachable
+                raise
+            server = ThreadingHTTPServer((host, 0), handler)
         server.daemon_threads = True
         threading.Thread(
             target=server.serve_forever, name="nfoforge-review", daemon=True
@@ -123,7 +135,12 @@ def show_review_page(server: ReviewServer) -> list[str]:
     except OSError as error:
         return [f"Could not serve the page ({error}); open {page} in a browser"]
     lines = [f"Review page: {server.url}"]
-    if over_ssh():
+    if bind_host() != LOOPBACK:
+        lines.append(
+            "(served on every address: from another computer, put this "
+            "machine's address in place of localhost)"
+        )
+    elif over_ssh():
         port = server.bound_port
         lines += [
             f"From your own computer, first run: {tunnel_command(port)}",
