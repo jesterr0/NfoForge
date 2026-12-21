@@ -21,6 +21,7 @@ from nfoforge.backend.template_selector import TemplateSelectorBackEnd
 from nfoforge.core.disc import MISSING_BDINFO, DiscType
 from nfoforge.core.trackers.image_hosts import available_image_hosts, find_image_host
 from nfoforge.core.trackers.validate import (
+    known_tracker_names,
     missing_nfo_templates,
     resolve_tracker_names,
     tracker_profile_problems,
@@ -175,9 +176,9 @@ def _tracker_problems(
         request.trackers, tracker_map, settings.trackers.order
     )
     if unknown:
-        known = ", ".join(sorted(tracker.name for tracker in tracker_map))
         problems.append(
-            f"Unknown tracker(s): {', '.join(unknown)} (known trackers: {known})"
+            f"Unknown tracker(s): {', '.join(unknown)} "
+            f"(known trackers: {known_tracker_names(tracker_map)})"
         )
     found = [
         *tracker_profile_problems(trackers, tracker_map, template_selector),

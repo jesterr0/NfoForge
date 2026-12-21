@@ -20,6 +20,7 @@ from typing import TYPE_CHECKING, Any
 from nfoforge.backend.template_selector import TemplateSelectorBackEnd
 from nfoforge.core.trackers.image_hosts import available_image_hosts, find_image_host
 from nfoforge.core.trackers.validate import (
+    known_tracker_names,
     missing_nfo_templates,
     resolve_tracker_names,
     tracker_profile_problems,
@@ -205,12 +206,11 @@ def _tracker_findings(
     trackers, unknown = trackers_to_check(settings, named)
     findings: list[Finding] = []
     if unknown:
-        known = ", ".join(sorted(tracker.name for tracker in tracker_map))
         findings.append(
             Finding(
                 Severity.PROBLEM,
                 "Trackers",
-                f"unknown tracker(s): {', '.join(unknown)} (known: {known})",
+                f"unknown tracker(s): {', '.join(unknown)} (known: {known_tracker_names(tracker_map)})",
             )
         )
     if not trackers and not unknown:

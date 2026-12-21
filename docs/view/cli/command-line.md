@@ -3,7 +3,7 @@
 NfoForge can run a release from a path to its trackers without the desktop app:
 
 ```bash
-nfoforge upload "/media/The.Movie.2024.1080p.BluRay.x264-GRP.mkv" --trackers AITHER
+nfoforge upload "/media/The.Movie.2024.1080p.BluRay.x264-GRP.mkv" --trackers ATH
 ```
 
 It runs the same steps the wizard does, reading the same config profiles, and asks the same questions. When nobody is there to answer them, it stops instead of guessing.
@@ -73,10 +73,27 @@ nfoforge --data-dir /config --config main upload ...
 ## Uploading
 
 ```bash
-nfoforge upload PATH --trackers AITHER,HUNO [options]
+nfoforge upload PATH --trackers ATH,HUNO [options]
 ```
 
 Trackers are never inferred from the profile: name them with `--trackers` or a [preset](#presets).
+
+### Tracker codes
+
+Name a tracker by its short code or its full name, in any case: `--trackers tl,bhd` and `--trackers TorrentLeech,BeyondHD` are the same. Presets and `config check --trackers` take them too.
+
+| Code | Tracker | Code | Tracker |
+| --- | --- | --- | --- |
+| `ATH` | Aither | `OE` | OnlyEncodes |
+| `BHD` | BeyondHD | `PTP` | PassThePopcorn |
+| `BLU` | Blutopia | `RFX` (or `RF`) | ReelFliX |
+| `DP` | DarkPeers | `SHRI` | ShareIsland |
+| `FNP` | FearNoPeer | `SP` | SeedPool |
+| `HDB` | HDBits | `SPD` | SpeedApp |
+| `HUNO` | HUNO | `TL` | TorrentLeech |
+| `LST` | LST | `ULCX` | UploadCX |
+| | | `UTP` | UTP |
+| | | `YUS` | Yu-scene |
 
 Before any work starts, the run checks everything it can without reading the release: that the trackers exist, are enabled and have an NFO template, that `--image-host` and `--screenshot-dir` are usable, and that the profile has a TMDB API key. An unattended run also checks that every prompt token the templates ask for has a `--token`. Every problem found is reported at once, and nothing is renamed, generated or uploaded.
 
@@ -110,7 +127,7 @@ With `--source`, the screenshots are comparisons of the release's first file aga
 `--review-screenshots` generates the profile's full screenshot count, writes `review.html` next to the images, and asks which to use (`screenshot_pick`). The page shows every candidate, numbered, with the automatic selection ticked. Click one to view it full size: the arrow keys move, Space flips between source and encode, `P` picks it. The page shows the answer to give: the numbers picked (`2,5,7`, `1-4`), or `auto` for the automatic selection.
 
 ```bash
-nfoforge upload PATH --trackers AITHER --source SOURCE.mkv --review-screenshots --mode safe
+nfoforge upload PATH --trackers ATH --source SOURCE.mkv --review-screenshots --mode safe
 # open the review.html the run names (the folder can be copied elsewhere), then:
 nfoforge jobs answer 4fHb2 2,5,7,9
 ```
@@ -172,7 +189,7 @@ A search result is taken without asking when it is the clear best title-and-year
 Answer questions in advance with `--answer`, using the question's id, which every stop reports:
 
 ```bash
-nfoforge upload PATH --trackers AITHER --mode unattended --answer search_result=603
+nfoforge upload PATH --trackers ATH --mode unattended --answer search_result=603
 ```
 
 Each question takes one form of answer, which `jobs show` names. An answer that does not fit is refused at that question, saying why, so it can be answered again:

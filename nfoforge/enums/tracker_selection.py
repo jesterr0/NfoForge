@@ -33,6 +33,41 @@ class TrackerSelection(CaseInsensitiveEnum):
         """Return the root URL for each tracker."""
         return TRACKER_ROOT_URLS[self]
 
+    @property
+    def short_name(self) -> str:
+        """The tracker's short code, e.g. "TL", as typed on the command line."""
+        return TRACKER_SHORT_NAMES[self][0]
+
+    @property
+    def short_names(self) -> tuple[str, ...]:
+        """Every short code the tracker answers to, the usual one first."""
+        return TRACKER_SHORT_NAMES[self]
+
+
+# the codes trackers go by in release tooling; the first is the one shown
+TRACKER_SHORT_NAMES: Mapping[TrackerSelection, tuple[str, ...]] = MappingProxyType(
+    {
+        TrackerSelection.TORRENT_LEECH: ("TL",),
+        TrackerSelection.BEYOND_HD: ("BHD",),
+        TrackerSelection.PASS_THE_POPCORN: ("PTP",),
+        TrackerSelection.REELFLIX: ("RFX", "RF"),
+        TrackerSelection.AITHER: ("ATH",),
+        TrackerSelection.HUNO: ("HUNO",),
+        TrackerSelection.LST: ("LST",),
+        TrackerSelection.DARK_PEERS: ("DP",),
+        TrackerSelection.SHARE_ISLAND: ("SHRI",),
+        TrackerSelection.UPLOAD_CX: ("ULCX",),
+        TrackerSelection.ONLY_ENCODES: ("OE",),
+        TrackerSelection.HDB: ("HDB",),
+        TrackerSelection.BLUTOPIA: ("BLU",),
+        TrackerSelection.SEEDPOOL: ("SP",),
+        TrackerSelection.UTOPIA: ("UTP",),
+        TrackerSelection.YU_SCENE: ("YUS",),
+        TrackerSelection.FEAR_NO_PEER: ("FNP",),
+        TrackerSelection.SPEEDAPP: ("SPD",),
+    }
+)
+
 
 # immutable mapping from tracker selection to its root URL.
 TRACKER_ROOT_URLS: Mapping[TrackerSelection, str] = MappingProxyType(

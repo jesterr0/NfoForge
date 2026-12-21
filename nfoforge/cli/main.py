@@ -1,6 +1,6 @@
 """`nfoforge`: run NfoForge's workflow from a terminal.
 
-    nfoforge upload PATH --trackers AITHER,HUNO
+    nfoforge upload PATH --trackers ATH,HUNO
     nfoforge upload PATH --preset bhd-encode --mode unattended
     nfoforge search PATH
     nfoforge jobs list
@@ -161,7 +161,8 @@ def build_parser() -> argparse.ArgumentParser:
     upload.add_argument(
         "--trackers",
         metavar="A,B",
-        help="Trackers to upload to (required unless a preset names them).",
+        help="Trackers to upload to, by short code or name, e.g. TL,BHD "
+        "(required unless a preset names them).",
     )
     upload.add_argument(
         "--mode",
@@ -735,7 +736,7 @@ def cmd_config(
     trackers, _unknown = trackers_to_check(config.settings, named)
     out.write(f"Profile: {config.program.current_config}\n")
     if trackers:
-        out.write(f"Trackers checked: {', '.join(t.name for t in trackers)}\n")
+        out.write(f"Trackers checked: {', '.join(t.short_name for t in trackers)}\n")
 
     findings = check_profile(config, named)
     for severity in (Severity.PROBLEM, Severity.WARNING):

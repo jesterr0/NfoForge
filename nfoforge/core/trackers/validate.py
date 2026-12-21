@@ -39,9 +39,15 @@ def resolve_tracker_names(
     """The trackers `names` refer to, in the profile's `order`, and the names
     that refer to none.
 
-    A name matches a tracker's label or its enum name, without regard to case.
+    A name matches a tracker's short code (TL), label (TorrentLeech) or enum
+    name (TORRENT_LEECH), without regard to case.
     """
-    known = {str(tracker).casefold(): tracker for tracker in tracker_map}
+    known = {
+        code.casefold(): tracker
+        for tracker in tracker_map
+        for code in tracker.short_names
+    }
+    known |= {str(tracker).casefold(): tracker for tracker in tracker_map}
     known |= {tracker.name.casefold(): tracker for tracker in tracker_map}
     chosen: list[TrackerSelection] = []
     unknown: list[str] = []
@@ -53,6 +59,15 @@ def resolve_tracker_names(
             chosen.append(tracker)
     chosen.sort(key=lambda t: order.index(t) if t in order else len(order))
     return chosen, unknown
+
+
+def known_tracker_names(trackers: Iterable[TrackerSelection]) -> str:
+    """The trackers as they can be named, for an "unknown tracker" message:
+    `TL (TorrentLeech), BHD (BeyondHD), ...`."""
+    return ", ".join(
+        f"{tracker.short_name} ({tracker})"
+        for tracker in sorted(trackers, key=lambda t: t.short_name)
+    )
 
 
 def tracker_profile_problems(
