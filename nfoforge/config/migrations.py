@@ -56,6 +56,9 @@ The versions so far:
   to the `mkbrr` path it governs. It was the only dependency with a
   workflow-style toggle living outside `[dependencies]`, which needed a
   jump-button in Settings -> General just to reach the path it enables.
+- 13 -> 14: choice settings (``crop_mode``, ``url_type``, ...) are written by
+  name instead of as their enum's number, with the choices in a comment, and
+  the template flags as true/false. See `nfoforge.config.choices`.
 
 When does a bump warrant a migration?
 -------------------------------------
@@ -109,6 +112,7 @@ SCHEMA_10_VERSION = 10
 SCHEMA_11_VERSION = 11
 SCHEMA_12_VERSION = 12
 SCHEMA_13_VERSION = 13
+SCHEMA_14_VERSION = 14
 
 # A migration accepts (document, packaged_default) and returns the migrated
 # document plus a list of sections it could not account for.
@@ -1029,6 +1033,26 @@ def migrate_v12_to_v13(
     return new_doc, []
 
 
+def migrate_v13_to_v14(
+    old_doc: Mapping[str, Any],
+    default_document: Mapping[str, Any] | None,
+) -> tuple[dict[str, Any], list[str]]:
+    """Choice settings are spelled by name, e.g. ``crop_mode = "AUTO"``.
+
+    Only the version changes here: writing the profile spells its choices
+    (`TomlConfigCodec.dumps`), and loading reads a name or the old number
+    alike (`nfoforge.config.choices.read_choices`). The bump is so an older
+    NfoForge refuses the profile as too new instead of failing on a name
+    where it expects a number.
+    """
+    del default_document
+    new_doc: dict[str, Any] = {"schema_version": SCHEMA_14_VERSION}
+    for key, value in old_doc.items():
+        if key != "schema_version":
+            new_doc[key] = value
+    return new_doc, []
+
+
 MIGRATIONS: dict[int, MigrationFn] = {
     SCHEMA_1_VERSION: migrate_unversioned_to_v2,
     SCHEMA_2_VERSION: migrate_v2_to_v3,
@@ -1042,6 +1066,7 @@ MIGRATIONS: dict[int, MigrationFn] = {
     SCHEMA_10_VERSION: migrate_v10_to_v11,
     SCHEMA_11_VERSION: migrate_v11_to_v12,
     SCHEMA_12_VERSION: migrate_v12_to_v13,
+    SCHEMA_13_VERSION: migrate_v13_to_v14,
 }
 
 

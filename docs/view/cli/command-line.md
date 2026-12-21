@@ -51,6 +51,23 @@ nfoforge --config main upload ...
 
 Set up trackers, templates, image hosts and torrent clients in the desktop app, or by editing the profile's `.toml` file in `config/profiles` inside the data folder. `nfoforge config path` prints where that file and the rest of the data folder are.
 
+### Editing a Profile by Hand
+
+A profile is a plain TOML file. A setting with a fixed set of choices is written by name, with its choices in a comment beside it, so you can change it without looking anything up:
+
+```toml
+crop_mode = "AUTO" # one of: DISABLED, AUTO, MANUAL
+ss_mode = "ADV_SS_COMP" # one of: BASIC_SS_GEN, SIMPLE_SS_COMP, ADV_SS_COMP
+```
+
+A name is read without regard to case, and the label the desktop app shows (`"Automatic"`, `"Advanced Comparison"`) works too. A name that is none of the choices stops the profile from loading, naming the setting and its choices:
+
+```text
+error: Invalid value at screenshots.crop_mode: 'AUTOO' is not one of DISABLED, AUTO, MANUAL
+```
+
+Yes/no settings are `true` or `false`. Run `nfoforge config check` after editing to see that the profile loads and is ready to upload.
+
 ### Listing Trackers and Presets
 
 ```bash

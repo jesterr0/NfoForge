@@ -3,6 +3,7 @@ from typing import Any, TypeVar
 
 import tomlkit
 
+from nfoforge.config.choices import spell_choices
 from nfoforge.config.models import AppConfig
 from nfoforge.enums.torrent_client import QBittorrentAuthMode, QBittorrentSavePathMode
 from nfoforge.exceptions import ConfigError, ConfigSchemaError
@@ -13,7 +14,7 @@ TomlMutableMapping = TypeVar("TomlMutableMapping", bound=MutableMapping[str, Any
 class TomlConfigCodec:
     """Document-level TOML schema utilities used by the typed config manager."""
 
-    SCHEMA_VERSION = 13
+    SCHEMA_VERSION = 14
 
     @classmethod
     def validate_schema(cls, document: Mapping[str, Any]) -> None:
@@ -108,7 +109,11 @@ class TomlConfigCodec:
 
     @staticmethod
     def dumps(document: Mapping[str, Any]) -> str:
-        return tomlkit.dumps(document)
+        """`document` as a profile is written: its choices spelled by name
+        (see `nfoforge.config.choices`). `document` itself is not changed."""
+        written = tomlkit.parse(tomlkit.dumps(document))
+        spell_choices(written)
+        return tomlkit.dumps(written)
 
     @classmethod
     def qbittorrent_save_path_error(cls, config: AppConfig) -> str | None:
