@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
+import re
 import sys
 from typing import Any, ClassVar
 import webbrowser
@@ -59,6 +60,37 @@ def _preview(path: str) -> PILImage.Image | None:
         return None
 
 
+def _framed(previews: list[PILImage.Image | None]) -> list[PILImage.Image | None]:
+    """A pair's previews on one shared frame size, centred on black.
+
+    A source and its encode are usually cropped differently, so drawn side by
+    side at their own shapes they come out different heights. Padding (never
+    stretching) puts them on the same footing, as the review page does.
+    """
+    present = [image for image in previews if image is not None]
+    if len(present) < 2:
+        return previews
+    size = (
+        max(image.width for image in present),
+        max(image.height for image in present),
+    )
+    framed: list[PILImage.Image | None] = []
+    for image in previews:
+        if image is None or image.size == size:
+            framed.append(image)
+            continue
+        canvas = PILImage.new("RGB", size)
+        canvas.paste(
+            image, ((size[0] - image.width) // 2, (size[1] - image.height) // 2)
+        )
+        framed.append(canvas)
+    return framed
+
+
+_FRAME = re.compile(r"__(\d+)\.\w+$")
+"""FrameForge's names end in the frame number: `13a_source__90433.png`."""
+
+
 class Candidate(Vertical, can_focus=True):
     """One pickable screenshot, or pair of them."""
 
@@ -89,8 +121,10 @@ class Candidate(Vertical, can_focus=True):
 
     def _title(self) -> Text:
         mark = "[x]" if self.picked else "[ ]"
-        names = " | ".join(Path(path).name for path in self.paths)
-        return Text(f"{mark} {self.number}  {names}")
+        name = Path(self.paths[0]).name if self.paths else ""
+        frame = _FRAME.search(name)
+        where = f"frame {frame.group(1)}" if frame else name
+        return Text(f"{mark} {self.number}  {where}")
 
     def toggle(self) -> None:
         self.toggle_class("picked")
@@ -167,8 +201,8 @@ class ImagesForm(Form):
     def _load(self) -> None:
         cells = list(self.query(Candidate))
         for cell in cells:
-            for index, path in enumerate(cell.paths):
-                preview = _preview(path)
+            previews = _framed([_preview(path) for path in cell.paths])
+            for index, preview in enumerate(previews):
                 self.app.call_from_thread(cell.show, index, preview)
 
     def on_resize(self, event: Resize) -> None:

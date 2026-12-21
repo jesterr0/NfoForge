@@ -458,3 +458,43 @@ def test_leaving_mid_run_is_an_interruption() -> None:
     release.set()
     assert app.outcome.interrupted
     assert not app.outcome.ended
+
+
+def test_a_pair_is_padded_to_one_frame_size() -> None:
+    from nfoforge.cli.tui.images import _framed
+
+    source = PILImage.new("RGB", (640, 360), (255, 255, 255))
+    encode = PILImage.new("RGB", (640, 266), (255, 255, 255))
+
+    framed = _framed([source, encode, None])
+
+    assert [image.size for image in framed if image is not None] == [(640, 360)] * 2
+    assert framed[2] is None
+    padded = framed[1]
+    assert padded is not None
+    # centred on black, not stretched
+    assert padded.getpixel((0, 0)) == (0, 0, 0)
+    assert padded.getpixel((320, 180)) == (255, 255, 255)
+
+
+def test_a_cell_is_titled_by_its_frame_number(tmp_path: Path) -> None:
+    decision = _pick_decision(tmp_path)
+    groups = []
+    for number, group in enumerate(decision.context["images"], start=1):
+        renamed = Path(group[0]).with_name(f"{number:02}a_source__{number * 1000}.png")
+        Path(group[0]).rename(renamed)
+        groups.append([str(renamed)])
+    decision = Decision(
+        decision.kind, decision.prompt, context={**decision.context, "images": groups}
+    )
+    titles: list[str] = []
+
+    async def steps(pilot: Pilot[None]) -> None:
+        titles.extend(
+            str(cell.query_one(".title", Static).render())
+            for cell in pilot.app.screen.query(Candidate)
+        )
+        await pilot.press("enter")
+
+    assert _answer(decision, steps) == "auto"
+    assert titles[0] == "[x] 1  frame 1000"
