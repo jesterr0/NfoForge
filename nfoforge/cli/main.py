@@ -3,6 +3,7 @@
     nfoforge upload PATH --trackers ATH,HUNO
     nfoforge upload PATH --preset bhd-encode --mode unattended
     nfoforge search PATH
+    nfoforge trackers
     nfoforge jobs list
     nfoforge jobs answer JOB 2
 
@@ -13,6 +14,7 @@ from __future__ import annotations
 
 import argparse
 from collections.abc import Callable, Sequence
+from dataclasses import fields
 import json
 from pathlib import Path
 import sys
@@ -30,8 +32,16 @@ from nfoforge.cli.review_server import DEFAULT_PORT
 from nfoforge.cli.setup import SetupOptions, run_setup
 from nfoforge.config.config import ConfigManager
 from nfoforge.config.paths import DATA_DIR_OPTION, data_location_problems, default_paths
-from nfoforge.core.config_check import Severity, check_profile, trackers_to_check
+from nfoforge.config.presets import RunPreset
+from nfoforge.core.config_check import (
+    OPTIONAL_CREDENTIALS,
+    Severity,
+    check_profile,
+    tracker_credentials,
+    trackers_to_check,
+)
 from nfoforge.core.metadata.resolve import run_media_search
+from nfoforge.core.trackers.validate import resolve_tracker_names
 from nfoforge.core.workflow.answers import (
     AnswerError,
     check_answer,
@@ -312,6 +322,13 @@ def build_parser() -> argparse.ArgumentParser:
         help="Check these trackers (default: those the presets name, and every "
         "tracker with a credential set).",
     )
+
+    commands.add_parser(
+        "trackers",
+        help="The profile's trackers: the code to name each by, and whether it "
+        "is set up.",
+    )
+    commands.add_parser("presets", help="The profile's presets and what each sets.")
 
     search = commands.add_parser("search", help="Show what TMDB matches a release.")
     search.add_argument("path", type=Path, metavar="PATH")
@@ -753,8 +770,109 @@ def cmd_config(
     return ExitCode.OK
 
 
+def _table(rows: Sequence[Sequence[str]], out: TextIO) -> None:
+    """`rows` in left-aligned columns, the first row as the heading."""
+    widths = [max(len(row[col]) for row in rows) for col in range(len(rows[0]))]
+    for row in rows:
+        cells = (cell.ljust(width) for cell, width in zip(row, widths, strict=True))
+        out.write("  ".join(cells).rstrip() + "\n")
+
+
+def _credentials_state(info: object) -> str:
+    """How many of a tracker's required credentials are filled in."""
+    values = [
+        value
+        for name, value in tracker_credentials(info).items()
+        if name not in OPTIONAL_CREDENTIALS
+    ]
+    filled = sum(bool(value) for value in values)
+    if not values or filled == len(values):
+        return "set"
+    return "none" if not filled else f"{filled} of {len(values)}"
+
+
+def cmd_trackers(
+    _args: argparse.Namespace, config: ConfigManager, out: TextIO, _err: TextIO
+) -> ExitCode:
+    """The profile's trackers, in its order, with the code that names each."""
+    settings = config.settings
+    tracker_map = settings.trackers.by_selection()
+    trackers, _ = resolve_tracker_names(
+        [tracker.name for tracker in tracker_map], tracker_map, settings.trackers.order
+    )
+    rows = [("Code", "Tracker", "Uploads", "Credentials", "NFO template")]
+    for tracker in trackers:
+        info = tracker_map[tracker]
+        rows.append(
+            (
+                tracker.short_name,
+                str(tracker),
+                "on" if info.upload_enabled else "off",
+                _credentials_state(info),
+                info.nfo_template or "-",
+            )
+        )
+    out.write(f"Profile: {config.program.current_config}\n\n")
+    _table(rows, out)
+    ready = [t for t in trackers if _credentials_state(tracker_map[t]) == "set"]
+    example = ",".join(t.short_name for t in (ready or trackers)[:2])
+    out.write(
+        f"\nName them by code: --trackers {example}"
+        f". Check one is ready with: {PROGRAM} config check --trackers CODE\n"
+    )
+    return ExitCode.OK
+
+
+def _preset_value(name: str, value: object, settings: Any) -> str:
+    """A preset's setting as it reads in the profile."""
+    if name == "trackers":
+        tracker_map = settings.trackers.by_selection()
+        named = cast("tuple[str, ...]", value)
+        known, unknown = resolve_tracker_names(named, tracker_map)
+        return ", ".join(
+            [t.short_name for t in known] + [f"{n} (unknown)" for n in unknown]
+        )
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, dict):
+        pairs = cast("dict[str, object]", value)
+        return ", ".join(f"{key}={item}" for key, item in pairs.items())
+    return str(value)
+
+
+def cmd_presets(
+    _args: argparse.Namespace, config: ConfigManager, out: TextIO, _err: TextIO
+) -> ExitCode:
+    """Each preset, and the settings it gives (the rest come from the profile)."""
+    settings = config.settings
+    presets: dict[str, RunPreset] = settings.presets
+    out.write(f"Profile: {config.program.current_config}\n")
+    if not presets:
+        out.write(
+            "No presets. Add a [presets.NAME] table to the profile "
+            f"(see: {PROGRAM} config path).\n"
+        )
+        return ExitCode.OK
+    for name, preset in presets.items():
+        given = {
+            item.name: getattr(preset, item.name)
+            for item in fields(preset)
+            if getattr(preset, item.name) not in (None, (), {})
+        }
+        out.write(f"\n{name}\n")
+        width = max(map(len, given), default=0) + 1
+        for key, value in given.items():
+            out.write(f"  {key + ':':<{width}} {_preset_value(key, value, settings)}\n")
+        if not given:
+            out.write("  (sets nothing)\n")
+    out.write(f"\nUse one with: {PROGRAM} upload PATH --preset NAME\n")
+    return ExitCode.OK
+
+
 COMMANDS = {
     "upload": cmd_upload,
+    "trackers": cmd_trackers,
+    "presets": cmd_presets,
     "search": cmd_search,
     "jobs": cmd_jobs,
     "config": cmd_config,

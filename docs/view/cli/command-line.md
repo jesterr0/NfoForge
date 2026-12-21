@@ -51,6 +51,15 @@ nfoforge --config main upload ...
 
 Set up trackers, templates, image hosts and torrent clients in the desktop app, or by editing the profile's `.toml` file in `config/profiles` inside the data folder. `nfoforge config path` prints where that file and the rest of the data folder are.
 
+### Listing Trackers and Presets
+
+```bash
+nfoforge trackers
+nfoforge presets
+```
+
+`trackers` lists the profile's trackers in its order: the [code](#tracker-codes) to name each by, whether uploads are on, whether its credentials are filled in (`set`, `none`, or `1 of 2`; optional ones such as a two-factor seed are not counted), and its NFO template. `presets` lists each [preset](#presets) and only the settings it gives; everything else comes from the profile. Neither prints a credential.
+
 ### Checking a Profile
 
 ```bash

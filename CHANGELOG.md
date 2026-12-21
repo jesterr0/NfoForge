@@ -5,6 +5,7 @@
 ### Added
 
 - **Command line: short tracker codes.** `--trackers`, `config check --trackers` and a preset's `trackers` take each tracker's short code, e.g. `--trackers TL,BHD,RFX`, as well as its full name. An unknown tracker is reported with every code and name it could have been.
+- **Command line: `trackers` and `presets`.** `nfoforge trackers` lists the profile's trackers in its order, with each one's code, whether uploads are on, whether its credentials are filled in and its NFO template. `nfoforge presets` lists each preset and only the settings it gives. Neither prints a credential.
 
 ## [2.0.0] - 2026-12-20
 
