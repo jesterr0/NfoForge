@@ -517,3 +517,26 @@ def test_o_serves_the_review_page_over_ssh(
     assert _answer(decision, steps) == "auto"
     assert "/review.html" in shown[0]
     assert "ssh -L" in shown[0]
+
+
+def test_half_blocks_carry_two_pixels_per_character() -> None:
+    from nfoforge.cli.tui.images import BlockImage, half_blocks
+
+    image = PILImage.new("RGB", (4, 4), (255, 0, 0))
+    image.paste((0, 0, 255), (0, 2, 4, 4))  # lower half blue
+
+    lines = half_blocks(image, 4)
+
+    assert len(lines) == BlockImage.rows_for(image, 4) == 2
+    assert all(len(line) == 4 for line in lines)
+    top, bottom = lines[0][0].style, lines[1][0].style
+    assert top is not None and bottom is not None
+    assert top.color is not None and top.color.triplet == (255, 0, 0)
+    assert bottom.bgcolor is not None and bottom.bgcolor.triplet == (0, 0, 255)
+
+
+def test_a_wide_frame_keeps_its_shape() -> None:
+    from nfoforge.cli.tui.images import BlockImage
+
+    # 16:9 at 32 characters: 18 pixel rows, 9 character rows
+    assert BlockImage.rows_for(PILImage.new("RGB", (1920, 1080)), 32) == 9

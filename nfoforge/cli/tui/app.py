@@ -262,10 +262,6 @@ def run_in_tui[T](
     `job` is given the `ask` and `EventSink` to run with. What it raises is in
     the outcome's `error`.
     """
-    # it asks the terminal what it can draw, which it cannot once Textual has
-    # taken the terminal over
-    import textual_image.widget  # noqa: F401
-
     app = RunApp(title, job, review_port=review_port)
     app.run()
     if not app.outcome.ended:

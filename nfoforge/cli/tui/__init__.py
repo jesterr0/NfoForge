@@ -22,4 +22,4 @@ MISSING = (
 
 def available() -> bool:
     """Whether the full-screen interface can be opened."""
-    return find_spec("textual") is not None and find_spec("textual_image") is not None
+    return find_spec("textual") is not None

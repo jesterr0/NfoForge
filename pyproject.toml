@@ -47,7 +47,7 @@ dependencies = [
 gui = ["pyside6-essentials==6.12.0", "qtawesome>=1.4.2"]
 # The command line's full-screen interface. Without it the command line asks
 # its questions line by line (`--plain`).
-tui = ["textual>=8.2.8", "textual-image[textual]>=0.14.4"]
+tui = ["textual>=8.2.8"]
 dev = [
     # the suite covers the desktop app too
     "nfoforge[gui,tui]",

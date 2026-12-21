@@ -821,7 +821,6 @@ build = [
     { name = "qtawesome" },
     { name = "setuptools" },
     { name = "textual" },
-    { name = "textual-image", extra = ["textual"] },
 ]
 dev = [
     { name = "basedpyright" },
@@ -836,7 +835,6 @@ dev = [
     { name = "ruff" },
     { name = "setuptools" },
     { name = "textual" },
-    { name = "textual-image", extra = ["textual"] },
     { name = "types-psutil" },
 ]
 docs = [
@@ -850,7 +848,6 @@ gui = [
 ]
 tui = [
     { name = "textual" },
-    { name = "textual-image", extra = ["textual"] },
 ]
 
 [package.metadata]
@@ -900,7 +897,6 @@ requires-dist = [
     { name = "stdlib-list", specifier = ">=0.12.0" },
     { name = "tenacity", specifier = ">=9.2.1" },
     { name = "textual", marker = "extra == 'tui'", specifier = ">=8.2.8" },
-    { name = "textual-image", extras = ["textual"], marker = "extra == 'tui'", specifier = ">=0.14.4" },
     { name = "tomlkit", specifier = ">=0.15.2" },
     { name = "torf", specifier = ">=4.3.1" },
     { name = "transmission-rpc", specifier = ">=7.0.12" },
@@ -1626,24 +1622,6 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/00/21/39a76b01bd5eea82a04baaca7580e105d8c59450df03998345bb2cfb307b/textual-8.2.8.tar.gz", hash = "sha256:3f106a9fbc73e39dd266c9712432087de78a6d644084c7c241d6a25c3169115b", size = 1860502, upload-time = "2026-06-30T06:51:24.495Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/fb/be/35261223d9416a0751cdff1c7b4a6f881387218a12d439fe22fefebc8c04/textual-8.2.8-py3-none-any.whl", hash = "sha256:267375fd402dc8d981457212efa71f0e3365fd17bba144ba9bb3ed7563cb374a", size = 731418, upload-time = "2026-06-30T06:51:26.364Z" },
-]
-
-[[package]]
-name = "textual-image"
-version = "0.14.4"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "pillow" },
-    { name = "rich" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/f9/78/ce1683a3a9c5afd9bb9440adf518ec67d1e3e71d6c1c8ead4e9f84a5aeea/textual_image-0.14.4.tar.gz", hash = "sha256:b410e6a3af16b0d6a125ea18a57105a1f1dbde48420355c0e2e3b9a06f6cc575", size = 181969, upload-time = "2026-11-12T19:50:29.446Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/74/48/517cf9b8414351105d4b1212cc2279b189bee1d87ab9e823cf53f18ab5ac/textual_image-0.14.4-py3-none-any.whl", hash = "sha256:d5e1c5f55a67c2b800042da73a8303eb1977f59e6f7526adc65021395b879d78", size = 184246, upload-time = "2026-11-12T19:50:27.873Z" },
-]
-
-[package.optional-dependencies]
-textual = [
-    { name = "textual" },
 ]
 
 [[package]]
