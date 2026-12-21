@@ -43,15 +43,27 @@ nfoforge --data-dir /config setup --no-import
 
 ## Profiles
 
-Every command reads a config profile, read-only, so it is safe to run while the desktop app is open. With one profile it is used automatically; with several, name one:
+Every command reads a config profile, read-only, so it is safe to run while the desktop app is open. The one exception is `config edit`, which you run to change it. With one profile it is used automatically; with several, name one:
 
 ```bash
 nfoforge --config main upload ...
 ```
 
-Set up trackers, templates, image hosts and torrent clients in the desktop app, or by editing the profile's `.toml` file in `config/profiles` inside the data folder. `nfoforge config path` prints where that file and the rest of the data folder are.
+Set up trackers, templates, image hosts and torrent clients in the desktop app, or by [editing the profile](#editing-a-profile-by-hand) with `nfoforge config edit`. `nfoforge config path` prints where the profile's `.toml` file and the rest of the data folder are.
 
 ### Editing a Profile by Hand
+
+```bash
+nfoforge --config main config edit
+```
+
+Opens the profile in your editor: `$VISUAL`, else `$EDITOR`, else Notepad on Windows, or the first of `nano`, `vim` and `vi` found elsewhere. When you close the editor the profile is loaded the way a run would load it:
+
+- **It loads:** the original is kept in `old_configs`, and [`config check`](#checking-a-profile) runs on the new one.
+- **It does not load:** the error is shown and you choose: **e**dit again, **r**estore the original, or **k**eep it anyway (nothing runs with it until it is fixed).
+- **Nothing changed:** nothing is kept, and you are told if the profile did not load to begin with.
+
+`config edit` waits for the editor to close. An editor that returns at once, such as VS Code, needs its wait flag: `EDITOR="code --wait"`. The desktop app writes its own copy of the profile whenever it saves a setting, so close it before editing a profile it has open.
 
 A profile is a plain TOML file. A setting with a fixed set of choices is written by name, with its choices in a comment beside it, so you can change it without looking anything up:
 

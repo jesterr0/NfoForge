@@ -4,8 +4,10 @@ The code past the load works with the enum's number, as it always has; only
 the file changes, so someone editing it by hand can read and write it.
 """
 
+from collections.abc import Iterator, Mapping
 from pathlib import Path
 import shutil
+from typing import Any, cast
 
 import pytest
 import tomlkit
@@ -63,31 +65,36 @@ def _default_document() -> tomlkit.TOMLDocument:
     return tomlkit.parse(default.read_text(encoding="utf-8"))
 
 
-def test_every_registered_setting_is_in_the_packaged_default() -> None:
-    document = _default_document()
-    found = set()
-    for table_name, table in document.items():
-        if not isinstance(table, dict):
-            continue
-        stack = [((table_name,), table)]
-        while stack:
-            prefix, current = stack.pop()
-            for key, value in current.items():
-                path = (*prefix, key)
-                if isinstance(value, dict):
-                    stack.append((path, value))
-                elif choice_for(".".join(path)):
-                    found.add(next(p for p in CHOICE_SETTINGS if _fits(p, path)))
-                elif ".".join(path) in FLAG_SETTINGS:
-                    found.add(".".join(path))
-    assert found == set(CHOICE_SETTINGS) | FLAG_SETTINGS
+def _paths(table: Mapping[str, Any], prefix: tuple[str, ...] = ()) -> Iterator[str]:
+    for key, value in table.items():
+        if isinstance(value, Mapping):
+            yield from _paths(cast("Mapping[str, Any]", value), (*prefix, key))
+        else:
+            yield ".".join((*prefix, key))
 
 
-def _fits(pattern: str, path: tuple[str, ...]) -> bool:
-    parts = pattern.split(".")
-    return len(parts) == len(path) and all(
-        a in ("*", b) for a, b in zip(parts, path, strict=True)
+def _pattern_of(path: str) -> str | None:
+    parts = path.split(".")
+    return next(
+        (
+            pattern
+            for pattern in CHOICE_SETTINGS
+            if len(pattern.split(".")) == len(parts)
+            and all(
+                a in ("*", b) for a, b in zip(pattern.split("."), parts, strict=True)
+            )
+        ),
+        None,
     )
+
+
+def test_every_registered_setting_is_in_the_packaged_default() -> None:
+    paths = list(_paths(_default_document().unwrap()))
+    found = {pattern for path in paths if (pattern := _pattern_of(path))}
+
+    assert found == set(CHOICE_SETTINGS)
+    assert FLAG_SETTINGS <= set(paths)
+    assert all(choice_for(path) for path in paths if _pattern_of(path))
 
 
 def test_the_packaged_default_holds_a_valid_number_for_every_choice() -> None:

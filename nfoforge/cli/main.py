@@ -16,6 +16,7 @@ import argparse
 from collections.abc import Callable, Sequence
 from dataclasses import fields
 import json
+import os
 from pathlib import Path
 import sys
 from typing import Any, TextIO, cast
@@ -25,8 +26,15 @@ from nfoforge.backend.media_search import MediaSearchBackEnd
 from nfoforge.backend.upload_retry import TrackerRunOutcome
 from nfoforge.backend.utils.title_inference import MediaTitleInferer
 from nfoforge.cli import tui
-from nfoforge.cli.app import PROGRAM, CliError, choose_profile, load_config
+from nfoforge.cli.app import (
+    PROGRAM,
+    CliError,
+    choose_profile,
+    load_config,
+    require_data_folder_ready,
+)
 from nfoforge.cli.console import ConsoleSink, TerminalPrompter, is_interactive
+from nfoforge.cli.edit import edit_profile, find_editor, run_editor
 from nfoforge.cli.exit_codes import ExitCode
 from nfoforge.cli.review_server import DEFAULT_PORT
 from nfoforge.cli.setup import SetupOptions, run_setup
@@ -55,6 +63,7 @@ from nfoforge.core.workflow.events import EventSink, LogLevel
 from nfoforge.core.workflow.presets import PresetError, build_request, find_preset
 from nfoforge.core.workflow.steps import WorkflowError, collect_media_files
 from nfoforge.enums.automation import AutomationMode, JobState
+from nfoforge.exceptions import ConfigError, ProfileMigrationRequired
 from nfoforge.version import __version__
 
 _FAILED_OUTCOMES = {
@@ -312,6 +321,11 @@ def build_parser() -> argparse.ArgumentParser:
     )
     config_commands.add_parser(
         "path", help="Where the data folder, profiles, templates and plugins are."
+    )
+    config_commands.add_parser(
+        "edit",
+        help="Open the profile in your editor ($VISUAL or $EDITOR), and check "
+        "it still loads when you close it.",
     )
     config_check = config_commands.add_parser(
         "check", help="Check the profile is ready to upload, reporting every problem."
@@ -741,13 +755,81 @@ def cmd_config_path(args: argparse.Namespace, out: TextIO) -> ExitCode:
     return ExitCode.OK
 
 
+def _load_problem(profile: str) -> str | None:
+    """Why the profile does not load, or None when it does."""
+    try:
+        ConfigManager(profile, read_only=True)
+    except ConfigError as error:
+        return str(error)
+    except Exception as error:
+        return f"{type(error).__name__}: {error}"
+    return None
+
+
+def cmd_config_edit(args: argparse.Namespace, out: TextIO, err: TextIO) -> ExitCode:
+    """Runs without loading the profile first: fixing one that will not load
+    is part of what it is for."""
+    if not is_interactive(no_input=args.no_input):
+        raise CliError("config edit needs a terminal to run your editor in")
+    require_data_folder_ready()
+    profile = choose_profile(args.config)
+    path = default_paths().user_configs / f"{profile}.toml"
+    try:
+        ConfigManager(profile, read_only=True)
+    except ProfileMigrationRequired as error:
+        raise CliError(f"{error} Upgrade it first with: {PROGRAM} setup") from error
+    except Exception:  # noqa: S110 - it is opened to be fixed
+        pass
+    editor = find_editor(os.environ)
+    out.write(
+        f"Opening {path} in {editor[0]}.\n"
+        "If the desktop app has this profile open, close it first: it saves "
+        "its own copy over the file.\n"
+    )
+    out.flush()
+
+    def ask(prompt: str) -> str:
+        out.write(prompt)
+        out.flush()
+        return sys.stdin.readline()
+
+    outcome = edit_profile(
+        path,
+        open_editor=lambda target: run_editor(editor, target),
+        load_problem=lambda: _load_problem(profile),
+        backup=lambda original: _keep(path, original),
+        ask=ask,
+        out=out,
+    )
+    if not outcome.loads:
+        return ExitCode.FAILED
+    if outcome.changed:
+        out.write("\n")
+        cmd_config(args, load_config(profile, warn=_warner(err)), out, err)
+    return ExitCode.OK
+
+
+def _keep(path: Path, original: bytes) -> Path:
+    copy = ConfigManager.backup_path(path)
+    copy.write_bytes(original)
+    return copy
+
+
+def _warner(err: TextIO) -> Callable[[str], None]:
+    def warn(text: str) -> None:
+        err.write(f"warning: {text}\n")
+
+    return warn
+
+
 def cmd_config(
     args: argparse.Namespace, config: ConfigManager, out: TextIO, _err: TextIO
 ) -> ExitCode:
     """`config check`: every reason the profile could not upload, at once."""
+    trackers_option = getattr(args, "trackers", None)
     named = (
-        [name.strip() for name in args.trackers.split(",") if name.strip()]
-        if args.trackers
+        [name.strip() for name in trackers_option.split(",") if name.strip()]
+        if trackers_option
         else None
     )
     trackers, _unknown = trackers_to_check(config.settings, named)
@@ -902,6 +984,8 @@ def main(
             return int(cmd_setup(args, stdout))
         if args.command == "config" and args.config_command == "path":
             return int(cmd_config_path(args, stdout))
+        if args.command == "config" and args.config_command == "edit":
+            return int(cmd_config_edit(args, stdout, stderr))
         config = load_config(args.config, warn=warn)
         return int(COMMANDS[args.command](args, config, stdout, stderr))
     except (CliError, PresetError) as error:

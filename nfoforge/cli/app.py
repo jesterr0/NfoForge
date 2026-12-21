@@ -59,15 +59,8 @@ def choose_profile(name: str | None) -> str:
     )
 
 
-def load_config(
-    profile: str | None, warn: Callable[[str], None] = lambda _message: None
-) -> ConfigManager:
-    """Load a profile read-only, with its plugins.
-
-    Read-only because the desktop app may have the same profile open, and
-    nothing locks the file. A data folder the desktop app still has to migrate
-    is refused rather than migrated from here.
-    """
+def require_data_folder_ready() -> None:
+    """Refuse a data folder the desktop app still has to migrate."""
     # named in both messages: a source checkout and a release use different
     # data folders, so "the data folder" alone does not say which one
     state_root = default_paths().state_root
@@ -82,6 +75,17 @@ def load_config(
             f"NfoForge's data folder record ({state_root}) cannot be read: {error}"
         ) from error
 
+
+def load_config(
+    profile: str | None, warn: Callable[[str], None] = lambda _message: None
+) -> ConfigManager:
+    """Load a profile read-only, with its plugins.
+
+    Read-only because the desktop app may have the same profile open, and
+    nothing locks the file. A data folder the desktop app still has to migrate
+    is refused rather than migrated from here.
+    """
+    require_data_folder_ready()
     try:
         config = ConfigManager(choose_profile(profile), read_only=True)
     except ProfileMigrationRequired as error:

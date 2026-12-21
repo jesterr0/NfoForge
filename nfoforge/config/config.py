@@ -406,7 +406,8 @@ class ConfigManager(TypedTomlOperations):
             ) from error
 
     @staticmethod
-    def _backup_path(config_path: Path) -> Path:
+    def backup_path(config_path: Path) -> Path:
+        """A new file in ``old_configs`` to keep a copy of `config_path` in."""
         backup_dir = config_path.parent / "old_configs"
         backup_dir.mkdir(parents=True, exist_ok=True)
         timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
@@ -424,7 +425,7 @@ class ConfigManager(TypedTomlOperations):
         """Copy a profile into ``old_configs`` before a lossy rewrite."""
         if not config_path.exists():
             raise ConfigError(f"Cannot archive missing config file: {config_path}")
-        backup_path = cls._backup_path(config_path)
+        backup_path = cls.backup_path(config_path)
         try:
             shutil.copy2(config_path, backup_path)
         except OSError as error:
@@ -446,7 +447,7 @@ class ConfigManager(TypedTomlOperations):
             )
             return config_path
 
-        backup_path = cls._backup_path(config_path)
+        backup_path = cls.backup_path(config_path)
         config_path.replace(backup_path)
         atomic_write_text(
             config_path,
