@@ -34,6 +34,7 @@ class RunPreset:
     """An image host by name, e.g. "Pixhost", or "Disabled" for none."""
     screenshot_count: int | None = None
     no_screenshots: bool | None = None
+    review_screenshots: bool | None = None
     rename: bool | None = None
     filename_token: str | None = None
     mode: AutomationMode | None = None
@@ -41,12 +42,20 @@ class RunPreset:
     no_inject: bool | None = None
     token_overrides: dict[str, str] = field(default_factory=dict)
     prompt_tokens: dict[str, str] = field(default_factory=dict)
+    plugin_options: dict[str, str] = field(default_factory=dict)
+    """Settings for the profile's input plugin; never a secret."""
 
 
 _STRINGS = {"image_host", "filename_token"}
 _INTS = {"screenshot_count"}
-_BOOLS = {"no_screenshots", "rename", "skip_dupe_check", "no_inject"}
-_TABLES = {"token_overrides", "prompt_tokens"}
+_BOOLS = {
+    "no_screenshots",
+    "review_screenshots",
+    "rename",
+    "skip_dupe_check",
+    "no_inject",
+}
+_TABLES = {"token_overrides", "prompt_tokens", "plugin_options"}
 
 
 def _parse_one(name: str, table: object) -> RunPreset:

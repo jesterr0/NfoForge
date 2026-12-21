@@ -31,6 +31,8 @@ from nfoforge.core.workflow.stages import Stage
 from nfoforge.core.workflow.steps import (
     WorkflowError,
     collect_input,
+    comparison_pair,
+    input_plugin,
     screenshot_dir_images,
 )
 from nfoforge.enums.automation import AutomationMode
@@ -65,13 +67,20 @@ def preflight_problems(
     stages = list(Stage)
     shooting_ahead = stages.index(from_stage) <= stages.index(Stage.SCREENSHOTS)
 
-    if from_stage is Stage.INPUT:
+    try:
+        plugin_input = input_plugin(config) is not None
+    except WorkflowError as error:
+        problems.append(str(error))
+        plugin_input = True
+
+    # an input plugin reads the path its own way, so only it can judge it
+    if from_stage is Stage.INPUT and not plugin_input:
         # A disc with several main candidates is a question, not a problem:
         # only a run with nobody to ask is refused over it here, where the
         # candidates can still be listed.
         playlist = request.playlist or answers.get(str(DecisionKind.PLAYLIST))
         try:
-            _, disc = collect_input(
+            files, disc = collect_input(
                 request.path.expanduser(),
                 str(playlist) if playlist else None,
                 request.mode is AutomationMode.UNATTENDED,
@@ -85,6 +94,10 @@ def preflight_problems(
                 and not settings.dependencies.bdinfo
             ):
                 problems.append(MISSING_BDINFO)
+            try:
+                comparison_pair(request, files, disc)
+            except WorkflowError as error:
+                problems.append(str(error))
 
     if not settings.api_keys.tmdb_api_key:
         problems.append("No TMDB API key is set in this config profile")
@@ -102,6 +115,18 @@ def preflight_problems(
                     problems.append(str(error))
         elif request.screenshot_count is not None and request.screenshot_count < 1:
             problems.append("The screenshot count must be at least 1")
+        if (
+            request.review_screenshots
+            and shooting_ahead
+            and request.screenshot_dir is None
+            and request.mode is AutomationMode.UNATTENDED
+            and str(DecisionKind.SCREENSHOT_PICK) not in answers
+        ):
+            problems.append(
+                "--review-screenshots needs somebody to pick: use --mode safe "
+                "(answer later) or interactive, or pass --answer "
+                "screenshot_pick=auto"
+            )
         if request.image_host is not None:
             try:
                 find_image_host(

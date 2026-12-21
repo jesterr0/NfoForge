@@ -17,6 +17,7 @@ from nfoforge.plugins.api import (
     CustomEditionContribution,
     DuplicateCheckRequest,
     FlatFilter,
+    InputPreparer,
     MetadataTransformer,
     MetadataTransformRequest,
     PluginDefinition,
@@ -67,6 +68,28 @@ def resolve_wizard_page(page: type[BaseWizardPage] | str) -> type[BaseWizardPage
     if not isinstance(resolved, type) or not issubclass(resolved, BaseWizardPage):
         raise PluginError("wizard_page must be a BaseWizardPage subclass")
     return resolved
+
+
+def resolve_input_preparer(preparer: InputPreparer | str) -> InputPreparer:
+    """The function a plugin's `input_preparer` names, imported if a string."""
+    resolved: object = preparer
+    if isinstance(preparer, str):
+        if not _WIZARD_PAGE_REFERENCE.fullmatch(preparer):
+            raise PluginError(
+                f"input_preparer {preparer!r} must be written package.module:function"
+            )
+        module_name, _, attribute = preparer.partition(":")
+        try:
+            resolved = import_module(module_name)
+            for part in attribute.split("."):
+                resolved = getattr(resolved, part)
+        except (ImportError, AttributeError) as error:
+            raise PluginError(
+                f"input_preparer {preparer!r} cannot be loaded: {error}"
+            ) from error
+    if not callable(resolved):
+        raise PluginError("input_preparer must be a function")
+    return resolved  # type: ignore[return-value]
 
 
 def validate_plugin_id(plugin_id: str) -> None:
@@ -514,6 +537,7 @@ class PluginManager:
 
         capabilities = (
             definition.wizard_page,
+            definition.input_preparer,
             definition.token_replacer,
             definition.pre_upload,
             definition.post_upload,
@@ -540,6 +564,19 @@ class PluginManager:
                 )
         elif definition.wizard_page is not None:
             resolve_wizard_page(definition.wizard_page)
+
+        if isinstance(definition.input_preparer, str):
+            # imported when a run needs it, like the wizard page
+            if not _WIZARD_PAGE_REFERENCE.fullmatch(definition.input_preparer):
+                raise PluginError(
+                    "input_preparer must be a function or a "
+                    "'package.module:function' reference, got "
+                    f"{definition.input_preparer!r}"
+                )
+        elif definition.input_preparer is not None and not callable(
+            definition.input_preparer
+        ):
+            raise PluginError("input_preparer must be a function")
 
         if definition.image_host_uploader is not None:
             from nfoforge.backend.image_host_uploading.base_image_host import (

@@ -14,7 +14,14 @@ from nfoforge.cli.console import ConsoleSink, TerminalPrompter, is_interactive
 from nfoforge.cli.exit_codes import ExitCode
 from nfoforge.cli.main import build_parser, main, parse_answer, report
 from nfoforge.config.presets import RunPreset
-from nfoforge.core.workflow.decisions import DECLINED, Decision, DecisionKind
+from nfoforge.core.workflow.answers import Field, FieldKind
+from nfoforge.core.workflow.decisions import (
+    DECLINED,
+    Decision,
+    DecisionKind,
+    DecisionShape,
+    plugin_subject,
+)
 from nfoforge.core.workflow.engine import WorkflowResult
 from nfoforge.core.workflow.events import LogLevel, LogLine, ProgressEvent, StageStarted
 from nfoforge.core.workflow.request import ReleaseRequest
@@ -327,7 +334,8 @@ def test_jobs_answer_resumes_with_the_answer(
 
     code, _out, _err = _run("jobs", "answer", path.name, "2")
     assert code == ExitCode.OK
-    assert _Workflow.resumed == [(path, {"search_result": 2})]
+    # held to its shape: one of the options, which are strings
+    assert _Workflow.resumed == [(path, {"search_result": "2"})]
 
 
 @pytest.mark.usefixtures("stubbed")
@@ -379,3 +387,238 @@ def test_missing_saved_folder_is_refused_before_any_work(
     assert "--data-dir PATH" in err.getvalue()
     assert str(missing) in err.getvalue()
     assert not missing.exists()
+
+
+def test_the_prompter_takes_screenshot_picks_within_the_limits() -> None:
+    pick = Decision(
+        DecisionKind.SCREENSHOT_PICK,
+        "Pick",
+        context={"candidates": 6, "comparison": True, "minimum": 4, "maximum": 8},
+    )
+    assert _ask(pick, "\n") == "auto"
+    assert _ask(pick, "9\n1\n1-5\n5,2\n") == "2,5"  # off the end, too few, too many
+    assert _ask(pick, "") is DECLINED
+
+
+def test_comparison_and_review_arguments() -> None:
+    args = build_parser().parse_args(
+        [
+            "upload",
+            "x.mkv",
+            "--source",
+            "src.mkv",
+            "--script",
+            "enc.vpy",
+            "--review-screenshots",
+        ]
+    )
+
+    assert args.comparison_source == Path("src.mkv")
+    assert args.comparison_script == Path("enc.vpy")
+    assert args.review_screenshots is True
+
+
+def test_jobs_answer_refuses_an_answer_that_does_not_fit(
+    stubbed: SimpleNamespace, tmp_path: Path
+) -> None:
+    from nfoforge.backend.jobs import build_job, save_job
+    from nfoforge.backend.jobs.models import JobSummary
+
+    job = build_job(name="Waiting", summary=JobSummary(), context={})
+    job.state = JobState.WAITING_FOR_INPUT
+    job.pending_decision = PICK.to_dict()
+    path = save_job(job, tmp_path)
+
+    code, out, _err = _run("jobs", "show", path.name)
+    assert "answer: one of the options below" in out
+
+    code, _out, err = _run("jobs", "answer", path.name, "7")
+
+    assert code == ExitCode.FAILED
+    assert "Not an answer to search_result" in err
+    assert _Workflow.resumed == []
+
+
+def test_plugin_options_are_given_as_key_value_pairs() -> None:
+    args = build_parser().parse_args(
+        ["upload", "x", "--plugin-opt", "root=/srv/a", "--plugin-opt", "logs=/l"]
+    )
+    assert args.plugin_opt == ["root=/srv/a", "logs=/l"]
+
+
+@pytest.mark.usefixtures("stubbed")
+def test_upload_passes_plugin_options_into_the_request() -> None:
+    code, _out, _err = _run(
+        "upload", "x.mkv", "--trackers", "AITHER", "--plugin-opt", "root=/srv/a"
+    )
+
+    assert code == ExitCode.OK
+    request, _answers = _Workflow.started[-1]
+    assert request.plugin_options == {"root": "/srv/a"}
+
+
+def _plugin_question(shape: DecisionShape, **kwargs: Any) -> Decision:
+    return Decision(
+        DecisionKind.PLUGIN,
+        "Question?",
+        subject=plugin_subject("demo", "q"),
+        shape=shape,
+        **kwargs,
+    )
+
+
+def test_the_prompter_asks_each_shape() -> None:
+    multi = _plugin_question(
+        DecisionShape.MULTI, options=("a", "b", "c"), context={"minimum": 2}
+    )
+    assert _ask(multi, "1\n4\n1,3\n") == ["a", "c"]
+    assert _ask(multi, "q\n") is DECLINED
+
+    text = _plugin_question(DecisionShape.TEXT)
+    assert _ask(text, "\nhello\n") == "hello"
+
+    fields = _plugin_question(
+        DecisionShape.FIELDS,
+        context={
+            "fields": [
+                Field("key", "API key", FieldKind.SECRET).to_dict(),
+                Field("root", required=False, default="/srv").to_dict(),
+            ]
+        },
+    )
+    assert _ask(fields, "\nabc\n\n") == {"key": "abc", "root": "/srv"}
+
+    mapping = _plugin_question(
+        DecisionShape.MAPPING,
+        options=("x.flac", "y.flac"),
+        context={"rows": ["track 1", "track 2"], "optional": True},
+    )
+    assert _ask(mapping, "3\n2\n\n") == {"track 1": "y.flac", "track 2": None}
+
+    choice = _plugin_question(
+        DecisionShape.CHOICE,
+        options=("v1", "v2"),
+        context={"labels": {"v1": "Version one", "v2": "Version two"}},
+    )
+    out = io.StringIO()
+    assert TerminalPrompter(io.StringIO("2\n"), out)(choice) == "v2"
+    assert "Version two" in out.getvalue()
+
+
+# --------------------------------------------------------------------------
+# the full-screen interface, stubbed
+# --------------------------------------------------------------------------
+@pytest.fixture
+def at_terminal(
+    monkeypatch: pytest.MonkeyPatch, stubbed: SimpleNamespace
+) -> SimpleNamespace:
+    """A terminal, and a full-screen interface that answers with `answer`."""
+    from nfoforge.cli.tui import app as tui_app
+    from nfoforge.core.workflow.events import CollectingSink
+
+    seen = SimpleNamespace(asked=[], answer="2", interrupted=False, config=stubbed)
+
+    def run_in_tui(_title: str, job: Any, **_kwargs: Any) -> tui_app.TuiOutcome[Any]:
+        def ask(decision: Decision) -> Any:
+            seen.asked.append(decision.id)
+            return seen.answer
+
+        outcome: tui_app.TuiOutcome[Any] = tui_app.TuiOutcome(
+            notices=[LogLine("careful", LogLevel.WARNING)]
+        )
+        if seen.interrupted:
+            outcome.interrupted = True
+            return outcome
+        outcome.result = job(ask, CollectingSink())
+        outcome.ended = True
+        return outcome
+
+    monkeypatch.setattr(cli_main, "is_interactive", lambda **_k: True)
+    monkeypatch.setattr(tui_app, "run_in_tui", run_in_tui)
+    return seen
+
+
+def _run_at_terminal(*argv: str) -> tuple[int, str, str]:
+    out, err = io.StringIO(), io.StringIO()
+    code = main(list(argv), out, err)
+    return code, out.getvalue(), err.getvalue()
+
+
+def _waiting_job(tmp_path: Path) -> Path:
+    from nfoforge.backend.jobs import build_job, save_job
+    from nfoforge.backend.jobs.models import JobSummary
+
+    job = build_job(name="Waiting", summary=JobSummary(), context={})
+    job.state = JobState.WAITING_FOR_INPUT
+    job.pending_decision = PICK.to_dict()
+    return save_job(job, tmp_path)
+
+
+def test_upload_at_a_terminal_opens_the_full_screen_interface(
+    at_terminal: SimpleNamespace,
+) -> None:
+    code, _out, err = _run_at_terminal("upload", "x.mkv", "--trackers", "BHD")
+
+    assert code == ExitCode.OK
+    request, _answers = _Workflow.started[0]
+    assert request.mode is AutomationMode.INTERACTIVE
+    # its warnings stay in the terminal once the screen is gone
+    assert "warning: careful" in err
+
+
+def test_plain_keeps_the_line_prompter(at_terminal: SimpleNamespace) -> None:
+    code, _out, err = _run_at_terminal(
+        "--plain", "upload", "x.mkv", "--trackers", "BHD"
+    )
+
+    assert code == ExitCode.OK
+    assert _Workflow.started
+    assert "careful" not in err
+
+
+def test_without_textual_questions_are_asked_line_by_line(
+    at_terminal: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from nfoforge.cli import tui
+
+    monkeypatch.setattr(tui, "available", lambda: False)
+    code, _out, err = _run_at_terminal("upload", "x.mkv", "--trackers", "BHD")
+
+    assert code == ExitCode.OK
+    assert "line by line" in err
+    assert "careful" not in err
+
+
+def test_leaving_the_interface_mid_run_is_an_interruption(
+    at_terminal: SimpleNamespace,
+) -> None:
+    at_terminal.interrupted = True
+    code, _out, err = _run_at_terminal("upload", "x.mkv", "--trackers", "BHD")
+
+    assert code == 130
+    assert "interrupted" in err
+
+
+def test_jobs_answer_without_a_value_asks_in_the_interface(
+    at_terminal: SimpleNamespace, tmp_path: Path
+) -> None:
+    path = _waiting_job(tmp_path)
+
+    code, _out, _err = _run_at_terminal("jobs", "answer", path.name)
+
+    assert code == ExitCode.OK
+    assert at_terminal.asked == ["search_result"]
+    assert _Workflow.resumed == [(path, {"search_result": "2"})]
+
+
+def test_jobs_answer_declined_in_the_interface_resumes_nothing(
+    at_terminal: SimpleNamespace, tmp_path: Path
+) -> None:
+    path = _waiting_job(tmp_path)
+    at_terminal.answer = DECLINED
+
+    code, _out, err = _run_at_terminal("jobs", "answer", path.name)
+
+    assert code == ExitCode.FAILED
+    assert "No answer was given" in err
+    assert _Workflow.resumed == []

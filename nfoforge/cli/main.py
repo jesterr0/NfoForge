@@ -12,26 +12,36 @@ Every command reads the same config profiles the desktop app uses, read-only.
 from __future__ import annotations
 
 import argparse
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 import json
 from pathlib import Path
 import sys
-from typing import Any, TextIO
+from typing import Any, TextIO, cast
 
 from nfoforge.backend.jobs import JobListing, list_jobs, load_job
 from nfoforge.backend.media_search import MediaSearchBackEnd
 from nfoforge.backend.upload_retry import TrackerRunOutcome
 from nfoforge.backend.utils.title_inference import MediaTitleInferer
+from nfoforge.cli import tui
 from nfoforge.cli.app import PROGRAM, CliError, choose_profile, load_config
 from nfoforge.cli.console import ConsoleSink, TerminalPrompter, is_interactive
 from nfoforge.cli.exit_codes import ExitCode
+from nfoforge.cli.review_server import DEFAULT_PORT
 from nfoforge.cli.setup import SetupOptions, run_setup
 from nfoforge.config.config import ConfigManager
 from nfoforge.config.paths import DATA_DIR_OPTION, data_location_problems, default_paths
 from nfoforge.core.config_check import Severity, check_profile, trackers_to_check
 from nfoforge.core.metadata.resolve import run_media_search
-from nfoforge.core.workflow.decisions import Decision
+from nfoforge.core.workflow.answers import (
+    AnswerError,
+    check_answer,
+    fields_of,
+    label_of,
+    rows_of,
+)
+from nfoforge.core.workflow.decisions import DECLINED, Decision, DecisionShape
 from nfoforge.core.workflow.engine import Workflow, WorkflowResult
+from nfoforge.core.workflow.events import EventSink, LogLevel
 from nfoforge.core.workflow.presets import PresetError, build_request, find_preset
 from nfoforge.core.workflow.steps import WorkflowError, collect_media_files
 from nfoforge.enums.automation import AutomationMode, JobState
@@ -73,6 +83,30 @@ def parse_answer(text: str) -> Any:
         return text
 
 
+_ANSWER_FORMS = {
+    DecisionShape.CONFIRM: "yes or no",
+    DecisionShape.CHOICE: "one of the options below",
+    DecisionShape.MULTI: "a JSON list of options below, or them comma-separated",
+    DecisionShape.TEXT: "a value",
+    DecisionShape.IMAGES: "screenshot numbers, e.g. 1,4,7, or auto",
+}
+
+
+def _answer_form(decision: Decision) -> str:
+    """How an answer to `decision` is written on the command line."""
+    shape = decision.answer_shape
+    if shape is DecisionShape.FIELDS:
+        names = ", ".join(
+            f'"{item.name}": "..."' + ("" if item.required else " (optional)")
+            for item in fields_of(decision)
+        )
+        return f"a JSON object: {{{names}}}"
+    if shape is DecisionShape.MAPPING:
+        rows = ", ".join(f'"{row}": ...' for row in rows_of(decision))
+        return f"a JSON object of each row to its answer: {{{rows}}}"
+    return _ANSWER_FORMS.get(shape, "a value")
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog=PROGRAM,
@@ -98,6 +132,19 @@ def build_parser() -> argparse.ArgumentParser:
         "--no-input",
         action="store_true",
         help="Never ask anything, even at a terminal (rehearses a scheduled run).",
+    )
+    parser.add_argument(
+        "--plain",
+        action="store_true",
+        help="Ask questions line by line instead of in the full-screen interface.",
+    )
+    parser.add_argument(
+        "--review-port",
+        type=int,
+        default=DEFAULT_PORT,
+        metavar="PORT",
+        help="Serve the screenshot review page on this local port when it cannot "
+        f"be opened here, e.g. over SSH (default {DEFAULT_PORT}).",
     )
     commands = parser.add_subparsers(dest="command", metavar="COMMAND", required=True)
 
@@ -178,6 +225,35 @@ def build_parser() -> argparse.ArgumentParser:
     shots_mode.add_argument("--no-screenshots", action="store_true", default=None)
     shots.add_argument(
         "--image-host", metavar="NAME", help='e.g. "Pixhost", or "Disabled".'
+    )
+    shots.add_argument(
+        "--source",
+        type=Path,
+        metavar="FILE",
+        dest="comparison_source",
+        help="The source the release was encoded from: screenshots become "
+        "source/encode comparisons.",
+    )
+    shots.add_argument(
+        "--script",
+        type=Path,
+        metavar="FILE",
+        dest="comparison_script",
+        help="The encode's script, for the comparison's crop and resize.",
+    )
+    shots.add_argument(
+        "--review-screenshots",
+        action="store_true",
+        default=None,
+        help="Pick the screenshots from a review page (review.html beside "
+        "them) instead of automatically.",
+    )
+    upload.add_argument(
+        "--plugin-opt",
+        action="append",
+        metavar="KEY=VALUE",
+        help="A setting for the profile's input plugin, e.g. a folder it reads "
+        "from. Repeatable. Never a password or key: shells keep a history.",
     )
     safety = upload.add_argument_group("safety")
     safety.add_argument("--skip-dupe-check", action="store_true", default=None)
@@ -320,6 +396,42 @@ def report(
     return ExitCode.OK
 
 
+def _use_tui(args: argparse.Namespace, interactive: bool, err: TextIO) -> bool:
+    """Whether this run's questions go to the full-screen interface."""
+    if not interactive or args.plain:
+        return False
+    if tui.available():
+        return True
+    err.write(f"note: {tui.MISSING}\n")
+    return False
+
+
+def _in_tui[T](
+    title: str,
+    job: Callable[[Callable[[Decision], Any], EventSink], T],
+    err: TextIO,
+    review_port: int = DEFAULT_PORT,
+) -> tuple[T, set[str]]:
+    """Run `job` in the full-screen interface.
+
+    The screen is gone once it returns, so the run's warnings and errors are
+    printed again here, where they stay in the terminal. Returns what `job`
+    returned and the errors already printed.
+    """
+    from nfoforge.cli.tui.app import run_in_tui
+
+    outcome = run_in_tui(title, job, review_port=review_port)
+    for line in outcome.notices:
+        err.write(f"{line.level}: {line.message}\n")
+    if outcome.interrupted:
+        raise KeyboardInterrupt
+    if outcome.error is not None:
+        raise outcome.error
+    shown = {line.message for line in outcome.notices if line.level is LogLevel.ERROR}
+    # it ended without raising, so it returned
+    return cast("T", outcome.result), shown
+
+
 def _workflow(
     config: ConfigManager,
     args: argparse.Namespace,
@@ -328,7 +440,11 @@ def _workflow(
     interactive: bool,
 ) -> tuple[Workflow, ConsoleSink]:
     sink = ConsoleSink(out, err, quiet=args.quiet)
-    ask = TerminalPrompter(sys.stdin, out) if interactive else None
+    ask = (
+        TerminalPrompter(sys.stdin, out, review_port=args.review_port)
+        if interactive
+        else None
+    )
     return Workflow(config, sink=sink, ask=ask), sink
 
 
@@ -362,10 +478,14 @@ def cmd_upload(
         "token_overrides": _disc_overrides(args) | _pairs(args.override, "--override")
         or None,
         "prompt_tokens": _pairs(args.token, "--token") or None,
+        "plugin_options": _pairs(args.plugin_opt, "--plugin-opt") or None,
         "screenshot_count": args.screenshot_count,
         "screenshot_dir": args.screenshot_dir,
         "no_screenshots": args.no_screenshots,
         "image_host": args.image_host,
+        "comparison_source": args.comparison_source,
+        "comparison_script": args.comparison_script,
+        "review_screenshots": args.review_screenshots,
         "skip_dupe_check": args.skip_dupe_check,
         "no_inject": args.no_inject,
         "dry_run": args.dry_run or None,
@@ -385,6 +505,17 @@ def cmd_upload(
         key: parse_answer(value)
         for key, value in _pairs(args.answer, "--answer").items()
     }
+    if _use_tui(args, interactive, err):
+        result, shown = _in_tui(
+            str(args.path),
+            lambda ask, sink: Workflow(config, sink=sink, ask=ask).start(
+                request, answers
+            ),
+            err,
+            args.review_port,
+        )
+        return report(result, out, err, shown)
+
     workflow, sink = _workflow(config, args, out, err, interactive)
     result = workflow.start(request, answers)
     sink.finish()
@@ -479,30 +610,69 @@ def cmd_jobs(
             waiting = saved.state is JobState.WAITING_FOR_INPUT
             label = "waiting on" if waiting else "stopped at"
             out.write(f"  {label} [{decision.id}]: {decision.prompt}\n")
+            out.write(f"  answer: {_answer_form(decision)}\n")
             for option in decision.options:
-                out.write(f"    {option}: {decision.context.get(option, option)}\n")
+                out.write(f"    {option}: {label_of(decision, option)}\n")
             if decision.hint:
                 out.write(f"  ({decision.hint})\n")
         return ExitCode.OK
 
     interactive = is_interactive(no_input=args.no_input)
+    full_screen = _use_tui(args, interactive, err)
     answers: dict[str, Any] = {}
     if action == "answer":
         if not saved.pending_decision:
             raise CliError(f"Job {job.path.name} is not waiting on a question")
         decision = Decision.from_dict(saved.pending_decision)
+        if args.value is None and full_screen:
+            # the question, then the rest of the run, on the one screen
+            def answer_and_resume(
+                ask: Callable[[Decision], Any], sink: EventSink
+            ) -> WorkflowResult | None:
+                value = ask(decision)
+                if value is DECLINED:
+                    return None
+                return Workflow(config, sink=sink, ask=ask).resume(
+                    job.path, {decision.id: value}
+                )
+
+            result, shown = _in_tui(
+                saved.name, answer_and_resume, err, args.review_port
+            )
+            if result is None:
+                raise CliError("No answer was given")
+            return report(result, out, err, shown)
         if args.value is not None:
             value: Any = parse_answer(args.value)
         elif interactive:
-            value = TerminalPrompter(sys.stdin, out)(decision)
+            value = TerminalPrompter(sys.stdin, out, review_port=args.review_port)(
+                decision
+            )
         else:
             raise CliError("Give the answer as VALUE; there is nobody to ask here")
+        if value is DECLINED:
+            raise CliError("No answer was given")
+        try:
+            value = check_answer(decision, value)
+        except AnswerError as error:
+            raise CliError(f"Not an answer to {decision.id}: {error}") from None
         answers[decision.id] = value
     else:
         answers = {
             key: parse_answer(value)
             for key, value in _pairs(args.answer, "--answer").items()
         }
+
+    if full_screen:
+        result, shown = _in_tui(
+            saved.name,
+            lambda ask, sink: Workflow(config, sink=sink, ask=ask).resume(
+                job.path, answers
+            ),
+            err,
+            args.review_port,
+        )
+        return report(result, out, err, shown)
 
     workflow, sink = _workflow(config, args, out, err, interactive)
     result = workflow.resume(job.path, answers)

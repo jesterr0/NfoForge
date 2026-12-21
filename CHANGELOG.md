@@ -1,5 +1,37 @@
 # Changelog
 
+## [2.0.0] - 2026-12-20
+
+### Breaking
+
+- **Plugins must use plugin API 3.** NfoForge loads only plugins built for API 3 and refuses the rest outright. Update each plugin to a release made for NfoForge 2.0.0 (one that sets `api_version=3`).
+- **FrameForge 3.0 or newer is required** for advanced comparisons. FrameForge 1.x and 2.x (the VapourSynth versions) are no longer supported. Install FrameForge 3, which needs only the FFmpeg and FFprobe set in Settings → Dependencies.
+
+### Added
+
+- **FrameForge 3.0 support.** FrameForge 3.0 reads video with FFmpeg instead of VapourSynth, so there is nothing to install beside it and nothing is indexed. NfoForge hands it the FFmpeg and FFprobe set in Settings → Dependencies.
+- **Command line: comparison screenshots.** `--source FILE` (and optionally `--script FILE`) makes the screenshots source/encode comparisons. Until now the command line could only generate plain screenshots.
+- **Command line: input plugins.** A plugin can now do its wizard input page's work on the command line, through a new input preparer. Its questions are asked, saved and answered like the built-in ones (`plugin:...` ids), and a safe-mode run that stops at one is kept as a job, even though no file has been read yet, and `--plugin-opt KEY=VALUE` (or a preset's `plugin_options`) gives it settings. A profile whose input plugin has only a desktop page is now refused before the run starts, instead of silently skipping the plugin.
+- **Command line:** every question takes one form of answer (yes/no, a choice, fields, a value per row, screenshot numbers...), which `jobs show` names. An answer that does not fit is refused at its question, saying why, instead of being misread; `jobs answer` refuses it before resuming. A path pasted with quotes around it (Windows' Copy as path) is taken without them.
+- **Plugins:** the plugin API is now version 3: `PluginDefinition.input_preparer`, `InputPrepareRequest`, `PluginInputError`, and plugin questions (`DecisionKind.PLUGIN`, `DecisionShape`). Plugins that set `api_version=2` explicitly need to move to 3.
+- **Command line: a full-screen interface.** An interactive run at a terminal now shows its stages, progress and log on one screen, and asks each question as a form: buttons for yes/no, a list for a choice, tick boxes, masked fields for secrets, a picker per row for a mapping, and a numbered list of the screenshots to tick, with the review page a key away. It works over SSH, in tmux and at 80x24. `jobs answer JOB` with no answer asks there too and carries the run on. `--plain` keeps the line-by-line prompts. Source installs need the new `tui` extra. Over SSH, `O` at the screenshot pick serves the review page on the server's loopback address and names the `ssh -L` tunnel to open it through (`--review-port` sets the port). An interactive `--dry-run` with `--review-screenshots` now generates the screenshots and asks for the pick, so it can be tried without uploading anything.
+- **Command line: review screenshots.** `--review-screenshots` writes a `review.html` page beside the images, where you pick which to use (with a full-size viewer that flips between source and encode), then answer the waiting job with the numbers, or `auto`. Presets can set `review_screenshots`.
+
+### Changed
+
+- **Command line:** the two screenshot questions now have their own ids, `screenshots:sync` and `screenshots:count`, so answering one no longer answers the other. A job waiting on the old `screenshots` id asks again under the new one when resumed.
+- **Command line:** a screenshot count below the profile's minimum is raised to the minimum, instead of always ending at the "not enough screenshots" question.
+
+### Fixed
+
+- **Command line:** resuming a job that stopped at a screenshot question no longer generates the screenshots again. It used to replace the images the question was about, so the comparison whose sync you had checked was not the one uploaded.
+
+### Removed
+
+- **FrameForge 1.x and 2.x are no longer supported.** Advanced comparisons need FrameForge 3.0 or newer; an older one stops the run with a message naming the version found.
+- The **Image Indexer** and **Image Plugin** settings (Settings → Screenshots). They only applied to the VapourSynth versions of FrameForge, and are dropped from the config the next time settings are saved.
+- NfoForge's FrameForge index cache. Clean up still removes a `frameforge_indexes` folder left in the working directory.
+
 ## [1.4.7] - 2026-12-15
 
 ### Added

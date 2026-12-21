@@ -126,6 +126,62 @@ plugin = PluginDefinition(
 
 The desktop app imports it when it builds the wizard. The command line never does, so the plugin's other capabilities -- here the token replacer -- still load and run there. Passing the class itself still works, but it imports Qt as the plugin loads, and the command line then cannot load the plugin at all.
 
+### Input preparers
+
+The command line cannot show a wizard page, so a plugin whose page does the input work gives an input preparer to do the same work there. Without one, a command-line run whose profile picks that plugin's page is refused before it starts. Like the page, name it as a string; it is imported only when a run needs it:
+
+```python
+plugin = PluginDefinition(
+    display_name="My Plugin",
+    version="1.0.0",
+    wizard_page="my_plugin.wizard_page:MyInputPage",
+    input_preparer="my_plugin.headless:prepare_input",
+)
+```
+
+It is called once per run with an `InputPrepareRequest`, and fills `request.context.media_input` as the page would: `input_path`, `file_list`, `working_dir`, and where the page sets them, `comparison_pair`, `series_episode_map` and its own `context.shared_data.dynamic_data`. Files it leaves out of `file_list_mediainfo` are read for it afterwards. `request.path` is the path the run was given, and `request.plugin_options` holds the user's `--plugin-opt KEY=VALUE` settings (and a preset's `plugin_options`).
+
+Everything it needs from a person goes through `request.ask`, as a `Decision` of kind `PLUGIN` that names its shape:
+
+```python
+from nfoforge.core.workflow.decisions import (
+    Decision, DecisionKind, DecisionShape, plugin_subject,
+)
+from nfoforge.plugins.api import InputPrepareRequest, PluginInputError
+
+
+def prepare_input(request: InputPrepareRequest) -> None:
+    versions = find_versions(request.path)
+    if not versions:
+        raise PluginInputError(f"No release found in {request.path}")
+    version = versions[0]
+    if len(versions) > 1:
+        version = request.ask(
+            Decision(
+                DecisionKind.PLUGIN,
+                "Several versions are here. Which one is the release?",
+                subject=plugin_subject("my-plugin", "version"),
+                shape=DecisionShape.CHOICE,
+                options=tuple(versions),
+                hint="pass --answer plugin:my-plugin:version=NAME",
+            )
+        )
+    ...
+```
+
+| Shape | Answer `ask` returns | What the decision gives |
+| --- | --- | --- |
+| `CONFIRM` | `bool` | |
+| `CHOICE` | one of `options` | labels in `context["labels"]` |
+| `MULTI` | list of `options` | `context["minimum"]`, `["maximum"]` |
+| `TEXT` | `str`, or `int` with `context["numeric"]`; `None` if `context["optional"]` and empty | |
+| `FIELDS` | `dict` of field name to `str` | `context["fields"]`: a list of `Field(...).to_dict()` (`nfoforge.core.workflow.answers`); a `FieldKind.SECRET` field is never shown or saved |
+| `MAPPING` | `dict` of row to one of `options` (or `None` if `context["optional"]`) | `context["rows"]`, labels in `context["row_labels"]` |
+
+Every interface -- the terminal prompt, `--answer`, `jobs answer` -- holds the answer to its shape before `ask` returns it. When nobody can answer (a safe or unattended run), `ask` raises to stop the run: let it through, never catch it. A stopped run is resumed by calling the preparer again from the start, with every answer given so far, so ask every question before moving or writing any file. The question's id, `plugin:` and its subject, must come out the same on every call, or the resumed run cannot find its answer.
+
+Raise `PluginInputError` with a message when the input cannot be used; the run fails with it. Report through `request.log`, `request.warn` and `request.progress`.
+
 ### Post-upload processors
 
 A post-upload processor runs once per tracker, after that tracker's upload and torrent- client injection have both finished (or failed). Unlike a pre-upload processor, it makes no decision -- the tracker's work is already done -- so it receives a `PostUploadRequest` and returns nothing.

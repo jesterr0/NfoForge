@@ -5,18 +5,37 @@ stdout, warnings and errors on stderr, and progress on one line that rewrites
 itself when stdout is a terminal (and is left out when it is not, so a log
 file is not flooded with it).
 
-`TerminalPrompter` is the `ask` an interactive run uses. It puts each kind of
+`TerminalPrompter` is the `ask` an interactive run uses. It puts each shape of
 decision the way a person can answer it at a prompt: a numbered choice, a
-yes/no, or a value per item. Ending the input (Ctrl-D / Ctrl-Z) declines.
+yes/no, or a value per field or row, and asks again until the answer fits.
+Ending the input (Ctrl-D / Ctrl-Z) declines.
 """
 
 from __future__ import annotations
 
+import getpass
+from pathlib import Path
 import re
 import sys
 from typing import Any, TextIO
 
-from nfoforge.core.workflow.decisions import DECLINED, Decision, DecisionKind
+from nfoforge.cli.review_server import DEFAULT_PORT, ReviewServer, show_review_page
+from nfoforge.core.screenshots.review import AUTO, parse_picks, pick_problem
+from nfoforge.core.workflow.answers import (
+    AnswerError,
+    FieldKind,
+    check_answer,
+    fields_of,
+    label_of,
+    rows_of,
+    text_rules,
+)
+from nfoforge.core.workflow.decisions import (
+    DECLINED,
+    Decision,
+    DecisionKind,
+    DecisionShape,
+)
 from nfoforge.core.workflow.events import (
     Event,
     LogLevel,
@@ -25,16 +44,6 @@ from nfoforge.core.workflow.events import (
     StageStarted,
 )
 
-_YES_NO = {
-    DecisionKind.CONTINUE_WITHOUT_TVDB,
-    DecisionKind.RENAME,
-    DecisionKind.RELEASE_NAME,
-    DecisionKind.SCREENSHOTS,
-    DecisionKind.MULTI_SEASON_PACK,
-    DecisionKind.DUPES_FOUND,
-    DecisionKind.DUPE_CHECK_FAILED,
-    DecisionKind.TORRENT_OVERWRITE,
-}
 _EPISODE = re.compile(r"^\s*s?(\d+)\s*(?:e|x|\s)\s*(\d+)\s*$", re.IGNORECASE)
 _SHOWN = 20
 """At most this many items of a list are printed with a question."""
@@ -116,9 +125,16 @@ class ConsoleSink:
 class TerminalPrompter:
     """Answers a run's decisions by asking at the terminal."""
 
-    def __init__(self, stdin: TextIO = sys.stdin, stdout: TextIO = sys.stdout) -> None:
+    def __init__(
+        self,
+        stdin: TextIO = sys.stdin,
+        stdout: TextIO = sys.stdout,
+        *,
+        review_port: int = DEFAULT_PORT,
+    ) -> None:
         self.stdin = stdin
         self.stdout = stdout
+        self.review_port = review_port
 
     def _say(self, text: str) -> None:
         self.stdout.write(text + "\n")
@@ -141,10 +157,10 @@ class TerminalPrompter:
     def __call__(self, decision: Decision) -> Any:
         self._say("")
         self._say(decision.prompt)
-        kind = decision.kind
-        if kind in (DecisionKind.SEARCH_RESULT, DecisionKind.PLAYLIST):
+        shape = decision.answer_shape
+        if shape is DecisionShape.CHOICE:
             return self._choose(decision)
-        if kind in _YES_NO:
+        if shape is DecisionShape.CONFIRM:
             for key in ("matches", "files"):
                 shown = decision.context.get(key)
                 if isinstance(shown, dict):
@@ -152,20 +168,27 @@ class TerminalPrompter:
                 elif isinstance(shown, list):
                     self._list([str(item) for item in shown])
             return self._yes_no(bool(decision.default))
-        if kind is DecisionKind.MAL_ID:
-            return self._number("MyAnimeList ID (empty to skip): ")
-        if kind is DecisionKind.PROMPT_TOKENS:
-            return self._values(decision.context.get("tokens", []), "{}: ")
-        if kind is DecisionKind.EPISODE_MAPPING:
-            return self._episodes(decision.context.get("files", []))
-        answer = self._read("> ")
-        return DECLINED if answer is None else answer
+        if shape is DecisionShape.IMAGES:
+            return self._picks(decision.context)
+        if shape is DecisionShape.FIELDS:
+            return self._fields(decision)
+        if shape is DecisionShape.MULTI:
+            return self._multi(decision)
+        if shape is DecisionShape.MAPPING:
+            if decision.kind is DecisionKind.EPISODE_MAPPING and not decision.options:
+                return self._episodes(rows_of(decision))
+            return self._mapping(decision)
+        return self._text(decision)
 
-    def _choose(self, decision: Decision) -> Any:
+    def _numbered(self, decision: Decision) -> list[str]:
         options = list(decision.options)
         for index, option in enumerate(options, start=1):
             marker = "*" if option == decision.default else " "
-            self._say(f" {marker}{index:>3}. {decision.context.get(option, option)}")
+            self._say(f" {marker}{index:>3}. {label_of(decision, option)}")
+        return options
+
+    def _choose(self, decision: Decision) -> Any:
+        options = self._numbered(decision)
         hint = " (Enter for *)" if decision.default in options else ""
         while True:
             answer = self._read(f"Choose 1-{len(options)}{hint}, or q to stop: ")
@@ -176,6 +199,107 @@ class TerminalPrompter:
             if answer.isdecimal() and 1 <= int(answer) <= len(options):
                 return options[int(answer) - 1]
             self._say("Not one of the choices.")
+
+    def _multi(self, decision: Decision) -> Any:
+        options = self._numbered(decision)
+        while True:
+            answer = self._read(
+                f"Numbers 1-{len(options)}, separated by commas, or q to stop: "
+            )
+            if answer is None or answer.lower() == "q":
+                return DECLINED
+            parts = [part for part in re.split(r"[,\s]+", answer) if part]
+            if not all(
+                part.isdecimal() and 1 <= int(part) <= len(options) for part in parts
+            ):
+                self._say("Not one of the choices.")
+                continue
+            try:
+                return check_answer(
+                    decision, [options[int(part) - 1] for part in parts]
+                )
+            except AnswerError as error:
+                self._say(str(error))
+
+    def _text(self, decision: Decision) -> Any:
+        _numeric, optional = text_rules(decision)
+        if decision.kind is DecisionKind.MAL_ID:
+            prompt = "MyAnimeList ID (empty to skip): "
+        else:
+            prompt = "(empty to skip) > " if optional else "> "
+        while True:
+            answer = self._read(prompt)
+            if answer is None:
+                return DECLINED
+            try:
+                return check_answer(decision, answer)
+            except AnswerError as error:
+                self._say(f"{error}.")
+
+    def _secret(self, prompt: str) -> str | None:
+        if self.stdin is sys.stdin and self.stdin.isatty():
+            try:
+                return getpass.getpass(prompt, stream=self.stdout)
+            except EOFError:
+                self.stdout.write("\n")
+                return None
+        return self._read(prompt)
+
+    def _fields(self, decision: Decision) -> Any:
+        fields = fields_of(decision)
+        if decision.kind is DecisionKind.PROMPT_TOKENS:
+            # a token may be left empty, as the desktop app allows
+            values: dict[str, str] = {}
+            for item in fields:
+                answer = self._read(f"{item.title}: ")
+                if answer is None:
+                    return DECLINED
+                values[item.name] = answer
+            return values
+        while True:
+            values = {}
+            for item in fields:
+                default = f" [{item.default}]" if item.default else ""
+                optional = "" if item.required else " (optional)"
+                prompt = f"{item.title}{optional}{default}: "
+                while True:
+                    if item.kind is FieldKind.SECRET:
+                        answer = self._secret(prompt)
+                    else:
+                        answer = self._read(prompt)
+                    if answer is None:
+                        return DECLINED
+                    if answer or item.default or not item.required:
+                        break
+                    self._say(f"{item.title} is needed.")
+                if answer:
+                    values[item.name] = answer
+            try:
+                return check_answer(decision, values)
+            except AnswerError as error:
+                self._say(f"{error}.")
+
+    def _mapping(self, decision: Decision) -> Any:
+        options = self._numbered(decision)
+        optional = bool(decision.context.get("optional"))
+        labels = decision.context.get("row_labels") or {}
+        skip = ", Enter for none" if optional else ""
+        mapping: dict[str, str | None] = {}
+        for row in rows_of(decision):
+            while True:
+                answer = self._read(
+                    f"{labels.get(row, row)} (1-{len(options)}{skip}): "
+                )
+                if answer is None:
+                    return DECLINED
+                if not answer and optional:
+                    mapping[row] = None
+                    break
+                if answer.isdecimal() and 1 <= int(answer) <= len(options):
+                    mapping[row] = options[int(answer) - 1]
+                    break
+                self._say("Not one of the choices.")
+        return check_answer(decision, mapping)
 
     def _yes_no(self, default: bool) -> Any:
         suffix = "[Y/n]" if default else "[y/N]"
@@ -191,25 +315,46 @@ class TerminalPrompter:
                 return False
             self._say("Answer y or n.")
 
-    def _number(self, prompt: str) -> Any:
-        while True:
-            answer = self._read(prompt)
-            if answer is None:
-                return DECLINED
-            if not answer:
-                return None
-            if answer.isdecimal():
-                return int(answer)
-            self._say("Enter a number.")
+    def _picks(self, context: dict[str, Any]) -> Any:
+        page = context.get("review_page")
+        server = ReviewServer(Path(page), self.review_port) if page else None
+        try:
+            return self._pick_numbers(context, server)
+        finally:
+            if server is not None:
+                server.stop()
 
-    def _values(self, names: list[str], prompt: str) -> Any:
-        values: dict[str, str] = {}
-        for name in names:
-            answer = self._read(prompt.format(name))
+    def _pick_numbers(
+        self, context: dict[str, Any], server: ReviewServer | None
+    ) -> Any:
+        total = int(context.get("candidates", 0))
+        comparison = bool(context.get("comparison"))
+        page_hint = ", o for the review page" if server else ""
+        while True:
+            answer = self._read(f"Numbers 1-{total} (Enter for auto{page_hint}): ")
             if answer is None:
                 return DECLINED
-            values[name] = answer
-        return values
+            if server is not None and answer.lower() == "o":
+                for line in show_review_page(server):
+                    self._say(line)
+                continue
+            try:
+                picks = parse_picks(answer, total)
+            except ValueError as error:
+                self._say(str(error))
+                continue
+            if picks is None:
+                return AUTO
+            problem = pick_problem(
+                len(picks),
+                comparison=comparison,
+                minimum=int(context.get("minimum") or 0),
+                maximum=int(context.get("maximum") or 0),
+            )
+            if problem:
+                self._say(problem)
+                continue
+            return ",".join(str(index + 1) for index in picks)
 
     def _episodes(self, files: list[str]) -> Any:
         self._say("Give each file's season and episode, e.g. S01E02 or 1 2.")

@@ -8,7 +8,7 @@ class ScreenShotMode(CaseInsensitiveEnum):
     """
     BASIC_SS_GEN = Basic FFMPEG generated images
     SIMPLE_SS_COMP = FFMPEG generated comparison images
-    ADV_SS_COMP = VapourSynth based generated comparison images (slower but with more features)
+    ADV_SS_COMP = FrameForge generated comparison images (frame-accurate, sync checked)
     """
 
     BASIC_SS_GEN = auto_enum()

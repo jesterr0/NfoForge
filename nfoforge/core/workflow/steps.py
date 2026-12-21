@@ -15,6 +15,7 @@ from dataclasses import dataclass, field, replace
 import html
 from pathlib import Path
 import re
+import traceback
 from typing import TYPE_CHECKING, Any
 
 from nfoforge.backend.images import ImagesBackEnd
@@ -83,11 +84,24 @@ from nfoforge.core.rename.series import (
 from nfoforge.core.screenshots.plan import (
     SYNC_DIR_NAME,
     CropSource,
-    auto_select_screenshots,
+    ScreenshotPlan,
+    already_generated,
+    auto_picks,
+    forget_generated,
     generate_screenshots,
+    mark_generated,
+    move_to_selected,
     plan_screenshots,
     resolve_crop,
+    restore_candidates,
+    screenshot_groups,
     sync_confirmed,
+)
+from nfoforge.core.screenshots.review import (
+    AUTO,
+    parse_picks,
+    pick_problem,
+    write_review_page,
 )
 from nfoforge.core.series.match import EpisodeMatcher, parsed_file_summary
 from nfoforge.core.trackers.image_hosts import default_image_hosts
@@ -99,24 +113,37 @@ from nfoforge.core.trackers.validate import (
     series_unsupported_trackers,
     tracker_profile_problems,
 )
+from nfoforge.core.workflow.answers import AnswerError, check_answer
 from nfoforge.core.workflow.decisions import (
     Decision,
     DecisionKind,
     DecisionPolicy,
+    DecisionStop,
+    Refused,
     require,
 )
 from nfoforge.core.workflow.events import EventSink, LogLevel, LogLine, ProgressEvent
 from nfoforge.core.workflow.request import ReleaseRequest
 from nfoforge.core.workflow.stages import Stage
 from nfoforge.core.workflow.upload import check_dupes, dupe_decision, run_tracker_data
+from nfoforge.enums.automation import AutomationMode
 from nfoforge.enums.media_type import MediaType
 from nfoforge.enums.series import EpisodeFormat
 from nfoforge.enums.tracker_selection import TrackerSelection
 from nfoforge.enums.upload_process import RunPhase
+from nfoforge.exceptions import PluginError
+from nfoforge.packages.custom_types import ComparisonPair
 from nfoforge.payloads.series import (
     build_series_release_info,
     describe_missing_upload_fields,
 )
+from nfoforge.plugins.api import (
+    InputPreparer,
+    InputPrepareRequest,
+    PluginInputError,
+    PluginRecord,
+)
+from nfoforge.plugins.manager import resolve_input_preparer
 
 if TYPE_CHECKING:
     from nfoforge.config.config import ConfigManager
@@ -148,7 +175,22 @@ class Run:
         return self.config.settings
 
     def decide(self, decision: Decision) -> Any:
-        return require(self.policy, decision)
+        """The answer to `decision`, held to its shape.
+
+        An answer that does not fit refuses the run at that question, so it
+        can be answered again and resumed.
+        """
+        value = require(self.policy, decision)
+        try:
+            return check_answer(decision, value)
+        except AnswerError as error:
+            raise DecisionStop(
+                Refused(
+                    decision,
+                    f"Not an answer to {decision.id}: {error}. Answer it again "
+                    f"with --answer {decision.id}=VALUE",
+                )
+            ) from None
 
     def log(self, message: str, level: LogLevel = LogLevel.INFO) -> None:
         self.sink.emit(LogLine(message, level))
@@ -265,7 +307,73 @@ def collect_input(
     return files, None
 
 
+def comparison_pair(
+    request: ReleaseRequest, files: Sequence[Path], disc: Disc | None
+) -> ComparisonPair | None:
+    """The source/encode pair the request's `--source` describes, if it has one.
+
+    The encode is the release's first file: for a pack, the episode the
+    source belongs to is expected to sort first.
+    """
+    source, script = request.comparison_source, request.comparison_script
+    if source is None:
+        if script is not None:
+            raise WorkflowError("--script needs --source: it crops a comparison")
+        return None
+    if disc is not None:
+        raise WorkflowError("A full disc is never compared against a source")
+    source = source.expanduser()
+    if not source.is_file():
+        raise WorkflowError(f"Comparison source does not exist: {source}")
+    if script is not None:
+        script = script.expanduser()
+        if not script.is_file():
+            raise WorkflowError(f"Comparison script does not exist: {script}")
+    if not files:
+        raise WorkflowError("There is no file to compare against the source")
+    return ComparisonPair(source=source, media=files[0], script=script)
+
+
+def input_plugin(config: ConfigManager) -> tuple[PluginRecord, InputPreparer] | None:
+    """The plugin that prepares this profile's input, and its preparer.
+
+    None when the profile reads its input the built-in way. Raises
+    `WorkflowError` when it names an input plugin a run cannot use: one that
+    is not loaded, or one with a wizard page but no preparer, whose page the
+    command line cannot show.
+    """
+    settings = config.settings
+    plugin_id = settings.plugins.wizard_page
+    if not settings.general.enable_plugins or not plugin_id:
+        return None
+    record = config.plugin_manager.get(plugin_id)
+    if record is None:
+        raise WorkflowError(
+            f"This profile's input plugin {plugin_id!r} is not loaded. Install "
+            "it, or choose no wizard input plugin in the profile's settings"
+        )
+    definition = record.definition
+    if definition.input_preparer is None:
+        if definition.wizard_page is None:
+            return None
+        raise WorkflowError(
+            f"This profile's input plugin, {definition.display_name}, has no "
+            "command-line support: its input page only runs in the desktop app. "
+            "Use the desktop app, or choose no wizard input plugin in a profile "
+            "for the command line"
+        )
+    try:
+        return record, resolve_input_preparer(definition.input_preparer)
+    except PluginError as error:
+        raise WorkflowError(f"{definition.display_name}: {error}") from error
+
+
 def read_input(run: Run) -> None:
+    plugin = input_plugin(run.config)
+    if plugin is not None:
+        _prepare_with_plugin(run, *plugin)
+        return
+
     media_input = run.context.media_input
     input_path = run.request.path.expanduser()
     # an ambiguous disc is asked about below rather than refused here
@@ -288,13 +396,41 @@ def read_input(run: Run) -> None:
         )
         for warning in disc_warnings(disc):
             run.log(warning, LogLevel.WARNING)
-    media_input.working_dir = processing_dir(
-        run.settings.general.working_dir
-    ) / generate_unique_date_name(input_path.stem)
+    media_input.working_dir = _new_working_dir(run, input_path)
+
+    pair = comparison_pair(run.request, files, disc)
+    media_input.comparison_pair = pair
+    if pair is not None and len(files) > 1:
+        run.log(f"Comparing {pair.media.name} against {pair.source.name}")
 
     run.log(f"Reading {len(files)} file(s) from {input_path}")
+    _read_media_info(run)
+    if disc:
+        _describe_disc(run, disc)
+
+
+def _new_working_dir(run: Run, input_path: Path) -> Path:
+    return processing_dir(run.settings.general.working_dir) / generate_unique_date_name(
+        input_path.stem
+    )
+
+
+def _read_media_info(run: Run) -> None:
+    """Read every input file, and the comparison source, not read yet.
+
+    The source is read too (screenshots need its MediaInfo), but it is not
+    part of the release.
+    """
+    media_input = run.context.media_input
+    to_read = list(media_input.file_list)
+    pair = media_input.comparison_pair
+    if pair is not None and pair.source not in to_read:
+        to_read.append(pair.source)
+    to_read = [path for path in to_read if path not in media_input.file_list_mediainfo]
+    if not to_read:
+        return
     parsed, failures = MediaInputBackEnd(_FileProgressSignal(run)).get_media_info_files(
-        files
+        to_read
     )
     if failures:
         # the input page refuses too: a file MediaInfo cannot read cannot be
@@ -302,8 +438,46 @@ def read_input(run: Run) -> None:
         details = "\n".join(f"  {path}: {reason}" for path, reason in failures.items())
         raise WorkflowError(f"MediaInfo could not read:\n{details}")
     media_input.file_list_mediainfo.update(parsed)
-    if disc:
-        _describe_disc(run, disc)
+
+
+def _prepare_with_plugin(
+    run: Run, record: PluginRecord, preparer: InputPreparer
+) -> None:
+    """Let the input plugin fill the input, as its wizard page would."""
+    name = record.definition.display_name
+    media_input = run.context.media_input
+    run.log(f"Preparing the input with {name}")
+    request = InputPrepareRequest(
+        config=run.config,
+        context=run.context,
+        release=run.request,
+        ask=run.decide,
+        log=run.log,
+        warn=lambda message: run.log(message, LogLevel.WARNING),
+        progress=lambda message, percent=None: run.progress(message, percent=percent),
+    )
+    try:
+        preparer(request)
+    except (DecisionStop, WorkflowError):
+        raise
+    except PluginInputError as error:
+        raise WorkflowError(f"{name}: {error}") from error
+    except Exception as error:
+        run.log(traceback.format_exc(), LogLevel.DEBUG)
+        raise WorkflowError(f"{name} failed to prepare the input: {error}") from error
+
+    files = list(media_input.file_list)
+    if not files:
+        raise WorkflowError(f"{name} found no files to release")
+    if media_input.input_path is None:
+        media_input.input_path = run.request.path.expanduser()
+    if media_input.working_dir is None:
+        media_input.working_dir = _new_working_dir(run, media_input.input_path)
+    if run.request.comparison_source is not None:
+        # given for this run, so it wins over the plugin's
+        media_input.comparison_pair = comparison_pair(run.request, files, None)
+    _read_media_info(run)
+    run.log(f"{name} prepared {len(files)} file(s)")
 
 
 def _settle_playlist(run: Run, disc: Disc) -> Path:
@@ -761,56 +935,175 @@ def screenshots(run: Run) -> None:
         return
 
     settings = run.settings
+    shots = settings.screenshots
+    review = run.request.review_screenshots
     source, script_values = resolve_crop(run.context, settings)
     if source is CropSource.MANUAL:
         run.log(
-            "Manual cropping needs the desktop app; generating without a crop",
+            "Manual cropping needs the desktop app; generating without a crop "
+            "(pass --script to crop from the encode's script)",
             LogLevel.WARNING,
         )
-    # No viewer here: an advanced comparison is always picked for use as is, and
-    # its sync must be confirmed (below).
+    # No viewer here: an advanced comparison is checked for sync by FrameForge
+    # (below), and the images are chosen automatically or from the review page.
     plan = plan_screenshots(
         run.context, settings, script_values=script_values, auto_accept=True
     )
+    if review:
+        # a reviewer needs more to choose from than will be used
+        plan = replace(plan, total_images=max(plan.total_images, shots.count))
     if run.request.screenshot_count:
         plan = replace(plan, total_images=run.request.screenshot_count)
-    if run.request.dry_run:
+    plan = _meet_minimum(run, plan)
+    # Reviewing needs real images, so an interactive dry run that asks to
+    # review generates them; they are still never uploaded. A safe-mode dry
+    # run could only stop at the pick with no job to answer it in.
+    if run.request.dry_run and not (
+        review and run.request.mode is AutomationMode.INTERACTIVE
+    ):
         run.log(f"Would generate {plan.total_images} screenshot(s) ({plan.mode})")
         return
 
-    run.log(f"Generating {plan.total_images} screenshot(s) ({plan.mode})")
-    code = generate_screenshots(plan, run.images_backend, _ProgressSignal(run))
-    if code != 0:
-        raise WorkflowError(f"Screenshot generation failed ({code})")
+    if already_generated(plan):
+        # resumed after a question about these very images: keep them
+        run.log("Using the screenshots generated before the run stopped")
+        restore_candidates(plan.output_directory)
+    else:
+        forget_generated(plan)
+        run.log(f"Generating {plan.total_images} screenshot(s) ({plan.mode})")
+        code = generate_screenshots(plan, run.images_backend, _ProgressSignal(run))
+        if code != 0:
+            raise WorkflowError(f"Screenshot generation failed ({code})")
+        mark_generated(plan)
 
-    if sync_confirmed(plan) is False and not run.decide(
-        Decision(
-            DecisionKind.SCREENSHOTS,
-            "FrameForge could not confirm that the source and encode are in sync; "
-            "check the images in "
-            f"{plan.output_directory / SYNC_DIR_NAME}. Use the comparison anyway?",
-        )
-    ):
-        raise WorkflowError("Comparison sync not confirmed")
-
-    shots = settings.screenshots
-    images = auto_select_screenshots(
-        plan.output_directory,
-        comparison=plan.is_comparison,
-        maximum=shots.max_required_selected,
+    comparison = plan.is_comparison
+    groups = screenshot_groups(plan.output_directory, comparison=comparison)
+    automatic = auto_picks(
+        len(groups), comparison=comparison, maximum=shots.max_required_selected
     )
-    if shots.min_required_selected and len(images) < shots.min_required_selected:
+    unsynced = sync_confirmed(plan) is False
+    page = (
+        write_review_page(
+            plan.output_directory,
+            groups,
+            comparison=comparison,
+            automatic=automatic,
+            minimum=shots.min_required_selected,
+            maximum=shots.max_required_selected,
+            title=run.context.media_input.require_first_file().name,
+            sync_images=(
+                sorted((plan.output_directory / SYNC_DIR_NAME).rglob("*.png"))
+                if unsynced
+                else ()
+            ),
+            labels=(shots.comparison_source_name, shots.comparison_encode_name),
+        )
+        if review
+        else None
+    )
+
+    if unsynced:
+        where = page or plan.output_directory / SYNC_DIR_NAME
         if not run.decide(
             Decision(
                 DecisionKind.SCREENSHOTS,
-                f"Only {len(images)} screenshot(s) were produced; this profile "
-                f"requires {shots.min_required_selected}. Continue anyway?",
+                "FrameForge could not confirm that the source and encode are in "
+                f"sync; check the images in {where}. Use the comparison anyway?",
+                subject="sync",
+                hint="check the images, then pass --answer screenshots:sync=yes",
+                context={"images": str(where)},
+            )
+        ):
+            raise WorkflowError("Comparison sync not confirmed")
+
+    picks = automatic
+    if page is not None:
+        picks = _reviewed_picks(run, page, groups, automatic, comparison)
+
+    size = 2 if comparison else 1
+    minimum = shots.min_required_selected
+    if minimum and len(picks) * size < minimum:
+        if not run.decide(
+            Decision(
+                DecisionKind.SCREENSHOTS,
+                f"Only {len(picks) * size} screenshot(s) were produced; this "
+                f"profile requires {minimum}. Continue anyway?",
+                subject="count",
+                hint="pass --answer screenshots:count=yes",
             )
         ):
             raise WorkflowError("Not enough screenshots")
+
+    images = move_to_selected(plan.output_directory, [groups[i] for i in picks])
     shared.loaded_images = images
     shared.generated_images = True
-    shared.is_comparison_images = plan.is_comparison
+    shared.is_comparison_images = comparison
+
+
+def _meet_minimum(run: Run, plan: ScreenshotPlan) -> ScreenshotPlan:
+    """`plan`, generating at least as many images as the profile requires.
+
+    A count below the minimum could only ever end at the "not enough
+    screenshots" question, so it is raised rather than asked about.
+    """
+    minimum = run.settings.screenshots.min_required_selected
+    size = 2 if plan.is_comparison else 1
+    needed = -(-minimum // size) if minimum else 0
+    if plan.total_images >= needed:
+        return plan
+    run.log(
+        f"Generating {needed} rather than {plan.total_images}: this profile needs "
+        f"at least {minimum} screenshot image(s)",
+        LogLevel.WARNING,
+    )
+    return replace(plan, total_images=needed)
+
+
+def _reviewed_picks(
+    run: Run,
+    page: Path,
+    groups: list[list[Path]],
+    automatic: list[int],
+    comparison: bool,
+) -> list[int]:
+    """The groups a person picked on the review page (0-based)."""
+    shots = run.settings.screenshots
+    answer = run.decide(
+        Decision(
+            DecisionKind.SCREENSHOT_PICK,
+            f"Pick the screenshots to use from {page}: their numbers (e.g. "
+            f"1,4,7), or auto for the {len(automatic)} ticked there.",
+            default=AUTO,
+            hint="pass --answer screenshot_pick=1,4,7 (or auto)",
+            context={
+                "review_page": str(page),
+                "candidates": len(groups),
+                # each candidate's image files, so an interface can show them
+                # without reading the page
+                "images": [[str(image) for image in group] for group in groups],
+                "automatic": [index + 1 for index in automatic],
+                "comparison": comparison,
+                "minimum": shots.min_required_selected,
+                "maximum": shots.max_required_selected,
+            },
+        )
+    )
+    resume = "; resume the job with --answer screenshot_pick=NUMBERS once fixed"
+    try:
+        picks = parse_picks(answer, len(groups))
+    except ValueError as error:
+        raise WorkflowError(f"{error}{resume}") from error
+    if picks is None:
+        return automatic
+    problem = pick_problem(
+        len(picks),
+        comparison=comparison,
+        minimum=shots.min_required_selected,
+        maximum=shots.max_required_selected,
+    )
+    if problem:
+        raise WorkflowError(f"{problem}{resume}")
+    return picks
 
 
 # --------------------------------------------------------------------------

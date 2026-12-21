@@ -6,13 +6,14 @@ from types import SimpleNamespace
 
 import pytest
 
-from nfoforge.backend import images
 from nfoforge.backend.images import FrameForgeImageGeneration
 from nfoforge.core.screenshots import plan as plan_module
-from nfoforge.core.screenshots.plan import accepted_pair_count, sync_confirmed
+from nfoforge.core.screenshots.plan import (
+    accepted_pair_count,
+    generate_screenshots,
+    sync_confirmed,
+)
 from nfoforge.enums.cropping import Cropping
-from nfoforge.enums.image_plugin import ImagePlugin
-from nfoforge.enums.indexer import Indexer
 from nfoforge.enums.screen_shot_mode import ScreenShotMode
 from nfoforge.enums.subtitles import SubtitleAlignment
 
@@ -51,18 +52,11 @@ def _plan(tmp_path: Path, **changes: object) -> SimpleNamespace:
     return SimpleNamespace(**values)
 
 
-@pytest.fixture
-def frameforge_2(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(plan_module, "supports_json_progress", lambda _path: True)
-
-
-@pytest.mark.usefixtures("frameforge_2")
 def test_no_sync_images_means_confirmed(tmp_path: Path) -> None:
     (tmp_path / "images" / "img_sync").mkdir(parents=True)  # NfoForge pre-creates it
     assert sync_confirmed(_plan(tmp_path)) is True  # type: ignore[arg-type]
 
 
-@pytest.mark.usefixtures("frameforge_2")
 def test_sync_images_mean_not_confirmed(tmp_path: Path) -> None:
     sync1 = tmp_path / "images" / "img_sync" / "sync1"
     sync1.mkdir(parents=True)
@@ -70,7 +64,6 @@ def test_sync_images_mean_not_confirmed(tmp_path: Path) -> None:
     assert sync_confirmed(_plan(tmp_path)) is False  # type: ignore[arg-type]
 
 
-@pytest.mark.usefixtures("frameforge_2")
 @pytest.mark.parametrize(
     "changes",
     [
@@ -84,18 +77,25 @@ def test_sync_unknown_outside_auto_accept(tmp_path: Path, changes: dict) -> None
     assert sync_confirmed(_plan(tmp_path, **changes)) is None  # type: ignore[arg-type]
 
 
-def test_sync_unknown_with_frameforge_1(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize("version", [(2, 0, 1), (1, 4, 0), None])
+def test_frameforge_older_than_3_is_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, version: tuple | None
 ) -> None:
-    monkeypatch.setattr(plan_module, "supports_json_progress", lambda _path: False)
-    assert sync_confirmed(_plan(tmp_path)) is None  # type: ignore[arg-type]
+    monkeypatch.setattr(plan_module, "frameforge_version", lambda _path: version)
+    plan = _plan(
+        tmp_path,
+        source_file=tmp_path / "source.mkv",
+        source_mediainfo=object(),
+        script_values=None,
+    )
+    with pytest.raises(RuntimeError, match=r"FrameForge 3\.0\.0 or newer is needed"):
+        generate_screenshots(plan, object(), object())  # type: ignore[arg-type]
 
 
 def _frameforge_command(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     *,
-    frameforge_2: bool,
     auto_accept: bool,
 ) -> list[str]:
     source = tmp_path / "source.mkv"
@@ -107,7 +107,10 @@ def _frameforge_command(
     media_info = SimpleNamespace(
         video_tracks=[SimpleNamespace(other_hdr_format=None, width=1920, height=1080)]
     )
-    monkeypatch.setattr(images, "supports_json_progress", lambda _path: frameforge_2)
+    tools = tmp_path / "tools"
+    tools.mkdir()
+    (tools / "ffmpeg.exe").write_bytes(b"exe")
+    (tools / "ffprobe.exe").write_bytes(b"exe")
     monkeypatch.setattr(
         FrameForgeImageGeneration,
         "run_frame_forge_command",
@@ -130,25 +133,20 @@ def _frameforge_command(
         crop_values=None,
         advanced_resize=None,
         re_sync=0,
-        indexer=Indexer.LSMASH,
-        image_plugin=ImagePlugin.FPNG,
         frame_forge_path=tmp_path / "FrameForge.exe",
-        ffmpeg_path=None,
+        ffmpeg_path=tools / "ffmpeg.exe",
         signal=object(),  # type: ignore
-        index_cache_root=tmp_path / "work",
-        protected_media_root=encode.parent,
         auto_accept=auto_accept,
+        ffprobe_path=tools / "ffprobe.exe",
     )
     assert result == 0
     return command
 
 
-def test_auto_accept_asks_frameforge_2_for_smart_picks(
+def test_auto_accept_asks_for_smart_picks(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    command = _frameforge_command(
-        tmp_path, monkeypatch, frameforge_2=True, auto_accept=True
-    )
+    command = _frameforge_command(tmp_path, monkeypatch, auto_accept=True)
     assert "--smart-picks" in command
     assert command[command.index("--sync-images") + 1] == "auto"
     assert command[command.index("--comparison-count") + 1] == "6"
@@ -157,18 +155,22 @@ def test_auto_accept_asks_frameforge_2_for_smart_picks(
 def test_review_keeps_every_sync_image(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    command = _frameforge_command(
-        tmp_path, monkeypatch, frameforge_2=True, auto_accept=False
-    )
+    command = _frameforge_command(tmp_path, monkeypatch, auto_accept=False)
     assert "--smart-picks" not in command
     assert "--sync-images" not in command  # FrameForge's default: always
 
 
-def test_frameforge_1_gets_no_new_flags(
+def test_frameforge_gets_ffmpeg_json_progress_and_no_indexer(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    command = _frameforge_command(
-        tmp_path, monkeypatch, frameforge_2=False, auto_accept=True
+    command = _frameforge_command(tmp_path, monkeypatch, auto_accept=True)
+    assert command[command.index("--progress") + 1] == "json"
+    assert command[command.index("--ffmpeg") + 1] == str(
+        tmp_path / "tools" / "ffmpeg.exe"
     )
-    assert "--smart-picks" not in command
-    assert "--sync-images" not in command
+    assert command[command.index("--ffprobe") + 1] == str(
+        tmp_path / "tools" / "ffprobe.exe"
+    )
+    assert "--indexer" not in command
+    assert "--source-indexer" not in command
+    assert "--encode-index-path" not in command

@@ -65,7 +65,10 @@ PROCESSING_DIR_NAME = "processing"
 """Per-run artifacts (screenshots, torrents, NFOs). Safe to delete."""
 
 FRAMEFORGE_INDEX_DIR_NAME = "frameforge_indexes"
-"""Reusable FrameForge indexes for the working directory."""
+"""Indexes FrameForge 2.x and older left in the working directory.
+
+FrameForge 3 needs none; the folder is only still known so clean up removes it.
+"""
 
 WORKSPACE_DIR_NAME = "workspace"
 """Default working directory inside the application's data directory."""

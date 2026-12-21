@@ -6,8 +6,6 @@ from nfoforge.backend.tokens import TokenSelection
 from nfoforge.config.presets import RunPreset
 from nfoforge.enums.cropping import Cropping
 from nfoforge.enums.image_host import ImageHost, ImageSource
-from nfoforge.enums.image_plugin import ImagePlugin
-from nfoforge.enums.indexer import Indexer
 from nfoforge.enums.logging_settings import LogLevel
 from nfoforge.enums.media_search_mode import MediaSearchMode
 from nfoforge.enums.multi_episode_style import MultiEpisodeStyle
@@ -407,8 +405,6 @@ class ScreenshotSettings:
     optimize_generated_images: bool
     optimize_downloaded_images: bool
     optimize_downloaded_images_percentage: float
-    indexer: Indexer
-    image_plugin: ImagePlugin
 
 
 @dataclass(slots=True)

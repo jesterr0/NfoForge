@@ -15,8 +15,6 @@ from PySide6.QtWidgets import (
 
 from nfoforge.config.config import ConfigManager
 from nfoforge.enums.cropping import Cropping
-from nfoforge.enums.image_plugin import ImagePlugin
-from nfoforge.enums.indexer import Indexer
 from nfoforge.enums.screen_shot_mode import ScreenShotMode
 from nfoforge.enums.subtitles import SubtitleAlignment
 from nfoforge.frontend.custom_widgets.color_selection_shape import ColorSelectionShape
@@ -91,7 +89,7 @@ class ScreenShotSettings(BaseSettings):
 
         auto_accept_comparisons_lbl = QLabel("Auto-accept Comparisons", self)
         auto_accept_comparisons_lbl.setToolTip(
-            "Advanced comparisons (FrameForge 2.0): generate only the pairs that will be "
+            "Advanced comparisons (FrameForge): generate only the pairs that will be "
             "used, pick sharp, still frames, and use them without opening the Image "
             "Viewer once FrameForge confirms the sync. If it can't, the Image Viewer "
             "opens as usual. Off: always review in the Image Viewer."
@@ -101,22 +99,6 @@ class ScreenShotSettings(BaseSettings):
         crop_mode_lbl = QLabel("Crop Mode", self)
         crop_mode_lbl.setToolTip("Sets which cropping method will be used")
         self.crop_mode_combo = CustomComboBox(
-            completer=True, disable_mouse_wheel=True, parent=self
-        )
-
-        indexer_lbl = QLabel("Image Indexer", self)
-        indexer_lbl.setToolTip(
-            "Indexing library used to index files for screenshots with FrameForge"
-        )
-        self.indexer_combo = CustomComboBox(
-            completer=True, disable_mouse_wheel=True, parent=self
-        )
-
-        image_plugin_lbl = QLabel("Image Plugin", self)
-        image_plugin_lbl.setToolTip(
-            "Image library used when generating screenshots with FrameForge"
-        )
-        self.image_plugin_combo = CustomComboBox(
             completer=True, disable_mouse_wheel=True, parent=self
         )
 
@@ -251,8 +233,6 @@ class ScreenShotSettings(BaseSettings):
             )
         )
         self.add_layout(create_form_layout(crop_mode_lbl, self.crop_mode_combo))
-        self.add_layout(create_form_layout(indexer_lbl, self.indexer_combo))
-        self.add_layout(create_form_layout(image_plugin_lbl, self.image_plugin_combo))
         self.add_widget(build_h_line((10, 1, 10, 1)))
         self.add_layout(
             create_form_layout(
@@ -342,8 +322,6 @@ class ScreenShotSettings(BaseSettings):
         self.max_ss_required_count_spinbox.setValue(payload.max_required_selected)
         self.auto_accept_comparisons_btn.setChecked(payload.auto_accept_comparisons)
         self.load_combo_box(self.crop_mode_combo, Cropping, payload.crop_mode)
-        self.load_combo_box(self.indexer_combo, Indexer, payload.indexer)
-        self.load_combo_box(self.image_plugin_combo, ImagePlugin, payload.image_plugin)
         self.ss_comparison_subtitle_btn.setChecked(payload.comparison_subtitles)
         self.ss_comp_source_entry.setText(payload.comparison_source_name)
         self.ss_comp_encode_entry.setText(payload.comparison_encode_name)
@@ -388,10 +366,6 @@ class ScreenShotSettings(BaseSettings):
             self.auto_accept_comparisons_btn.isChecked()
         )
         self.config.settings.screenshots.crop_mode = self.crop_mode_combo.currentData()
-        self.config.settings.screenshots.indexer = self.indexer_combo.currentData()
-        self.config.settings.screenshots.image_plugin = (
-            self.image_plugin_combo.currentData()
-        )
         self.config.settings.screenshots.comparison_subtitles = (
             self.ss_comparison_subtitle_btn.isChecked()
         )
@@ -453,12 +427,6 @@ class ScreenShotSettings(BaseSettings):
         )
         self.crop_mode_combo.setCurrentIndex(
             self.config.defaults.screenshots.crop_mode.value - 1
-        )
-        self.indexer_combo.setCurrentIndex(
-            self.config.defaults.screenshots.indexer.value - 1
-        )
-        self.image_plugin_combo.setCurrentIndex(
-            self.config.defaults.screenshots.image_plugin.value - 1
         )
         self.ss_comparison_subtitle_btn.setChecked(
             self.config.defaults.screenshots.comparison_subtitles

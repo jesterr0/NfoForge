@@ -22,6 +22,9 @@ token_overrides = { edition = "Directors Cut" }
 
 [presets.quick]
 no_screenshots = true
+
+[presets.packs]
+plugin_options = { processing_root = "/srv/packs" }
 """
 
 
@@ -37,6 +40,9 @@ def test_presets_are_parsed() -> None:
         token_overrides={"edition": "Directors Cut"},
     )
     assert presets["quick"] == RunPreset(no_screenshots=True)
+    assert presets["packs"] == RunPreset(
+        plugin_options={"processing_root": "/srv/packs"}
+    )
 
 
 def test_no_presets_table_means_none() -> None:

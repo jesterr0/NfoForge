@@ -7,11 +7,7 @@ from typing import Any
 
 from pymediainfo import MediaInfo
 
-from nfoforge.backend.utils.frameforge_index_cache import FrameForgeIndexCache
-from nfoforge.backend.utils.frameforge_progress import (
-    FrameForgeProgress,
-    supports_json_progress,
-)
+from nfoforge.backend.utils.frameforge_progress import FrameForgeProgress
 from nfoforge.backend.utils.images import (
     compare_res,
     compare_resolutions,
@@ -28,8 +24,6 @@ from nfoforge.backend.utils.subprocess_flags import get_subprocess_creation_flag
 from nfoforge.backend.utils.working_dir import asset_root
 from nfoforge.core.signals import ProgressSignal
 from nfoforge.enums.cropping import Cropping
-from nfoforge.enums.image_plugin import ImagePlugin
-from nfoforge.enums.indexer import Indexer
 from nfoforge.enums.subtitles import SubtitleAlignment
 from nfoforge.logger.nfo_forge_logger import LOG
 from nfoforge.packages.crop_detect import CropDetect
@@ -961,7 +955,6 @@ class FrameForgeImageGeneration(ImageGeneration):
     def generate_images(self, **kwargs: Any) -> int:
         return self.frame_forge_image_generation(**kwargs)
 
-    # TODO: need to remove all extra args we don't need
     def frame_forge_image_generation(
         self,
         source_input: Path,
@@ -980,65 +973,43 @@ class FrameForgeImageGeneration(ImageGeneration):
         crop_values: CropValues | None,
         advanced_resize: AdvancedResize | None,
         re_sync: int,
-        indexer: Indexer,
-        image_plugin: ImagePlugin,
         frame_forge_path: Path,
         ffmpeg_path: Path | None,
         signal: ProgressSignal,
-        index_cache_root: Path | None = None,
-        protected_media_root: Path | None = None,
         auto_accept: bool = False,
+        ffprobe_path: Path | None = None,
     ) -> int:
-        # FrameForge 2.0 keeps its own index cache and reuses the indexes VideoForge
-        # left next to the source; an explicit index path would be used instead of those.
-        frameforge_2 = supports_json_progress(frame_forge_path)
-        index_cache = None if frameforge_2 else FrameForgeIndexCache(index_cache_root)
-        index_paths = (
-            index_cache.prepare(
-                media_input,
-                indexer,
-                protected_media_root=protected_media_root,
-            )
-            if index_cache
-            else None
-        )
         generate_args = [
             str(frame_forge_path),
             "--source",
             str(source_input),
             "--encode",
             str(media_input),
+            "--progress",
+            "json",
         ]
-        if frameforge_2:
-            generate_args.extend(["--progress", "json"])
-            if auto_accept:
-                # Nobody looks at these before they're used: pick sharp, still frames,
-                # and write the img_sync images only when the sync check can't confirm
-                # the sync (their presence is what sends the run back to review).
-                generate_args.extend(["--smart-picks", "--sync-images", "auto"])
+        if auto_accept:
+            # Nobody looks at these before they're used: pick sharp, still frames,
+            # and write the img_sync images only when the sync check can't confirm
+            # the sync (their presence is what sends the run back to review).
+            generate_args.extend(["--smart-picks", "--sync-images", "auto"])
         generate_args.extend(["--sub-color", subtitle_color])
         generate_args.extend(["--sub-outline-color", subtitle_outline_color])
         generate_args.extend(["--sub-size", str(sub_size)])
         generate_args.extend(["--sub-alignment", str(subtitle_alignment.value)])
 
-        generate_args.extend(["--indexer", str(indexer)])
-        if frameforge_2:
-            # FrameForge otherwise prefers the VideoForge job's indexer for the source.
-            generate_args.extend(["--source-indexer", str(indexer)])
-        if index_paths:
-            generate_args.extend(
-                [
-                    "--encode-index-path",
-                    str(index_paths.path),
-                ]
-            )
+        # the same FFmpeg NfoForge uses (FrameForge would otherwise search PATH)
+        if ffmpeg_path and ffmpeg_path.is_file():
+            generate_args.extend(["--ffmpeg", str(ffmpeg_path)])
+        if ffprobe_path and ffprobe_path.is_file():
+            generate_args.extend(["--ffprobe", str(ffprobe_path)])
 
         img_comparison = create_directories(output_directory, sync_dir=True)[0]
         generate_args.extend(["--image-dir", str(img_comparison.parent)])
 
         # if crop values are provided manually utilize them
         if crop_values and crop_mode != Cropping.DISABLED:
-            # we're using ABS to prevent negative numbers being sent to VapourSynth
+            # FrameForge takes crop amounts, never negative
             generate_args.extend(["--left-crop", str(abs(crop_values.left))])
             generate_args.extend(["--right-crop", str(abs(crop_values.right))])
             generate_args.extend(["--top-crop", str(abs(crop_values.top))])
@@ -1099,7 +1070,7 @@ class FrameForgeImageGeneration(ImageGeneration):
                         LOG.info(LOG.LOG_SOURCE.BE, detect_crop_msg)
                         signal.emit(detect_crop_msg, 0)
                     if auto_crop_values:
-                        # we're using ABS to prevent negative numbers being sent to VapourSynth
+                        # FrameForge takes crop amounts, never negative
                         generate_args.extend(
                             ["--left-crop", str(abs(auto_crop_values.left))]
                         )
@@ -1133,7 +1104,7 @@ class FrameForgeImageGeneration(ImageGeneration):
                     ["--adv-resize-bottom", str(advanced_resize.src_height)]
                 )
 
-        # FrameForge 2+ tone maps PQ video on its own (--tone-map auto); pass --no-tone-map to turn it off.
+        # FrameForge tone maps PQ video on its own (--tone-map auto); pass --no-tone-map to turn it off.
 
         generate_args.extend(["--comparison-count", str(total_images)])
 
@@ -1150,18 +1121,7 @@ class FrameForgeImageGeneration(ImageGeneration):
         # log final args
         LOG.debug(LOG.LOG_SOURCE.BE, str(generate_args))
 
-        try:
-            result = self.run_frame_forge_command(generate_args, signal)
-        except Exception:
-            if index_cache and index_paths:
-                index_cache.discard_failed(index_paths)
-            raise
-        if index_cache and index_paths:
-            if result == 0:
-                index_cache.mark_success(index_paths)
-            else:
-                index_cache.discard_failed(index_paths)
-        return result
+        return self.run_frame_forge_command(generate_args, signal)
 
     @staticmethod
     def _convert_re_sync(re_sync: int | None) -> tuple[str, str] | None:
@@ -1311,14 +1271,11 @@ class ImagesBackEnd:
         crop_values: CropValues | None,
         advanced_resize: AdvancedResize | None,
         re_sync: int,
-        indexer: Indexer,
-        image_plugin: ImagePlugin,
         frame_forge_path: Path,
         ffmpeg_path: Path | None,
         signal: ProgressSignal,
-        index_cache_root: Path | None = None,
-        protected_media_root: Path | None = None,
         auto_accept: bool = False,
+        ffprobe_path: Path | None = None,
     ) -> int:
         """
         Generate comparison images utilizing FrameForge and emit progress signals.
@@ -1340,17 +1297,13 @@ class ImagesBackEnd:
             crop_values (CropValues): Crop values.
             advanced_resize (Optional[AdvancedResize]): Crop values.
             re_sync (int): Re_sync value.
-            indexer (Indexer): Indexer used for FrameForge.
-            image_plugin (ImagePlugin): Plugin used for image generation in FrameForge.
             frame_forge_path (Path): Path to FrameForge executable.
             ffmpeg_path (Optional[Path]): Path to FFMPEG executable.
             signal (ProgressSignal): The signal used to emit progress updates on the frontend.
-            index_cache_root (Optional[Path]): Injectable base directory for FrameForge indexes.
-            protected_media_root (Optional[Path]): Upload tree that the private
-                FrameForge encode index must remain outside.
-            auto_accept (bool): The images are used without review. FrameForge 2.0
+            auto_accept (bool): The images are used without review. FrameForge
                 then picks sharp, still frames and writes sync images only when it
                 can't confirm the sync.
+            ffprobe_path (Optional[Path]): Path to FFprobe.
 
         """
         return FrameForgeImageGeneration().generate_images(
@@ -1370,12 +1323,9 @@ class ImagesBackEnd:
             crop_values=crop_values,
             advanced_resize=advanced_resize,
             re_sync=re_sync,
-            indexer=indexer,
-            image_plugin=image_plugin,
             frame_forge_path=frame_forge_path,
             ffmpeg_path=ffmpeg_path,
             signal=signal,
-            index_cache_root=index_cache_root,
-            protected_media_root=protected_media_root,
             auto_accept=auto_accept,
+            ffprobe_path=ffprobe_path,
         )

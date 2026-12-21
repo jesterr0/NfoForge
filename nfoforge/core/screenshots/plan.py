@@ -13,6 +13,7 @@ from __future__ import annotations
 from collections.abc import Iterable
 from dataclasses import dataclass
 from enum import Enum, auto
+import json
 from pathlib import Path
 import re
 from typing import TYPE_CHECKING
@@ -20,19 +21,20 @@ from typing import TYPE_CHECKING
 from pymediainfo import MediaInfo
 
 from nfoforge.backend.images import ImagesBackEnd
-from nfoforge.backend.utils.frameforge_progress import supports_json_progress
+from nfoforge.backend.utils.frameforge_progress import frameforge_version
 from nfoforge.backend.utils.images import compare_resolutions, determine_sub_size
 from nfoforge.backend.utils.script_parser import ScriptParser
 from nfoforge.context.processing_context import ProcessingContext
 from nfoforge.core.disc import Disc, DiscType, disc_frame_targets
 from nfoforge.core.signals import ProgressSignal
 from nfoforge.enums.cropping import Cropping
-from nfoforge.enums.image_plugin import ImagePlugin
-from nfoforge.enums.indexer import Indexer
 from nfoforge.enums.screen_shot_mode import ScreenShotMode
 from nfoforge.enums.subtitles import SubtitleAlignment
 from nfoforge.packages.custom_types import SubNames
 from nfoforge.payloads.script import ScriptValues
+
+MIN_FRAMEFORGE = (3, 0, 0)
+"""FrameForge reads video with FFmpeg from 3.0; older builds needed VapourSynth."""
 
 if TYPE_CHECKING:
     from nfoforge.config.models import AppConfig, ScreenshotSettings
@@ -77,17 +79,15 @@ class ScreenshotPlan:
     crop_mode: Cropping
     script_values: ScriptValues | None
     re_sync: int
-    indexer: Indexer | None
-    image_plugin: ImagePlugin | None
     ffmpeg_path: Path
     frame_forge_path: Path | None
-    index_cache_root: Path | None
-    protected_media_root: Path
     disc: Disc | None = None
     """A full disc: shots are spread over its feature, not one clip."""
     auto_accept: bool = False
     """The images are used without the viewer when FrameForge confirms the sync
     (see `sync_confirmed`); `total_images` is then what will be used."""
+    ffprobe_path: Path | None = None
+    """Passed to FrameForge, which reads the video with FFmpeg/FFprobe."""
 
     @property
     def is_comparison(self) -> bool:
@@ -183,7 +183,6 @@ def plan_screenshots(
         sub_names = None
     media_mediainfo = mediainfo[media_file]
 
-    input_path = media_input.require_input_path()
     mode = screenshot_mode(context, settings)
     if auto_accept is None:
         auto_accept = shots.auto_accept_comparisons
@@ -213,13 +212,9 @@ def plan_screenshots(
         crop_mode=shots.crop_mode,
         script_values=script_values,
         re_sync=re_sync,
-        indexer=shots.indexer,
-        image_plugin=shots.image_plugin,
         ffmpeg_path=ffmpeg,
         frame_forge_path=settings.dependencies.frame_forge,
-        index_cache_root=settings.general.working_dir,
-        # the upload tree must stay free of FrameForge's private encode index
-        protected_media_root=input_path if input_path.is_dir() else input_path.parent,
+        ffprobe_path=settings.dependencies.ffprobe,
         disc=media_input.discs[0] if media_input.discs else None,
         auto_accept=auto_accept,
     )
@@ -239,17 +234,15 @@ def accepted_pair_count(shots: ScreenshotSettings) -> int:
 def sync_confirmed(plan: ScreenshotPlan) -> bool | None:
     """Whether FrameForge confirmed the comparison's sync; None when it can't say.
 
-    Only an auto-accept run with FrameForge 2.0 can say: it asks for
+    Only an auto-accept run can say: it asks FrameForge for
     `--sync-images auto`, which writes the img_sync images only when the sync
-    check is inconclusive, so their absence is the confirmation. FrameForge 1.x
-    always writes them and has no sync check.
+    check is inconclusive, so their absence is the confirmation.
     """
     if (
         not plan.auto_accept
         or plan.disc is not None
         or plan.mode is not ScreenShotMode.ADV_SS_COMP
         or not plan.frame_forge_path
-        or not supports_json_progress(plan.frame_forge_path)
     ):
         return None
     sync_dir = plan.output_directory / SYNC_DIR_NAME
@@ -297,9 +290,14 @@ def generate_screenshots(
             plan.re_sync,
         )
 
-    if not plan.indexer or not plan.image_plugin or not plan.frame_forge_path:
+    if not plan.frame_forge_path:
+        raise RuntimeError("An advanced comparison needs FrameForge")
+    version = frameforge_version(plan.frame_forge_path)
+    if version is None or version < MIN_FRAMEFORGE:
+        found = ".".join(map(str, version)) if version else "an unknown version"
         raise RuntimeError(
-            "An advanced comparison needs FrameForge, an indexer and an image plugin"
+            f"FrameForge {'.'.join(map(str, MIN_FRAMEFORGE))} or newer is needed "
+            f"(found {found} at {plan.frame_forge_path})"
         )
     return backend.frame_forge_image_generation(
         plan.source_file,
@@ -318,14 +316,11 @@ def generate_screenshots(
         crop_values,
         plan.script_values.advanced_resize if plan.script_values else None,
         plan.re_sync,
-        plan.indexer,
-        plan.image_plugin,
         plan.frame_forge_path,
         plan.ffmpeg_path,
         progress,
-        index_cache_root=plan.index_cache_root,
-        protected_media_root=plan.protected_media_root,
         auto_accept=plan.auto_accept,
+        ffprobe_path=plan.ffprobe_path,
     )
 
 
@@ -370,30 +365,115 @@ def auto_select_screenshots(
 
     Returns the selected images, sorted.
     """
+    groups = screenshot_groups(output_directory, comparison=comparison)
+    picks = auto_picks(len(groups), comparison=comparison, maximum=maximum)
+    return move_to_selected(output_directory, [groups[index] for index in picks])
+
+
+def screenshot_groups(output_directory: Path, *, comparison: bool) -> list[list[Path]]:
+    """The generated screenshots a selection is made from, in release order.
+
+    One group per choice: a comparison pair's source and encode frames are one
+    group, since they are never split; otherwise each image is its own.
+    """
     candidates = sorted((output_directory / COMPARISON_DIR_NAME).glob("*.png"))
+    if not comparison:
+        return [[image] for image in candidates]
+    return [
+        group
+        for group in comparison_pairs(candidates)
+        if _PAIR_NUMBER.match(group[0].name)
+    ]
+
+
+def auto_picks(total: int, *, comparison: bool, maximum: int) -> list[int]:
+    """Indices of the groups an automatic selection takes, out of `total`.
+
+    `maximum` counts images (0 means no limit), two per comparison pair.
+    """
+    size = 2 if comparison else 1
+    wanted = total if maximum <= 0 else min(total, maximum // size)
+    return evenly_spaced(total, wanted)
+
+
+def move_to_selected(
+    output_directory: Path, groups: Iterable[Iterable[Path]]
+) -> list[Path]:
+    """Move `groups` into the selected folder, as the desktop viewer does.
+
+    Returns the selected images, sorted.
+    """
     selected_dir = output_directory / SELECTED_DIR_NAME
     selected_dir.mkdir(parents=True, exist_ok=True)
-
-    groups: list[list[Path]]
-    if comparison:
-        groups = [
-            group
-            for group in comparison_pairs(candidates)
-            if _PAIR_NUMBER.match(group[0].name)
-        ]
-    else:
-        groups = [[image] for image in candidates]
-
-    size = 2 if comparison else 1
-    wanted = len(groups) if maximum <= 0 else min(len(groups), maximum // size)
-
     selected: list[Path] = []
-    for index in evenly_spaced(len(groups), wanted):
-        for image in groups[index]:
+    for group in groups:
+        for image in group:
             target = selected_dir / image.name
             image.rename(target)
             selected.append(target)
     return sorted(selected)
+
+
+def restore_candidates(output_directory: Path) -> None:
+    """Move anything already selected back among the candidates.
+
+    A selection that stopped part way (a move that failed, say) would
+    otherwise lose those images from the next selection.
+    """
+    selected_dir = output_directory / SELECTED_DIR_NAME
+    if not selected_dir.is_dir():
+        return
+    candidates = output_directory / COMPARISON_DIR_NAME
+    candidates.mkdir(parents=True, exist_ok=True)
+    for image in selected_dir.glob("*.png"):
+        image.rename(candidates / image.name)
+
+
+GENERATED_MARKER = ".nfoforge-generated.json"
+"""Written beside the images once a generation finishes: what it was asked for."""
+
+
+def _plan_fingerprint(plan: ScreenshotPlan) -> dict[str, object]:
+    return {
+        "mode": plan.mode.name,
+        "media": str(plan.media_file),
+        "source": str(plan.source_file) if plan.source_file else None,
+        "total": plan.total_images,
+        "trim": list(plan.trim),
+        "re_sync": plan.re_sync,
+        "auto_accept": plan.auto_accept,
+    }
+
+
+def forget_generated(plan: ScreenshotPlan) -> None:
+    """Drop the record of an earlier generation, before starting a new one."""
+    (plan.output_directory / GENERATED_MARKER).unlink(missing_ok=True)
+
+
+def mark_generated(plan: ScreenshotPlan) -> None:
+    """Record that `plan`'s images are complete, so a resumed run can reuse them."""
+    marker = plan.output_directory / GENERATED_MARKER
+    marker.write_text(json.dumps(_plan_fingerprint(plan)), encoding="utf-8")
+
+
+def already_generated(plan: ScreenshotPlan) -> bool:
+    """Whether `plan`'s images were generated before and are still there.
+
+    A run that stops at a question about its screenshots resumes in the same
+    stage. Generating again would replace the very images the question was
+    about (and that someone may have reviewed) with new ones nobody has seen.
+    """
+    marker = plan.output_directory / GENERATED_MARKER
+    try:
+        recorded = json.loads(marker.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    if recorded != _plan_fingerprint(plan):
+        return False
+    return any(
+        any((plan.output_directory / folder).glob("*.png"))
+        for folder in (COMPARISON_DIR_NAME, SELECTED_DIR_NAME)
+    )
 
 
 def comparison_pairs(images: Iterable[Path]) -> list[list[Path]]:

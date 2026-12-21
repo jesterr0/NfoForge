@@ -90,14 +90,42 @@ Before any work starts, the run checks everything it can without reading the rel
 | `--token NAME=VALUE` | Answer an NFO template's prompt token (repeatable) |
 | `--screenshots N` / `--screenshot-dir DIR` / `--no-screenshots` | Generate N, use existing images, or none |
 | `--image-host NAME` | Upload every tracker's screenshots here, e.g. `Pixhost` (`Disabled` for none) |
+| `--source FILE` | The source the release was encoded from: screenshots become source/encode comparisons |
+| `--script FILE` | The encode's script, for the comparison's crop and resize (needs `--source`) |
+| `--review-screenshots` | Pick the screenshots from a review page instead of automatically |
 | `--skip-dupe-check` | Upload without checking the trackers for duplicates |
 | `--no-inject` | Do not hand the torrent to any torrent client |
 | `--dry-run` | Work everything out and report it; rename, generate and upload nothing |
 | `--answer ID=VALUE` | Answer a question in advance (see [Questions](#questions)) |
+| `--plugin-opt KEY=VALUE` | A setting for the profile's input plugin (repeatable; see [Input plugins](#input-plugins)) |
 
 Without `--image-host`, each tracker uses the image host it last used in the desktop app. A tracker with none uploads no screenshots, and the run says so.
 
-Screenshots are generated as the desktop app would, then chosen automatically: evenly spaced frames, up to the profile's maximum, with each source/encode comparison pair kept together.
+Screenshots are generated as the desktop app would, then chosen automatically: evenly spaced frames, up to the profile's maximum, with each source/encode comparison pair kept together. If the profile's screenshot count (or `--screenshots N`) is below its minimum, the minimum is generated instead.
+
+With `--source`, the screenshots are comparisons of the release's first file against that source, using the desktop app's comparison mode setting (an advanced comparison needs FrameForge). FrameForge checks the sync; if it cannot confirm it, the run asks (`screenshots:sync`) and points at the sync images. A full disc is never compared.
+
+### Reviewing screenshots
+
+`--review-screenshots` generates the profile's full screenshot count, writes `review.html` next to the images, and asks which to use (`screenshot_pick`). The page shows every candidate, numbered, with the automatic selection ticked. Click one to view it full size: the arrow keys move, Space flips between source and encode, `P` picks it. The page shows the answer to give: the numbers picked (`2,5,7`, `1-4`), or `auto` for the automatic selection.
+
+```bash
+nfoforge upload PATH --trackers AITHER --source SOURCE.mkv --review-screenshots --mode safe
+# open the review.html the run names (the folder can be copied elsewhere), then:
+nfoforge jobs answer 4fHb2 2,5,7,9
+```
+
+The page links its images by relative path, so on a headless server you can copy the `images` folder to another computer and open it there. A resumed job reuses the images it generated before it stopped, so the ones you reviewed are the ones uploaded. An unattended run with `--review-screenshots` is refused before it starts, unless `--answer screenshot_pick=...` is given.
+
+A dry run generates no screenshots, except an interactive one with `--review-screenshots`: it generates them and asks for the pick, so the review can be tried out. It still stops before anything, images included, is uploaded.
+
+### Input plugins
+
+A profile can hand its input to a plugin: the **Wizard input** plugin in Settings → Plugins, which in the desktop app replaces the input page. On the command line the plugin's input preparer does that page's work instead: it reads PATH its own way, asks what it needs to know as [questions](#questions), and gathers the release's files. Its questions have ids starting `plugin:`, e.g. `plugin:myplugin:version`, and are answered like any other.
+
+`--plugin-opt KEY=VALUE` gives the plugin a setting, such as a folder to read from; the plugin's own documentation lists its keys. Presets can set them as a `plugin_options` table. Never pass a password or API key this way: the shell keeps a history and the job keeps its options. A plugin asks for a secret as a question instead, and the answer is never written into a job, so a resumed run asks for it again.
+
+A run is refused before it starts when the profile's input plugin is not loaded, or has an input page but no input preparer: that page only runs in the desktop app. Choose no wizard input plugin in a profile kept for the command line, or use the desktop app.
 
 ## Questions
 
@@ -111,6 +139,34 @@ Some calls are left to a person: which search result is the release, whether to 
 
 With no terminal -- a pipe, cron, `--no-input` -- an interactive run is treated as unattended.
 
+### The full-screen interface
+
+At a terminal, an interactive run opens a full-screen view: the stages, the progress and the log, with each question asked as a form when it comes up. It works over SSH, inside tmux or screen, and in an 80x24 terminal.
+
+| Question | Keys |
+| --- | --- |
+| yes/no | `Y` or `N`, or the buttons |
+| one choice | the arrow keys, then Enter |
+| several choices | Space ticks, Enter is done |
+| a value, fields | Enter moves to the next field, and is done on the last |
+| a value per row | a picker per row (type to search it), Ctrl+S is done |
+| screenshots | a numbered list: the arrow keys move, Space picks, `A` goes back to the automatic picks, `O` opens the review page, Enter is done |
+
+Ctrl+Q stops the run at the question on screen, as declining at a prompt does. While the run is working, Ctrl+Q stops it at its next question; a second Ctrl+Q leaves straight away. When the run ends the screen stays, so the log can be read, until Enter closes it. The warnings and errors are then printed again in the terminal, followed by how the run ended.
+
+The terminal lists the screenshots by number and frame without showing them; open the review page with `O` (or `o` at the line prompt) to see them.
+
+On a desktop `O` opens it in the browser. Over SSH, or with no display, it serves the page's folder instead, read-only and on the server's own loopback address (`127.0.0.1`) only, until the question is answered, and shows the address and the tunnel that reaches it:
+
+```text
+Review page: http://localhost:8765/review.html
+From your own computer, first run: ssh -L 8765:localhost:8765 me@203.0.113.5
+```
+
+Run the `ssh -L` command on your own computer (or add `LocalForward 8765 localhost:8765` to its `~/.ssh/config` once), then open the address there. The page only shows the images: type the picks in the terminal. `--review-port PORT` changes the port; if it is taken, a free one is used and named.
+
+`--plain` asks line by line instead, as does a source install without the `tui` extra (`uv sync --extra tui`; the release includes it).
+
 A search result is taken without asking when it is the clear best title-and-year match. It is asked about when no result is a confident match, when two results share a title and year (a remake), or when the title was read only from folder names.
 
 Answer questions in advance with `--answer`, using the question's id, which every stop reports:
@@ -118,6 +174,18 @@ Answer questions in advance with `--answer`, using the question's id, which ever
 ```bash
 nfoforge upload PATH --trackers AITHER --mode unattended --answer search_result=603
 ```
+
+Each question takes one form of answer, which `jobs show` names. An answer that does not fit is refused at that question, saying why, so it can be answered again:
+
+| Form | Answer with | Example |
+| --- | --- | --- |
+| yes/no | `yes` or `no` | `--answer rename=yes` |
+| one choice | one of the listed options | `--answer playlist=00800` |
+| several choices | a JSON list, or options separated by commas | `--answer 'plugin:x:tracks=["1","3"]'` |
+| a value | text, or a number where one is asked for | `--answer mal_id=1535` |
+| fields | a JSON object of field to value | `--answer 'prompt_tokens={"prompt_notes":"hi"}'` |
+| a value per row | a JSON object of row to answer | `--answer 'episode_mapping={"a.mkv":"S01E02"}'` |
+| screenshots | numbers, ranges, or `auto` | `--answer screenshot_pick=1,4,7` |
 
 ## Jobs
 
@@ -127,6 +195,7 @@ A safe-mode run that stops is kept as a job, with everything done so far:
 nfoforge jobs list --waiting
 nfoforge jobs show 4fHb2          # what it is waiting on
 nfoforge jobs answer 4fHb2 603    # answer it and carry on
+nfoforge jobs answer 4fHb2        # at a terminal: ask it in the full-screen interface, then carry on
 ```
 
 An unattended run that stops at a question is kept too, as a failed job holding the question, so `jobs answer` works on it the same way.
@@ -151,7 +220,7 @@ token_overrides = { edition = "Directors Cut" }
 nfoforge upload PATH --preset bhd-encode
 ```
 
-An option given on the command line wins over the preset, and the preset wins over the profile. Token tables merge. A preset can set `trackers`, `image_host`, `screenshot_count`, `no_screenshots`, `rename`, `filename_token`, `mode`, `skip_dupe_check`, `no_inject`, `token_overrides` and `prompt_tokens`. A misspelled key stops the profile from loading, naming it.
+An option given on the command line wins over the preset, and the preset wins over the profile. Token tables and `plugin_options` merge. A preset can set `trackers`, `image_host`, `screenshot_count`, `no_screenshots`, `review_screenshots`, `rename`, `filename_token`, `mode`, `skip_dupe_check`, `no_inject`, `token_overrides`, `prompt_tokens` and `plugin_options`. A misspelled key stops the profile from loading, naming it.
 
 ## Searching
 

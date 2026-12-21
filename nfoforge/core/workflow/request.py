@@ -65,6 +65,17 @@ class ReleaseRequest:
 
     no_screenshots: bool = False
 
+    comparison_source: Path | None = None
+    """The source the release was encoded from: screenshots are generated as
+    source/encode comparisons against it."""
+
+    comparison_script: Path | None = None
+    """The encode's script, whose crop and resize the comparison applies."""
+
+    review_screenshots: bool = False
+    """Let a person choose the screenshots from a review page, instead of the
+    automatic selection."""
+
     skip_dupe_check: bool = False
     """Upload without asking the trackers whether they already have this."""
 
@@ -73,6 +84,10 @@ class ReleaseRequest:
 
     dry_run: bool = False
     """Resolve and report everything, then stop before changing anything."""
+
+    plugin_options: dict[str, str] = field(default_factory=dict)
+    """Settings for the profile's input plugin, by name, e.g. a folder it
+    reads from. Never a secret: a request is saved with its job."""
 
     preset: str | None = None
     """The profile preset this request was filled from, for the record."""
@@ -98,8 +113,9 @@ class ReleaseRequest:
         if "path" not in values:
             raise ValueError("A release request needs a path")
         values["path"] = Path(values["path"])
-        if values.get("screenshot_dir") is not None:
-            values["screenshot_dir"] = Path(values["screenshot_dir"])
+        for name in ("screenshot_dir", "comparison_source", "comparison_script"):
+            if values.get(name) is not None:
+                values[name] = Path(values[name])
         if "trackers" in values:
             values["trackers"] = tuple(str(tracker) for tracker in values["trackers"])
         if "mode" in values:
