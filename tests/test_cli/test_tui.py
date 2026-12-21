@@ -318,7 +318,6 @@ def test_images_show_both_sides_of_a_pair(tmp_path: Path) -> None:
     cells: list[int] = []
 
     async def steps(pilot: Pilot[None]) -> None:
-        await pilot.pause(0.2)
         cells.extend(len(cell.paths) for cell in pilot.app.screen.query(Candidate))
         await pilot.press("enter")
 
@@ -333,17 +332,6 @@ def test_images_wide_terminal_has_more_columns(tmp_path: Path) -> None:
         await pilot.press("enter")
 
     assert _answer(_pick_decision(tmp_path), steps, size=(160, 40)) == "1,2,4"
-
-
-def test_images_a_bad_file_does_not_stop_the_grid(tmp_path: Path) -> None:
-    decision = _pick_decision(tmp_path)
-    Path(decision.context["images"][0][0]).write_bytes(b"not an image")
-
-    async def steps(pilot: Pilot[None]) -> None:
-        await pilot.pause(0.2)
-        await pilot.press("enter")
-
-    assert _answer(decision, steps) == "auto"
 
 
 def test_images_without_paths_take_numbers(tmp_path: Path) -> None:
@@ -460,23 +448,6 @@ def test_leaving_mid_run_is_an_interruption() -> None:
     assert not app.outcome.ended
 
 
-def test_a_pair_is_padded_to_one_frame_size() -> None:
-    from nfoforge.cli.tui.images import _framed
-
-    source = PILImage.new("RGB", (640, 360), (255, 255, 255))
-    encode = PILImage.new("RGB", (640, 266), (255, 255, 255))
-
-    framed = _framed([source, encode, None])
-
-    assert [image.size for image in framed if image is not None] == [(640, 360)] * 2
-    assert framed[2] is None
-    padded = framed[1]
-    assert padded is not None
-    # centred on black, not stretched
-    assert padded.getpixel((0, 0)) == (0, 0, 0)
-    assert padded.getpixel((320, 180)) == (255, 255, 255)
-
-
 def test_a_cell_is_titled_by_its_frame_number(tmp_path: Path) -> None:
     decision = _pick_decision(tmp_path)
     groups = []
@@ -490,14 +461,11 @@ def test_a_cell_is_titled_by_its_frame_number(tmp_path: Path) -> None:
     titles: list[str] = []
 
     async def steps(pilot: Pilot[None]) -> None:
-        titles.extend(
-            str(cell.query_one(".title", Static).render())
-            for cell in pilot.app.screen.query(Candidate)
-        )
+        titles.extend(str(cell.render()) for cell in pilot.app.screen.query(Candidate))
         await pilot.press("enter")
 
     assert _answer(decision, steps) == "auto"
-    assert titles[0] == "[x] 1  frame 1000"
+    assert titles[0] == "[x]  1  frame 1000"
 
 
 def test_o_serves_the_review_page_over_ssh(
@@ -517,26 +485,3 @@ def test_o_serves_the_review_page_over_ssh(
     assert _answer(decision, steps) == "auto"
     assert "/review.html" in shown[0]
     assert "ssh -L" in shown[0]
-
-
-def test_half_blocks_carry_two_pixels_per_character() -> None:
-    from nfoforge.cli.tui.images import BlockImage, half_blocks
-
-    image = PILImage.new("RGB", (4, 4), (255, 0, 0))
-    image.paste((0, 0, 255), (0, 2, 4, 4))  # lower half blue
-
-    lines = half_blocks(image, 4)
-
-    assert len(lines) == BlockImage.rows_for(image, 4) == 2
-    assert all(len(line) == 4 for line in lines)
-    top, bottom = lines[0][0].style, lines[1][0].style
-    assert top is not None and bottom is not None
-    assert top.color is not None and top.color.triplet == (255, 0, 0)
-    assert bottom.bgcolor is not None and bottom.bgcolor.triplet == (0, 0, 255)
-
-
-def test_a_wide_frame_keeps_its_shape() -> None:
-    from nfoforge.cli.tui.images import BlockImage
-
-    # 16:9 at 32 characters: 18 pixel rows, 9 character rows
-    assert BlockImage.rows_for(PILImage.new("RGB", (1920, 1080)), 32) == 9

@@ -1,16 +1,11 @@
-"""Picking screenshots from a grid of previews.
+"""Picking screenshots from a list of their numbers.
 
-Each candidate (a screenshot, or a source/encode pair) is a cell showing its
-images as coloured half-blocks: each character is two pixels, its foreground
-the upper and its background the lower. That is ordinary text, so it looks the
-same in every terminal, over SSH and inside tmux, and costs little to send.
-It is enough to tell frames apart and spot a bad one (black, a fade,
-credits), not to judge an encode: the review page is a key away for that
-(see `nfoforge.cli.review_server`).
-
-Terminal graphics (sixel, kitty's protocol) were tried and dropped: only a few
-terminals have them, a scrolling grid of them clips in ways that change with
-every redraw, and over SSH they send megabytes per redraw.
+Each candidate (a screenshot, or a source/encode pair) is a cell with its
+number and frame, ticked when picked. The terminal shows no pictures: they
+were tried, as terminal graphics and as coloured text, and neither was worth
+looking at. The review page shows them instead, opened in the browser on a
+desktop or served through an SSH tunnel on a server (`O`, see
+`nfoforge.cli.review_server`).
 """
 
 from __future__ import annotations
@@ -19,19 +14,12 @@ from pathlib import Path
 import re
 from typing import Any, ClassVar
 
-from PIL import Image as PILImage
-from rich.color import Color
-from rich.console import Console, ConsoleOptions, RenderResult
-from rich.segment import Segment
-from rich.style import Style
 from rich.text import Text
-from textual import on, work
+from textual import on
 from textual.app import ComposeResult
 from textual.binding import Binding
-from textual.containers import Grid, Horizontal, Vertical
+from textual.containers import Grid
 from textual.events import Resize
-from textual.geometry import Size
-from textual.widget import Widget
 from textual.widgets import Input, Label, Static
 
 from nfoforge.cli.review_server import DEFAULT_PORT, ReviewServer, show_review_page
@@ -39,186 +27,48 @@ from nfoforge.cli.tui.questions import Form
 from nfoforge.core.screenshots.review import AUTO
 from nfoforge.core.workflow.decisions import Decision
 
-_CELL_WIDTH = 38
-"""The narrowest a cell gets; an 80-column terminal fits two."""
-_THUMBNAIL = (320, 180)
-"""Previews are scaled down to this first: no cell is wider than this in
-characters, and a 4K frame kept whole would only slow every redraw."""
-_UPPER_HALF = "\u2580"
-
-
-def _preview(path: str) -> PILImage.Image | None:
-    try:
-        with PILImage.open(path) as image:
-            image.thumbnail(_THUMBNAIL)
-            return image.convert("RGB")
-    except OSError:
-        return None
-
-
-def _framed(previews: list[PILImage.Image | None]) -> list[PILImage.Image | None]:
-    """A pair's previews on one shared frame size, centred on black.
-
-    A source and its encode are usually cropped differently, so drawn side by
-    side at their own shapes they come out different heights. Padding (never
-    stretching) puts them on the same footing, as the review page does.
-    """
-    present = [image for image in previews if image is not None]
-    if len(present) < 2:
-        return previews
-    size = (
-        max(image.width for image in present),
-        max(image.height for image in present),
-    )
-    framed: list[PILImage.Image | None] = []
-    for image in previews:
-        if image is None or image.size == size:
-            framed.append(image)
-            continue
-        canvas = PILImage.new("RGB", size)
-        canvas.paste(
-            image, ((size[0] - image.width) // 2, (size[1] - image.height) // 2)
-        )
-        framed.append(canvas)
-    return framed
-
-
-def half_blocks(image: PILImage.Image, width: int) -> list[list[Segment]]:
-    """`image` as rows of half-block characters, `width` wide.
-
-    Each character is two pixels: the upper one its colour, the lower one its
-    background.
-    """
-    width = max(1, width)
-    rows = BlockImage.rows_for(image, width)
-    pixels = image.convert("RGB").resize(
-        (width, rows * 2), PILImage.Resampling.BILINEAR
-    )
-    data = pixels.tobytes()  # RGB, row by row
-
-    def colour(x: int, y: int) -> Color:
-        at = (y * width + x) * 3
-        return Color.from_rgb(data[at], data[at + 1], data[at + 2])
-
-    lines: list[list[Segment]] = []
-    for row in range(rows):
-        lines.append(
-            [
-                Segment(
-                    _UPPER_HALF,
-                    Style(color=colour(x, row * 2), bgcolor=colour(x, row * 2 + 1)),
-                )
-                for x in range(width)
-            ]
-        )
-    return lines
-
-
-class _Lines:
-    def __init__(self, lines: list[list[Segment]]) -> None:
-        self.lines = lines
-
-    def __rich_console__(
-        self, _console: Console, _options: ConsoleOptions
-    ) -> RenderResult:
-        for line in self.lines:
-            yield from line
-            yield Segment.line()
-
-
-class BlockImage(Widget):
-    """A preview drawn in half-blocks, as wide as it is given, as tall as its
-    shape needs."""
-
-    DEFAULT_CSS = """
-    BlockImage { width: 1fr; height: auto; }
-    """
-
-    def __init__(self) -> None:
-        super().__init__()
-        self.image: PILImage.Image | None = None
-        self.problem = ""
-        self._drawn: tuple[int, list[list[Segment]]] | None = None
-
-    @staticmethod
-    def rows_for(image: PILImage.Image, width: int) -> int:
-        """Rows that keep `image`'s shape `width` characters wide.
-
-        A character is about twice as tall as it is wide, and holds two
-        pixels one above the other, so each pixel is close to square.
-        """
-        return max(1, round(width * image.height / image.width / 2))
-
-    def show(self, image: PILImage.Image | None) -> None:
-        self.image = image
-        self.problem = "" if image is not None else "(could not be read)"
-        self._drawn = None
-        self.refresh(layout=True)
-
-    def get_content_height(self, container: Size, viewport: Size, width: int) -> int:
-        if self.image is None:
-            return 1
-        return self.rows_for(self.image, width)
-
-    def render(self) -> Any:
-        if self.image is None:
-            return Text(self.problem or "loading...", style="dim")
-        width = self.content_size.width
-        if self._drawn is None or self._drawn[0] != width:
-            # drawn again only when the cell's width changes
-            self._drawn = (width, half_blocks(self.image, width))
-        return _Lines(self._drawn[1])
-
+_CELL_WIDTH = 24
+"""The narrowest a cell gets; an 80-column terminal fits three."""
 
 _FRAME = re.compile(r"__(\d+)\.\w+$")
 """FrameForge's names end in the frame number: `13a_source__90433.png`."""
 
 
-class Candidate(Vertical, can_focus=True):
+class Candidate(Label, can_focus=True):
     """One pickable screenshot, or pair of them."""
 
     DEFAULT_CSS = """
-    Candidate { height: auto; border: round $panel-lighten-2; padding: 0 1; }
-    Candidate:focus { border: round $accent; }
-    Candidate.picked { border: round $success; }
-    Candidate.picked:focus { border: double $success; }
-    Candidate Horizontal { height: auto; }
-    Candidate BlockImage { margin-right: 1; }
-    Candidate BlockImage:last-of-type { margin-right: 0; }
+    Candidate { width: 1fr; padding: 0 1; }
+    Candidate.picked { color: $success; text-style: bold; }
+    Candidate:focus { background: $accent 40%; }
     """
 
     def __init__(self, number: int, paths: list[str], picked: bool) -> None:
         super().__init__(classes="picked" if picked else "")
         self.number = number
         self.paths = paths
+        self.update(self._title())
 
     @property
     def picked(self) -> bool:
         return self.has_class("picked")
-
-    def compose(self) -> ComposeResult:
-        yield Label(self._title(), classes="title")
-        with Horizontal():
-            for _path in self.paths:
-                yield BlockImage()
 
     def _title(self) -> Text:
         mark = "[x]" if self.picked else "[ ]"
         name = Path(self.paths[0]).name if self.paths else ""
         frame = _FRAME.search(name)
         where = f"frame {frame.group(1)}" if frame else name
-        return Text(f"{mark} {self.number}  {where}")
+        return Text(
+            f"{mark} {self.number:>2}  {where}", no_wrap=True, overflow="ellipsis"
+        )
 
     def toggle(self) -> None:
         self.toggle_class("picked")
-        self.query_one(".title", Label).update(self._title())
+        self.update(self._title())
 
     def pick(self, picked: bool) -> None:
         if picked != self.picked:
             self.toggle()
-
-    def show(self, index: int, preview: PILImage.Image | None) -> None:
-        list(self.query(BlockImage))[index].show(preview)
 
 
 class ImagesForm(Form):
@@ -226,7 +76,7 @@ class ImagesForm(Form):
 
     DEFAULT_CSS = """
     ImagesForm Grid {
-        grid-size: 2; grid-gutter: 0 1; height: auto; max-height: 55vh;
+        grid-size: 3; grid-gutter: 0 1; height: auto; max-height: 55vh;
         overflow-y: auto;
     }
     """
@@ -250,7 +100,7 @@ class ImagesForm(Form):
         ]
         self.automatic = {int(number) for number in context.get("automatic") or ()}
         self.page = str(context.get("review_page") or "")
-        self._columns = 2
+        self._columns = 3
         self._server: ReviewServer | None = None
 
     def compose(self) -> ComposeResult:
@@ -274,15 +124,6 @@ class ImagesForm(Form):
             self.query_one(Input).focus()
             return
         self.query(Candidate).first().focus()
-        self._load()
-
-    @work(thread=True, exclusive=True)
-    def _load(self) -> None:
-        cells = list(self.query(Candidate))
-        for cell in cells:
-            previews = _framed([_preview(path) for path in cell.paths])
-            for index, preview in enumerate(previews):
-                self.app.call_from_thread(cell.show, index, preview)
 
     def on_resize(self, event: Resize) -> None:
         if not self.groups:

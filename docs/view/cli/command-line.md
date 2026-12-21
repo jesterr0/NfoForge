@@ -150,11 +150,11 @@ At a terminal, an interactive run opens a full-screen view: the stages, the prog
 | several choices | Space ticks, Enter is done |
 | a value, fields | Enter moves to the next field, and is done on the last |
 | a value per row | a picker per row (type to search it), Ctrl+S is done |
-| screenshots | the arrow keys move, Space picks, `A` goes back to the automatic picks, `O` opens the review page, Enter is done |
+| screenshots | a numbered list: the arrow keys move, Space picks, `A` goes back to the automatic picks, `O` opens the review page, Enter is done |
 
 Ctrl+Q stops the run at the question on screen, as declining at a prompt does. While the run is working, Ctrl+Q stops it at its next question; a second Ctrl+Q leaves straight away. When the run ends the screen stays, so the log can be read, until Enter closes it. The warnings and errors are then printed again in the terminal, followed by how the run ended.
 
-Screenshot previews are small thumbnails drawn in coloured text blocks, so they look the same in every terminal, over SSH and inside tmux. They are enough to tell frames apart and spot a bad one (black, a fade, credits), not to judge an encode: for that, open the review page with `O` (or `o` at the line prompt).
+The terminal lists the screenshots by number and frame without showing them; open the review page with `O` (or `o` at the line prompt) to see them.
 
 On a desktop `O` opens it in the browser. Over SSH, or with no display, it serves the page's folder instead, read-only and on the server's own loopback address (`127.0.0.1`) only, until the question is answered, and shows the address and the tunnel that reaches it:
 
