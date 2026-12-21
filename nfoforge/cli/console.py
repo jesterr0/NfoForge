@@ -14,10 +14,12 @@ Ending the input (Ctrl-D / Ctrl-Z) declines.
 from __future__ import annotations
 
 import getpass
+from pathlib import Path
 import re
 import sys
 from typing import Any, TextIO
 
+from nfoforge.cli.review_server import DEFAULT_PORT, ReviewServer, show_review_page
 from nfoforge.core.screenshots.review import AUTO, parse_picks, pick_problem
 from nfoforge.core.workflow.answers import (
     AnswerError,
@@ -123,9 +125,16 @@ class ConsoleSink:
 class TerminalPrompter:
     """Answers a run's decisions by asking at the terminal."""
 
-    def __init__(self, stdin: TextIO = sys.stdin, stdout: TextIO = sys.stdout) -> None:
+    def __init__(
+        self,
+        stdin: TextIO = sys.stdin,
+        stdout: TextIO = sys.stdout,
+        *,
+        review_port: int = DEFAULT_PORT,
+    ) -> None:
         self.stdin = stdin
         self.stdout = stdout
+        self.review_port = review_port
 
     def _say(self, text: str) -> None:
         self.stdout.write(text + "\n")
@@ -307,12 +316,28 @@ class TerminalPrompter:
             self._say("Answer y or n.")
 
     def _picks(self, context: dict[str, Any]) -> Any:
+        page = context.get("review_page")
+        server = ReviewServer(Path(page), self.review_port) if page else None
+        try:
+            return self._pick_numbers(context, server)
+        finally:
+            if server is not None:
+                server.stop()
+
+    def _pick_numbers(
+        self, context: dict[str, Any], server: ReviewServer | None
+    ) -> Any:
         total = int(context.get("candidates", 0))
         comparison = bool(context.get("comparison"))
+        page_hint = ", o for the review page" if server else ""
         while True:
-            answer = self._read(f"Numbers 1-{total} (Enter for auto): ")
+            answer = self._read(f"Numbers 1-{total} (Enter for auto{page_hint}): ")
             if answer is None:
                 return DECLINED
+            if server is not None and answer.lower() == "o":
+                for line in show_review_page(server):
+                    self._say(line)
+                continue
             try:
                 picks = parse_picks(answer, total)
             except ValueError as error:

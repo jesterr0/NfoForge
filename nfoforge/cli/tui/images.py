@@ -10,12 +10,9 @@ review page is a key away for the full-size check.
 
 from __future__ import annotations
 
-import os
 from pathlib import Path
 import re
-import sys
 from typing import Any, ClassVar
-import webbrowser
 
 from PIL import Image as PILImage
 from rich.text import Text
@@ -27,6 +24,7 @@ from textual.events import Resize
 from textual.widgets import Input, Label, Static
 from textual_image.widget import Image
 
+from nfoforge.cli.review_server import DEFAULT_PORT, ReviewServer, show_review_page
 from nfoforge.cli.tui.questions import Form
 from nfoforge.core.screenshots.review import AUTO
 from nfoforge.core.workflow.decisions import Decision
@@ -36,19 +34,6 @@ _CELL_WIDTH = 38
 _THUMBNAIL = (640, 360)
 """Previews are scaled down to this first: no terminal shows more in a cell,
 and a grid of 4K frames at full size would take a while to draw."""
-
-
-def _can_open_browser() -> bool:
-    """Whether a browser would open on the screen this terminal is on.
-
-    Not over SSH, and not on a Unix without a display, where `webbrowser`
-    would start a text browser inside this very terminal.
-    """
-    if os.environ.get("SSH_CONNECTION") or os.environ.get("SSH_TTY"):
-        return False
-    if sys.platform in ("win32", "darwin"):
-        return True
-    return bool(os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"))
 
 
 def _preview(path: str) -> PILImage.Image | None:
@@ -175,12 +160,14 @@ class ImagesForm(Form):
         self.automatic = {int(number) for number in context.get("automatic") or ()}
         self.page = str(context.get("review_page") or "")
         self._columns = 2
+        self._server: ReviewServer | None = None
 
     def compose(self) -> ComposeResult:
         if not self.groups:
             # a job saved before questions carried their images
             yield Label(Text(f"See {self.page}" if self.page else ""))
             yield Input(value=AUTO, placeholder="1,4,7 or auto")
+            yield Static("", id="served")
             return
         with Grid():
             for number, group in enumerate(self.groups, start=1):
@@ -189,6 +176,7 @@ class ImagesForm(Form):
             Text("Space picks, Enter is done, A: automatic picks, O: review page"),
             classes="help",
         )
+        yield Static("", id="served")
 
     def on_mount(self) -> None:
         if not self.groups:
@@ -248,15 +236,15 @@ class ImagesForm(Form):
     def action_open_page(self) -> None:
         if not self.page:
             return
-        opened = False
-        if _can_open_browser():
-            try:
-                opened = webbrowser.open(Path(self.page).as_uri())
-            except (OSError, ValueError, webbrowser.Error):
-                opened = False
-        if not opened:
-            # copy it to a machine with a browser, or serve the folder
-            self.notify(f"Open {self.page} in a browser", timeout=10)
+        if self._server is None:
+            port = getattr(self.app, "review_port", None) or DEFAULT_PORT
+            self._server = ReviewServer(Path(self.page), port)
+        lines = show_review_page(self._server)
+        self.query_one("#served", Static).update(Text("\n".join(lines)))
+
+    def on_unmount(self) -> None:
+        if self._server is not None:
+            self._server.stop()
 
     def action_done(self) -> None:
         self.submit()

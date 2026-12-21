@@ -154,7 +154,16 @@ At a terminal, an interactive run opens a full-screen view: the stages, the prog
 
 Ctrl+Q stops the run at the question on screen, as declining at a prompt does. While the run is working, Ctrl+Q stops it at its next question; a second Ctrl+Q leaves straight away. When the run ends the screen stays, so the log can be read, until Enter closes it. The warnings and errors are then printed again in the terminal, followed by how the run ended.
 
-Screenshot previews are drawn as well as the terminal can: real pixels in terminals with the kitty graphics protocol or sixel (kitty, WezTerm, iTerm2, Windows Terminal), coloured blocks elsewhere (PuTTY, most tmux setups). Enough to tell frames apart, not to judge an encode: for that, open the review page (`O` opens it on a desktop; over SSH it shows the page's path).
+Screenshot previews are drawn as well as the terminal can: real pixels in terminals with the kitty graphics protocol or sixel (kitty, WezTerm, iTerm2, Windows Terminal), coloured blocks elsewhere (PuTTY, most tmux setups). Enough to tell frames apart, not to judge an encode: for that, open the review page with `O` (or `o` at the line prompt).
+
+On a desktop `O` opens it in the browser. Over SSH, or with no display, it serves the page's folder instead, read-only and on the server's own loopback address (`127.0.0.1`) only, until the question is answered, and shows the address and the tunnel that reaches it:
+
+```text
+Review page: http://localhost:8765/review.html
+From your own computer, first run: ssh -L 8765:localhost:8765 me@203.0.113.5
+```
+
+Run the `ssh -L` command on your own computer (or add `LocalForward 8765 localhost:8765` to its `~/.ssh/config` once), then open the address there. The page only shows the images: type the picks in the terminal. `--review-port PORT` changes the port; if it is taken, a free one is used and named.
 
 `--plain` asks line by line instead, as does a source install without the `tui` extra (`uv sync --extra tui`; the release includes it).
 

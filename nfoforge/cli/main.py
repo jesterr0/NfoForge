@@ -26,6 +26,7 @@ from nfoforge.cli import tui
 from nfoforge.cli.app import PROGRAM, CliError, choose_profile, load_config
 from nfoforge.cli.console import ConsoleSink, TerminalPrompter, is_interactive
 from nfoforge.cli.exit_codes import ExitCode
+from nfoforge.cli.review_server import DEFAULT_PORT
 from nfoforge.cli.setup import SetupOptions, run_setup
 from nfoforge.config.config import ConfigManager
 from nfoforge.config.paths import DATA_DIR_OPTION, data_location_problems, default_paths
@@ -136,6 +137,14 @@ def build_parser() -> argparse.ArgumentParser:
         "--plain",
         action="store_true",
         help="Ask questions line by line instead of in the full-screen interface.",
+    )
+    parser.add_argument(
+        "--review-port",
+        type=int,
+        default=DEFAULT_PORT,
+        metavar="PORT",
+        help="Serve the screenshot review page on this local port when it cannot "
+        f"be opened here, e.g. over SSH (default {DEFAULT_PORT}).",
     )
     commands = parser.add_subparsers(dest="command", metavar="COMMAND", required=True)
 
@@ -401,6 +410,7 @@ def _in_tui[T](
     title: str,
     job: Callable[[Callable[[Decision], Any], EventSink], T],
     err: TextIO,
+    review_port: int = DEFAULT_PORT,
 ) -> tuple[T, set[str]]:
     """Run `job` in the full-screen interface.
 
@@ -410,7 +420,7 @@ def _in_tui[T](
     """
     from nfoforge.cli.tui.app import run_in_tui
 
-    outcome = run_in_tui(title, job)
+    outcome = run_in_tui(title, job, review_port=review_port)
     for line in outcome.notices:
         err.write(f"{line.level}: {line.message}\n")
     if outcome.interrupted:
@@ -430,7 +440,11 @@ def _workflow(
     interactive: bool,
 ) -> tuple[Workflow, ConsoleSink]:
     sink = ConsoleSink(out, err, quiet=args.quiet)
-    ask = TerminalPrompter(sys.stdin, out) if interactive else None
+    ask = (
+        TerminalPrompter(sys.stdin, out, review_port=args.review_port)
+        if interactive
+        else None
+    )
     return Workflow(config, sink=sink, ask=ask), sink
 
 
@@ -498,6 +512,7 @@ def cmd_upload(
                 request, answers
             ),
             err,
+            args.review_port,
         )
         return report(result, out, err, shown)
 
@@ -621,14 +636,18 @@ def cmd_jobs(
                     job.path, {decision.id: value}
                 )
 
-            result, shown = _in_tui(saved.name, answer_and_resume, err)
+            result, shown = _in_tui(
+                saved.name, answer_and_resume, err, args.review_port
+            )
             if result is None:
                 raise CliError("No answer was given")
             return report(result, out, err, shown)
         if args.value is not None:
             value: Any = parse_answer(args.value)
         elif interactive:
-            value = TerminalPrompter(sys.stdin, out)(decision)
+            value = TerminalPrompter(sys.stdin, out, review_port=args.review_port)(
+                decision
+            )
         else:
             raise CliError("Give the answer as VALUE; there is nobody to ask here")
         if value is DECLINED:
@@ -651,6 +670,7 @@ def cmd_jobs(
                 job.path, answers
             ),
             err,
+            args.review_port,
         )
         return report(result, out, err, shown)
 

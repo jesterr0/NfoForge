@@ -518,7 +518,7 @@ def at_terminal(
 
     seen = SimpleNamespace(asked=[], answer="2", interrupted=False, config=stubbed)
 
-    def run_in_tui(_title: str, job: Any) -> tui_app.TuiOutcome[Any]:
+    def run_in_tui(_title: str, job: Any, **_kwargs: Any) -> tui_app.TuiOutcome[Any]:
         def ask(decision: Decision) -> Any:
             seen.asked.append(decision.id)
             return seen.answer

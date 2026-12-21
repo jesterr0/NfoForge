@@ -498,3 +498,22 @@ def test_a_cell_is_titled_by_its_frame_number(tmp_path: Path) -> None:
 
     assert _answer(decision, steps) == "auto"
     assert titles[0] == "[x] 1  frame 1000"
+
+
+def test_o_serves_the_review_page_over_ssh(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("SSH_CONNECTION", "10.0.0.2 51000 10.0.0.9 22")
+    decision = _pick_decision(tmp_path)
+    (tmp_path / "review.html").write_text("page", encoding="utf-8")
+    shown: list[str] = []
+
+    async def steps(pilot: Pilot[None]) -> None:
+        await pilot.press("o")
+        await pilot.pause()
+        shown.append(str(pilot.app.screen.query_one("#served", Static).render()))
+        await pilot.press("enter")
+
+    assert _answer(decision, steps) == "auto"
+    assert "/review.html" in shown[0]
+    assert "ssh -L" in shown[0]

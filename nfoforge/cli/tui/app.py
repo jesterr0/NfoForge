@@ -98,8 +98,12 @@ class RunApp[T](App[None]):
         Binding("enter,q,escape", "close", "Close", show=False),
     ]
 
-    def __init__(self, title: str, job: Job[T]) -> None:
+    def __init__(
+        self, title: str, job: Job[T], *, review_port: int | None = None
+    ) -> None:
         super().__init__()
+        self.review_port = review_port
+        """Where the screenshot review page is served from, when it is."""
         self.title = "NfoForge"
         self.sub_title = title
         self.job = job
@@ -250,7 +254,9 @@ class RunApp[T](App[None]):
             self.notify("Stopping at the next question. Ctrl+Q again leaves now.")
 
 
-def run_in_tui[T](title: str, job: Job[T]) -> TuiOutcome[T]:
+def run_in_tui[T](
+    title: str, job: Job[T], *, review_port: int | None = None
+) -> TuiOutcome[T]:
     """Run `job` in the full-screen interface and say how it ended.
 
     `job` is given the `ask` and `EventSink` to run with. What it raises is in
@@ -260,7 +266,7 @@ def run_in_tui[T](title: str, job: Job[T]) -> TuiOutcome[T]:
     # taken the terminal over
     import textual_image.widget  # noqa: F401
 
-    app = RunApp(title, job)
+    app = RunApp(title, job, review_port=review_port)
     app.run()
     if not app.outcome.ended:
         # left before the run ended
