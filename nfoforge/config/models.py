@@ -85,6 +85,20 @@ class ApiKeysSettings:
 
 
 @dataclass(slots=True)
+class LibrarySettings:
+    """A Radarr or Sonarr, asked what a release is. Not without both."""
+
+    url: str = ""
+    api_key: str = ""
+
+
+@dataclass(slots=True)
+class LibrariesSettings:
+    radarr: LibrarySettings = field(default_factory=LibrarySettings)
+    sonarr: LibrarySettings = field(default_factory=LibrarySettings)
+
+
+@dataclass(slots=True)
 class GeneralSettings:
     ui_suffix: str
     ui_scale_factor: float
@@ -397,6 +411,7 @@ class WidgetSettings:
 class AppConfig:
     general: GeneralSettings
     api_keys: ApiKeysSettings
+    libraries: LibrariesSettings
     dependencies: DependencySettings
     trackers: TrackerSettings
     torrent_clients: TorrentClientSettings

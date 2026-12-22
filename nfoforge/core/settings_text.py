@@ -37,6 +37,8 @@ TRACKER_TABLES: Mapping[str, TrackerSelection] = {
 GROUP_TITLES: Mapping[str, str] = {
     **{f"tracker.{key}": str(name) for key, name in TRACKER_TABLES.items()},
     "tracker.settings": "Upload order",
+    "libraries.radarr": "Radarr",
+    "libraries.sonarr": "Sonarr",
     "torrent_client.qbittorrent": "qBittorrent",
     "torrent_client.deluge": "Deluge",
     "torrent_client.rtorrent": "rTorrent",
@@ -55,6 +57,7 @@ GROUP_TITLES: Mapping[str, str] = {
 
 LABELS: Mapping[str, str] = {
     "api_keys.tmdb_api_key": "TMDB API key",
+    "libraries.*.url": "Address",
     "general.releasers_name": "Releaser's name",
     "general.release_group": "Release group",
     "general.media_search_mode": "Search for",
@@ -202,6 +205,8 @@ HELP: Mapping[str, str] = {
     ),
     "general.enable_plugins": "Off keeps the picks, but loads no plugin.",
     "dependencies.enable_mkbrr": "Falls back to the built-in maker if it fails.",
+    "libraries.*.url": "For example http://localhost:7878. Blank does not ask it.",
+    "libraries.*.api_key": "In its own settings, under General.",
     "api_keys.tmdb_api_key": "Optional. Blank uses the key that comes with NfoForge.",
     "image_hosts.chevereto_v3": "Chevereto V3 logs in with a user name and password.",
     "image_hosts.chevereto_v4": "Chevereto V4 uploads with an API key.",

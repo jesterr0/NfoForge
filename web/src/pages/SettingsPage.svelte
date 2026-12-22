@@ -26,6 +26,7 @@
   import SettingGroup from '../components/SettingGroup.svelte'
   import SettingsCard from '../components/SettingsCard.svelte'
   import UserTokensInput from '../components/UserTokensInput.svelte'
+  import LibraryTest from '../components/LibraryTest.svelte'
   import WebhookTest from '../components/WebhookTest.svelte'
   import ImageHostSettings from '../components/settings/ImageHostSettings.svelte'
   import NameSettings from '../components/settings/NameSettings.svelte'
@@ -42,7 +43,7 @@
       title: 'Names and NFOs',
       sections: ['movie_management', 'series_management', 'global_management', 'template_settings', 'user_tokens'],
     },
-    { title: 'NfoForge', sections: ['general', 'dependencies', 'plugins'] },
+    { title: 'NfoForge', sections: ['general', 'libraries', 'dependencies', 'plugins'] },
   ]
 
   let form = $state<SettingsForm | null>(null)
@@ -322,6 +323,7 @@
           </SettingsCard>
         {:else}
           {@render fields(open)}
+          {#if section === 'libraries'}<LibraryTest {name} group={open} {edits} />{/if}
           {#if section === 'general'}
             <WebhookTest
               {name}

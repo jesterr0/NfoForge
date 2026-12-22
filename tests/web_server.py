@@ -222,6 +222,9 @@ def _serve(uvicorn: Any, media: Path, port: int) -> None:
         drafts._open[draft].prepare_upload(["AITHER", "HUNO"])
         del drafts._open[draft]
 
+    def radarr() -> dict[str, str]:
+        return {"appName": "Radarr", "version": "5.1"}
+
     def new_version(version: str) -> None:
         """Have GitHub's latest release be this one."""
         app.state.updates.release = Release(
@@ -239,6 +242,7 @@ def _serve(uvicorn: Any, media: Path, port: int) -> None:
             APIRoute("/api/tests/record", record),
             APIRoute("/api/tests/plugins.json", repository),
             APIRoute("/api/tests/plugin.zip", repository_file),
+            APIRoute("/api/tests/radarr/api/v3/system/status", radarr),
             APIRoute("/api/tests/new-version/{version}", new_version, methods=["POST"]),
             APIRoute("/api/tests/cut-off/{draft}", cut_off, methods=["POST"]),
         ]

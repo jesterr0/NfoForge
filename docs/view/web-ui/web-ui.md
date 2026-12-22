@@ -101,6 +101,14 @@ With a folder picked for **Seed hard links from** in Settings, uploading does no
 - A release whose names do not change is seeded from where it is.
 - When an upload fails before it reached a tracker, its links are taken away again.
 
+## Radarr and Sonarr
+
+If you use Radarr or Sonarr, they already know what your files are. Give their address and API key under **Settings > Radarr and Sonarr**, and press **Test**. Before it searches TMDB, NfoForge then asks them for the release by its name. When it is of a movie or series in their library, that one's TMDB, IMDb and TVDB IDs are used, and the Match card says so.
+
+- Nothing in Radarr or Sonarr is changed, and the paths there do not have to be the same as here.
+- A release they do not know, or one of them that does not answer, is searched for on TMDB as usual.
+- An ID you give yourself always comes first.
+
 ## Is It Seeding?
 
 After an upload to qBittorrent, NfoForge waits until the files are checked, at most two minutes, and says for each tracker whether the torrent seeds. When it does not, the reason is usually that qBittorrent looks for the files in another folder. **Check that it seeds**, in qBittorrent's settings, turns this off.

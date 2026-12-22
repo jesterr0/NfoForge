@@ -27,6 +27,12 @@ from nfoforge.backend.rename_encode_series import RenameEncodeSeriesBackEnd
 from nfoforge.backend.template_selector import TemplateSelectorBackEnd
 from nfoforge.backend.trackers.media_support import disc_refusal
 from nfoforge.backend.upload_retry import TrackerRunOutcome
+from nfoforge.backend.utils.arr_client import (
+    Library,
+    LibraryError,
+    LibraryMatch,
+    likely_first,
+)
 from nfoforge.backend.utils.file_utilities import generate_unique_date_name
 from nfoforge.backend.utils.images import compare_resolutions, extract_images_from_str
 from nfoforge.backend.utils.srrdb_client import SrrdbError, find_scene_release
@@ -163,6 +169,7 @@ from nfoforge.core.workflow.upload import (
 from nfoforge.enums.automation import AutomationMode
 from nfoforge.enums.cropping import Cropping
 from nfoforge.enums.image_host import ImageSource
+from nfoforge.enums.media_search_mode import MediaSearchMode
 from nfoforge.enums.media_type import MediaType
 from nfoforge.enums.series import EpisodeFormat
 from nfoforge.enums.torrent_client import TorrentClientSelection
@@ -240,6 +247,8 @@ class Run:
     shots: ScreenshotChoice | None = None
     """What the screenshots were chosen from."""
     tmdb_title: str = ""
+    library_match: tuple[str, LibraryMatch] | None = None
+    """The Radarr or Sonarr that knew the release, and as what."""
     """TMDB's own title for the release, whichever one is used."""
 
     @property
@@ -662,8 +671,43 @@ def _choose_result(
     )
 
 
+def libraries(settings: Any) -> list[Library]:
+    """The Radarr and Sonarr to ask."""
+    known = settings.libraries
+    return [
+        Library(name, kind, one.url, one.api_key)
+        for name, kind, one in (
+            ("Radarr", MediaType.MOVIE, known.radarr),
+            ("Sonarr", MediaType.SERIES, known.sonarr),
+        )
+        if one.url and one.api_key
+    ]
+
+
+def _library_match(run: Run) -> tuple[Library, LibraryMatch] | None:
+    """What Radarr or Sonarr has the release as, by its name. A name neither
+    has, or one that does not answer, leaves it to the search."""
+    mode = run.settings.general.media_search_mode
+    path = run.context.media_input.require_input_path()
+    name = path.stem if path.is_file() else path.name
+    for library in likely_first(libraries(run.settings), name):
+        if mode is not MediaSearchMode.BOTH and (
+            (mode is MediaSearchMode.MOVIES) != (library.media_type is MediaType.MOVIE)
+        ):
+            continue
+        try:
+            found = library.match(name, run.settings.general.timeout)
+        except LibraryError as error:
+            run.log(f"{error}; searching TMDB instead", LogLevel.WARNING)
+            continue
+        if found is not None:
+            return library, found
+    return None
+
+
 def _search(run: Run) -> tuple[str, dict[str, Any]]:
     """Find the release on TMDB; returns the chosen result key and its row."""
+    run.library_match = None
     backend = run.search_backend
     mode = run.settings.general.media_search_mode
 
@@ -676,6 +720,17 @@ def _search(run: Run) -> tuple[str, dict[str, Any]]:
             raise WorkflowError(f"TMDB has no record for {run.request.tmdb_id!r}")
         key = next(iter(results))
         return key, results[key]
+
+    known = _library_match(run)
+    if known is not None:
+        library, found = known
+        reference = TmdbReference(found.tmdb_id, found.media_type)
+        results = run_tmdb_id_lookup(backend, reference, mode).results
+        if found.tmdb_id and results:
+            run.library_match = (library.name, found)
+            run.log(f"{library.name} has it as {found.title} ({found.year or '?'})")
+            key = next(iter(results))
+            return key, results[key]
 
     input_path = run.context.media_input.require_input_path()
     try:
@@ -712,12 +767,15 @@ def _search(run: Run) -> tuple[str, dict[str, Any]]:
 
 def identify(run: Run) -> None:
     _key, item = _search(run)
+    known = run.library_match[1] if run.library_match else None
     ids = ReleaseIds(
         # what the search page's ID entries show for the chosen row
-        imdb_id=run.request.imdb_id or str(item.get("imdb_id") or ""),
+        imdb_id=run.request.imdb_id
+        or str(item.get("imdb_id") or "")
+        or (known.imdb_id if known else ""),
         # the request may name it by its TMDB page, which says movie or series
         tmdb_id=str(item.get("tmdb_id") or run.request.tmdb_id or ""),
-        tvdb_id=run.request.tvdb_id or "",
+        tvdb_id=run.request.tvdb_id or (known.tvdb_id if known else ""),
     )
     context = run.context
     alt_title = run.request.alt_title or None

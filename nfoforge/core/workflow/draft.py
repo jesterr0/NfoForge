@@ -1605,6 +1605,7 @@ def _match(_draft: ReleaseDraft, run: Run) -> dict[str, Any]:
     return {
         "title": search.title,
         "tmdb_title": run.tmdb_title,
+        "known_by": run.library_match[0] if run.library_match else None,
         "alt_titles": [
             {"title": item.title, "countries": list(item.countries), "type": item.type}
             for item in MediaSearchBackEnd.parse_alternative_titles(

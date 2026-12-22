@@ -443,6 +443,15 @@ specific_params = { "label" = "", "path" = "" }
 enabled = false
 path = ""
 
+[libraries.radarr]
+# asked what a release is before TMDB is searched; not with a blank URL
+url = ""
+api_key = ""
+
+[libraries.sonarr]
+url = ""
+api_key = ""
+
 [movie_management]
 mvr_enabled = true
 mvr_colon_replace_filename = 3

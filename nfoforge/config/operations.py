@@ -20,6 +20,8 @@ from nfoforge.config.models import (
     GlobalManagementSettings,
     HdrType,
     ImageHostSettings,
+    LibrariesSettings,
+    LibrarySettings,
     MovieSettings,
     PluginSettings,
     ProgramConfig,
@@ -93,6 +95,8 @@ from nfoforge.utils.announce_url import ensure_torrentleech_announce_url
 from nfotokens.tokens import TokenSelection
 
 PayloadT = TypeVar("PayloadT", bound=CheveretoV3Payload | CheveretoV4Payload)
+
+LIBRARIES = ("radarr", "sonarr")
 
 # `migrations._CLAIM_NAMES` is a separate, frozen copy of the first six: the
 # v8->v9 hop must keep writing exactly the keys schema 9 defined, so a claim
@@ -282,6 +286,14 @@ class TypedTomlOperations:
             # api keys
             api_keys_data = self._ensure_toml_table(self._toml_data, "api_keys")
             api_keys_data["tmdb_api_key"] = self.settings.api_keys.tmdb_api_key
+
+            # Radarr and Sonarr
+            libraries_data = self._ensure_toml_table(self._toml_data, "libraries")
+            for key in LIBRARIES:
+                library = getattr(self.settings.libraries, key)
+                library_data = self._ensure_toml_table(libraries_data, key)
+                library_data["url"] = library.url
+                library_data["api_key"] = library.api_key
 
             # trackers
             tracker_data = self._toml_table(self._toml_data, "tracker")
@@ -1893,6 +1905,16 @@ class TypedTomlOperations:
                     tmdb_api_key=str(
                         toml_data.get("api_keys", {}).get("tmdb_api_key", "")
                     )
+                ),
+                libraries=LibrariesSettings(
+                    **{
+                        key: LibrarySettings(
+                            url=str(table.get("url", "")).strip(),
+                            api_key=str(table.get("api_key", "")).strip(),
+                        )
+                        for key in LIBRARIES
+                        for table in (toml_data.get("libraries", {}).get(key, {}),)
+                    }
                 ),
                 dependencies=DependencySettings(
                     ffmpeg=ffmpeg,

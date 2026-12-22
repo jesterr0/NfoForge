@@ -379,6 +379,8 @@ export type PartDetails = {
     title: string | null
     /** TMDB's own title, whichever is used. */
     tmdb_title: string
+    /** The Radarr or Sonarr it was known by. */
+    known_by: string | null
     alt_titles: { title: string; countries: string[]; type: string }[]
     original_title: string | null
     year: number | null
@@ -760,6 +762,8 @@ export const api = {
     request<{ name: string }>('PUT', `${base(profile)}/presets/${encodeURIComponent(name)}`, { values, was, replace }),
   deletePreset: (profile: string, name: string) =>
     request<{ deleted: string }>('DELETE', `${base(profile)}/presets/${encodeURIComponent(name)}`),
+  testLibrary: (profile: string, which: string, url: string, api_key: string) =>
+    request<{ found: string }>('POST', `${base(profile)}/libraries/${which}/test`, { url, api_key }),
   plugins: (profile: string) => request<Plugins>('GET', `${base(profile)}/plugins`),
   installedPlugins: () => request<InstalledPlugins>('GET', '/api/plugins'),
   pluginCatalog: (fresh = false) => request<Catalog>('GET', `/api/plugins/catalog${fresh ? '?fresh=true' : ''}`),

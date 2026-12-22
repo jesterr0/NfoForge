@@ -167,6 +167,9 @@
       <Button variant="outline" size="sm" aria-expanded={changing} onclick={change}>
         <SearchIcon />{title ? 'Not this one' : 'Find it on TMDB'}
       </Button>
+      {#if match.known_by && title}
+        <span class="text-sm text-muted-foreground">{match.known_by} has it as this.</span>
+      {/if}
       {#if given}
         <span class="text-sm text-muted-foreground">Set by you.</span>
         <Button variant="ghost" size="sm" onclick={() => pick(null)}>Match it from the file name again</Button>

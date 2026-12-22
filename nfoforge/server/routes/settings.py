@@ -13,6 +13,7 @@ from typing import Any
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, ConfigDict
 
+from nfoforge.backend.utils.arr_client import Library, LibraryError
 from nfoforge.cli.app import CliError, require_data_folder_ready
 from nfoforge.config.config import ConfigManager
 from nfoforge.config.paths import default_paths
@@ -30,6 +31,7 @@ from nfoforge.core.profile_settings import (
     save_release_note,
 )
 from nfoforge.core.templates import template_names
+from nfoforge.enums.media_type import MediaType
 from nfoforge.server.notify import Notice, NoticeKind, WebhookProblem, deliver
 from nfoforge.server.profiles import ProfileNotFound, Profiles, ProfileUnavailable
 
@@ -139,6 +141,41 @@ def test_webhook(request: Request, name: str) -> dict[str, bool]:
     except WebhookProblem as error:
         raise HTTPException(502, str(error)) from None
     return {"sent": True}
+
+
+class LibraryAddress(BaseModel):
+    """As typed. A blank key is the one the profile is saved with, for the
+    address it is saved with: it is sent nowhere else."""
+
+    url: str
+    api_key: str = ""
+
+
+@router.post("/profiles/{name}/libraries/{which}/test")
+def test_library(
+    request: Request, name: str, which: str, body: LibraryAddress
+) -> dict[str, str]:
+    """Ask a Radarr or Sonarr who it is."""
+    kinds = {"radarr": MediaType.MOVIE, "sonarr": MediaType.SERIES}
+    if which not in kinds:
+        raise HTTPException(404, f"No library named {which!r}")
+    try:
+        settings = request.app.state.profiles.load(name).settings
+    except ProfileNotFound:
+        raise HTTPException(404, f"No profile named {name!r}") from None
+    except ProfileUnavailable as error:
+        raise HTTPException(409, str(error)) from None
+    saved = getattr(settings.libraries, which)
+    url, key = body.url.strip(), body.api_key.strip()
+    if not key and url == saved.url:
+        key = saved.api_key
+    if not url or not key:
+        raise HTTPException(409, "Enter its address and API key first")
+    library = Library(which.capitalize(), kinds[which], url, key)
+    try:
+        return {"found": library.test(settings.general.timeout)}
+    except LibraryError as error:
+        raise HTTPException(502, str(error)) from None
 
 
 class PresetValues(BaseModel):
