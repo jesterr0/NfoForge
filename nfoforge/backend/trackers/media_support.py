@@ -191,6 +191,13 @@ UNIT3D_TRACKERS: frozenset[TrackerSelection] = frozenset(
     }
 )
 
+# Trackers whose finished torrent is downloaded after the upload, with the
+# announce URL they put in it, so the profile needs none.
+RETURNS_ITS_TORRENT: frozenset[TrackerSelection] = UNIT3D_TRACKERS | {
+    TrackerSelection.HDB,
+    TrackerSelection.SPEEDAPP,
+}
+
 # Whether a tracker's upload has a release-name field at all is a title rule,
 # so it lives on that tracker's entry rather than here beside the media-type
 # support tables, which answer a different question -- see

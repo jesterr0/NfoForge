@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 
+from nfoforge.backend.trackers.media_support import RETURNS_ITS_TORRENT
 from nfoforge.enums.image_host import ImageHost
 from nfoforge.enums.tracker_selection import TrackerSelection
 
@@ -205,6 +206,15 @@ HELP: Mapping[str, str] = {
         "it. Copy them from the tracker's rules: none come with NfoForge. "
         "* stands for any text."
     ),
+    **{
+        f"tracker.{key}.announce_url": (
+            "Optional. The tracker puts its own in the torrent, which is "
+            "downloaded again after the upload."
+        )
+        for key, tracker in TRACKER_TABLES.items()
+        # SpeedApp has no such setting
+        if tracker in RETURNS_ITS_TORRENT and tracker is not TrackerSelection.SPEEDAPP
+    },
     "general.enable_plugins": "Off keeps the picks, but loads no plugin.",
     "dependencies.ffmpeg": "Makes the screenshots. Found by itself when it is on the "
     "PATH.",

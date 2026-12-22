@@ -65,6 +65,25 @@ def test_trackers_lists_each_with_its_code_and_setup(profile: Path) -> None:
     assert "secret" not in out
 
 
+def test_an_announce_url_is_only_needed_where_the_torrent_is_not_returned(
+    profile: Path,
+) -> None:
+    _edit(
+        profile,
+        {
+            "tracker.aither.api_key": "secret",
+            "tracker.speedapp.api_token": "secret",
+            "tracker.beyond_hd.api_key": "secret",
+        },
+    )
+
+    _code, out, _err = _run("trackers")
+
+    assert "set" in _row(out, "ATH")
+    assert "set" in _row(out, "SPD")
+    assert "set" not in _row(out, "BHD")
+
+
 def test_presets_says_how_to_add_one_when_there_are_none() -> None:
     code, out, _err = _run("presets")
 

@@ -95,6 +95,20 @@ def test_empty_credentials_are_warnings_and_optional_ones_are_not_named(
     assert "alt_2_fa_token" not in warnings[0]
 
 
+def test_an_empty_announce_url_is_only_pointed_out_where_it_is_needed(
+    config: ConfigManager,
+) -> None:
+    bhd = TrackerSelection.BEYOND_HD
+    for tracker in (AITHER, bhd):
+        _ready(config, tracker)
+        config.settings.trackers.by_selection()[tracker].announce_url = ""
+
+    warnings = [w for w in _warnings(_check(config)) if "announce_url" in w]
+
+    assert len(warnings) == 1
+    assert warnings[0].startswith(str(bhd))
+
+
 def test_named_trackers_are_checked_even_without_credentials(
     config: ConfigManager,
 ) -> None:

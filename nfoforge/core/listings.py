@@ -18,10 +18,11 @@ from nfoforge.backend.utils.enc0re_client import Enc0re, Enc0reError, sites_of
 from nfoforge.backend.utils.title_inference import MediaTitleInferer
 from nfoforge.config.config import ConfigManager
 from nfoforge.config.presets import RunPreset
-from nfoforge.core.config_check import OPTIONAL_CREDENTIALS, tracker_credentials
+from nfoforge.core.config_check import required_credentials
 from nfoforge.core.metadata.resolve import MediaSearchJobResult, run_media_search
 from nfoforge.core.trackers.validate import resolve_tracker_names
 from nfoforge.core.workflow.steps import collect_media_files
+from nfoforge.enums.tracker_selection import TrackerSelection
 from nfoforge.plugins.api import PluginDefinition
 
 
@@ -48,13 +49,9 @@ def usual_trackers(config: ConfigManager) -> list[str]:
     return [row.code for row in [r for r in usable if r.ticked] or usable]
 
 
-def credentials_state(info: object) -> str:
+def credentials_state(tracker: TrackerSelection, info: object) -> str:
     """How many of a tracker's required credentials are filled in."""
-    values = [
-        value
-        for name, value in tracker_credentials(info).items()
-        if name not in OPTIONAL_CREDENTIALS
-    ]
+    values = list(required_credentials(tracker, info).values())
     filled = sum(bool(value) for value in values)
     if not values or filled == len(values):
         return "set"
@@ -77,7 +74,7 @@ def tracker_rows(config: ConfigManager) -> list[TrackerRow]:
                 code=tracker.short_name,
                 name=str(tracker),
                 uploads=bool(info.upload_enabled),
-                credentials=credentials_state(info),
+                credentials=credentials_state(tracker, info),
                 nfo_template=info.nfo_template or "",
                 ticked=bool(info.enabled),
             )
