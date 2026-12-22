@@ -6,6 +6,7 @@ from __future__ import annotations
 import io
 import json
 from pathlib import Path
+import re
 
 import pytest
 import tomlkit
@@ -20,6 +21,8 @@ from nfoforge.core.profile_settings import (
     read_form,
     save_changes,
 )
+from nfoforge.core.settings_text import DESKTOP_ONLY, HELP, LABELS, PATHS
+from nfoforge.enums.tracker_selection import TrackerSelection
 
 
 @pytest.fixture(autouse=True)
@@ -79,7 +82,48 @@ def test_the_form_follows_the_default(profile: Path) -> None:
     )
     # a table of the user's own keys is JSON text
     assert fields["release_notes.notes"].kind == "json"
-    assert fields["tracker.settings.tracker_order"].kind == "json"
+
+
+def test_every_tracker_has_its_name(profile: Path) -> None:
+    form = read_form("config", profile)
+    trackers = next(s for s in form.sections if s.path == "tracker")
+    titles = [
+        group.title for group in trackers.groups if group.path != "tracker.settings"
+    ]
+    assert sorted(titles) == sorted(str(tracker) for tracker in TrackerSelection)
+
+
+def test_the_text_names_settings_that_exist(profile: Path) -> None:
+    form = read_form("config", profile)
+    paths = set(form.fields())
+    groups = {f".{path}".rpartition(".")[0].removeprefix(".") for path in paths}
+    for text in (LABELS, HELP, PATHS, dict.fromkeys(DESKTOP_ONLY, "")):
+        for name in text:
+            pattern = re.compile(re.escape(name).replace(r"\*", r"[^.]+"))
+            assert any(pattern.fullmatch(path) for path in paths), name
+    assert groups
+
+
+def test_desktop_only_settings_are_shown_once(profile: Path) -> None:
+    form = read_form("config", profile)
+    every = [field.path for section in form.sections for field in section.walk()]
+    assert len(every) == len(set(every))
+    assert form.sections[-1].path == "desktop"
+    assert {f.path for f in form.sections[-1].fields} == set(DESKTOP_ONLY)
+
+
+def test_the_tracker_order_is_every_tracker_once(profile: Path) -> None:
+    path = "tracker.settings.tracker_order"
+    _set(profile, path, ["Aither", "Aither", "not a tracker"])
+    form = read_form("config", profile)
+    found = form.fields()[path]
+    assert found.kind == "order" and found.value[0] == "Aither"
+    assert sorted(found.value) == sorted(str(tracker) for tracker in TrackerSelection)
+    with pytest.raises(SettingsError, match="every tracker once"):
+        save_changes("config", profile, form.version, {path: ["Aither"]})
+    order = list(reversed(found.value))
+    saved = save_changes("config", profile, form.version, {path: order})
+    assert saved.form.fields()[path].value == order
 
 
 def test_credentials_are_never_in_the_form(profile: Path) -> None:
@@ -176,7 +220,8 @@ def test_a_change_that_would_not_load_is_refused(profile: Path) -> None:
     before = profile.read_bytes()
     with pytest.raises(SettingsError, match="would not load"):
         _save(
-            profile, {"tracker.settings.tracker_order": json.dumps({"not": "a list"})}
+            profile,
+            {"global_management.title_clean_rules": json.dumps({"not": "a list"})},
         )
     assert profile.read_bytes() == before
 

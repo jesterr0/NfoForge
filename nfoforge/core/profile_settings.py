@@ -2,9 +2,11 @@
 
 What the web UI's Settings page edits, without the desktop app's dialogs. The
 form follows the packaged default profile: every table there is a group, every
-value a field typed by the default's value. A table the default leaves empty
-(release notes, user tokens, Chevereto instances) and any array is one field
-of JSON text: their contents are the user's own keys, which no form knows.
+value a field typed by the default's value, except that the settings only the
+desktop app reads are gathered in a section of their own. A table the default
+leaves empty (release notes, user tokens, Chevereto instances) and any array
+but the tracker order is one field of JSON text: their contents are the user's
+own keys, which no form knows.
 
 Credentials are write-only: a form says whether one is filled in, never what
 it is, and a save leaves it alone unless it sends a new one. The same way the
@@ -37,8 +39,18 @@ from nfoforge.config.codec import TomlConfigCodec
 from nfoforge.config.config import ConfigManager
 from nfoforge.config.migrations import document_version
 from nfoforge.config.persistence import atomic_write_text
+from nfoforge.core.settings_text import (
+    DESKTOP_ONLY,
+    GROUP_TITLES,
+    HELP,
+    LABELS,
+    PATHS,
+    short_key,
+    text_for,
+)
 from nfoforge.enums.media_search_mode import MediaSearchMode
 from nfoforge.enums.torrent_client import QBittorrentAuthMode, QBittorrentSavePathMode
+from nfoforge.enums.tracker_selection import TrackerSelection
 from nfoforge.utils.secret_redaction import CREDENTIAL_FIELD_NAMES
 
 
@@ -62,10 +74,11 @@ TEXT_CHOICES: Mapping[str, type[StrEnum]] = {
 # blanks it because a bundle is shared, a form is not)
 SECRET_KEYS = CREDENTIAL_FIELD_NAMES - {"user", "username", "api_user"}
 
-# the app's own bookkeeping, not settings
+# the app's own bookkeeping, and settings it keeps but no longer reads
 HIDDEN = frozenset(
     {
         "schema_version",
+        "urls",
         "tracker.settings.last_used_img_host",
         "release_notes.last_used_release_note",
     }
@@ -75,6 +88,8 @@ HIDDEN = frozenset(
 _URL_LOGIN = re.compile(r"(?i)^[a-z][a-z0-9+.-]*://(?P<login>[^/?#@]*)@")
 _URL_LOGIN_FIELDS = frozenset({"host", "base_url"})
 _URL_LOGIN_PLACEHOLDER = "<user>:<password>"
+
+_TRACKER_ORDER = "tracker.settings.tracker_order"
 
 SECTION_TITLES: Mapping[str, str] = {
     "general": "General",
@@ -90,11 +105,11 @@ SECTION_TITLES: Mapping[str, str] = {
     "user_tokens": "User tokens",
     "screenshots": "Screenshots",
     "image_hosts": "Image hosts",
-    "urls": "Image URLs",
     "plugins": "Plugins",
     "template_settings": "Templates",
     "release_notes": "Release notes",
     "widget_settings": "Editor",
+    "desktop": "Desktop app",
 }
 
 # kept in capitals when a key becomes a label
@@ -125,10 +140,6 @@ _UPPER = frozenset(
 )
 
 
-# settings whose key does not say what they are
-_LABELS: Mapping[str, str] = {"plugins.wizard_page": "Input"}
-
-
 def label(key: str) -> str:
     """``upload_enabled`` -> "Upload enabled"; ``tmdb_api_key`` -> "TMDB API key"."""
     words = [
@@ -146,11 +157,14 @@ class Field:
     key: str
     label: str
     kind: str
-    """bool, integer, float, text, choice, secret or json."""
+    """bool, integer, float, text, choice, secret, order or json."""
     value: Any = None
     choices: list[dict[str, str]] | None = None
     set: bool | None = None
     """For a secret: whether it is filled in."""
+    help: str | None = None
+    browse: str | None = None
+    """For a path on the server: "file" or "folder"."""
 
     def as_dict(self) -> dict[str, Any]:
         out: dict[str, Any] = {
@@ -164,6 +178,10 @@ class Field:
             out["choices"] = self.choices
         if self.set is not None:
             out["set"] = self.set
+        if self.help is not None:
+            out["help"] = self.help
+        if self.browse is not None:
+            out["browse"] = self.browse
         return out
 
 
@@ -252,14 +270,28 @@ def _is_secret(key: str, value: Any) -> bool:
     return False
 
 
+def _new_field(path: str, key: str, kind: str) -> Field:
+    return Field(
+        path=path,
+        key=key,
+        label=text_for(LABELS, path) or label(short_key(key)),
+        kind=kind,
+        help=text_for(HELP, path),
+        browse=PATHS.get(path),
+    )
+
+
 def _field(path: str, key: str, default: Any, value: Any) -> Field:
     default = _plain(default)
     value = _plain(value)
-    found = Field(path=path, key=key, label=_LABELS.get(path, label(key)), kind="text")
+    found = _new_field(path, key, "text")
     if (listed := _choice_list(path)) is not None:
         found.kind = "choice"
         found.choices = listed[0]
         found.value = _choice_value(path, value)
+    elif path == _TRACKER_ORDER:
+        found.kind = "order"
+        found.value = _whole_order(value)
     elif path in FLAG_SETTINGS or isinstance(default, bool):
         found.kind = "bool"
         found.value = bool(value) if isinstance(value, (bool, int)) else value
@@ -282,6 +314,15 @@ def _field(path: str, key: str, default: Any, value: Any) -> Field:
     return found
 
 
+def _whole_order(value: Any) -> list[str]:
+    """The order as loading the profile reads it: the trackers it names, then
+    those it leaves out."""
+    names = [str(tracker) for tracker in TrackerSelection]
+    listed = value if isinstance(value, list) else []
+    known = list(dict.fromkeys(name for name in listed if name in names))
+    return [*known, *(name for name in names if name not in known)]
+
+
 def _group(
     path: str, title: str, defaults: Mapping[str, Any], current: Mapping[str, Any]
 ) -> Group:
@@ -290,25 +331,37 @@ def _group(
         child = f"{path}.{key}" if path else key
         if child in HIDDEN:
             continue
+        if child in DESKTOP_ONLY and path != "":
+            continue
         value = current.get(key, default) if isinstance(current, Mapping) else default
         if isinstance(default, Mapping) and default:
             group.groups.append(
                 _group(
                     child,
-                    label(key),
+                    text_for(GROUP_TITLES, child) or label(key),
                     default,
                     value if isinstance(value, Mapping) else default,
                 )
             )
         elif isinstance(default, Mapping):
             # the user's own keys: JSON text
-            found = Field(path=child, key=key, label=label(key), kind="json")
+            found = _new_field(child, key, "json")
             plain = _plain(value) if isinstance(value, Mapping) else {}
             found.value = json.dumps(plain, indent=2, ensure_ascii=False, default=str)
             group.fields.append(found)
         else:
             group.fields.append(_field(child, key, default, value))
     return group
+
+
+def _desktop_section(defaults: Mapping[str, Any], current: Mapping[str, Any]) -> Group:
+    section = Group(path="desktop", title=SECTION_TITLES["desktop"])
+    for path in DESKTOP_ONLY:
+        table, key = path.split(".")
+        default = defaults[table][key]
+        value = current.get(table, {}).get(key, default)
+        section.fields.append(_field(path, key, default, value))
+    return section
 
 
 def _defaults(validator: ConfigManager) -> MutableMapping[str, Any]:
@@ -366,9 +419,10 @@ def read_form(
         if key in HIDDEN or not isinstance(default, Mapping):
             continue
         current = merged.get(key, default)
-        sections.append(
-            _group(key, SECTION_TITLES.get(key, label(key)), default, current)
-        )
+        section = _group(key, SECTION_TITLES.get(key, label(key)), default, current)
+        if section.fields or section.groups:
+            sections.append(section)
+    sections.append(_desktop_section(defaults, merged))
     return SettingsForm(
         profile=profile,
         path=path,
@@ -425,6 +479,12 @@ def _convert(found: Field, value: Any) -> Any:
             raise SettingsError(
                 f"{name}: {value!r} is not one of " + ", ".join(allowed)
             )
+        return value
+    if found.kind == "order":
+        if not isinstance(value, list) or sorted(map(str, value)) != sorted(
+            found.value
+        ):
+            raise SettingsError(f"{name}: expected every tracker once")
         return value
     # json
     if not isinstance(value, str):
