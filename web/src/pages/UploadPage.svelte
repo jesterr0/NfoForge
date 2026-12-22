@@ -23,6 +23,8 @@
   let path = $state('')
   let preset = $state('')
   let picked = $state<string[]>([])
+  /** The trackers ticked when no preset names any. */
+  let usual: string[] = []
   let pluginOptions = $state<Record<string, string>>({})
   let error = $state('')
   let busy = $state(false)
@@ -43,7 +45,8 @@
       const usable = t.filter((tracker) => tracker.uploads && tracker.credentials === 'set')
       // the ones ticked in Settings; with none ticked there, all that can be used
       const ticked = usable.filter((tracker) => tracker.ticked)
-      picked = (ticked.length ? ticked : usable).map((tracker) => tracker.code)
+      usual = (ticked.length ? ticked : usable).map((tracker) => tracker.code)
+      picked = usual
     } catch (err) {
       loadError = err instanceof Error ? err.message : String(err)
     } finally {
@@ -55,7 +58,12 @@
     if (router.runId) runId = router.runId
   })
 
-  let presetTrackers = $derived(presets.find((p) => p.name === preset)?.settings.trackers ?? '')
+  // a preset's trackers are ticked with it, to change like any others
+  function choosePreset() {
+    const known = trackers.map((tracker) => tracker.code)
+    const named = presets.find((p) => p.name === preset)?.values.trackers?.filter((code) => known.includes(code))
+    picked = named?.length ? named : usual
+  }
 
   // the ones not set up are out of the way until asked for, or ticked
   let allTrackers = $state(false)
@@ -72,8 +80,7 @@
       const draft = await api.createDraft(name, {
         path: path.trim(),
         preset: preset || null,
-        // none ticked with a preset: the preset's trackers
-        trackers: picked.length || !preset ? picked : null,
+        trackers: picked,
         // only what is filled in: an empty one would hide the preset's
         plugin_options: Object.fromEntries(
           Object.entries(pluginOptions).flatMap(([key, value]) => (value.trim() ? [[key, value.trim()]] : [])),
@@ -126,6 +133,7 @@
               id="upload-preset"
               class="w-full rounded-md border border-input bg-transparent dark:bg-input/30 px-2 py-1.5"
               bind:value={preset}
+              onchange={choosePreset}
             >
               <option value="">None: the profile's settings</option>
               {#each presets as item (item.name)}<option value={item.name}>{item.name}</option>{/each}
@@ -135,11 +143,6 @@
 
         <fieldset class="space-y-2">
           <legend class="text-sm font-medium">Trackers</legend>
-          {#if preset && presetTrackers}
-            <p class="text-sm text-muted-foreground">
-              Untick them all to use the preset's: {presetTrackers}.
-            </p>
-          {/if}
           <div class="flex flex-wrap gap-x-5 gap-y-2">
             {#each shownTrackers as tracker (tracker.code)}
               <label class="flex items-center gap-2" title={tracker.name}>
@@ -183,11 +186,7 @@
         {/if}
 
         {#if error}<p class="whitespace-pre-wrap text-destructive" role="alert">{error}</p>{/if}
-        <Button
-          type="submit"
-          class="w-fit"
-          disabled={busy || Boolean(pluginInput?.problem) || (!picked.length && !(preset && presetTrackers))}
-        >
+        <Button type="submit" class="w-fit" disabled={busy || Boolean(pluginInput?.problem) || !picked.length}>
           {busy ? 'Starting…' : 'Start'}
         </Button>
       </form>

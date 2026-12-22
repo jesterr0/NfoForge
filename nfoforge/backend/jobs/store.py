@@ -42,7 +42,7 @@ from nfoforge.backend.jobs.migrations import (
 )
 from nfoforge.backend.jobs.models import JobListing, JobSummary, SavedJob, job_state
 from nfoforge.backend.utils.working_dir import JOBS_DIR_NAME, jobs_dir
-from nfoforge.config.persistence import atomic_write_text
+from nfoforge.config.persistence import atomic_write_text, read_text
 from nfoforge.logger.nfo_forge_logger import LOG
 from nfoforge.version import __version__
 
@@ -220,7 +220,7 @@ def prune_unreferenced_nfos(directory: Path, context: dict[str, Any]) -> None:
 
 def _read_document(path: Path) -> dict:
     try:
-        raw = path.read_text(encoding="utf-8")
+        raw = read_text(path)
     except OSError as error:
         raise JobStoreError(f"Could not read job '{path}': {error}") from error
     try:

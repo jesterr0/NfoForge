@@ -84,6 +84,17 @@ export class Release {
   ready = $derived(Boolean(this.view?.ready) && !this.saving && this.going.length > 0)
   series = $derived(Boolean(this.parts?.episodes.details.series))
 
+  /** The trackers it is to go to. The request names them by code, label or name, as whoever started it did. */
+  asked = $derived.by(() => {
+    const rows = this.parts?.trackers.details.trackers ?? []
+    const named = new Set((this.view?.request.trackers ?? []).map((given) => given.toLowerCase()))
+    return this.trackers.filter((tracker) =>
+      [tracker.code, tracker.name, tracker.key, rows.find((row) => row.code === tracker.code)?.name].some(
+        (known) => known && named.has(known.toLowerCase()),
+      ),
+    )
+  })
+
   selected(tracker: { name: string; problem: string }): boolean {
     return this.chosen[tracker.name] ?? this.view.approved?.includes(tracker.name) ?? !tracker.problem
   }

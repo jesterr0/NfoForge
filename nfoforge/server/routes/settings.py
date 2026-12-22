@@ -11,7 +11,7 @@ from __future__ import annotations
 from typing import Any
 
 from fastapi import APIRouter, HTTPException, Request
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 
 from nfoforge.cli.app import CliError, require_data_folder_ready
 from nfoforge.config.config import ConfigManager
@@ -25,6 +25,7 @@ from nfoforge.core.profile_settings import (
     offer_templates,
     read_form,
     save_changes,
+    save_preset,
     save_release_note,
 )
 from nfoforge.core.templates import template_names
@@ -110,6 +111,61 @@ def save_note(
 @router.delete("/profiles/{name}/release-notes/{note:path}")
 def delete_note(request: Request, name: str, note: str) -> dict[str, Any]:
     return _keep_note(request, name, note, None)
+
+
+class PresetValues(BaseModel):
+    """`config.presets.RunPreset`; what is null or empty is left to the
+    profile."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    trackers: list[str] | None = None
+    image_host: str | None = None
+    screenshot_count: int | None = None
+    no_screenshots: bool | None = None
+    review_screenshots: bool | None = None
+    rename: bool | None = None
+    filename_token: str | None = None
+    mode: str | None = None
+    skip_dupe_check: bool | None = None
+    review: bool | None = None
+    no_inject: bool | None = None
+    token_overrides: dict[str, str] | None = None
+    prompt_tokens: dict[str, str] | None = None
+    plugin_options: dict[str, str] | None = None
+
+
+class PresetBody(BaseModel):
+    values: PresetValues
+    was: str | None = None
+    """The name it had, for one that is changed."""
+    replace: bool = False
+    """Take the place of another with this name."""
+
+
+def _change_preset(request: Request, name: str, preset: str, **change: Any) -> None:
+    path = _profile_path(request, name)
+    try:
+        save_preset(path, preset, validator=_validator(request), **change)
+    except SettingsError as error:
+        raise HTTPException(422, str(error)) from None
+
+
+@router.put("/profiles/{name}/presets/{preset:path}")
+def put_preset(
+    request: Request, name: str, preset: str, body: PresetBody
+) -> dict[str, str]:
+    values = body.values.model_dump()
+    _change_preset(
+        request, name, preset, values=values, was=body.was, replace=body.replace
+    )
+    return {"name": " ".join(preset.split())}
+
+
+@router.delete("/profiles/{name}/presets/{preset:path}")
+def delete_preset(request: Request, name: str, preset: str) -> dict[str, str]:
+    _change_preset(request, name, preset, values=None)
+    return {"deleted": preset}
 
 
 @router.put("/profiles/{name}/settings")

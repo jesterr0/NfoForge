@@ -47,7 +47,25 @@ export type Tracker = {
   ticked: boolean
 }
 
-export type Preset = { name: string; settings: Record<string, string> }
+/** What a preset gives; anything left out is up to the profile. */
+export type PresetValues = {
+  trackers?: string[]
+  image_host?: string
+  screenshot_count?: number
+  no_screenshots?: boolean
+  review_screenshots?: boolean
+  rename?: boolean
+  filename_token?: string
+  mode?: string
+  skip_dupe_check?: boolean
+  review?: boolean
+  no_inject?: boolean
+  token_overrides?: Record<string, string>
+  prompt_tokens?: Record<string, string>
+  plugin_options?: Record<string, string>
+}
+
+export type Preset = { name: string; settings: Record<string, string>; values: PresetValues }
 
 export type PluginInfo = {
   id: string | null
@@ -616,6 +634,10 @@ export const api = {
     request<ProfileCheck>('GET', `${base(profile)}/check${query({ trackers })}`),
   trackers: (profile: string) => request<Tracker[]>('GET', `${base(profile)}/trackers`),
   presets: (profile: string) => request<Preset[]>('GET', `${base(profile)}/presets`),
+  savePreset: (profile: string, name: string, values: PresetValues, was: string | null, replace = false) =>
+    request<{ name: string }>('PUT', `${base(profile)}/presets/${encodeURIComponent(name)}`, { values, was, replace }),
+  deletePreset: (profile: string, name: string) =>
+    request<{ deleted: string }>('DELETE', `${base(profile)}/presets/${encodeURIComponent(name)}`),
   plugins: (profile: string) => request<Plugins>('GET', `${base(profile)}/plugins`),
   jobs: (profile: string, waiting = false) =>
     request<JobListing[]>('GET', `${base(profile)}/jobs${waiting ? '?waiting=true' : ''}`),

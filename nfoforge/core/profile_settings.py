@@ -41,6 +41,7 @@ from nfoforge.config.config import ConfigManager
 from nfoforge.config.migrations import document_version
 from nfoforge.config.models import AppConfig
 from nfoforge.config.persistence import atomic_write_text
+from nfoforge.config.presets import parse_presets
 from nfoforge.core.settings_text import (
     DESKTOP_ONLY,
     GROUP_TITLES,
@@ -54,6 +55,7 @@ from nfoforge.enums.media_search_mode import MediaSearchMode
 from nfoforge.enums.token_replacer import FILENAME_COLON_OPTIONS
 from nfoforge.enums.torrent_client import QBittorrentAuthMode, QBittorrentSavePathMode
 from nfoforge.enums.tracker_selection import TrackerSelection
+from nfoforge.exceptions import ConfigError
 from nfoforge.utils.secret_redaction import CREDENTIAL_FIELD_NAMES
 
 
@@ -897,6 +899,61 @@ def _write(
     except OSError as error:
         raise SettingsError(f"Could not save {path}: {error}") from error
     return backup
+
+
+def save_preset(
+    path: Path,
+    name: str,
+    values: Mapping[str, Any] | None,
+    *,
+    was: str | None = None,
+    replace: bool = False,
+    validator: ConfigManager | None = None,
+) -> None:
+    """Keep a preset (`config.presets.RunPreset`) in the profile at `path`, or
+    with None for its values delete it.
+
+    `was` is the name it had, when it is one that is there already. A new or
+    renamed one takes another's place only with `replace`. What is None or
+    empty in `values` is left out, for the profile to say.
+    """
+    name = " ".join(name.split())
+    if not name:
+        raise SettingsError("Give the preset a name")
+    data, document = _read(path)
+    presets = document.get("presets")
+    if not isinstance(presets, MutableMapping):
+        if values is None:
+            return
+        presets = document["presets"] = tomlkit.table(is_super_table=True)
+    if values is None:
+        if name not in presets:
+            return
+        del presets[name]
+        if not presets:
+            del document["presets"]
+    else:
+        given = {key: value for key, value in values.items() if value not in _UNSET}
+        try:
+            parse_presets({name: given})
+        except ConfigError as error:
+            raise SettingsError(str(error)) from None
+        if name != was and name in presets and not replace:
+            raise SettingsError(f"There is a preset named {name} already")
+        if was is not None and was != name and was in presets:
+            del presets[was]
+        table = tomlkit.table()
+        for key, value in given.items():
+            if isinstance(value, Mapping):
+                inline = tomlkit.inline_table()
+                inline.update(value)
+                value = inline
+            table[key] = value
+        presets[name] = table
+    _write(path, data, document, validator or ConfigManager.validator())
+
+
+_UNSET = (None, "", [], (), {})
 
 
 def save_release_note(

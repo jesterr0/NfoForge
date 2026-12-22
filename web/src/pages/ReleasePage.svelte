@@ -2,16 +2,18 @@
   // One release, from its files to its upload, on one page. Each part is a card that can be changed at any time; only
   // what depends on it is worked out again. Nothing is sent and no file is renamed before Upload is pressed.
   import CheckIcon from '@lucide/svelte/icons/check'
+  import LayersIcon from '@lucide/svelte/icons/layers'
   import CloudUploadIcon from '@lucide/svelte/icons/cloud-upload'
   import Trash2Icon from '@lucide/svelte/icons/trash-2'
   import XIcon from '@lucide/svelte/icons/x'
   import { onDestroy, untrack } from 'svelte'
   import { Button } from '$lib/components/ui/button'
-  import { api, type DraftView } from '$lib/api'
+  import { api, type DraftView, type PresetValues } from '$lib/api'
   import { Release } from '$lib/release.svelte'
   import { router } from '$lib/router.svelte'
   import { runs } from '$lib/runs.svelte'
   import Modal from '../components/Modal.svelte'
+  import PresetEditor from '../components/PresetEditor.svelte'
   import EpisodesCard from '../components/release/EpisodesCard.svelte'
   import MatchCard from '../components/release/MatchCard.svelte'
   import NamesCard from '../components/release/NamesCard.svelte'
@@ -73,6 +75,23 @@
   const labels = (keys: string[]) =>
     keys.map((key) => release.trackers.find((tracker) => tracker.key === key)?.name ?? key).join(', ')
 
+  /** What was set here that also fits other releases. */
+  const presetFrom = (): PresetValues => {
+    const { request } = view
+    const hosts = [...new Set(Object.values(request.tracker_hosts))]
+    return {
+      trackers: release.asked.map((tracker) => tracker.code),
+      image_host: hosts.length === 1 ? hosts[0] : (request.image_host ?? undefined),
+      screenshot_count: request.screenshot_count ?? undefined,
+      no_screenshots: request.no_screenshots || undefined,
+      rename: request.rename ?? undefined,
+      skip_dupe_check: request.skip_dupe_check || undefined,
+      no_inject: request.no_inject || undefined,
+    }
+  }
+  let preset = $state<PresetValues | null>(null)
+  let kept = $state('')
+
   let deleting = $state(false)
   async function remove() {
     try {
@@ -99,6 +118,17 @@
       <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
         <h2 class="min-w-0 flex-1 basis-60 text-base font-semibold wrap-anywhere">{heading}</h2>
         <div class="flex items-center gap-2">
+          {#if !view.archive}
+            <Button
+              variant="ghost"
+              size="icon"
+              title="Save as a preset"
+              aria-label="Save as a preset"
+              onclick={() => (preset = presetFrom())}
+            >
+              <LayersIcon />
+            </Button>
+          {/if}
           <Button
             variant="ghost"
             size="icon"
@@ -141,6 +171,7 @@
           </a> on Releases, or now with Upload. A change here takes the approval back.
         {:else if release.ready}Upload {plan.join(', then ')}.{:else}Nothing has been sent.{/if}
       </p>
+      {#if kept}<p class="text-sm text-success" role="status">Saved as the preset {kept}.</p>{/if}
       {#if release.lost}<p class="text-sm text-warning">Reconnecting to the server…</p>{/if}
       {#if release.error}<p class="wrap-anywhere text-destructive" role="alert">{release.error}</p>{/if}
     </div>
@@ -193,6 +224,19 @@
     <ReviewCard {release} />
   {/if}
 </div>
+
+{#if preset}
+  <PresetEditor
+    profile={name}
+    start={preset}
+    note="What fits this release alone, such as its notes and its names, is left out."
+    onclose={() => (preset = null)}
+    onsaved={(saved) => {
+      preset = null
+      kept = saved
+    }}
+  />
+{/if}
 
 {#if deleting}
   <Modal title="Delete this draft?" onclose={() => (deleting = false)}>

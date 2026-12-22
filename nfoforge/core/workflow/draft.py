@@ -832,9 +832,11 @@ class ReleaseDraft:
                 return
             self._workflow = workflow
             if after.settings == replace(
-                before.settings, release_notes=after.settings.release_notes
+                before.settings,
+                release_notes=after.settings.release_notes,
+                presets=after.settings.presets,
             ):
-                return  # only the notes kept for reuse, which no draft reads
+                return  # only what is kept for reuse, which no draft reads
             remade = (Part.MATCH, Part.SCREENSHOTS)
             for part in (Part.TRACKERS,) if self.archive else remade:
                 self._invalidate(part, drop_answers=False)

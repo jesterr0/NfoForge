@@ -94,7 +94,8 @@ def test_a_changed_profile_is_read_again(client: TestClient, profile: Path) -> N
     assert client.get("/api/profiles/config/presets").json() == []
     _edit(profile, {"presets.encode.rename": True})
     presets = client.get("/api/profiles/config/presets").json()
-    assert presets == [{"name": "encode", "settings": {"rename": "true"}}]
+    given = {"settings": {"rename": "true"}, "values": {"rename": True}}
+    assert presets == [{"name": "encode", **given}]
 
 
 def test_check_names_problems_first(client: TestClient, profile: Path) -> None:
@@ -402,3 +403,43 @@ def test_a_deleted_template_leaves_no_tracker_with_it(
     form = client.get("/api/profiles/config/settings").json()
     assert _field(form, "tracker.aither.nfo_template")["value"] == ""
     assert client.delete(url).status_code == 404
+
+
+def test_presets_are_made_changed_renamed_and_deleted(
+    client: TestClient, profile: Path
+) -> None:
+    url = "/api/profiles/config/presets"
+    before = profile.read_text(encoding="utf-8")
+
+    def put(name: str, values: dict[str, Any], **body: Any) -> int:
+        return client.put(f"{url}/{name}", json={"values": values, **body}).status_code
+
+    values = {
+        "trackers": ["BHD", "aither"],
+        "screenshot_count": 6,
+        "rename": False,
+        "image_host": "",
+        "token_overrides": {"edition": "Directors Cut"},
+    }
+    assert put("a b", values) == 200
+    [made] = client.get(url).json()
+    assert made["name"] == "a b"
+    assert made["values"] == {
+        "trackers": ["BHD", "ATH"],
+        "screenshot_count": 6,
+        "rename": False,
+        "token_overrides": {"edition": "Directors Cut"},
+    }
+
+    assert put("a b", {}) == 422  # another with its name
+    assert put("c", {"screenshot_count": 0}) == 422
+    assert put("c", {"mode": "sometimes"}) == 422
+    assert put("c", {"surprise": 1}) == 422
+    assert put("c", {"review": False}, was="a b") == 200
+    assert [preset["name"] for preset in client.get(url).json()] == ["c"]
+    assert put("d", {}) == 200
+    assert put("d", {"rename": True}, was="c", replace=True) == 200
+    assert client.get(url).json()[0]["values"] == {"rename": True}
+    assert client.delete(f"{url}/d").status_code == 200
+    assert client.get(url).json() == []
+    assert profile.read_text(encoding="utf-8").strip() == before.strip()

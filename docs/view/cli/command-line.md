@@ -299,7 +299,7 @@ A job is named by its id, or any unambiguous start of it. `jobs resume JOB --ans
 
 ## Presets
 
-A preset is a named set of options, kept in the config profile. Add it to the profile's `.toml` file by hand:
+A preset is a named set of options, kept in the config profile. Make one on the [web UI](#the-web-ui)'s Presets page, or add it to the profile's `.toml` file by hand:
 
 ```toml
 [presets.bhd-encode]
@@ -335,7 +335,7 @@ Serves NfoForge's web UI, on `http://127.0.0.1:8766` unless told otherwise (`--h
 
 - **Upload** starts a release: pick it from the server's folders (or paste its path), a preset and the trackers. **Start** opens it on [a page of its own](#the-release-page). When a plugin reads the release, its options (`--plugin-opt`) are offered too, and an input plugin that only works in the desktop app is named before anything starts. A saved job that is carried on shows its stages, progress and log here, and its questions are asked on the page, [the review](#reviewing-an-upload) among them. **Stop and save the job** at a question saves it. An upload or image host that fails [is asked about](#when-an-upload-fails) here too.
 - **Releases** lists the run going on and the saved jobs, to filter by state or find by name. A draft opens on its release page. **Upload approved** sends [the approved ones](#approving-releases). Opening one that has a question answers it and carries it on (`jobs answer`, `jobs resume`).
-- **Presets** lists each preset and the settings it gives.
+- **Presets** makes, changes and deletes [presets](#presets). A release's page can also be saved as one, without what fits that release alone. Picking a preset with trackers on Upload ticks them.
 - **Settings** edits the profile, a section at a time (or find a setting by name). It also holds the profile's check and where its files are (`config check`, `config path`), whether each tracker is set up, the plugins that loaded or why one did not, and the page's login.
 
 One run goes at a time, in the server: closing the tab leaves it waiting at its question until the page is opened again. The side menu shows it from every page, and the browser tab's title follows its progress. Press `?` for the keyboard shortcuts.

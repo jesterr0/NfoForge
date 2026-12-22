@@ -16,16 +16,7 @@
   const rows = $derived(at.details.trackers ?? [])
   const named = (code: string) => release.trackers.find((t) => t.code === code)
 
-  // the request names them by code, label or full name, as whoever started it did
-  const asked = $derived(
-    release.trackers.filter((t) =>
-      release.request.trackers.some((given) =>
-        [t.code, t.name, rows.find((row) => row.code === t.code)?.name].some(
-          (known) => known?.toLowerCase() === given.toLowerCase(),
-        ),
-      ),
-    ),
-  )
+  const asked = $derived(release.asked)
   let all = $state(false)
   // a release that is out already does not go there again
   const settled = $derived([...(release.view.archive?.uploaded ?? []), ...(release.view.archive?.uncertain ?? [])])

@@ -26,6 +26,7 @@ from nfoforge.core.listings import (
     find_job,
     plugin_rows,
     preset_settings,
+    preset_values,
     profile_jobs,
     search_release,
     tracker_rows,
@@ -146,9 +147,10 @@ def release_options(request: Request, name: str) -> dict[str, Any]:
 
 @router.get("/profiles/{name}/presets")
 def presets(request: Request, name: str) -> list[dict[str, Any]]:
+    config = _config(request, name)
     return [
-        {"name": preset, "settings": given}
-        for preset, given in preset_settings(_config(request, name)).items()
+        {"name": preset, "settings": given, "values": preset_values(config, preset)}
+        for preset, given in preset_settings(config).items()
     ]
 
 
@@ -250,6 +252,10 @@ def job(request: Request, name: str, job: str) -> dict[str, Any]:
         }
     return {
         **_listing(listing),
+        # all from one reading: the job may be saved again in between
+        "name": saved.name,
+        "summary": saved.summary.to_dict(),
+        "archived": saved.archived,
         "state": str(saved.state),
         "stage": saved.stage,
         "error": saved.error,

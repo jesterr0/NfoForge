@@ -358,7 +358,7 @@ def test_a_profile_can_upload_without_a_review(
 
 
 def test_an_uploaded_release_is_extended_settled_renamed_and_deleted(
-    client: TestClient, movie: Path
+    client: TestClient, process: NamedProcess, movie: Path
 ) -> None:
     jobs = DRAFTS.replace("/drafts", "/jobs")
     draft = _create(client, movie, tmdb_id="2")

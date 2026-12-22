@@ -218,6 +218,24 @@ def preset_settings(config: ConfigManager) -> dict[str, dict[str, str]]:
     return shown
 
 
+def preset_values(config: ConfigManager, name: str) -> dict[str, Any]:
+    """What a preset gives, as JSON, with the trackers it names by their code."""
+    preset = config.settings.presets[name]
+    given = {
+        item.name: getattr(preset, item.name)
+        for item in fields(preset)
+        if getattr(preset, item.name) not in (None, (), {})
+    }
+    if "mode" in given:
+        given["mode"] = str(given["mode"])
+    if "trackers" in given:
+        known, unknown = resolve_tracker_names(
+            given["trackers"], config.settings.trackers.by_selection()
+        )
+        given["trackers"] = [*(tracker.short_name for tracker in known), *unknown]
+    return given
+
+
 def profile_jobs(config: ConfigManager) -> list[JobListing]:
     """The jobs saved in the profile's working folder, newest first."""
     return list_jobs([Path(config.settings.general.working_dir)])
