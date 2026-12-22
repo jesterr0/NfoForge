@@ -9,7 +9,11 @@
   "AC-3": {
     "AC-3": "DD",
     "E-AC-3": "DDP",
-    "AC-3 Dep": "DDP"
+    "E-AC-3 Dep": "DDP",
+    "AC-3 Dep": "DDP",
+    "E-AC-3 JOC": "DDP Atmos",
+    "E-AC-3 Dep JOC": "DDP Atmos",
+    "AC-3 Dep JOC": "DDP Atmos"
   },
   "DTS": {
     "DTS": "DTS",
@@ -27,6 +31,7 @@
   "E-AC-3": {
     "E-AC-3": "DDP",
     "E-AC-3 JOC": "DDP Atmos",
+    "E-AC-3 Dep JOC": "DDP Atmos",
     "AC-3 Dep JOC": "DDP Atmos"
   },
   "FLAC": "FLAC",

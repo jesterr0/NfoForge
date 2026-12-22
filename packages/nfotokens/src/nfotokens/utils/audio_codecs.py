@@ -10,6 +10,13 @@ CONVENTIONS = Path(__file__).parents[1] / "data" / "audio_conventions.json"
 """How each codec MediaInfo names is written in a release's name."""
 
 
+def full_format(track: Track) -> str:
+    """The format of the whole track. A Blu-ray's DDP is an AC-3 core with the
+    rest beside it: MediaInfo's `format` names the core, `other_format` it all."""
+    whole = track.other_format[0] if track.other_format else None
+    return whole if isinstance(whole, str) and whole else str(track.format or "")
+
+
 class AudioCodecs:
     def get_codec(self, mi_obj: Track, json_path: Path = CONVENTIONS) -> str:
         return self._codec_logic(mi_obj, self._read_json(json_path))

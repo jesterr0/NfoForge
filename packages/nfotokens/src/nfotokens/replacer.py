@@ -42,7 +42,7 @@ from nfotokens.settings import HdrType, ResolutionKey
 from nfotokens.tokens import FileToken, NfoToken, TokenData, Tokens
 from nfotokens.utils.anime import is_anime_release
 from nfotokens.utils.audio_channels import ParseAudioChannels
-from nfotokens.utils.audio_codecs import AudioCodecs
+from nfotokens.utils.audio_codecs import AudioCodecs, full_format
 from nfotokens.utils.episode_matching import shared_span_title
 from nfotokens.utils.guessit_helpers import get_guessit_title, guessit
 from nfotokens.utils.hdr import dolby_vision, enhancement_layer, light_level
@@ -3063,7 +3063,7 @@ class TokenReplacer:
                 a_lang = get_full_language_str(detect_language_code)
             a_avg_bitrate = calculate_avg_bitrate(a_track)
             audio_data = (
-                f"{a_track.format} {a_channel_s}",
+                f"{full_format(a_track)} {a_channel_s}",
                 a_lang if a_lang else None,
                 a_track.other_sampling_rate[0] if a_track.other_sampling_rate else None,
                 f"{a_avg_bitrate} kbps" if a_avg_bitrate else None,
