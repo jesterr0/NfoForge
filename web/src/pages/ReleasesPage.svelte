@@ -3,6 +3,7 @@
   // saved jobs, newest first. A draft opens on its own page (ReleasePage). The question another is waiting on, answered
   // here, carries it on as a run on the Upload page.
   import ArrowLeftIcon from '@lucide/svelte/icons/arrow-left'
+  import { SvelteSet } from 'svelte/reactivity'
   import { Button } from '$lib/components/ui/button'
   import { Input } from '$lib/components/ui/input'
   import { api, ApiError, type DraftRow, type DraftView, type JobDetail, type JobListing } from '$lib/api'
@@ -10,6 +11,7 @@
   import { router } from '$lib/router.svelte'
   import { runs } from '$lib/runs.svelte'
   import ApprovedBar from '../components/ApprovedBar.svelte'
+  import BulkBar from '../components/BulkBar.svelte'
   import Loader from '../components/Loader.svelte'
   import SavedRelease from '../components/SavedRelease.svelte'
   import StateBadge from '../components/StateBadge.svelte'
@@ -26,9 +28,14 @@
   ]
   let filter = $state('')
   let find = $state('')
+  const picked = new SvelteSet<string>()
+  /** Those that can be changed from here: drafts that are not on their way out. */
+  const free = (rows: DraftRow[]) => rows.filter((row) => !row.queued && row.state !== 'uploading')
 
+  const file = (job: JobListing) => job.summary.input_name || job.name
   const matches = (job: JobListing) =>
-    !find.trim() || `${title(job)} ${job.name}`.toLowerCase().includes(find.trim().toLowerCase())
+    !find.trim() ||
+    `${title(job)} ${job.name} ${job.summary.input_name ?? ''}`.toLowerCase().includes(find.trim().toLowerCase())
 
   /** Look again now and then while the page is seen, for what the folder brings in. */
   const refresh = (reload: (quiet?: boolean) => void) => () => {
@@ -130,10 +137,34 @@
             {/each}
           </div>
         </div>
+        {const pickable = $derived(new Set(free(drafts).map((row) => row.id)))}
+        {const offered = $derived(shown.filter((job) => pickable.has(job.id)))}
+        {const all = $derived(offered.length > 0 && offered.every((job) => picked.has(job.id)))}
+        <BulkBar
+          profile={name}
+          picked={free(drafts).filter((row) => picked.has(row.id))}
+          onclear={() => picked.clear()}
+          {reload}
+        />
         <div class="overflow-x-auto rounded-lg border bg-card">
           <table class="w-full text-left">
             <thead class="border-b text-muted-foreground">
               <tr>
+                {#if pickable.size}
+                  <td class="w-0 py-2 pl-3">
+                    <input
+                      type="checkbox"
+                      class="block size-4 accent-primary"
+                      aria-label="Pick every draft shown"
+                      disabled={!offered.length}
+                      checked={all}
+                      indeterminate={!all && offered.some((job) => picked.has(job.id))}
+                      onchange={() => {
+                        for (const { id } of offered) all ? picked.delete(id) : picked.add(id)
+                      }}
+                    />
+                  </td>
+                {/if}
                 <th scope="col" class="px-3 py-2 font-medium">Release</th>
                 <th scope="col" class="px-3 py-2 font-medium">State</th>
                 <th scope="col" class="px-3 py-2 font-medium">Trackers</th>
@@ -144,13 +175,27 @@
               {#each shown as job (job.id)}
                 {const draft = $derived(drafts.find((row) => row.id === job.id))}
                 <tr class="border-b last:border-0 hover:bg-accent/50">
+                  {#if pickable.size}
+                    <td class="py-2 pl-3">
+                      {#if pickable.has(job.id)}
+                        <input
+                          type="checkbox"
+                          class="block size-4 accent-primary"
+                          aria-label="Pick {file(job)}"
+                          checked={picked.has(job.id)}
+                          onchange={(e) => (e.currentTarget.checked ? picked.add(job.id) : picked.delete(job.id))}
+                        />
+                      {/if}
+                    </td>
+                  {/if}
                   <td class="px-3 py-2">
                     <a href={router.href('releases', job.id)} class="font-medium hover:underline">{title(job)}</a>
                     {#if !job.media_available && draft?.state !== 'uploading'}<span class="text-destructive">
                         (media missing)
                       </span>{/if}
-                    {#if job.name !== title(job)}
-                      <div class="text-xs break-all text-muted-foreground">{job.name}</div>
+                    <!-- two versions of a movie have the same title -->
+                    {#if file(job) !== title(job)}
+                      <div class="text-xs break-all text-muted-foreground">{file(job)}</div>
                     {/if}
                     {#if draft?.error}<div class="max-w-prose text-xs text-warning">{draft.error}</div>{/if}
                   </td>
@@ -161,7 +206,7 @@
                   <td class="px-3 py-2 whitespace-nowrap text-muted-foreground">{when(job.created_at)}</td>
                 </tr>
               {:else}
-                <tr><td colspan="4" class="px-3 py-6 text-center text-muted-foreground">None match.</td></tr>
+                <tr><td colspan="5" class="px-3 py-6 text-center text-muted-foreground">None match.</td></tr>
               {/each}
             </tbody>
           </table>

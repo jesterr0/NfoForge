@@ -688,3 +688,57 @@ def test_reading_all_reads_each_once(store: PluginStore, site: Site) -> None:
     asked = len(site.asked)
     repositories.read_all()
     assert len(site.asked) == asked
+
+
+# --- NFO templates --------------------------------------------------------------
+
+
+def _template(name: str = "Plain", **changes: Any) -> dict[str, Any]:
+    file = {"url": "plain.txt", "sha256": SHA, "size": 10}
+    return {"app": "nfoforge", "name": name} | file | changes
+
+
+def test_a_repository_can_hold_templates_alone() -> None:
+    document = {"schema": 1, "name": "Mine", "templates": [
+        _template(summary="Short", author="Me"),
+        _template("plain"),
+        _template("Other", app="videoforge"),
+        _template("Odd", sha256="x"),
+        "nonsense",
+    ]}  # fmt: skip
+    index = read_index(
+        json.dumps(document).encode(), "https://example.com/p/x.json", "nfoforge"
+    )
+    assert [(t.name, t.summary, t.author) for t in index.templates] == [
+        ("Plain", "Short", "Me")
+    ]
+    assert index.templates[0].file.url == "https://example.com/p/plain.txt"
+    said = " | ".join(index.problems)
+    for part in ("plain: it is listed twice", "Odd: ", "Template 5"):
+        assert part in said
+
+
+def test_templates_are_indexed_and_read_as_they_are_described(
+    tmp_path: Path, site: Site
+) -> None:
+    folder = tmp_path / "templates"
+    folder.mkdir()
+    (folder / "My NFO.txt").write_bytes("\ufeffHé {{ title }}\r\n".encode())
+    (folder / "My NFO.md").write_text("Says\nthe title\n")
+    index = write_index(tmp_path, "Mine")
+    assert check_index(json.dumps(index).encode()) == []
+    entry = index["templates"][0]
+    assert entry["name"] == "My NFO" and entry["summary"] == "Says the title"
+    assert entry["url"] == "templates/My%20NFO.txt"
+
+    url = f"{site.url}/plugins.json"
+    site.pages["/plugins.json"] = json.dumps(index).encode()
+    site.pages["/templates/My%20NFO.txt"] = (folder / "My NFO.txt").read_bytes()
+    repositories = Repositories(default_paths())
+    assert as_public(repositories.add(url))["templates"] == 1
+    assert repositories.template(url, "My NFO") == "Hé {{ title }}\n"
+    with pytest.raises(IndexProblem, match="does not have"):
+        repositories.template(url, "Another")
+    site.pages["/templates/My%20NFO.txt"] += b"more"
+    with pytest.raises(IndexProblem, match="not the file"):
+        repositories.template(url, "My NFO")

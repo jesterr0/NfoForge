@@ -1,5 +1,5 @@
-"""Writing a plugin repository's index from a folder of plugin ZIPs, for those
-who publish plugins: `nfoforge plugins index`.
+"""Writing a plugin repository's index from a folder of plugin ZIPs and NFO
+templates, for those who publish them: `nfoforge plugins index`.
 
 Everything is read from the ZIPs, never imported or unpacked. What the plugin
 says of itself comes from its manifest; a `NAME.md` beside `NAME.zip` is what
@@ -17,11 +17,13 @@ from typing import Any
 from urllib.parse import quote
 import zipfile
 
+from nfoforge.backend.template_selector import TEMPLATE_SUFFIX
 from nfoforge.plugins.index import SCHEMA, IndexProblem, read_index, version_key
 from nfoforge.plugins.install import MAX_PLUGIN_BYTES
 from nfoforge.plugins.loader import LOCAL_MANIFEST
 from nfoforge.plugins.repositories import APP
 
+TEMPLATES = "templates"
 _MAX_MANIFEST = 64 * 1024
 # plugin-1.0-cp313-win_amd64.zip, for what the names inside do not say
 _NAME_TAG = re.compile(r"-cp3(\d+)-([a-z0-9]+_[a-z0-9_]+)$")
@@ -30,11 +32,13 @@ _LINUX = re.compile(r"\.cpython-3(\d+)-([a-z0-9_]+)-linux-(?:gnu|musl)\w*\.so$")
 
 
 def write_index(folder: Path, name: str, base_url: str = "") -> dict[str, Any]:
-    """The index of the ZIPs in `folder`. Without `base_url` their addresses
-    are their file names, for an index kept beside them."""
+    """The index of the ZIPs in `folder` and the NFO templates in its
+    `templates` folder. Without `base_url` their addresses are their file
+    names, for an index kept beside them."""
     archives = sorted(folder.glob("*.zip"))
-    if not archives:
-        raise IndexProblem(f"There is no ZIP in {folder}")
+    templates = sorted((folder / TEMPLATES).glob(f"*{TEMPLATE_SUFFIX}"))
+    if not archives and not templates:
+        raise IndexProblem(f"There is no ZIP in {folder}, and no template")
     plugins: dict[str, dict[str, Any]] = {}
     versions: dict[tuple[str, str], dict[str, Any]] = {}
     for archive in archives:
@@ -49,7 +53,26 @@ def write_index(folder: Path, name: str, base_url: str = "") -> dict[str, Any]:
             del older["about"]
         plugin |= {key: value for key, value in newest.items() if value}
         plugin["versions"] = plugin.pop("versions")  # last, below what it is
-    return {"schema": SCHEMA, "name": name, "plugins": list(plugins.values())}
+    index = {"schema": SCHEMA, "name": name, "plugins": list(plugins.values())}
+    if templates:
+        index["templates"] = [_template(path, base_url) for path in templates]
+    return index
+
+
+def _template(path: Path, base_url: str) -> dict[str, Any]:
+    entry: dict[str, Any] = {"app": APP, "name": path.stem}
+    about = path.with_suffix(".md")
+    if about.is_file():
+        entry["summary"] = " ".join(about.read_text(encoding="utf-8").split())
+    return entry | _file(path, f"{TEMPLATES}/{path.name}", base_url)
+
+
+def _file(path: Path, name: str, base_url: str) -> dict[str, Any]:
+    return {
+        "url": f"{base_url.rstrip('/')}/{quote(name)}" if base_url else quote(name),
+        "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
+        "size": path.stat().st_size,
+    }
 
 
 def _add(
@@ -58,8 +81,7 @@ def _add(
     plugins: dict[str, dict[str, Any]],
     versions: dict[tuple[str, str], dict[str, Any]],
 ) -> None:
-    size = archive.stat().st_size
-    if size > MAX_PLUGIN_BYTES:
+    if archive.stat().st_size > MAX_PLUGIN_BYTES:
         raise IndexProblem("it is larger than a plugin may be")
     with zipfile.ZipFile(archive) as opened:
         manifest = _manifest(opened)
@@ -75,13 +97,7 @@ def _add(
         raise IndexProblem(
             f"its {LOCAL_MANIFEST} must have an id, a version and an api_version"
         )
-    file: dict[str, Any] = {
-        "url": f"{base_url.rstrip('/')}/{quote(archive.name)}"
-        if base_url
-        else quote(archive.name),
-        "sha256": hashlib.sha256(archive.read_bytes()).hexdigest(),
-        "size": size,
-    }
+    file = _file(archive, archive.name, base_url)
     if python:
         file |= {"python": python, "platform": platform}
     known = versions.get((plugin_id, version))

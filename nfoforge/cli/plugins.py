@@ -317,7 +317,8 @@ def _index(
     atomic_write_text(target, text)
     count = sum(len(plugin["versions"]) for plugin in index["plugins"])
     out.write(
-        f"Wrote {target}: {len(index['plugins'])} plugin(s), {count} version(s).\n"
+        f"Wrote {target}: {len(index['plugins'])} plugin(s), {count} version(s), "
+        f"{len(index.get('templates', []))} template(s).\n"
     )
     return ExitCode.OK
 

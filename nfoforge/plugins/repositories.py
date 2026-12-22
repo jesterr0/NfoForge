@@ -41,6 +41,7 @@ APP = "nfoforge"
 FILE = "plugin-repositories.json"
 FRESH_SECONDS = 60 * 60
 _TIMEOUT = 20
+MAX_TEMPLATE_BYTES = 1024 * 1024
 _MAX_REDIRECTS = 5
 _CHUNK = 64 * 1024
 
@@ -195,15 +196,42 @@ class Repositories:
         """Fetch a plugin's ZIP and check that it is the one the index means."""
         if file.size > MAX_PLUGIN_BYTES:
             raise IndexProblem("The file is larger than a plugin may be")
+        with open(to, "wb") as sink:
+            for chunk in self._checked(repository, file):
+                sink.write(chunk)
+
+    def template(self, url: str, name: str) -> str:
+        """The text of a template that the repository at `url` has."""
+        read = next((r for r in self.read_all() if r.repository.url == url), None)
+        found = next(
+            (
+                t
+                for t in (read.index.templates if read and read.index else ())
+                if t.name == name
+            ),
+            None,
+        )
+        if read is None or found is None:
+            raise IndexProblem("The repository does not have this template any more")
+        if found.file.size > MAX_TEMPLATE_BYTES:
+            raise IndexProblem("The file is larger than a template may be")
+        raw = b"".join(self._checked(read.repository, found.file))
+        try:
+            return raw.decode("utf-8-sig").replace("\r\n", "\n")
+        except UnicodeError:
+            raise IndexProblem("The file is not a text in UTF-8") from None
+
+    def _checked(self, repository: Repository, file: PluginFile) -> Iterator[bytes]:
+        """The file's bytes. Raises at their end unless they are the file the
+        index means, so they are not to be used before that."""
         digest = hashlib.sha256()
         written = 0
-        with open(to, "wb") as sink:
-            for chunk in self._stream(repository, file.url):
-                written += len(chunk)
-                if written > file.size:
-                    break
-                digest.update(chunk)
-                sink.write(chunk)
+        for chunk in self._stream(repository, file.url):
+            written += len(chunk)
+            if written > file.size:
+                break
+            digest.update(chunk)
+            yield chunk
         if written != file.size or digest.hexdigest() != file.sha256:
             raise IndexProblem(
                 "What was downloaded is not the file the repository describes "
@@ -278,6 +306,7 @@ def as_public(read: Read) -> dict[str, Any]:
         "problem": read.problem,
         "left_out": list(index.problems) if index else [],
         "plugins": len(index.plugins) if index else 0,
+        "templates": len(index.templates) if index else 0,
     }
 
 

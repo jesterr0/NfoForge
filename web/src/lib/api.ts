@@ -99,6 +99,15 @@ export type Plugins = {
   input: { name: string | null; problem: string | null; options: PluginOption[] } | null
 }
 
+/** An NFO template a plugin repository has. */
+export type OfferedTemplate = {
+  name: string
+  summary: string
+  author: string
+  repository: string
+  repository_name: string
+}
+
 /** A newer NfoForge, and how far installing it is. */
 export type Update = {
   current: string
@@ -166,6 +175,7 @@ export type Catalog = {
     problem: string
     left_out: string[]
     plugins: number
+    templates: number
   }[]
   plugins: CatalogPlugin[]
 }
@@ -796,6 +806,9 @@ export const api = {
   testWebhook: (profile: string) => request<{ sent: boolean }>('POST', `${base(profile)}/webhook/test`),
   templates: () => request<TemplateList>('GET', '/api/templates'),
   template: (template: string) => request<Template>('GET', `/api/templates/${encodeURIComponent(template)}`),
+  offeredTemplates: () => request<OfferedTemplate[]>('GET', '/api/templates-offered'),
+  offeredTemplate: (repository: string, name: string) =>
+    request<{ text: string }>('GET', `/api/templates-offered/text${query({ repository, name })}`),
   createTemplate: (template: { name: string; kind?: TemplateKind; text?: string }) =>
     request<Template>('POST', '/api/templates', template),
   saveTemplate: (template: string, text: string, version: string) =>

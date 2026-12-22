@@ -47,9 +47,9 @@
             <p class="text-sm text-destructive">{repository.problem}</p>
           {:else}
             <p class="text-xs text-muted-foreground">
-              {repository.plugins} plugin{repository.plugins === 1 ? '' : 's'}{repository.token_set
-                ? ', read with a token'
-                : ''}
+              {repository.plugins} plugin{repository.plugins === 1 ? '' : 's'}{repository.templates
+                ? `, ${repository.templates} NFO template${repository.templates === 1 ? '' : 's'}`
+                : ''}{repository.token_set ? ', read with a token' : ''}
             </p>
           {/if}
           {#each repository.left_out as problem, index (index)}

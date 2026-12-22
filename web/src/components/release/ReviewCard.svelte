@@ -5,6 +5,7 @@
   import { api, type DraftNfo, type DraftReviewed } from '$lib/api'
   import { textClass } from '$lib/form'
   import type { Release } from '$lib/release.svelte'
+  import NfoCompare from './NfoCompare.svelte'
   import DupeList from '../DupeList.svelte'
   import ShotStrip from '../ShotStrip.svelte'
   import Tabs from '../Tabs.svelte'
@@ -28,6 +29,7 @@
   let nfos = $state.raw<Record<string, DraftNfo>>({})
   let typed = $state<Record<string, string>>({})
   let error = $state('')
+  let comparing = $state('')
 
   // read again each time the review was made again
   $effect(() => {
@@ -128,6 +130,9 @@
                     <span class="text-xs text-primary">edited</span>
                     <Button variant="ghost" size="sm" onclick={() => send(item.name, null)}>Undo my changes</Button>
                   {/if}
+                  {#if nfo.edited || item.name in typed || trackers.length > 1}
+                    <Button variant="ghost" size="sm" onclick={() => (comparing = item.name)}>Compare</Button>
+                  {/if}
                 </div>
                 {#if nfo.outdated}
                   <div class="flex flex-wrap items-center gap-2 rounded-md border border-warning/60 p-3">
@@ -153,6 +158,17 @@
                   </p>
                 {/if}
               </div>
+            {/if}
+
+            {#if nfo && comparing === item.name}
+              <NfoCompare
+                {release}
+                tracker={item}
+                others={trackers.filter((other) => other.name !== item.name)}
+                text={typed[item.name] ?? lines(nfo.nfo)}
+                made={lines(nfo.made)}
+                onclose={() => (comparing = '')}
+              />
             {/if}
 
             <div class="space-y-1.5">

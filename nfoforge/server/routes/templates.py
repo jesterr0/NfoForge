@@ -31,7 +31,9 @@ from nfoforge.core.profile_settings import (
     save_changes,
 )
 from nfoforge.enums.media_type import MediaType
+from nfoforge.plugins.index import IndexProblem
 from nfoforge.plugins.manager import PluginManager
+from nfoforge.plugins.store import PluginStore
 from nfoforge.server.drafts import Drafts
 from nfoforge.server.profiles import ProfileNotFound, Profiles, ProfileUnavailable
 from nfoforge.server.routes.drafts import _draft as _release, drafts_of, refusals
@@ -152,6 +154,38 @@ def create(body: NewTemplate) -> dict[str, str]:
         return _as_dict(templates.create(body.name, text))
     except templates.TemplateProblem as error:
         raise _failed(error) from None
+
+
+@router.get("/templates-offered")
+def offered(request: Request) -> list[dict[str, str]]:
+    """The templates the plugin repositories have. One that cannot be read now
+    is said to be so where the repositories are listed."""
+    store: PluginStore = request.app.state.plugins
+    return sorted(
+        (
+            {
+                "name": template.name,
+                "summary": template.summary,
+                "author": template.author,
+                "repository": read.repository.url,
+                "repository_name": read.index.name,
+            }
+            for read in store.repositories.read_all()
+            if read.index
+            for template in read.index.templates
+        ),
+        key=lambda row: row["name"].casefold(),
+    )
+
+
+@router.get("/templates-offered/text")
+def offered_text(request: Request, repository: str, name: str) -> dict[str, str]:
+    """One of them, to be read before it is added."""
+    store: PluginStore = request.app.state.plugins
+    try:
+        return {"text": store.repositories.template(repository, name)}
+    except IndexProblem as error:
+        raise HTTPException(409, str(error)) from None
 
 
 @router.get("/templates/{template}")

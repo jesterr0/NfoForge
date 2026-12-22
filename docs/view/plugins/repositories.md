@@ -19,6 +19,10 @@ The copy that is replaced or removed is kept in `old_plugins`, inside the plugin
 
 From another device, plugins can only be changed once [a login is set](../web-ui/web-ui.md#login). That includes a browser outside the Docker container NfoForge runs in.
 
+## NFO Templates
+
+A repository can hold NFO templates as well. **Settings → Templates → From a repository** lists them. **Look** shows a template's text, and **Add it to my templates** makes a copy that is yours to change. A copy is not updated when the repository's one changes.
+
 ## On the Command Line
 
 ```
@@ -79,6 +83,8 @@ A repository is one JSON file and the plugins' ZIPs, on any web server.
     If the ZIPs are kept elsewhere, such as in a release, add `--base-url https://example.com/files`.
 
 For a compiled plugin, make one ZIP per system. The Python version and system are read from names like `module.cp313-win_amd64.pyd`; if yours do not have them, put them at the end of the ZIP's name: `my-plugin-1.2.0-cp313-win_amd64.zip`.
+
+NFO templates go into a folder named `templates` beside the ZIPs, one `.txt` file each. The file's name is the template's name. To say what a template is, put a text with the same name beside it: `My NFO.md`. A folder with templates and no ZIPs works too.
 
 ### With GitHub Pages
 
@@ -142,6 +148,21 @@ Its address is then `https://USER.github.io/REPOSITORY/plugins.json`. On Gitea, 
     }
   ]
 }
+```
+
+Templates are listed beside the plugins:
+
+```json
+"templates": [
+  {
+    "app": "nfoforge",
+    "name": "My NFO",
+    "summary": "What it looks like, in a line",
+    "url": "templates/My%20NFO.txt",
+    "sha256": "…",
+    "size": 1830
+  }
+]
 ```
 
 `url` may be relative to the file itself. `python` and `platform` are left out for a plugin that runs anywhere. Entries with another `app` are passed over, so one file can serve several programs.

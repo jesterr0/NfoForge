@@ -1,3 +1,4 @@
+import AxeBuilder from '@axe-core/playwright'
 import { expect, test } from '@playwright/test'
 import { part, ready, record, sentTo, start } from './helpers.ts'
 
@@ -86,4 +87,69 @@ test('approved releases go out together', async ({ page }) => {
   await expect.poll(async () => (await sentTo(page, 'Approve')).length, { timeout: 20_000 }).toBe(2)
   const order = (await record(page)).uploads.map((u) => u.release).filter((name) => name.startsWith('Approve'))
   expect(order[0]).toContain('One')
+})
+
+test('an NFO is compared with the one that was made, and with another tracker', async ({ page }) => {
+  await start(page, 'Start')
+  await ready(page)
+  const card = await part(page, 'Review')
+  const nfo = card.getByRole('textbox', { name: 'NFO' })
+  await nfo.fill(`${await nfo.inputValue()}Added by hand`)
+  await card.getByRole('button', { name: 'Compare' }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByRole('status')).toHaveText('1 line only in this one, 1 line only in the other.')
+  await expect(dialog.getByRole('region', { name: 'What differs' })).toContainText('Added by hand')
+  const { violations } = await new AxeBuilder({ page }).analyze()
+  expect(violations.map((v) => `${v.id} ${v.nodes.map((n) => n.target).join(' ')}`)).toEqual([])
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/compare.png` })
+  await dialog.getByLabel('With').selectOption({ index: 1 })
+  await expect(dialog.getByRole('status')).toContainText('only in this one')
+  await page.keyboard.press('Escape')
+  await card.getByRole('button', { name: 'Undo my changes' }).click()
+  await card.getByRole('button', { name: 'Compare' }).click()
+  await expect(dialog.getByRole('status')).toHaveText('They are the same.')
+})
+
+test('several drafts are changed, approved and deleted at once', async ({ page }) => {
+  for (const release of ['Bulk.One', 'Bulk.Two']) {
+    await start(page, release)
+    await ready(page)
+  }
+  await page.goto('/#/releases')
+  await page.getByLabel('Find a release').fill('Bulk')
+  await page.getByLabel('Pick every draft shown').check()
+  const bar = page.getByRole('group', { name: 'Picked releases' })
+  await expect(bar).toContainText('2 releases picked')
+  await bar.getByRole('button', { name: 'Change…' }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByRole('button', { name: 'Change 2 releases' })).toBeDisabled()
+  await dialog.getByLabel('Send all of them to').check()
+  await dialog.getByLabel('Aither').check()
+  await dialog.getByLabel('Give all of them these release notes').check()
+  await dialog.getByRole('textbox', { name: 'Release notes' }).fill('For both')
+  const { violations } = await new AxeBuilder({ page }).analyze()
+  expect(violations.map((v) => `${v.id} ${v.nodes.map((n) => n.target).join(' ')}`)).toEqual([])
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/bulk.png` })
+  await dialog.getByRole('button', { name: 'Change 2 releases' }).click()
+  await expect(bar).toContainText('Changed 2 releases.')
+
+  await page.getByRole('row').filter({ hasText: 'Bulk.One' }).getByRole('link').click()
+  await ready(page)
+  await expect(page.getByRole('button', { name: 'Upload to 1 tracker' })).toBeVisible()
+  const notes = await part(page, 'Notes')
+  await expect(notes.getByLabel('Release notes')).toHaveValue('For both')
+
+  await page.goto('/#/releases')
+  await page.getByLabel('Find a release').fill('Bulk')
+  await page.getByLabel('Pick every draft shown').check()
+  await expect(async () => {
+    await page.getByLabel('Pick every draft shown').check()
+    await bar.getByRole('button', { name: 'Approve' }).click()
+    await expect(bar).toContainText('Approved 2 releases.', { timeout: 3000 })
+  }).toPass({ timeout: 30_000 })
+  await page.getByLabel('Pick every draft shown').check()
+  await bar.getByRole('button', { name: 'Delete…' }).click()
+  await dialog.getByRole('button', { name: 'Delete', exact: true }).click()
+  await expect(bar).toContainText('Deleted 2 releases.')
+  await expect(page.getByText('None match.')).toBeVisible()
 })

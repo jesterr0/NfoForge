@@ -13,7 +13,7 @@ test('a repository is added, and its plugin installed, taken back and turned off
   await expect(page.getByRole('alert')).toContainText('https://')
   await url.fill(`${baseURL}/api/tests/plugins.json`)
   await page.getByRole('button', { name: 'Add repository' }).click()
-  await expect(page.getByText('1 plugin', { exact: true })).toBeVisible()
+  await expect(page.getByText('1 plugin, 1 NFO template', { exact: true })).toBeVisible()
 
   await page.getByRole('tab', { name: 'Available' }).click()
   await page.getByRole('button', { name: 'Install Example One' }).click()
@@ -75,3 +75,27 @@ for (const colorScheme of ['light', 'dark'] as const) {
     }
   })
 }
+
+test('a template of a repository is read and added', async ({ page, baseURL }) => {
+  const url = `${baseURL}/api/tests/plugins.json`
+  await page.goto('/#/settings/template_settings')
+  await page.getByRole('button', { name: 'From a repository' }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByRole('listitem').first()).toBeVisible()
+  await page.request.post('/api/plugins/repositories', { data: { url } })
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: 'From a repository' }).click()
+  await dialog.getByRole('button', { name: 'Look at Plain' }).click()
+  await expect(dialog.getByLabel('Text of Plain')).toContainText('Only {{ title }}')
+  const { violations } = await new AxeBuilder({ page }).analyze()
+  expect(violations.map((v) => `${v.id} ${v.nodes.map((n) => n.target).join(' ')}`)).toEqual([])
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/offered.png` })
+  await dialog.getByLabel('Name it here').fill('basic')
+  await dialog.getByRole('button', { name: 'Add it to my templates' }).click()
+  await expect(dialog.getByRole('alert')).toContainText('already a template')
+  await dialog.getByLabel('Name it here').fill('Plain')
+  await dialog.getByRole('button', { name: 'Add it to my templates' }).click()
+  await expect(page.getByLabel('Text of Plain')).toContainText('Only')
+  await page.request.delete('/api/profiles/config/templates/Plain')
+  await page.request.delete(`/api/plugins/repositories?url=${encodeURIComponent(url)}`)
+})

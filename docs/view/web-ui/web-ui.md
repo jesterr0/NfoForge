@@ -101,6 +101,18 @@ With a folder picked for **Seed hard links from** in Settings, uploading does no
 - A release whose names do not change is seeded from where it is.
 - When an upload fails before it reached a tracker, its links are taken away again.
 
+## Several Releases at Once
+
+Tick drafts on the **Releases** page to work on them together:
+
+- **Change…** gives all of them the same trackers, the same release notes, or both. Everything else stays as it is on each.
+- **Approve** approves those that are ready. One with a possible dupe or anything else to look at is left for you, and the page says why.
+- **Delete…** deletes the drafts, never the releases' own files.
+
+## Comparing NFOs
+
+**Compare**, above an NFO on the Review card, shows only the lines that differ: from the NFO as the template made it, or from the one another tracker gets.
+
 ## Radarr and Sonarr
 
 If you use Radarr or Sonarr, they already know what your files are. Give their address and API key under **Settings > Radarr and Sonarr**, and press **Test**. Before it searches TMDB, NfoForge then asks them for the release by its name. When it is of a movie or series in their library, that one's TMDB, IMDb and TVDB IDs are used, and the Match card says so.

@@ -2,6 +2,7 @@
   // The NFO templates: pick one, write it, see it filled in, and say which trackers use it. The files belong to every
   // profile and are saved here, on their own; which tracker uses which is a setting, saved with the others.
   import CopyIcon from '@lucide/svelte/icons/copy'
+  import DownloadIcon from '@lucide/svelte/icons/download'
   import PencilIcon from '@lucide/svelte/icons/pencil'
   import PlusIcon from '@lucide/svelte/icons/plus'
   import TrashIcon from '@lucide/svelte/icons/trash-2'
@@ -30,6 +31,7 @@
   import SettingsCard from '../SettingsCard.svelte'
   import TemplateEditor from '../TemplateEditor.svelte'
   import TokenList from '../TokenList.svelte'
+  import TemplateCatalog from './TemplateCatalog.svelte'
 
   let {
     profile,
@@ -208,6 +210,15 @@
     }
   }
 
+  let choosing = $state(false)
+  async function added(made: Template) {
+    choosing = false
+    view = 'write'
+    await refresh(made.name)
+    await onchanged()
+    toast.success(`Added ${made.name}`)
+  }
+
   let deleting = $state(false)
   async function remove() {
     if (!open) return
@@ -260,6 +271,7 @@
     Shared by every profile, in <span class="font-mono wrap-anywhere">{list?.folder ?? '…'}</span>
   {/snippet}
   {#snippet actions()}
+    <Button variant="outline" size="sm" onclick={() => (choosing = true)}><DownloadIcon />From a repository</Button>
     <Button variant="outline" size="sm" onclick={() => begin('new')}><PlusIcon />New template</Button>
   {/snippet}
 
@@ -450,6 +462,14 @@
     {/each}
   </div>
 </details>
+
+{#if choosing}
+  <TemplateCatalog
+    taken={list?.templates.map((t) => t.name) ?? []}
+    onadded={added}
+    onclose={() => (choosing = false)}
+  />
+{/if}
 
 {#if making}
   <Modal

@@ -33,8 +33,10 @@ SANDBOX = Path(tempfile.mkdtemp(prefix="nfoforge-web-tests-"))
 os.environ["NFOFORGE_DATA_DIR"] = str(SANDBOX / "data")
 os.environ.pop("NFOFORGE_DEV_PLUGINS", None)
 
+TEMPLATE = b"Only {{ title }}\n"
+
 RELEASES = (
-    "Start", "Remake", "Dupe.One", "Broken", "Approve.One", "Approve.Two", "Phone",
+    "Bulk.One", "Bulk.Two", "Start", "Remake", "Dupe.One", "Broken", "Approve.One", "Approve.Two", "Phone",
     "Cut.Off",
 )  # fmt: skip
 
@@ -211,7 +213,23 @@ def _serve(uvicorn: Any, media: Path, port: int) -> None:
             "summary": "Does nothing",
             "versions": [version | {"changes": "The first one"}],
         }
-        return {"schema": 1, "name": "Test plugins", "plugins": [plugin]}
+        template = {
+            "app": "nfoforge",
+            "name": "Plain",
+            "summary": "Only the title",
+            "url": "plain.txt",
+            "sha256": hashlib.sha256(TEMPLATE).hexdigest(),
+            "size": len(TEMPLATE),
+        }
+        return {
+            "schema": 1,
+            "name": "Test plugins",
+            "plugins": [plugin],
+            "templates": [template],
+        }
+
+    def template_file() -> Response:
+        return Response(TEMPLATE, media_type="text/plain")
 
     def repository_file() -> Response:
         return Response(plugin_zip(), media_type="application/zip")
@@ -242,6 +260,7 @@ def _serve(uvicorn: Any, media: Path, port: int) -> None:
             APIRoute("/api/tests/record", record),
             APIRoute("/api/tests/plugins.json", repository),
             APIRoute("/api/tests/plugin.zip", repository_file),
+            APIRoute("/api/tests/plain.txt", template_file),
             APIRoute("/api/tests/radarr/api/v3/system/status", radarr),
             APIRoute("/api/tests/new-version/{version}", new_version, methods=["POST"]),
             APIRoute("/api/tests/cut-off/{draft}", cut_off, methods=["POST"]),

@@ -64,11 +64,22 @@ class IndexedPlugin:
 
 
 @dataclass(frozen=True, slots=True)
+class IndexedTemplate:
+    """An NFO template: a text, copied by whoever wants it."""
+
+    name: str
+    file: PluginFile
+    summary: str = ""
+    author: str = ""
+
+
+@dataclass(frozen=True, slots=True)
 class RepositoryIndex:
     name: str
     plugins: tuple[IndexedPlugin, ...]
     problems: tuple[str, ...] = ()
     """What was left out, and why."""
+    templates: tuple[IndexedTemplate, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -156,7 +167,9 @@ def read_index(raw: bytes, url: str, app: str) -> RepositoryIndex:
         document = json.loads(raw)
     except ValueError as error:
         raise IndexProblem("This is not a plugin repository (no JSON)") from error
-    if not isinstance(document, dict) or not isinstance(document.get("plugins"), list):
+    if not isinstance(document, dict) or not any(
+        isinstance(document.get(kind), list) for kind in ("plugins", "templates")
+    ):
         raise IndexProblem("This is not a plugin repository (it lists no plugins)")
     data = cast("dict[str, Any]", document)
     if data.get("schema") != SCHEMA:
@@ -166,7 +179,7 @@ def read_index(raw: bytes, url: str, app: str) -> RepositoryIndex:
         )
     plugins: dict[str, IndexedPlugin] = {}
     problems: list[str] = []
-    for number, entry in enumerate(data["plugins"], 1):
+    for number, entry in enumerate(_list(data, "plugins"), 1):
         if isinstance(entry, dict) and entry.get("app") != app:
             continue
         try:
@@ -178,10 +191,39 @@ def read_index(raw: bytes, url: str, app: str) -> RepositoryIndex:
             problems.append(f"{named or f'Plugin {number}'}: {error}")
         else:
             plugins[plugin.plugin_id] = plugin
+    templates: dict[str, IndexedTemplate] = {}
+    for number, entry in enumerate(_list(data, "templates"), 1):
+        if isinstance(entry, dict) and entry.get("app") != app:
+            continue
+        try:
+            template = _template(entry, url)
+            if template.name.casefold() in templates:
+                raise IndexProblem("it is listed twice")
+        except IndexProblem as error:
+            named = entry.get("name") if isinstance(entry, dict) else None
+            problems.append(f"{named or f'Template {number}'}: {error}")
+        else:
+            templates[template.name.casefold()] = template
     return RepositoryIndex(
         name=_text(data, "name", 100) or urlsplit(url).hostname or url,
         plugins=tuple(plugins.values()),
         problems=tuple(problems),
+        templates=tuple(templates.values()),
+    )
+
+
+def _template(entry: object, url: str) -> IndexedTemplate:
+    if not isinstance(entry, dict):
+        raise IndexProblem("it is not described")
+    data = cast("dict[str, Any]", entry)
+    name = _text(data, "name", 100)
+    if not name:
+        raise IndexProblem("it has no name")
+    return IndexedTemplate(
+        name=name,
+        file=_file(entry, url, name),
+        summary=_text(data, "summary", 500),
+        author=_text(data, "author", 100),
     )
 
 
