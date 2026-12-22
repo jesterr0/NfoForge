@@ -34,10 +34,10 @@ from nfoforge.plugins.api import (
 from nfotokens.utils.rename_normalizations import EDITION_INFO
 
 if TYPE_CHECKING:
-    from nfoforge.frontend.wizards.wizard_base_page import BaseWizardPage
     from nfoforge.packages.custom_types import RenameNormalization
     from nfoforge.payloads.media_search import MediaSearchPayload
     from nfoforge.payloads.tracker_search_result import TrackerSearchResult
+    from nfoforge_desktop.wizards.wizard_base_page import BaseWizardPage
 
 
 PLUGIN_ID_PATTERN = re.compile(r"^[a-z0-9]+(?:[._-][a-z0-9]+)*$")
@@ -54,7 +54,7 @@ def resolve_wizard_page(page: type[BaseWizardPage] | str) -> type[BaseWizardPage
     Imports Qt, so only the desktop app calls this -- and registration, for a
     plugin that named the class outright and so imported Qt already.
     """
-    from nfoforge.frontend.wizards.wizard_base_page import BaseWizardPage
+    from nfoforge_desktop.wizards.wizard_base_page import BaseWizardPage
 
     resolved: object = page
     if isinstance(page, str):

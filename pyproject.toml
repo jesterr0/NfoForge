@@ -42,7 +42,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-# The desktop app. Everything outside `nfoforge.frontend` runs without it, so
+# The desktop app, in `desktop/`. Everything else runs without it, so
 # the command line installs and runs where Qt is not available (a server, a
 # container); `tests/test_core/test_core_is_qt_free.py` holds that boundary.
 gui = ["pyside6-essentials==6.12.0", "qtawesome>=1.4.2"]
@@ -100,13 +100,15 @@ build-backend = "hatchling.build"
 # Not a distributable wheel: `assets/` sits beside the package, not in it, and
 # `asset_root()` finds it from the checkout. Run from a checkout (`uv sync`,
 # which installs editable) or a release build; a built wheel has no assets.
-packages = ["nfoforge"]
+packages = ["nfoforge", "desktop/nfoforge_desktop"]
 
 [tool.ruff]
 line-length = 88
 include = [
     "pyproject.toml",
     "nfoforge/**/*.py",
+    "desktop/nfoforge_desktop/**/*.py",
+    "desktop/tests/**/*.py",
     "packages/**/*.py",
     "plugins/**/*.py",
     "assets/plugin_examples/**/*.py",
@@ -150,17 +152,18 @@ extend-immutable-calls = [
 
 [tool.ruff.lint.isort]
 combine-as-imports = true
-known-first-party = ["nfoforge", "nfotokens"]
+known-first-party = ["nfoforge", "nfoforge_desktop", "nfotokens"]
 force-sort-within-sections = true
 
 [tool.ruff.lint.per-file-ignores]
 # pytest is built on `assert`; S101 in tests is not a finding.
 "tests/**" = ["S101"]
+"desktop/tests/**" = ["S101"]
 "packages/*/tests/**" = ["S101"]
 
 [tool.pytest.ini_options]
-testpaths = ["tests", "packages/nfotokens/tests"]
-pythonpath = ["."]
+testpaths = ["tests", "packages/nfotokens/tests", "desktop/tests"]
+pythonpath = [".", "desktop"]
 python_files = ["test_*.py"]
 python_classes = ["Test*"]
 python_functions = ["test_*"]
@@ -185,12 +188,14 @@ timeout_method = "thread"
 [tool.basedpyright]
 include = [
     "nfoforge",
+    "desktop/nfoforge_desktop",
     "packages/nfotokens/src",
     "build.py",
     "assets/plugin_examples/jinja2_plugin_example",
     "assets/plugin_examples/metadata_plugin_example",
 ]
 typeCheckingMode = "standard"
+extraPaths = ["desktop"]
 
 [tool.poe.tasks]
 typecheck = "basedpyright"

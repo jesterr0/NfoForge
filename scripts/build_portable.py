@@ -79,8 +79,6 @@ def copy_app(app: Path) -> None:
         capture_output=True,
     ).stdout.decode("utf-8")
     for name in filter(None, listed.split("\0")):
-        if name.startswith("nfoforge/frontend/"):
-            continue  # the desktop app, which needs Qt
         source = ROOT / name
         if source.is_file():
             target = app / name

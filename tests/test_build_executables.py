@@ -26,7 +26,7 @@ from nfoforge.config.paths import default_paths
 # the shape `pyi-makespec -w --name NfoForge` writes
 GENERATED_SPEC = """\
 a = Analysis(
-    ['nfoforge/frontend/__main__.py'],
+    ['desktop/nfoforge_desktop/__main__.py'],
     hiddenimports=[],
 )
 pyz = PYZ(a.pure)
@@ -82,7 +82,7 @@ def test_the_command_line_bundle_takes_nothing_that_needs_qt() -> None:
     hidden = spec_hiddenimports(include_std_lib=False, gui=False)
 
     assert not set(PLUGIN_API_MODULES) & set(hidden)
-    assert {"PySide6", "nfoforge.frontend"} <= set(QT_MODULES)
+    assert {"PySide6", "nfoforge_desktop"} <= set(QT_MODULES)
 
 
 def test_the_command_line_entry_runs_the_command_line(

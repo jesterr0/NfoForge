@@ -2,7 +2,7 @@
 
 From **1.2.0** onward, NfoForge keeps your settings and data in a folder of your own rather than inside the application folder. Replacing a release no longer disturbs them.
 
-If you are installing NfoForge for the first time, none of this applies and you can skip to [Initial Setup](initial-setup.md).
+If you are installing NfoForge for the first time, none of this applies and you can skip to [Initial Setup](../../desktop/initial-setup.md).
 
 ## Where your data lives now
 

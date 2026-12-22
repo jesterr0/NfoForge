@@ -23,7 +23,7 @@ from nfoforge.launcher import CLI_EXECUTABLE
 # edge PyInstaller has no way to see.
 PLUGIN_API_MODULES: list[str] = [
     # `WizardPluginBase`, which a wizard plugin subclasses
-    "nfoforge.plugins.plugin_wizard_base",
+    "nfoforge_desktop.plugin_wizard_base",
 ]
 
 
@@ -40,9 +40,8 @@ QT_MODULES: list[str] = [
     "shiboken6",
     "qtawesome",
     "qtpy",
-    # the desktop app, and the one plugin API module that is Qt by design
-    "nfoforge.frontend",
-    "nfoforge.plugins.plugin_wizard_base",
+    # the desktop app
+    "nfoforge_desktop",
 ]
 """Left out of the command line's bundle, which carries no Qt at all.
 
@@ -147,7 +146,7 @@ def run_doc_stuff(project_root: Path) -> Path:
 
     # build final docs
     print("Generating documentation")
-    out = project_root / "assets" / "docs"
+    out = project_root / "desktop" / "assets" / "docs"  # opened from its About page
     if out.exists():
         shutil.rmtree(out)
     out.mkdir()
@@ -189,7 +188,8 @@ def build_app(folder_name: str, include_std_lib: bool, debug: bool = False):
     pyinstaller_folder.mkdir(exist_ok=True)
 
     # define paths before changing directory
-    gui_entry = project_root / "nfoforge" / "frontend" / "__main__.py"
+    desktop = project_root / "desktop"
+    gui_entry = desktop / "nfoforge_desktop" / "__main__.py"
     cli_entry = project_root / "nfoforge" / "cli" / "__main__.py"
     icon_path = project_root / "assets" / "images" / "hammer_merged.ico"
     if platform.system() == "Darwin":
@@ -233,6 +233,9 @@ def build_app(folder_name: str, include_std_lib: bool, debug: bool = False):
         [
             "-w" if not debug else "-c",
             *shared_options,
+            f"--paths={desktop}",
+            # in with the rest, where `desktop_assets` looks for them
+            f"--add-data={desktop / 'assets'}:assets",
             "--contents-directory",
             "bundle",
         ],

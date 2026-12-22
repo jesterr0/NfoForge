@@ -17,7 +17,7 @@ from nfoforge import launcher
 from nfoforge.cli import serve
 from nfoforge.cli.app import CliError
 from nfoforge.cli.main import build_parser
-from nfoforge.config import data_location, paths
+from nfoforge.config import paths
 from nfoforge.config.paths import use_data_dir
 from nfoforge.server import instance as instance_module, tray
 from nfoforge.server.app import create_app
@@ -138,14 +138,13 @@ def test_the_portable_release_is_a_release(
 ) -> None:
     """Its own data folder, not the checkout's; `data` beside it is portable;
     and no development variable moves it."""
-    for module in (paths, data_location, launcher):
+    for module in (paths, launcher):
         monkeypatch.setattr(module, "PORTABLE_ROOT", tmp_path)
     monkeypatch.setenv(paths.DATA_DIR_ENV_VAR, str(tmp_path / "elsewhere"))
     assert not paths.overrides_allowed()
     assert paths.default_data_root().name == "nfoforge"
     (tmp_path / "data").mkdir()
     assert paths.resolve_data_root() == tmp_path / "data"
-    assert data_location._installation() == tmp_path.resolve()
 
     (tmp_path / "tools" / "ffmpeg").mkdir(parents=True)
     monkeypatch.setenv("PATH", "before")

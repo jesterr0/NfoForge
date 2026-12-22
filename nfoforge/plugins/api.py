@@ -18,11 +18,11 @@ if TYPE_CHECKING:
     from nfoforge.core.workflow.request import ReleaseRequest
     from nfoforge.enums.media_type import MediaType
     from nfoforge.enums.tracker_selection import TrackerSelection
-    from nfoforge.frontend.wizards.wizard_base_page import BaseWizardPage
     from nfoforge.packages.custom_types import ImageUploadData, RenameNormalization
     from nfoforge.payloads.media_inputs import MediaInputPayload
     from nfoforge.payloads.media_search import MediaSearchPayload
     from nfoforge.payloads.tracker_search_result import TrackerSearchResult
+    from nfoforge_desktop.wizards.wizard_base_page import BaseWizardPage
 
 
 PLUGIN_API_VERSION = 3

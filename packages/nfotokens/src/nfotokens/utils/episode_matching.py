@@ -2,7 +2,7 @@
 
 Kept free of any Qt import so the matching rules can be unit tested without a
 ``QApplication``, mirroring ``tvdb_episodes.py`` next door. The widget in
-``nfoforge/frontend/custom_widgets/series_episode_mapper.py`` is the main caller.
+NfoForge's series matching is the main caller.
 """
 
 from collections.abc import Collection, Mapping, Sequence

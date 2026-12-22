@@ -1,7 +1,7 @@
 """Where every way of starting NfoForge begins.
 
 The `nfoforge` and `nfoforge-gui` commands, `python -m nfoforge.cli` and
-`python -m nfoforge.frontend`, and the two frozen releases all start here, so
+`python -m nfoforge_desktop`, and the two frozen releases all start here, so
 the data folder is chosen before anything else is imported. That order is the
 point: the logger opens its file in the data folder as it is imported, so a
 `--data-dir` read by an interface's own argument parser would come too late.
@@ -123,11 +123,11 @@ def _cli_without_console() -> int:
 def gui() -> None:
     """The desktop app."""
     _start()
-    if find_spec("PySide6") is None:
+    if find_spec("PySide6") is None or find_spec("nfoforge_desktop") is None:
         _report(GUI_MISSING)
         sys.exit(1)
     # the desktop app loads `.env` as it is imported, so nothing else of
     # NfoForge may be imported ahead of it
-    from nfoforge.frontend.app import main as gui_main
+    from nfoforge_desktop.app import main as gui_main
 
     gui_main()

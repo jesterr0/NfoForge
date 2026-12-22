@@ -46,6 +46,7 @@
 
 ### Changed
 
+- **The desktop app is in a folder of its own**, `desktop/`, with everything only it uses. Plugins find it under its old name too. In a source checkout, run `uv sync` again.
 - **Web UI: tooltips and the message at a missing field** are in the page's own style instead of the browser's.
 - **Names and NFOs are filled in much faster:** about 30 times in a test of every token. The list of tokens was put together again for each one.
 - **`nfoforge serve` runs once per data folder.** A second one says where the first is, instead of both writing to the same drafts.
