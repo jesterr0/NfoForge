@@ -66,14 +66,6 @@ def check_profile(
     selector = template_selector or TemplateSelectorBackEnd()
     findings: list[Finding] = []
 
-    if not settings.api_keys.tmdb_api_key:
-        findings.append(
-            Finding(
-                Severity.PROBLEM,
-                "TMDB",
-                "no API key is set, and every run searches TMDB",
-            )
-        )
     findings += _tool_findings(settings.dependencies)
     findings += _working_dir_findings(Path(settings.general.working_dir))
     findings += _image_host_findings(settings)

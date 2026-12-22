@@ -97,7 +97,6 @@ def config(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> ConfigManager:
     )
     manager = ConfigManager("test", build_app_paths(tmp_path / "config"))
     manager.settings.general.working_dir = tmp_path / "work"
-    manager.settings.api_keys.tmdb_api_key = "key"
     # the tracker checks have their own tests; these runs are about the engine
     for module in ("steps", "preflight"):
         monkeypatch.setattr(
@@ -515,7 +514,7 @@ def test_a_series_run_matches_episodes_and_asks_about_the_rest(
 
 
 def test_a_resume_the_profile_no_longer_supports_is_refused_untouched(
-    config: ConfigManager, movie: Path
+    config: ConfigManager, movie: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     process = FakeProcess()
     workflow, _sink = _workflow(
@@ -523,19 +522,20 @@ def test_a_resume_the_profile_no_longer_supports_is_refused_untouched(
     )
     waiting = workflow.start(_request(movie, mode=AutomationMode.SAFE))
     assert waiting.job_path is not None
-    config.settings.api_keys.tmdb_api_key = ""
+    check = "nfoforge.core.workflow.preflight.tracker_profile_problems"
+    monkeypatch.setattr(check, lambda *_a: ["Aither: uploads are disabled"])
 
     refused = workflow.resume(waiting.job_path, {"search_result": "2"})
 
     assert refused.state is JobState.FAILED
-    assert "No TMDB API key" in (refused.error or "")
+    assert "uploads are disabled" in (refused.error or "")
     assert "resume it again" in (refused.error or "")
     assert refused.job_path is None
     saved = load_job(waiting.job_path)
     assert saved.state is JobState.WAITING_FOR_INPUT
     assert (saved.pending_decision or {})["id"] == "search_result"
 
-    config.settings.api_keys.tmdb_api_key = "key"
+    monkeypatch.setattr(check, lambda *_a: [])
     done = workflow.resume(waiting.job_path, {"search_result": "2"})
 
     assert done.state is JobState.COMPLETE, done.error

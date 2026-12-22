@@ -18,7 +18,7 @@ services:
       UMASK: "022"
       # opening the web UI by a host name rather than an address needs the name here, e.g. tower.local
       # NFOFORGE_ALLOW_HOST: "tower.local"
-      # TMDB_API_KEY or other secrets your profile reads from the environment go here
+      # secrets your profile reads from the environment go here
     volumes:
       # profiles, credentials, plugins, templates, jobs, logs
       - /mnt/user/appdata/nfoforge:/config

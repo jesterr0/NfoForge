@@ -49,7 +49,6 @@ def test_config_check_fails_and_lists_every_problem() -> None:
     code, out, _err = _run("config", "check", "--trackers", "aither,nope")
 
     assert code == ExitCode.FAILED
-    assert "problem: TMDB" in out
     assert "nope" in out
     assert "no NFO template is assigned" in out
     assert "problem(s)" in out

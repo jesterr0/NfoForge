@@ -27,7 +27,6 @@ def config(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> ConfigManager:
         lambda self, dependencies: None,
     )
     manager = ConfigManager("test", build_app_paths(tmp_path / "config"))
-    manager.settings.api_keys.tmdb_api_key = "key"
     return manager
 
 
@@ -57,10 +56,12 @@ def test_a_ready_profile_has_no_problems(config: ConfigManager) -> None:
     assert _problems(_check(config)) == []
 
 
-def test_a_missing_tmdb_key_is_a_problem(config: ConfigManager) -> None:
-    config.settings.api_keys.tmdb_api_key = ""
+def test_a_blank_tmdb_key_is_fine_as_one_comes_with_nfoforge(
+    config: ConfigManager,
+) -> None:
+    assert config.settings.api_keys.tmdb_api_key == ""
 
-    assert any("TMDB" in problem for problem in _problems(_check(config)))
+    assert not any("TMDB" in str(finding) for finding in _check(config))
 
 
 def test_a_profile_with_no_credentials_says_there_is_nothing_to_upload_to(

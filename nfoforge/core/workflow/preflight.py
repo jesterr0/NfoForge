@@ -100,9 +100,6 @@ def preflight_problems(
             except WorkflowError as error:
                 problems.append(str(error))
 
-    if not settings.api_keys.tmdb_api_key:
-        problems.append("No TMDB API key is set in this config profile")
-
     trackers = _tracker_problems(
         request, settings, problems, template_selector or TemplateSelectorBackEnd()
     )
