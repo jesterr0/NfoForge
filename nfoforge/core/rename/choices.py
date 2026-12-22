@@ -14,7 +14,10 @@ import re
 from typing import TYPE_CHECKING, Any
 
 from nfoforge.backend.tokens import TokenSelection
-from nfoforge.backend.utils.filename_claims import FilenameClaims
+from nfoforge.backend.utils.filename_claims import (
+    PER_FILE_CLAIM_KEYS,
+    FilenameClaims,
+)
 from nfoforge.backend.utils.rename_normalizations import (
     EDITION_INFO,
     FRAME_SIZE_INFO,
@@ -91,13 +94,38 @@ def _offered(field: str, value: str) -> str:
     return value if value in _OFFERED[field] else ""
 
 
+def claim_problem(claim: str, value: Any) -> str | None:
+    """Why one episode's `claim` cannot be `value`, or None if it can. "" always
+    can. An edition can be any text, as on the Rename pages."""
+    if claim not in PER_FILE_CLAIM_KEYS:
+        return f"Not something an episode has: {claim!r}"
+    if not isinstance(value, str):
+        return f"{claim} takes text, not {value!r}"
+    offered = {"remux": {"REMUX"}, "hybrid": {"HYBRID"}, **_OFFERED}[claim]
+    if value and claim != "edition" and value not in offered:
+        return f"Not a value of {claim}: {value!r}"
+    return None
+
+
+def excluded_claims(quality: QualitySelection | None) -> frozenset[str]:
+    """What a release from this source cannot claim: REMUX needs a disc, a
+    service needs web."""
+    if quality is None:
+        return frozenset()
+    excluded = {
+        "remux": quality not in DISC_QUALITIES,
+        "streaming_service": quality not in WEB_QUALITIES,
+    }
+    return frozenset(name for name, out in excluded.items() if out)
+
+
 def normalize_choices(choices: RenameChoices) -> RenameChoices:
     """Apply the rules between choices: REMUX needs a disc, a service needs web."""
-    if choices.quality is not None:
-        if choices.quality not in DISC_QUALITIES:
-            choices.remux = False
-        if choices.quality not in WEB_QUALITIES:
-            choices.streaming_service = ""
+    excluded = excluded_claims(choices.quality)
+    if "remux" in excluded:
+        choices.remux = False
+    if "streaming_service" in excluded:
+        choices.streaming_service = ""
     return choices
 
 

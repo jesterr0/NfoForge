@@ -361,8 +361,8 @@ There is no login until you set one on the page, so serve beyond this machine on
 A release started on the Upload page gets a page with a card for each of its parts. A card shows one line of what it holds and whether it is ready, and opens by itself when it needs you.
 
 - **Match** is what TMDB found. **Not this one** searches again, or takes an ID.
-- **Episodes**, for a series, says which episode each file is.
-- **Names** has the new file names and the values they are made of. Each says where it came from (the file name, the profile, or you), and one you set can go back to what was found.
+- **Episodes**, for a series, says which episode each file is. Change a season, its episodes (`1-2` or `1,3` for a file with several) or a title in the list; the arrow takes a file back to how it was matched. **Numbered in** picks which of TVDB's orderings the files follow, with how well each fits them, and **Named as** the pattern their names use. A file with no episode, two files on the same one, and a file name with another episode's title are pointed out. **Look an episode up on TVDB** searches the show's episodes. Choosing another match clears what was changed here.
+- **Names** has the new file names and the values they are made of. Each says where it came from (the file name, the profile, or you), and one you set can go back to what was found. For a pack these are the folder's and the title's; under **Each episode** every file has its own edition, repack, service and so on, set one at a time or for all.
 - **Screenshots** shows the picked ones. Pick others, make new ones or another number of them, use your own from a folder, compare with the source, or use none.
 - **Trackers** has the possible dupes, and an image host and NFO template for each tracker. These are for this release only. A tracker that may already have the release is left out until you tick **Upload anyway**.
 - **Notes** holds the release notes, which can be kept under a name and used again, and whatever the NFO templates ask for.

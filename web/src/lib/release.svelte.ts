@@ -8,6 +8,8 @@ import {
   type DraftRequest,
   type DraftReviewed,
   type DraftView,
+  type EpisodeClaim,
+  type EpisodeEdit,
   type PartName,
   type ReleaseOptions,
   type RenameChoices,
@@ -132,6 +134,27 @@ export class Release {
   /** Answers a part's question; throws what is wrong with an answer that does not fit. */
   async answer(id: string, value: unknown): Promise<void> {
     await this.#send(() => api.changeDraft(this.profile, this.id, { answers: { [id]: value } }), true)
+  }
+
+  /** Says what a file is, or with null goes back to how it was matched. Throws why, when it does not fit. */
+  async setEpisode(file: string, edit: EpisodeEdit | null): Promise<void> {
+    await this.#send(() => {
+      const { [file]: before, ...rest } = this.request.episode_map
+      const episode_map = edit ? { ...rest, [file]: { ...before, ...edit } } : rest
+      return api.changeDraft(this.profile, this.id, { episode_map })
+    }, true)
+  }
+
+  /** Sets one claim ("" for none) of some episodes, or with null goes back to what their file names say. */
+  claim(files: string[], claim: EpisodeClaim, value: string | null): void {
+    void this.change((request) => {
+      const episode_claims = { ...request.episode_claims }
+      for (const file of files) {
+        const { [claim]: _, ...rest } = episode_claims[file] ?? {}
+        episode_claims[file] = value === null ? rest : { ...rest, [claim]: value }
+      }
+      return { episode_claims }
+    })
   }
 
   redo(part: PartName): Promise<boolean> {

@@ -9,10 +9,10 @@ parts live in `choices`.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from nfoforge.backend.rename_encode_series import RenameEncodeSeriesBackEnd
 from nfoforge.backend.utils.filename_claims import (
@@ -30,11 +30,14 @@ from nfoforge.context.processing_context import ProcessingContext
 from nfoforge.core.rename.choices import (
     RenameChoices,
     choices_from_claims,
+    claim_problem,
     common_value,
+    excluded_claims,
     file_user_tokens,
     record_overrides,
     record_reasons,
 )
+from nfoforge.enums.rename import QualitySelection
 from nfoforge.payloads.series import build_series_release_info
 
 if TYPE_CHECKING:
@@ -134,15 +137,53 @@ def detect_episode_claims(
     ]
 
 
-def detected_episode_claims(
-    context: ProcessingContext, settings: AppConfig
-) -> EpisodeClaims:
-    """Each episode's claims exactly as detected, with nobody editing them."""
-    resolved = {
-        media_file: resolve_file_claims(claims, {})
-        for media_file, claims in detect_episode_claims(context, settings)
-    }
-    return lambda media_file: resolved.get(media_file, {})
+@dataclass(frozen=True, slots=True)
+class EpisodeClaimRow:
+    """One episode's claims."""
+
+    file: Path
+    detected: dict[str, str]
+    """What its name says."""
+    claims: dict[str, str]
+    """What it is renamed with: the edits to it over what its name says."""
+
+
+def checked_episode_claims(given: Mapping[str, Any]) -> dict[str, dict[str, str]]:
+    """The claims a person set for each episode, by its file's label. One
+    nothing is set for is left out. Raises ValueError for what does not fit."""
+    checked: dict[str, dict[str, str]] = {}
+    for file, claims in given.items():
+        if not isinstance(claims, Mapping):
+            raise ValueError(f"{file}: takes its claims by name")
+        for claim, value in claims.items():
+            problem = claim_problem(claim, value)
+            if problem:
+                raise ValueError(f"{file}: {problem}")
+        if claims:
+            checked[str(file)] = {key: text.strip() for key, text in claims.items()}
+    return checked
+
+
+def episode_claim_rows(
+    context: ProcessingContext,
+    settings: AppConfig,
+    edits: Mapping[Path, Mapping[str, str]],
+    quality: QualitySelection | None,
+) -> list[EpisodeClaimRow]:
+    """Every episode's claims, in the pack's order.
+
+    What a release from `quality` cannot claim is taken off each episode too:
+    a REMUX in one file's name says nothing about a web pack.
+    """
+    excluded = dict.fromkeys(excluded_claims(quality), "")
+    return [
+        EpisodeClaimRow(
+            media_file,
+            resolve_file_claims(detected, {}),
+            resolve_file_claims(detected, {**edits.get(media_file, {}), **excluded}),
+        )
+        for media_file, detected in detect_episode_claims(context, settings)
+    ]
 
 
 def _folder_name(

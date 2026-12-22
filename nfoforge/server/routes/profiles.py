@@ -37,6 +37,7 @@ from nfoforge.core.workflow.decisions import Decision
 from nfoforge.core.workflow.steps import WorkflowError, input_plugin
 from nfoforge.enums.automation import JobState
 from nfoforge.enums.image_host import ImageHost
+from nfoforge.enums.series import EpisodeFormat
 from nfoforge.exceptions import MediaSearchError, MediaSearchUnavailableError
 from nfoforge.server.profiles import ProfileNotFound, Profiles, ProfileUnavailable
 from nfoforge.server.questions import question_payload
@@ -131,6 +132,9 @@ def release_options(request: Request, name: str) -> dict[str, Any]:
     clients = settings.torrent_clients.by_selection().items()
     return {
         "choices": offered_choices(editions),
+        "episode_formats": [
+            {"value": item.name, "label": str(item)} for item in EpisodeFormat
+        ],
         "image_hosts": [*hosts, str(ImageHost.DISABLED)],
         "templates": template_names(),
         "clients": [str(client) for client, given in clients if given.enabled],

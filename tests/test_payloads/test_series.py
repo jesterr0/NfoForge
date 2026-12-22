@@ -911,7 +911,7 @@ def test_on_table_item_changed_logs_instead_of_swallowing_exceptions(
     def _boom(*_args, **_kwargs):
         raise RuntimeError("boom")
 
-    monkeypatch.setattr(mapper, "_store_mapping", _boom)
+    monkeypatch.setattr(mapper.matcher, "store_given", _boom)
 
     logged: list[str] = []
     monkeypatch.setattr(

@@ -11,6 +11,7 @@ from nfoforge.backend.images import ImagesBackEnd
 from nfoforge.backend.jobs import load_job
 from nfoforge.config.config import ConfigManager
 from nfoforge.core.screenshots.plan import move_to_selected, restore_candidates
+from nfoforge.core.series.match import checked_episode_map, file_labels
 from nfoforge.core.workflow.answers import AnswerError
 from nfoforge.core.workflow.decisions import Decision
 from nfoforge.core.workflow.draft import DraftError, Part, ReleaseDraft
@@ -22,13 +23,16 @@ from nfoforge.enums.tracker_selection import TrackerSelection
 from tests.test_core.test_upload_review import ReviewedProcess
 from tests.test_core.test_workflow_engine import (
     FakeSearch,
+    SeriesSearch,
     _request,
     _row,
+    _series_row,
     config,
     movie,
+    pack,
 )
 
-__all__ = ["config", "movie"]  # fixtures
+__all__ = ["config", "movie", "pack"]  # fixtures
 
 AITHER, HUNO = TrackerSelection.AITHER, TrackerSelection.HUNO
 REMAKES = {"1": _row("1"), "2": _row("2")}
@@ -632,3 +636,182 @@ def test_what_was_typed_for_a_template_outlives_a_new_match(
     draft.redo(Part.NOTES)
     _work(draft)
     assert _part(draft, "notes")["state"] == "needs_input"
+
+
+# --------------------------------------------------------------------------
+# a series
+# --------------------------------------------------------------------------
+FIRST = "The.Movie.S01E01.1080p.WEB-DL-GRP.mkv"
+
+
+class OrdersSearch(SeriesSearch):
+    """A show whose DVD ordering swaps its two episodes."""
+
+    async def parse_other_ids(self, *args: object) -> dict[str, Any]:
+        found = await super().parse_other_ids(*args)
+        found["tvdb_data"]["result"]["episodes_by_type"][2] = {
+            "type": "dvd",
+            "type_name": "DVD Order",
+            "episodes": [
+                {"seasonNumber": 1, "number": 1, "name": "Second"},
+                {"seasonNumber": 1, "number": 2, "name": "Pilot"},
+                {"seasonNumber": 1, "number": 3, "name": "Extra"},
+            ],
+        }
+        return found
+
+
+def _series(
+    config: ConfigManager, process: NamedProcess, pack: Path, **request: Any
+) -> ReleaseDraft:
+    workflow = _workflow(config, process)
+    workflow.search_backend = cast(Any, OrdersSearch({"9": _series_row()}))
+    draft = ReleaseDraft.create(workflow, _request(pack, tmdb_id="9", **request))
+    _work(draft)
+    return draft
+
+
+def _rows(draft: ReleaseDraft) -> dict[str, dict[str, Any]]:
+    return {row["file"]: row for row in _part(draft, "episodes")["details"]["files"]}
+
+
+def test_a_file_with_no_episode_is_shown_and_given_one(
+    config: ConfigManager, pack: Path
+) -> None:
+    draft = _series(config, NamedProcess(), pack)
+    assert _part(draft, "episodes")["state"] == "needs_input"
+    rows = _rows(draft)
+    assert (rows[FIRST]["name"], rows[FIRST]["problem"]) == ("Pilot", "")
+    assert rows["Unnumbered.mkv"]["problem"] == "unmatched"
+
+    draft.change({"episode_map": {"Unnumbered.mkv": {"season": 1, "episodes": "2"}}})
+    _work(draft)
+    assert draft.ready, _states(draft)
+    row = _rows(draft)["Unnumbered.mkv"]
+    assert (row["episodes"], row["name"], row["problem"]) == ([2], "Second", "")
+
+    # taking it back asks again
+    draft.change({"episode_map": None})
+    _work(draft)
+    assert _part(draft, "episodes")["state"] == "needs_input"
+
+    # the question's own answer is kept in the same place
+    draft.change(answers={"episode_mapping": {"Unnumbered.mkv": "S01E02"}})
+    _work(draft)
+    assert draft.ready
+    assert draft.request.episode_map == {
+        "Unnumbered.mkv": {"season": 1, "episodes": [2]}
+    }
+
+
+def test_two_files_cannot_be_one_episode(config: ConfigManager, pack: Path) -> None:
+    draft = _series(config, NamedProcess(), pack)
+    draft.change({"episode_map": {"Unnumbered.mkv": {"season": 1, "episodes": "1-2"}}})
+    _work(draft)
+    part = _part(draft, "episodes")
+    assert part["state"] == "error"
+    assert "S01E01" in part["problem"] and "Unnumbered.mkv" in part["problem"]
+    assert {row["problem"] for row in _rows(draft).values()} == {"shared"}
+
+
+def test_another_ordering_names_other_episodes(
+    config: ConfigManager, pack: Path
+) -> None:
+    given = {"Unnumbered.mkv": {"season": 1, "episodes": [2]}}
+    draft = _series(config, NamedProcess(), pack, episode_map=given)
+    details = _part(draft, "episodes")["details"]
+    assert (details["order"], details["format"]) == ("1", "STANDARD")
+    assert [order["value"] for order in details["orders"]] == ["1", "2"]
+    assert len(draft.tvdb_episodes()) == 2
+
+    draft.change({"episode_order": "2"})
+    _work(draft)
+    details = _part(draft, "episodes")["details"]
+    assert (details["order"], details["format"]) == ("2", "DVD")
+    assert [row["name"] for row in _rows(draft).values()] == ["Second", "Pilot"]
+    opened = ReleaseDraft.open(_workflow(config, NamedProcess()), draft.path)
+    assert opened.tvdb_episodes()[2]["name"] == "Extra"
+
+    draft.change({"episode_format": "STANDARD"})
+    _work(draft)
+    assert _part(draft, "episodes")["details"]["format"] == "STANDARD"
+
+    # another show's numbering says nothing about this one's
+    draft.change({"tmdb_id": "10"})
+    assert (draft.request.episode_order, draft.request.episode_map) == (None, {})
+
+
+def test_an_episodes_title_and_claims_reach_its_name_and_survive_a_failed_upload(
+    config: ConfigManager, pack: Path
+) -> None:
+    config.settings.series.standard_episode_token = (
+        "S{season_number|zfill(2)}E{episode_number|zfill(2)} {episode_title}"  # noqa: S105
+        " {edition} {re_release}"
+    )
+    config.settings.series.season_folder_token = "The Show S{season_number|zfill(2)}"  # noqa: S105
+    process = NamedProcess(fails=True)
+    draft = _series(config, process, pack, rename=True)
+    draft.change(
+        {
+            "episode_map": {
+                "Unnumbered.mkv": {"season": 1, "episodes": [2], "title": "Mine"}
+            },
+            "episode_claims": {"Unnumbered.mkv": {"re_release": "REPACK"}},
+        }
+    )
+    _work(draft)
+    assert draft.ready, _part(draft, "names")["problem"]
+    names = _part(draft, "names")["details"]
+    assert [row["claims"].get("re_release") for row in names["episodes"]] == [
+        None,
+        "REPACK",
+    ]
+    new = {item["from"]: item["to"] for item in names["renames"]}
+    assert "Mine" in new["Unnumbered.mkv"] and "REPACK" in new["Unnumbered.mkv"]
+    assert "REPACK" not in new[FIRST]
+
+    assert _upload(draft, config, process).state is JobState.FAILED
+    assert set(draft.request.episode_map) == {new["Unnumbered.mkv"]}
+    _work(draft)
+    assert draft.ready, _states(draft)
+    assert _rows(draft)[new["Unnumbered.mkv"]]["episodes"] == [2]
+
+    draft.undo_rename()
+    assert set(draft.request.episode_map) == {"Unnumbered.mkv"}
+    assert set(draft.request.episode_claims) == {"Unnumbered.mkv"}
+    _work(draft)
+    assert draft.ready, _states(draft)
+    assert _part(draft, "names")["details"]["renames"] == names["renames"]
+
+
+def test_what_is_set_for_a_lone_episode_is_in_its_name(
+    config: ConfigManager, pack: Path
+) -> None:
+    config.settings.series.standard_episode_token = "{title_clean} {edition}"  # noqa: S105
+    config.settings.series.season_folder_token = "The Show S{season_number|zfill(2)}"  # noqa: S105
+    draft = _series(config, NamedProcess(), pack / FIRST, rename=True)
+    draft.change({"rename_choices": {"edition": "Extended"}})
+    _work(draft)
+    assert "Extended" in _part(draft, "names")["details"]["renames"][-1]["to"]
+
+
+@pytest.mark.parametrize(
+    "edit",
+    [
+        {"season": 1},
+        {"episodes": "2"},
+        {"season": 1, "episodes": "two"},
+        {"season": -1, "episodes": [1]},
+        {"season": 1, "episodes": [True]},
+        {"title": 3},
+        {"colour": "red"},
+    ],
+)
+def test_an_episode_that_does_not_fit_is_refused(edit: dict[str, Any]) -> None:
+    with pytest.raises(ValueError):
+        checked_episode_map({"a.mkv": edit})
+
+
+def test_files_with_one_name_are_told_apart_by_their_folders() -> None:
+    files = [Path("Show/S1/01.mkv"), Path("Show/S2/01.mkv"), Path("Show/S2/02.mkv")]
+    assert list(file_labels(files).values()) == ["S1/01.mkv", "S2/01.mkv", "02.mkv"]

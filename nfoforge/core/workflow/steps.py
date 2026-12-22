@@ -28,8 +28,12 @@ from nfoforge.backend.rename_files import RenameExecutor, RenamePlan
 from nfoforge.backend.template_selector import TemplateSelectorBackEnd
 from nfoforge.backend.trackers.media_support import disc_refusal
 from nfoforge.backend.upload_retry import TrackerRunOutcome
-from nfoforge.backend.utils.episode_matching import rank_episode_orderings
+from nfoforge.backend.utils.episode_matching import (
+    OrderingScore,
+    rank_episode_orderings,
+)
 from nfoforge.backend.utils.file_utilities import generate_unique_date_name
+from nfoforge.backend.utils.filename_claims import PER_FILE_CLAIM_KEYS
 from nfoforge.backend.utils.media_files import filter_media_files
 from nfoforge.backend.utils.title_inference import MediaTitleInferer, TitleWeight
 from nfoforge.backend.utils.tmdb_reference import TmdbReference, parse_tmdb_reference
@@ -81,11 +85,12 @@ from nfoforge.core.rename.name_checks import (
 )
 from nfoforge.core.rename.planned import planned_names
 from nfoforge.core.rename.series import (
+    EpisodeClaimRow,
     SeriesRenameError,
     build_series_rename,
     commit_series_rename,
     detect_series_choices,
-    detected_episode_claims,
+    episode_claim_rows,
     episode_token,
 )
 from nfoforge.core.screenshots.plan import (
@@ -111,7 +116,13 @@ from nfoforge.core.screenshots.review import (
     pick_problem,
     write_review_page,
 )
-from nfoforge.core.series.match import EpisodeMatcher, parsed_file_summary
+from nfoforge.core.series.match import (
+    EpisodeMatcher,
+    file_labels,
+    find_ordering,
+    ordering_format,
+    parsed_file_summary,
+)
 from nfoforge.core.trackers.image_hosts import (
     available_image_hosts,
     default_image_hosts,
@@ -211,6 +222,8 @@ class Run:
     run would ask about is shown and can be changed instead."""
     fresh_screenshots: bool = False
     """Make the screenshots again, even if they were already made."""
+    matching: EpisodeMatching | None = None
+    """How the files were matched to episodes, also when some were not."""
     renaming: _PlannedRename | None = None
     """The names worked out by the rename stage."""
     shots: ScreenshotChoice | None = None
@@ -743,13 +756,26 @@ def identify(run: Run) -> None:
 # --------------------------------------------------------------------------
 # series episode matching
 # --------------------------------------------------------------------------
-def _release_format(type_data: Mapping[str, Any]) -> EpisodeFormat:
-    order = f"{type_data.get('type', '')} {type_data.get('type_name', '')}".lower()
-    if "absolute" in order:
-        return EpisodeFormat.ANIME_ABSOLUTE
-    if "dvd" in order:
-        return EpisodeFormat.DVD
-    return EpisodeFormat.STANDARD
+@dataclass(frozen=True, slots=True)
+class EpisodeMatching:
+    """How a series' files were matched to episodes."""
+
+    matcher: EpisodeMatcher
+    labels: dict[Path, str]
+    """Every file, in the release's order, with what it is called."""
+    ranked: list[OrderingScore]
+    """The TVDB orderings that could be told to fit, best first."""
+
+
+def _overlap_problem(matching: EpisodeMatching) -> str | None:
+    lines = [
+        f"S{season:02d}E{episode:02d}: "
+        + ", ".join(matching.labels[path] for path in files)
+        for (season, episode), files in matching.matcher.overlapping_claims()
+    ]
+    if not lines:
+        return None
+    return "More than one file is the same episode.\n" + "\n".join(lines)
 
 
 def match_episodes(run: Run) -> None:
@@ -760,24 +786,44 @@ def match_episodes(run: Run) -> None:
         show_title=run.context.media_search.title,
     )
     files = list(media_input.file_list)
+    labels = file_labels(files)
 
-    series_format = media_input.series_episode_format
+    wanted = run.request.episode_format
+    series_format = (
+        EpisodeFormat[wanted] if wanted else media_input.series_episode_format
+    )
+    ranked: list[OrderingScore] = []
     if matcher.episodes_by_type:
         ranked = rank_episode_orderings(
             [parsed_file_summary(matcher.parse(path)) for path in files],
             matcher.episodes_by_type,
             allow_absolute=series_format is EpisodeFormat.ANIME_ABSOLUTE,
         )
-        best = ranked[0].type_id if ranked else next(iter(matcher.episodes_by_type))
+        best = find_ordering(matcher.episodes_by_type, run.request.episode_order)
+        if best is None:
+            best = ranked[0].type_id if ranked else next(iter(matcher.episodes_by_type))
         matcher.use_ordering(best)
-        if series_format is EpisodeFormat.STANDARD:
-            series_format = _release_format(matcher.episodes_by_type[best])
+        if not wanted and series_format is EpisodeFormat.STANDARD:
+            series_format = ordering_format(matcher.episodes_by_type[best])
     matcher.series_format = series_format
-    matcher.match_files(files)
+    run.matching = EpisodeMatching(matcher, labels, ranked)
+
+    by_label = {label: path for path, label in labels.items()}
+    given = {
+        by_label[label]: edit
+        for label, edit in run.request.episode_map.items()
+        if label in by_label
+    }
+    for path, edit in given.items():
+        if edit.get("episodes"):
+            matcher.store_given(path, edit["season"], edit["episodes"])
+    # around those, so a title is not matched to an episode a person gave away
+    matcher.match_files(files, preserve_existing=True)
 
     # a single file whose name carries no numbering can be told them
     if (
         len(files) == 1
+        and not given.get(files[0], {}).get("episodes")
         and run.request.season is not None
         and run.request.episode is not None
     ):
@@ -795,19 +841,25 @@ def match_episodes(run: Run) -> None:
                 DecisionKind.EPISODE_MAPPING,
                 f"{len(unmapped)} file(s) could not be matched to an episode.",
                 hint="pass --season and --episode for a single file",
-                context={"files": [path.name for path in unmapped]},
+                context={"files": [labels[path] for path in unmapped]},
             )
         )
-        by_name = {path.name: path for path in unmapped}
-        for name, numbers in dict(answers or {}).items():
-            path = by_name.get(name)
-            if path is not None:
-                matcher.store_unverified_parse(
-                    path, int(numbers["season"]), int(numbers["episode"])
+        for label, numbers in dict(answers or {}).items():
+            path = by_label.get(label)
+            if path in unmapped:
+                matcher.store_given(
+                    path, int(numbers["season"]), [int(numbers["episode"])]
                 )
-        still = [path.name for path in unmapped if path not in matcher.mappings]
+        still = [labels[path] for path in unmapped if path not in matcher.mappings]
         if still:
             raise WorkflowError("No episode given for: " + ", ".join(still))
+
+    for path, edit in given.items():
+        matcher.mappings[path]["episode_title_override"] = edit.get("title")
+    # the desktop app refuses this too; a run is left to its rename to stop it
+    problem = _overlap_problem(run.matching) if run.draft else None
+    if problem:
+        raise WorkflowError(problem)
 
     media_input.series_episode_map = dict(matcher.mappings)
     media_input.series_episode_format = series_format
@@ -854,6 +906,8 @@ class _PlannedRename:
     """The choices before the request had its say."""
     names: tuple[str, ...] = ()
     """The release's new name; for a series, its folders' and episodes'."""
+    claims: tuple[EpisodeClaimRow, ...] = ()
+    """Each episode's own claims, for a series."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -942,6 +996,25 @@ def rename(run: Run) -> None:
     planned.commit()
 
 
+def _episode_claims(run: Run, choices: RenameChoices) -> list[EpisodeClaimRow]:
+    """Each episode's claims, with the request's say on them."""
+    context, given = run.context, run.request.rename_choices
+    labels = file_labels(context.media_input.file_list)
+    edits = {
+        path: dict(run.request.episode_claims.get(label) or {})
+        for path, label in labels.items()
+    }
+    if len(edits) == 1:
+        # a lone episode is the release, so what is set for one is for both
+        (own,) = edits.values()
+        for claim in PER_FILE_CLAIM_KEYS & given.keys():
+            value = getattr(choices, claim)
+            if isinstance(value, bool):
+                value = claim.upper() if value else ""
+            own.setdefault(claim, value)
+    return episode_claim_rows(context, run.settings, edits, choices.quality)
+
+
 def plan_rename(run: Run) -> _PlannedRename:
     """Work out the release's names, holding them to the plugins' rules."""
     context, settings = run.context, run.settings
@@ -967,13 +1040,15 @@ def plan_rename(run: Run) -> _PlannedRename:
             context.flat_filters, context.custom_edition_info, context.custom_cut_names
         )
         series_backend.override_tokens = tokens
+        claims = _episode_claims(run, choices)
+        by_file = {row.file: row.claims for row in claims}
         try:
             targets = build_series_rename(
                 context,
                 settings,
                 series_backend,
                 token=run.request.filename_token or episode_token(context, settings),
-                episode_claims=detected_episode_claims(context, settings),
+                episode_claims=lambda path: by_file.get(path, {}),
             )
         except SeriesRenameError as error:
             raise WorkflowError(str(error)) from error
@@ -996,6 +1071,7 @@ def plan_rename(run: Run) -> _PlannedRename:
             choices,
             detected,
             tuple(names),
+            tuple(claims),
         )
 
     def commit_as(name: str) -> Callable[[], None]:

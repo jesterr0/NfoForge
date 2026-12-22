@@ -44,6 +44,7 @@ from nfoforge.backend.jobs import (
     build_job_document,
     context_from_dict,
     copy_images,
+    decode_value,
     default_job_name,
     delete_job,
     job_summary,
@@ -69,7 +70,14 @@ from nfoforge.core.rename.choices import (
     record_reasons,
     with_choices,
 )
+from nfoforge.core.rename.series import checked_episode_claims
 from nfoforge.core.screenshots.plan import COMPARISON_DIR_NAME, SELECTED_DIR_NAME
+from nfoforge.core.series.match import (
+    checked_episode_map,
+    episodes_for_ordering,
+    file_labels,
+    find_ordering,
+)
 from nfoforge.core.workflow.answers import AnswerError, check_answer, secret_fields
 from nfoforge.core.workflow.decisions import (
     Answered,
@@ -86,6 +94,7 @@ from nfoforge.core.workflow.request import ReleaseRequest
 from nfoforge.core.workflow.review import dupes_shown, overview_decision, renames_shown
 from nfoforge.core.workflow.stages import Stage
 from nfoforge.core.workflow.steps import (
+    EpisodeMatching,
     Run,
     ScreenshotChoice,
     WorkflowError,
@@ -163,6 +172,10 @@ _FIELD_PARTS: Mapping[str, Part | None] = {
     "tvdb_id": Part.MATCH,
     "season": Part.EPISODES,
     "episode": Part.EPISODES,
+    "episode_order": Part.EPISODES,
+    "episode_format": Part.EPISODES,
+    "episode_map": Part.EPISODES,
+    "episode_claims": Part.NAMES,
     "rename": Part.NAMES,
     "filename_token": Part.NAMES,
     "token_overrides": Part.NAMES,
@@ -278,6 +291,15 @@ def _plan_from_dict(document: Mapping[str, Any] | None) -> RenamePlan | None:
     )
 
 
+def _reversed(plan: RenamePlan) -> RenamePlan:
+    """The rename that takes `plan` back."""
+    return RenamePlan.build(
+        {new: old for old, new in plan.file_targets.items()},
+        plan.final_path(plan.input_path) if plan.input_path else None,
+        {new: old for old, new in plan.directory_targets.items()},
+    )
+
+
 def _carried_out(plan: RenamePlan) -> bool:
     """Whether everything `plan` renames has its new name."""
     moves = {**plan.directory_targets, **plan.file_targets}
@@ -339,6 +361,16 @@ def _changed(request: ReleaseRequest, changes: Mapping[str, Any]) -> ReleaseRequ
     if changed.screenshot_count is not None and changed.screenshot_count < 1:
         raise ValueError("The screenshot count must be at least 1")
     with_choices(RenameChoices(), changed.rename_choices)
+    if (
+        changed.episode_format
+        and changed.episode_format not in EpisodeFormat.__members__
+    ):
+        raise ValueError(f"Not an episode format: {changed.episode_format!r}")
+    changed = replace(
+        changed,
+        episode_map=checked_episode_map(changed.episode_map),
+        episode_claims=checked_episode_claims(changed.episode_claims),
+    )
     for name in (*changed.tracker_hosts, *changed.tracker_templates):
         _tracker(name)
     return changed
@@ -528,6 +560,18 @@ class ReleaseDraft:
                 if getattr(request, name) != getattr(self.request, name)
             ]
             self.request = request
+            if any(_FIELD_PARTS[name] is Part.MATCH for name in changed) or any(
+                part is Part.MATCH and self.answers.get(key) != value
+                for key, (part, _decision, value) in checked.items()
+            ):
+                # they were about another show's episodes
+                self.request = replace(
+                    self.request,
+                    episode_order=request.episode_order
+                    if "episode_order" in changes
+                    else None,
+                    episode_map=request.episode_map if "episode_map" in changes else {},
+                )
             for name in changed:
                 part = _FIELD_PARTS[name]
                 if (
@@ -550,6 +594,21 @@ class ReleaseDraft:
                     self.request = _changed(
                         self.request,
                         {"prompt_tokens": {**self.request.prompt_tokens, **given}},
+                    )
+                    continue
+                if decision.kind is DecisionKind.EPISODE_MAPPING:
+                    # kept with what is typed in the table, to change there
+                    given = {
+                        file: {
+                            **self.request.episode_map.get(file, {}),
+                            "season": numbers["season"],
+                            "episodes": [numbers["episode"]],
+                        }
+                        for file, numbers in value.items()
+                    }
+                    self.request = _changed(
+                        self.request,
+                        {"episode_map": {**self.request.episode_map, **given}},
                     )
                     continue
                 kept = self._secrets if secret_fields(decision) else self.answers
@@ -854,14 +913,41 @@ class ReleaseDraft:
             job.error = error or job.error
             job.pending_decision = None
             self._context = None
-            if job.context:
-                self._forget_upload(job.context)
-            self._invalidate(Part.NAMES, drop_answers=False)
+            moved = bool(job.context) and self._forget_upload(job.context)
+            # the episodes are listed by their files' names
+            part = Part.EPISODES if moved and self._is_series() else Part.NAMES
+            self._invalidate(part, drop_answers=False)
             self._write()
 
-    def _forget_upload(self, document: dict[str, Any]) -> None:
+    def _is_series(self) -> bool:
+        return bool(self._parts[Part.EPISODES].details.get("series"))
+
+    def _relabel(self, now: list[Path], before: RenamePlan) -> None:
+        """What was said of each file goes on under the name it has now, as
+        `before` gives the name it had. The lock is held."""
+        old = file_labels([before.final_path(path) for path in now])
+        renamed = dict(zip(old.values(), file_labels(now).values(), strict=True))
+        self.request = replace(
+            self.request,
+            episode_map={
+                renamed.get(file, file): edit
+                for file, edit in self.request.episode_map.items()
+            },
+            episode_claims={
+                renamed.get(file, file): claims
+                for file, claims in self.request.episode_claims.items()
+            },
+        )
+
+    def _files(self) -> list[Path]:
+        """The release's files, as the job has them."""
+        media_input = self._job.context.get("media_input") or {}
+        return [Path(path) for path in media_input.get("file_list") or ()]
+
+    def _forget_upload(self, document: dict[str, Any]) -> bool:
         """Take what the failed upload made out of the saved context, since
-        the names and NFOs it was made for can change now."""
+        the names and NFOs it was made for can change now. Returns whether it
+        had renamed the files."""
         shared = document.get("shared_data") or {}
         for name in ("tracker_release_data", "template_fingerprints"):
             if name in shared:
@@ -873,8 +959,11 @@ class ReleaseDraft:
         moved = Path(str(media_input.get("input_path") or ""))
         if not self.request.path.exists() and moved.name and moved.exists():
             self.request = replace(self.request, path=moved)
-        if self._plan is not None and _carried_out(self._plan):
-            self._renamed = self._plan
+        if self._plan is None or not _carried_out(self._plan):
+            return False
+        self._renamed = self._plan
+        self._relabel(self._files(), _reversed(self._plan))
+        return True
 
     def undo_rename(self) -> None:
         """Give the files the names they had before the upload that failed."""
@@ -883,11 +972,7 @@ class ReleaseDraft:
             plan = self._renamed
             if plan is None:
                 raise DraftError("There is no rename to undo")
-            back = RenamePlan.build(
-                {new: old for old, new in plan.file_targets.items()},
-                self.request.path,
-                {new: old for old, new in plan.directory_targets.items()},
-            )
+            back = _reversed(plan)
             result = RenameExecutor.execute(back)
             if not result.success:
                 raise DraftError(result.message or "The files could not be renamed")
@@ -895,6 +980,7 @@ class ReleaseDraft:
             self.request = replace(
                 self.request, path=plan.input_path or self.request.path
             )
+            self._relabel([back.final_path(path) for path in self._files()], plan)
             self._invalidate(Part.INPUT, drop_answers=False)
             self._write()
 
@@ -962,6 +1048,27 @@ class ReleaseDraft:
                 "run": self.run_id or None,
                 "renamed": renames_shown(self._renamed),
             }
+
+    def tvdb_episodes(self) -> list[dict[str, Any]]:
+        """The episodes TVDB lists in the ordering the files are matched to,
+        to look one up in. Empty when it has none, or before they are matched."""
+        with self.lock:
+            search = self._job.context.get("media_search") or {}
+            order = self._parts[Part.EPISODES].details.get("order")
+        by_type = (decode_value(search.get("tvdb_data")) or {}).get("episodes_by_type")
+        found = episodes_for_ordering(
+            by_type or {}, find_ordering(by_type or {}, order)
+        )
+        return [
+            {
+                "season": season,
+                "episode": number,
+                "name": episode.get("name"),
+                "aired": episode.get("aired"),
+            }
+            for season, episodes in sorted(found.items())
+            for number, episode in sorted(episodes.items())
+        ]
 
     def nfo(self, tracker: str) -> dict[str, Any]:
         """The NFO `tracker` is sent. KeyError when it is not reviewed."""
@@ -1070,20 +1177,65 @@ def _episodes(draft: ReleaseDraft, run: Run) -> dict[str, Any]:
     ]
     if not _is_series(run):
         return {"series": False, "files": []}
-    match_episodes(run)
+    try:
+        match_episodes(run)
+    finally:
+        if run.matching is not None:  # also shown when some file has none
+            draft._shown = _episodes_shown(run.matching, run.request)
+    return draft._shown or {}
+
+
+def _episodes_shown(
+    matching: EpisodeMatching, request: ReleaseRequest
+) -> dict[str, Any]:
+    matcher = matching.matcher
+    shared = {
+        path for _episode, files in matcher.overlapping_claims() for path in files
+    }
+    scores = {score.type_id: score.summary() for score in matching.ranked}
+    files: list[dict[str, Any]] = []
+    for path, label in matching.labels.items():
+        mapping = matcher.mappings.get(path)
+        row: dict[str, Any] = {
+            "file": label,
+            "season": None,
+            "episodes": [],
+            "name": None,
+            "problem": "" if mapping else "unmatched",
+            "suggested": None,
+        }
+        if mapping:
+            season, episode = mapping["season"], mapping["episode"]
+            row |= {
+                "season": season,
+                "episodes": list(mapping["episode_list"]),
+                "name": mapping["episode_name"],
+            }
+            check = matcher.title_check_for(path, season, episode)
+            given = bool((request.episode_map.get(label) or {}).get("episodes"))
+            if path in shared:
+                row["problem"] = "shared"
+            elif not mapping["verified"]:
+                row["problem"] = "unlisted"
+            elif check.disagrees and not given:
+                row["problem"] = "title"
+                row["suggested"] = check.suggested_episode
+            elif mapping["assignment_method"] in ("fuzzy", "title"):
+                row["problem"] = "guessed"
+        files.append(row)
     return {
         "series": True,
-        "format": media_input.series_episode_format.name,
-        "files": [
+        "format": matcher.series_format.name,
+        "order": None if matcher.order_type_id is None else str(matcher.order_type_id),
+        "orders": [
             {
-                "file": path.name,
-                "season": episode["season"],
-                "episodes": list(episode["episode_list"]),
-                "name": episode["episode_name"],
-                "verified": episode["verified"],
+                "value": str(type_id),
+                "label": str(data.get("type_name") or f"Type {type_id}"),
+                "fit": scores.get(type_id) or f"{len(data.get('episodes') or ())} eps",
             }
-            for path, episode in (media_input.series_episode_map or {}).items()
+            for type_id, data in matcher.episodes_by_type.items()
         ],
+        "files": files,
     }
 
 
@@ -1103,6 +1255,7 @@ def _names(draft: ReleaseDraft, run: Run) -> dict[str, Any]:
     planned = run.renaming
     if planned is None:
         raise WorkflowError("No name was worked out")
+    labels = file_labels(context.media_input.file_list)
     return {
         "enabled": True,
         "names": list(planned.names),
@@ -1110,6 +1263,10 @@ def _names(draft: ReleaseDraft, run: Run) -> dict[str, Any]:
         "choices": choices_to_dict(planned.choices),
         "detected": choices_to_dict(planned.detected),
         "given": sorted(run.request.rename_choices),
+        "episodes": [
+            {"file": labels[row.file], "detected": row.detected, "claims": row.claims}
+            for row in planned.claims
+        ],
         # the profile's group tag goes before the file name's
         "from_profile": ["release_group"] if run.settings.general.release_group else [],
     }

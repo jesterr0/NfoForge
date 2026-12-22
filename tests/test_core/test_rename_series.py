@@ -14,10 +14,11 @@ from nfoforge.core.rename.series import (
     NoEpisodeNamesError,
     SeriesNotMappedError,
     build_series_rename,
+    checked_episode_claims,
     commit_series_rename,
     detect_episode_claims,
     detect_series_choices,
-    detected_episode_claims,
+    episode_claim_rows,
 )
 from nfoforge.enums.media_type import MediaType
 from nfoforge.enums.rename import QualitySelection
@@ -117,11 +118,39 @@ def test_each_episode_keeps_its_own_claims(config: ConfigManager) -> None:
     plain = Path("Show.S01E02.1080p.WEB-DL-GRP.mkv")
     context = _context({repack: (1, 1), plain: (1, 2)})
 
-    claims = detected_episode_claims(context, config.settings)
+    rows = episode_claim_rows(context, config.settings, {}, None)
+    claims = {row.file: row.claims for row in rows}
 
-    assert claims(repack).get("re_release") == "REPACK"
-    assert "re_release" not in claims(plain)
-    assert claims(Path("unmapped.mkv")) == {}
+    assert claims[repack].get("re_release") == "REPACK"
+    assert "re_release" not in claims[plain]
+
+
+def test_an_episodes_claims_can_be_set_and_taken_off(config: ConfigManager) -> None:
+    repack = Path("Show.S01E01.REPACK.1080p.AMZN.WEB-DL-GRP.mkv")
+    plain = Path("Show.S01E02.1080p.AMZN.WEB-DL-GRP.mkv")
+    context = _context({repack: (1, 1), plain: (1, 2)})
+    edits = {repack: {"re_release": ""}, plain: {"edition": "Extended"}}
+
+    first, second = episode_claim_rows(
+        context, config.settings, edits, QualitySelection.WEB_DL
+    )
+    assert first.detected["re_release"] == "REPACK"
+    assert first.claims["re_release"] == ""
+    assert second.claims["edition"] == "Extended"
+    assert second.claims["streaming_service"] == "AMZN"
+
+    # a disc release has no streaming service, whatever the names say
+    rows = episode_claim_rows(context, config.settings, {}, QualitySelection.BLURAY)
+    assert [row.claims["streaming_service"] for row in rows] == ["", ""]
+
+
+@pytest.mark.parametrize(
+    "claims",
+    [{"colour": "red"}, {"remux": "yes"}, {"re_release": "NOPE"}, {"edition": 1}, "x"],
+)
+def test_claims_that_do_not_fit_are_refused(claims: Any) -> None:
+    with pytest.raises(ValueError):
+        checked_episode_claims({"a.mkv": claims})
 
 
 # --------------------------------------------------------------------------

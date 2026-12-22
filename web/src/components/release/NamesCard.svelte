@@ -7,6 +7,7 @@
   import { selectClass } from '$lib/form'
   import type { Release } from '$lib/release.svelte'
   import RenameList from '../RenameList.svelte'
+  import EpisodeClaims from './EpisodeClaims.svelte'
   import PartCard from './PartCard.svelte'
   import PartProblem from './PartProblem.svelte'
 
@@ -21,6 +22,8 @@
   const quality = $derived(offered?.quality.find((q) => q.value === release.choice('quality')))
   const reRelease = $derived(String(release.choice('re_release') ?? ''))
   const renames = $derived(names.renames ?? [])
+  // a lone episode is the release, so there is only one set of values
+  const pack = $derived((names.episodes?.length ?? 0) > 1)
 
   const summary = $derived(
     names.enabled === false
@@ -38,7 +41,7 @@
     const found = names.detected?.[key]
     if (found === undefined || found === '' || found === false) return ''
     if (names.from_profile?.includes(key)) return 'from the profile'
-    return disc ? 'from the disc' : 'from the file name'
+    return disc ? 'from the disc' : pack ? 'from every file name' : 'from the file name'
   }
   const set = (key: Key, value: string | boolean) => release.choose({ [key]: value })
 
@@ -104,6 +107,12 @@
     {/if}
 
     {#if offered}
+      {#if pack}
+        <p class="text-sm text-muted-foreground">
+          These are the whole pack's, for its folder and title. Only the source and the release group also go in each
+          episode's name; the rest is set per episode below.
+        </p>
+      {/if}
       <div class="grid gap-x-4 gap-y-2 sm:grid-cols-2 lg:grid-cols-3">
         <div>
           <label for="names-quality" class="mb-1 block text-sm font-medium">Source</label>
@@ -204,6 +213,7 @@
           {/each}
         </div>
       {/if}
+      {#if pack}<EpisodeClaims {release} />{/if}
     {/if}
   {/if}
 </PartCard>

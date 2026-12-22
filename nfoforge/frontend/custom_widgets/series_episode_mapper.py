@@ -913,10 +913,6 @@ class SeriesEpisodeMapper(QWidget):
         self._refresh_episodes_display()
         self.mapping_changed.emit()
 
-    def _store_mapping(self, *args: Any, **kwargs: Any) -> EpisodeMapping:
-        """See `EpisodeMatcher.store_mapping`."""
-        return self.matcher.store_mapping(*args, **kwargs)
-
     def _title_check_for(
         self, file_path: Path, season: int, episode: int
     ) -> TitleCheck:
@@ -1471,41 +1467,8 @@ class SeriesEpisodeMapper(QWidget):
             except ValueError:
                 return
 
-            episode = episodes[0]
-            episode_end = episodes[-1] if len(episodes) > 1 else None
-
-            season_episodes = self.available_episodes.get(season, {})
-            # A span is only confirmed when TVDB lists every episode in it.
-            has_tvdb_match = bool(season_episodes) and all(
-                number in season_episodes for number in episodes
-            )
-            episode_data = season_episodes.get(episode)
-            if episode_data is None:
-                # TVDB has no data for this season/episode (or no episode
-                # data at all for the series): still store what the user
-                # typed, using a minimal synthesized payload, instead of
-                # clearing the row. Otherwise the user has no way to map this
-                # file at all, and the wizard has no Back button to escape
-                # the resulting dead end.
-                episode_data = {
-                    "season": season,
-                    "episode": episode,
-                    "name": None,
-                    "aired": None,
-                }
-
-            stored = self._store_mapping(
-                file_path,
-                season,
-                episode,
-                episode_data,
-                1.0,
-                "manual",
-                episode_end=episode_end,
-                episode_list=episodes,
-                episode_order_type_id=self.episode_order_combo.currentData(),
-                verified=has_tvdb_match,
-                episode_title_override=title_override,
+            stored = self._sync_matcher().store_given(
+                file_path, season, episodes, title_override
             )
             self._update_file_row_assignment(row, stored, rewrite_inputs=False)
 
@@ -1681,26 +1644,8 @@ class SeriesEpisodeMapper(QWidget):
         ]
 
     def overlapping_claims(self) -> list[tuple[tuple[Any, Any], list[Path]]]:
-        """Episodes claimed by more than one file.
-
-        Each entry pairs a ``(season, episode)`` with every file claiming it,
-        so the caller can name them. A file spanning several episodes claims
-        each one, which is how "S01E01-E02" and a separate "S01E02" are
-        caught despite their start numbers differing.
-        """
-        claimants: dict[tuple[Any, Any], list[Path]] = {}
-        for file_path, mapping in self.file_episode_mappings.items():
-            claimed = claimed_season_episodes(mapping)
-            if not claimed:
-                claimed = [(mapping.get("season"), mapping.get("episode"))]
-            for target in claimed:
-                claimants.setdefault(target, []).append(file_path)
-
-        return [
-            (target, sorted(files))
-            for target, files in claimants.items()
-            if len(files) > 1
-        ]
+        """See `EpisodeMatcher.overlapping_claims`."""
+        return self.matcher.overlapping_claims()
 
     def has_tvdb_episode_data(self) -> bool:
         """Whether TVDB returned any episode data for the current series."""

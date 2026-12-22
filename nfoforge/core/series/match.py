@@ -7,7 +7,7 @@ file lands on the same episode either way.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from pathlib import Path
@@ -23,6 +23,7 @@ from nfoforge.backend.utils.episode_matching import (
     TitleCheck,
     check_title_against_episode,
     claimed_season_episodes,
+    parse_episode_spec,
     rank_title_candidates,
 )
 from nfoforge.enums.series import EpisodeFormat
@@ -237,6 +238,77 @@ def episodes_for_ordering(
     return available
 
 
+def find_ordering(episodes_by_type: Mapping[Any, Any], wanted: Any) -> Any | None:
+    """The key of the ordering `wanted` names, or None. Compared as text: a
+    page, or a saved job, has the id as a string."""
+    if wanted is None:
+        return None
+    return next((key for key in episodes_by_type if str(key) == str(wanted)), None)
+
+
+def ordering_format(type_data: Mapping[str, Any]) -> EpisodeFormat:
+    """How a release numbered in this TVDB ordering is named."""
+    order = f"{type_data.get('type', '')} {type_data.get('type_name', '')}".lower()
+    if "absolute" in order:
+        return EpisodeFormat.ANIME_ABSOLUTE
+    if "dvd" in order:
+        return EpisodeFormat.DVD
+    return EpisodeFormat.STANDARD
+
+
+def file_labels(files: Sequence[Path]) -> dict[Path, str]:
+    """What each file is called where they are told apart: its name, with as
+    many of its folders as it takes when two share one ("Season 1/ep01.mkv")."""
+    labels: dict[Path, str] = {}
+    depth, left = 1, list(dict.fromkeys(files))
+    while left:
+        named = {path: "/".join(path.parts[-depth:]) for path in left}
+        texts = list(named.values())
+        left = []
+        for path, text in named.items():
+            if texts.count(text) == 1 or depth >= len(path.parts):
+                labels[path] = text
+            else:
+                left.append(path)
+        depth += 1
+    return {path: labels[path] for path in files}
+
+
+def checked_episode_map(given: Mapping[str, Any]) -> dict[str, dict[str, Any]]:
+    """What a person said about each file, by its label, in the form it is kept.
+
+    `season` and `episodes` go together; `episodes` is a list of numbers, or
+    text as it is typed ("1-2,5"). `title` replaces the episode's own. A file
+    nothing is said about is left out. Raises ValueError for what does not fit.
+    """
+    checked: dict[str, dict[str, Any]] = {}
+    for file, edit in given.items():
+        if not isinstance(edit, Mapping) or set(edit) - {"season", "episodes", "title"}:
+            raise ValueError(f"{file}: takes a season, episodes and a title")
+        season, episodes = edit.get("season"), edit.get("episodes")
+        entry: dict[str, Any] = {}
+        if isinstance(episodes, str):
+            episodes = parse_episode_spec(episodes)
+            if episodes is None:
+                raise ValueError(f"{file}: give its episodes as 1, 1-2 or 1,3")
+        if season is not None or episodes:
+            if season is None or not episodes:
+                raise ValueError(f"{file}: give both a season and an episode")
+            if not isinstance(episodes, list) or not all(
+                type(number) is int and number >= 0 for number in (season, *episodes)
+            ):
+                raise ValueError(f"{file}: a season and episodes are whole numbers")
+            entry = {"season": season, "episodes": sorted(set(episodes))}
+        title = edit.get("title")
+        if title is not None and not isinstance(title, str):
+            raise ValueError(f"{file}: a title is text")
+        if title and title.strip():
+            entry["title"] = title.strip()
+        if entry:
+            checked[str(file)] = entry
+    return checked
+
+
 def _normalize_text(text: str) -> str:
     """Normalize text for fuzzy matching"""
     # remove common video terms and normalize
@@ -401,6 +473,42 @@ class EpisodeMatcher:
             verified=False,
         )
 
+    def store_given(
+        self,
+        file_path: Path,
+        season: int,
+        episodes: Sequence[int],
+        title_override: str | None = None,
+    ) -> EpisodeMapping:
+        """Store what a person says a file is.
+
+        Kept also when the ordering does not list it, or there is no episode
+        data at all: without that such a file could not be placed. It counts
+        as verified only when every episode of a span is listed.
+        """
+        listed = self.available_episodes.get(season, {})
+        episode_data = listed.get(episodes[0])
+        if episode_data is None:
+            episode_data = {
+                "season": season,
+                "episode": episodes[0],
+                "name": None,
+                "aired": None,
+            }
+        return self.store_mapping(
+            file_path,
+            season,
+            episodes[0],
+            episode_data,
+            1.0,
+            "manual",
+            episode_end=episodes[-1] if len(episodes) > 1 else None,
+            episode_list=episodes,
+            episode_order_type_id=self.order_type_id,
+            verified=bool(listed) and all(number in listed for number in episodes),
+            episode_title_override=title_override,
+        )
+
     # -- evidence --------------------------------------------------------
     def title_check_for(self, file_path: Path, season: int, episode: int) -> TitleCheck:
         """Ask a filename's own episode title whether it agrees with the
@@ -440,6 +548,27 @@ class EpisodeMatcher:
             if (season, episode) in claimed_season_episodes(mapping):
                 return True
         return False
+
+    def overlapping_claims(self) -> list[tuple[tuple[Any, Any], list[Path]]]:
+        """Episodes claimed by more than one file.
+
+        Each entry pairs a ``(season, episode)`` with every file claiming it,
+        so the caller can name them. A file spanning several episodes claims
+        each one, which is how "S01E01-E02" and a separate "S01E02" are
+        caught despite their start numbers differing.
+        """
+        claimants: dict[tuple[Any, Any], list[Path]] = {}
+        for file_path, mapping in self.mappings.items():
+            claimed = claimed_season_episodes(mapping)
+            if not claimed:
+                claimed = [(mapping.get("season"), mapping.get("episode"))]
+            for target in claimed:
+                claimants.setdefault(target, []).append(file_path)
+        return [
+            (target, sorted(files))
+            for target, files in claimants.items()
+            if len(files) > 1
+        ]
 
     def episode_title_candidates(
         self, filename: str, parsed_data: EpisodeData | None

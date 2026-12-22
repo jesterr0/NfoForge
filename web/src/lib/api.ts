@@ -238,6 +238,31 @@ export type DraftReviewed = DraftTracker & {
   outdated: boolean
 }
 
+/** One file of a series, as it was matched. */
+export type DraftEpisode = {
+  /** Its name, with its folder when two share one. */
+  file: string
+  season: number | null
+  episodes: number[]
+  name: string | null
+  /** unmatched: no episode; shared: another file has it too; unlisted: TVDB does not list it; title: the file name has
+   * another episode's title; guessed: matched by its title alone. */
+  problem: '' | 'unmatched' | 'shared' | 'unlisted' | 'title' | 'guessed'
+  /** The episode whose title the file name has. */
+  suggested: number | null
+}
+
+/** What a person said a file is. `episodes` can be text as it is typed ("1-2,5"). */
+export type EpisodeEdit = { season?: number; episodes?: number[] | string; title?: string }
+
+/** What one episode can have of its own, "" for none. */
+export type EpisodeClaim =
+  'edition' | 'frame_size' | 'localization' | 're_release' | 'streaming_service' | 'remux' | 'hybrid'
+export type EpisodeClaims = Partial<Record<EpisodeClaim, string>>
+
+/** An episode TVDB lists. */
+export type TvdbEpisode = { season: number; episode: number; name: string | null; aired: string | null }
+
 // What each part of a draft shows. Empty until it is first worked out, and kept while it is worked out again.
 export type PartDetails = {
   input: { path: string; files: string[]; disc: string | null; comparison: string | null }
@@ -256,7 +281,12 @@ export type PartDetails = {
   }
   episodes: {
     series: boolean
-    files: { file: string; season: number; episodes: number[]; name: string | null; verified: boolean }[]
+    /** How the episodes are named, an `episode_formats` value. */
+    format: string
+    /** The TVDB ordering the files are matched to; null when TVDB lists no episodes. */
+    order: string | null
+    orders: { value: string; label: string; fit: string }[]
+    files: DraftEpisode[]
   }
   names: {
     enabled: boolean
@@ -266,6 +296,8 @@ export type PartDetails = {
     detected: RenameChoices
     given: (keyof RenameChoices)[]
     from_profile: (keyof RenameChoices)[]
+    /** A series' files with what each one's own name claims, and what it is renamed with. */
+    episodes: { file: string; detected: EpisodeClaims; claims: EpisodeClaims }[]
   }
   trackers: { checked: boolean; trackers: DraftTracker[] }
   notes: { release_notes: string; prompt_tokens: Record<string, string> }
@@ -300,6 +332,11 @@ export type DraftRequest = {
   tmdb_id: string | null
   imdb_id: string | null
   tvdb_id: string | null
+  episode_order: string | null
+  episode_format: string | null
+  /** By file, as the episodes part lists it. */
+  episode_map: Record<string, EpisodeEdit>
+  episode_claims: Record<string, EpisodeClaims>
   rename: boolean | null
   rename_choices: Partial<RenameChoices>
   skip_dupe_check: boolean
@@ -356,6 +393,7 @@ export type ReleaseOptions = {
     repack_reason: string[]
     proper_reason: string[]
   }
+  episode_formats: { value: string; label: string }[]
   image_hosts: string[]
   templates: string[]
   /** The torrent clients an upload is added to. */
@@ -568,6 +606,7 @@ export const api = {
   redoDraft: (profile: string, id: string, part: PartName) =>
     request<DraftView>('POST', `${draftBase(profile, id)}/parts/${part}/redo`),
   undoRename: (profile: string, id: string) => request<DraftView>('POST', `${draftBase(profile, id)}/undo-rename`),
+  draftEpisodes: (profile: string, id: string) => request<TvdbEpisode[]>('GET', `${draftBase(profile, id)}/episodes`),
   draftNfo: (profile: string, id: string, tracker: string) =>
     request<DraftNfo>('GET', `${draftBase(profile, id)}/nfo/${tracker}`),
   editDraftNfo: (profile: string, id: string, tracker: string, nfo: string | null) =>

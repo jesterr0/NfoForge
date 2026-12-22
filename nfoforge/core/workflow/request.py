@@ -38,6 +38,22 @@ class ReleaseRequest:
     episode: int | None = None
     """Numbering for a release whose filenames do not carry it."""
 
+    episode_order: str | None = None
+    """Which of TVDB's orderings (aired, DVD, absolute) the files are numbered
+    in, by its id, instead of the one that fits them best."""
+
+    episode_format: str | None = None
+    """How episodes are named, by `EpisodeFormat` name, instead of following
+    the ordering."""
+
+    episode_map: dict[str, dict[str, Any]] = field(default_factory=dict)
+    """Which episodes a file holds, over what it was matched to: its `season`,
+    `episodes` and `title`, by its label (`core.series.match.file_labels`)."""
+
+    episode_claims: dict[str, dict[str, str]] = field(default_factory=dict)
+    """One episode's edition, repack and so on, by its file's label, over what
+    its name says. "" is a decision: it has none."""
+
     playlist: str | None = None
     """Which playlist (Blu-ray) or title set (DVD) of a disc is the release,
     for a disc with more than one main candidate."""

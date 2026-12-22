@@ -94,6 +94,17 @@ def show(request: Request, name: str, draft: str) -> dict[str, Any]:
     return _show(request, _draft(request, name, draft))
 
 
+class EpisodeEdit(BaseModel):
+    """What one file is: a season with its episodes, a title, or both."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    season: int | None = None
+    episodes: str | list[int] | None = None
+    """Numbers, or text as it is typed: "1-2,5"."""
+    title: str | None = None
+
+
 class DraftChanges(BaseModel):
     """What to change. A field left out stays; null puts it back to what the
     profile, or the files, say."""
@@ -109,6 +120,11 @@ class DraftChanges(BaseModel):
     tvdb_id: str | None = None
     season: int | None = None
     episode: int | None = None
+    episode_order: str | None = None
+    episode_format: str | None = None
+    episode_map: dict[str, EpisodeEdit] | None = None
+    """By the file's label, as the episodes part lists it."""
+    episode_claims: dict[str, dict[str, str]] | None = None
     rename: bool | None = None
     filename_token: str | None = None
     token_overrides: dict[str, str] | None = None
@@ -178,6 +194,12 @@ def undo_rename(request: Request, name: str, draft: str) -> dict[str, Any]:
         found.undo_rename()
     _drafts(request).wake()
     return _show(request, found)
+
+
+@router.get("/{draft}/episodes")
+def episodes(request: Request, name: str, draft: str) -> list[dict[str, Any]]:
+    """Every episode TVDB lists in the ordering the files are matched to."""
+    return _draft(request, name, draft).tvdb_episodes()
 
 
 @router.get("/{draft}/nfo/{tracker}")

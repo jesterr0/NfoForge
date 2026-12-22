@@ -6,7 +6,16 @@
   import type { Release } from '$lib/release.svelte'
   import QuestionForm from '../QuestionForm.svelte'
 
-  let { release, part }: { release: Release; part: PartName } = $props()
+  let {
+    release,
+    part,
+    asks = true,
+  }: {
+    release: Release
+    part: PartName
+    /** Show its question here; a card that has a place of its own for the answer does not. */
+    asks?: boolean
+  } = $props()
 
   const at = $derived(release.parts[part])
 </script>
@@ -21,7 +30,7 @@
     {/if}
   </div>
 {/if}
-{#if at.question}
+{#if at.question && asks}
   {#key at.question.id}
     <QuestionForm question={at.question} hints={false} onanswer={(value) => release.answer(at.question!.id, value)} />
   {/key}
