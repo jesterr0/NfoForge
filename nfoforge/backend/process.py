@@ -889,6 +889,9 @@ class ProcessBackEnd:
 
         total_attempts = 0
         manual_retries = 0
+        # Once any attempt may have reached the tracker, a later one that
+        # provably did not cannot make the release safe to upload again.
+        may_have_landed = False
 
         while True:
 
@@ -949,6 +952,9 @@ class ProcessBackEnd:
             except Exception as error:
                 retryable = self._is_automatic_upload_retryable(error)
                 safe_message = scrub_secrets(str(error))
+                may_have_landed = may_have_landed or bool(
+                    getattr(error, "server_accepted", False)
+                )
                 failure = UploadFailure(
                     tracker=tracker,
                     phase=self._upload_error_phase(error),
@@ -956,7 +962,7 @@ class ProcessBackEnd:
                     attempt=total_attempts,
                     automatic_attempts=RETRY_ATTEMPTS,
                     retryable=retryable,
-                    server_accepted=bool(getattr(error, "server_accepted", False)),
+                    server_accepted=may_have_landed,
                     torrent_path=torrent_path,
                 )
                 queued_status_update(str(tracker), "⚠️ Failed - awaiting action")

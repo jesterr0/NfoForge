@@ -105,7 +105,10 @@ from nfoforge.core.screenshots.review import (
     write_review_page,
 )
 from nfoforge.core.series.match import EpisodeMatcher, parsed_file_summary
-from nfoforge.core.trackers.image_hosts import default_image_hosts
+from nfoforge.core.trackers.image_hosts import (
+    available_image_hosts,
+    default_image_hosts,
+)
 from nfoforge.core.trackers.validate import (
     disc_unsupported_trackers,
     missing_nfo_templates,
@@ -125,6 +128,7 @@ from nfoforge.core.workflow.decisions import (
 )
 from nfoforge.core.workflow.events import EventSink, LogLevel, LogLine, ProgressEvent
 from nfoforge.core.workflow.request import ReleaseRequest
+from nfoforge.core.workflow.retry import LiveQuestions
 from nfoforge.core.workflow.stages import Stage
 from nfoforge.core.workflow.upload import check_dupes, dupe_decision, run_tracker_data
 from nfoforge.enums.automation import AutomationMode
@@ -132,7 +136,7 @@ from nfoforge.enums.media_type import MediaType
 from nfoforge.enums.series import EpisodeFormat
 from nfoforge.enums.tracker_selection import TrackerSelection
 from nfoforge.enums.upload_process import RunPhase
-from nfoforge.exceptions import PluginError
+from nfoforge.exceptions import PluginError, ProcessCancelled
 from nfoforge.packages.custom_types import ComparisonPair
 from nfoforge.payloads.series import (
     build_series_release_info,
@@ -1262,17 +1266,44 @@ def upload(run: Run) -> None:
     def record(tracker: TrackerSelection, outcome: TrackerRunOutcome) -> None:
         run.outcomes[tracker] = outcome
 
-    backend.process_trackers(
-        process_dict=tracker_data,
-        queued_status_update=lambda tracker, status: run.log(f"{tracker}: {status}"),
-        queued_text_update=lambda text: run.log_html(text),
-        queued_text_update_replace_last_line=lambda text: run.progress(_plain(text)),
-        progress_bar_cb=lambda percent: run.progress("Processing", percent=percent),
-        caught_error=_ErrorSignal(run),
-        context=context,
-        run_outcome_cb=record,
-        phase=RunPhase.FULL,
+    # Only a run somebody is following asks about a failure as it happens. Any
+    # other fails the tracker, or the run, once the automatic retries are spent.
+    live = (
+        LiveQuestions(
+            run.decide,
+            lambda: sorted(
+                available_image_hosts(run.settings, run.config.plugin_manager), key=str
+            ),
+        )
+        if request.mode is AutomationMode.INTERACTIVE
+        else None
     )
+    backend.prompt_2fa = live.two_factor if live else None
+    try:
+        backend.process_trackers(
+            process_dict=tracker_data,
+            queued_status_update=lambda tracker, status: run.log(
+                f"{tracker}: {status}"
+            ),
+            queued_text_update=lambda text: run.log_html(text),
+            queued_text_update_replace_last_line=lambda text: run.progress(
+                _plain(text)
+            ),
+            progress_bar_cb=lambda percent: run.progress("Processing", percent=percent),
+            caught_error=_ErrorSignal(run),
+            context=context,
+            upload_retry_cb=live.upload_retry if live else None,
+            image_retry_cb=live.image_retry if live else None,
+            run_outcome_cb=record,
+            phase=RunPhase.FULL,
+        )
+    except ProcessCancelled as error:
+        reason = live.stopped_at if live else ""
+        raise WorkflowError(
+            f"Stopped when asked, after {reason}"
+            if reason
+            else "The upload was stopped"
+        ) from error
     run.uploaded = True
 
 

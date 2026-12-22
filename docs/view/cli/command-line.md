@@ -243,6 +243,20 @@ Each question takes one form of answer, which `jobs show` names. An answer that 
 | a value per row | a JSON object of row to answer | `--answer 'episode_mapping={"a.mkv":"S01E02"}'` |
 | screenshots | numbers, ranges, or `auto` | `--answer screenshot_pick=1,4,7` |
 
+### When an upload fails
+
+An interactive run also asks when something goes wrong during the upload, once its automatic retries are spent:
+
+| Question | When | Answers |
+| --- | --- | --- |
+| `upload_retry` | A tracker's upload failed, or its torrent could not be added to your client | try again, skip this tracker, or stop |
+| `image_retry` | Screenshots did not reach their image host | send the missing ones again, wait longer for the host, send them all to another host, or stop |
+| `two_factor` | PassThePopcorn wants a two-factor code: no TOTP secret is set, or its code was refused | the code, or nothing to give up |
+
+When the tracker may already have the release, the question says so and skipping is selected instead of trying again. Stopping saves the run as a failed job that `jobs resume` carries on, unless a tracker has, or may have, the release: it is then archived.
+
+These are asked only while you are there. Safe and unattended runs skip the tracker (or fail the run, for screenshots) as they always have, and `--answer` does not apply to these questions.
+
 ## Jobs
 
 A safe-mode run that stops is kept as a job, with everything done so far:
@@ -294,7 +308,7 @@ nfoforge serve [--host ADDRESS] [--port PORT] [--allow-host NAME] [--allow-origi
 
 Serves NfoForge's web UI, on `http://127.0.0.1:8766` unless told otherwise (`--host 0.0.0.0` serves it on every address). The web UI is new, and will replace the desktop app over time. It has four pages, with a picker for the profile when there are several:
 
-- **Upload** starts an upload as `nfoforge upload` does: pick the release from the server's folders (or paste its path), a preset, the trackers, and any of the options under **More options**. **Check the TMDB match** shows what TMDB finds for the release; choosing one uses it (`--tmdb-id`). When a plugin reads the release, its options (`--plugin-opt`) are offered too, and an input plugin that only works in the desktop app is named before anything starts. The run's stages, progress and log show as it goes, and its questions (which search result, a rename, the screenshots to use, dupes) are asked on the page; the screenshot pick shows the screenshots themselves. **Stop and save the job** at a question saves it.
+- **Upload** starts an upload as `nfoforge upload` does: pick the release from the server's folders (or paste its path), a preset, the trackers, and any of the options under **More options**. **Check the TMDB match** shows what TMDB finds for the release; choosing one uses it (`--tmdb-id`). When a plugin reads the release, its options (`--plugin-opt`) are offered too, and an input plugin that only works in the desktop app is named before anything starts. The run's stages, progress and log show as it goes, and its questions (which search result, a rename, the screenshots to use, dupes) are asked on the page; the screenshot pick shows the screenshots themselves. **Stop and save the job** at a question saves it. An upload or image host that fails [is asked about](#when-an-upload-fails) here too.
 - **Releases** lists the run going on and the saved jobs, to filter by state or find by name. Opening one that has a question answers it and carries it on (`jobs answer`, `jobs resume`).
 - **Presets** lists each preset and the settings it gives.
 - **Settings** edits the profile, a section at a time (or find a setting by name). It also holds the profile's check and where its files are (`config check`, `config path`), whether each tracker is set up, the plugins that loaded or why one did not, and the page's login.

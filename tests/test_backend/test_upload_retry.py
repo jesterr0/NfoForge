@@ -10,6 +10,7 @@ import nfoforge.backend.process as process_module
 from nfoforge.backend.process import ProcessBackEnd
 from nfoforge.backend.upload_retry import (
     RETRY_ATTEMPTS,
+    TrackerRunOutcome,
     UploadFailurePhase,
     UploadRetryAction,
 )
@@ -100,6 +101,31 @@ def test_permanent_failure_can_be_skipped(
     assert failure.phase is UploadFailurePhase.UPLOAD
     assert failure.attempt == 1
     assert upload.call_count == 1
+
+
+def test_a_later_clean_failure_does_not_make_a_landed_upload_safe(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """The first attempt may be on the tracker, whatever the second one did."""
+    monkeypatch.setattr(process_module, "ensure_tracker_health", lambda **_kwargs: None)
+    upload = MagicMock(
+        side_effect=[
+            TrackerError("read timed out", retryable=True, server_accepted=True),
+            TrackerError("invalid API key", retryable=False),
+        ]
+    )
+    callback = MagicMock(side_effect=[UploadRetryAction.RETRY, UploadRetryAction.SKIP])
+    outcomes: list[TrackerRunOutcome] = []
+
+    _backend()._upload_tracker_with_retry(
+        upload_request=upload,
+        upload_retry_cb=callback,
+        record_outcome=outcomes.append,
+        **_kwargs(tmp_path),
+    )
+
+    assert callback.call_args.args[0].server_accepted
+    assert outcomes == [TrackerRunOutcome.MAY_HAVE_UPLOADED]
 
 
 def test_upload_failure_message_has_credentials_scrubbed(

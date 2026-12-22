@@ -731,14 +731,14 @@ class PTPUploader:
                     if result == "Ok":
                         token = response_json.get("AntiCsrfToken")
                     elif result == "TfaRequired":
-                        if not self.totp:
+                        if not self.totp and self.prompt_2fa is None:
                             raise TrackerError(
                                 "Missing TOTP and you have TFA enabled, cannot continue"
                             )
                         tried_totp = False
                         for attempt in range(self._MAX_2FA_ATTEMPTS):
                             tofa_response, tried_totp = self._handle_2fa(
-                                data, self.totp, tried_totp
+                                data, self.totp or "", tried_totp
                             )
                             response_json: dict[str, Any] = {}
                             if tofa_response.status_code == 200:

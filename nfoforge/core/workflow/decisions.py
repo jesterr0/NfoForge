@@ -11,7 +11,8 @@ a `DecisionPolicy`, which is where the interfaces differ:
 - `UnattendedPolicy` fails the run, naming how to answer it in advance.
 
 All three take answers given beforehand (the request's IDs, answers supplied on
-resume), keyed by `Decision.id`, and use them before doing anything else. No
+resume), keyed by `Decision.id`, and use them before doing anything else, except
+for `LIVE_KINDS`, which only a person there at the time can answer. No
 policy guesses: a run that nobody answered stops rather than picking for
 itself.
 
@@ -63,8 +64,11 @@ class DecisionKind(StrEnum):
     """A tracker could not be asked whether it has this release."""
     TORRENT_OVERWRITE = "torrent_overwrite"
     UPLOAD_RETRY = "upload_retry"
+    """An upload (or adding it to the torrent client) failed; what now?"""
     IMAGE_RETRY = "image_retry"
+    """Screenshots did not reach their image host; what now?"""
     TWO_FACTOR = "two_factor"
+    """A tracker's login wants a two-factor code."""
     PLUGIN = "plugin"
     """A plugin's own question. Its subject is `<plugin id>:<name>[:<item>]`
     and it always names its shape."""
@@ -105,8 +109,18 @@ _DEFAULT_SHAPES: Final = {
     DecisionKind.DUPES_FOUND: DecisionShape.CONFIRM,
     DecisionKind.DUPE_CHECK_FAILED: DecisionShape.CONFIRM,
     DecisionKind.TORRENT_OVERWRITE: DecisionShape.CONFIRM,
+    DecisionKind.UPLOAD_RETRY: DecisionShape.CHOICE,
+    DecisionKind.IMAGE_RETRY: DecisionShape.CHOICE,
+    DecisionKind.TWO_FACTOR: DecisionShape.FIELDS,
 }
 """Each built-in kind's shape. Any other kind is free `TEXT`."""
+
+LIVE_KINDS: Final = frozenset(
+    {DecisionKind.UPLOAD_RETRY, DecisionKind.IMAGE_RETRY, DecisionKind.TWO_FACTOR}
+)
+"""Questions about something that just happened, raised only while a person
+follows the run. An answer settles that one time: it is never taken from
+answers given in advance, nor kept for a resumed run."""
 
 
 def plugin_subject(plugin_id: str, name: str, item: str | None = None) -> str:
@@ -235,7 +249,7 @@ DECLINED: Final = _Declined()
 
 
 def _preset(answers: Mapping[str, Any], decision: Decision) -> Answered | None:
-    if decision.id in answers:
+    if decision.kind not in LIVE_KINDS and decision.id in answers:
         return Answered(answers[decision.id])
     return None
 

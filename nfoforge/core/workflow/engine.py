@@ -43,6 +43,7 @@ from nfoforge.backend.utils.media_info_utils import clear_restored_mediainfo
 from nfoforge.context.factory import create_processing_context
 from nfoforge.core.workflow.answers import secret_fields
 from nfoforge.core.workflow.decisions import (
+    LIVE_KINDS,
     Answered,
     Decision,
     DecisionPolicy,
@@ -99,7 +100,7 @@ class _RecordingPolicy:
 
     def resolve(self, decision: Decision, /) -> Resolution:
         resolution = self._inner.resolve(decision)
-        if secret_fields(decision):
+        if decision.kind in LIVE_KINDS or secret_fields(decision):
             # never written into the job, even when given in advance; a
             # resumed run asks again
             self._answers.pop(decision.id, None)
