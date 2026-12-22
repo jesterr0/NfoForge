@@ -141,6 +141,30 @@ plugin = PluginDefinition(
 
 It is called once per run with an `InputPrepareRequest`, and fills `request.context.media_input` as the page would: `input_path`, `file_list`, `working_dir`, and where the page sets them, `comparison_pair`, `series_episode_map` and its own `context.shared_data.dynamic_data`. Files it leaves out of `file_list_mediainfo` are read for it afterwards. `request.path` is the path the run was given, and `request.plugin_options` holds the user's `--plugin-opt KEY=VALUE` settings (and a preset's `plugin_options`).
 
+#### Input options
+
+List the `plugin_options` the preparer reads in `input_options`, and the web UI's Upload page offers a field for each:
+
+```python
+from nfoforge.plugins.api import PluginDefinition, PluginOption, PluginOptionKind
+
+plugin = PluginDefinition(
+    display_name="My Plugin",
+    version="1.0.0",
+    input_preparer="my_plugin.headless:prepare_input",
+    input_options=(
+        PluginOption(
+            "encodes_dir", "Encodes folder", PluginOptionKind.FOLDER, "Where the encodes are."
+        ),
+        PluginOption("recursive", "Search subfolders too", PluginOptionKind.FLAG),
+    ),
+)
+```
+
+The kinds are `TEXT`, `FILE` and `FOLDER` (picked on the server), and `FLAG`, which is given as `yes` or not at all. Every option is optional and arrives as text, as `--plugin-opt` gives it; ask for what the preparer cannot do without. `input_options` was added after NfoForge 2.0.1 without a new API version: an older NfoForge does not know it, so a plugin that uses it needs a newer one.
+
+#### Questions
+
 Everything it needs from a person goes through `request.ask`, as a `Decision` of kind `PLUGIN` that names its shape:
 
 ```python
