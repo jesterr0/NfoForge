@@ -7,6 +7,7 @@
   import * as Card from '$lib/components/ui/card'
   import { Button } from '$lib/components/ui/button'
   import { api, type Plugins, type Preset, type Tracker } from '$lib/api'
+  import { checksClass } from '$lib/form'
   import { router } from '$lib/router.svelte'
   import PathInput from '../components/PathInput.svelte'
   import PluginOptionInput from '../components/PluginOptionInput.svelte'
@@ -176,7 +177,7 @@
 
         <fieldset class="space-y-2">
           <legend class="text-sm font-medium">Trackers</legend>
-          <div class="flex flex-wrap gap-x-5 gap-y-2">
+          <div class={checksClass}>
             {#each shownTrackers as tracker (tracker.code)}
               <label class="flex items-center gap-2" title={tracker.name}>
                 <input type="checkbox" class="size-4 accent-primary" value={tracker.code} bind:group={picked} />
@@ -184,7 +185,7 @@
                 {#if tracker.credentials !== 'set'}<span class="text-xs text-warning">not set up</span>{/if}
               </label>
             {:else}
-              <p class="text-muted-foreground">No tracker is set up in this profile yet.</p>
+              <p class="col-span-full text-muted-foreground">No tracker is set up in this profile yet.</p>
             {/each}
           </div>
           {#if hiddenTrackers || allTrackers}

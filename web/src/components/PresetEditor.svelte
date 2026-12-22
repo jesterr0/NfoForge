@@ -4,7 +4,7 @@
   import { Button } from '$lib/components/ui/button'
   import { Input } from '$lib/components/ui/input'
   import { api, type Plugins, type Preset, type PresetValues, type ReleaseOptions, type Tracker } from '$lib/api'
-  import { selectClass } from '$lib/form'
+  import { checksClass, selectClass } from '$lib/form'
   import Modal from './Modal.svelte'
   import PairsInput from './PairsInput.svelte'
   import PluginOptionInput from './PluginOptionInput.svelte'
@@ -126,7 +126,7 @@
       <fieldset class="space-y-2">
         <legend class="text-sm font-medium">Trackers</legend>
         <p class="text-sm text-muted-foreground">With none ticked, they are picked when a release is started.</p>
-        <div class="flex flex-wrap gap-x-5 gap-y-2">
+        <div class={checksClass}>
           {#each shown as tracker (tracker.code)}
             <label class="flex items-center gap-2">
               <input

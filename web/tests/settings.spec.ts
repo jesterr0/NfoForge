@@ -207,6 +207,21 @@ test('every page fills the window, and is in the middle of a very wide one', asy
   }
 })
 
+test('the trackers to upload to stand in columns', async ({ page }) => {
+  await page.goto('/#/upload')
+  await page.getByRole('button', { name: /^Show \d+ not set up/ }).click()
+  for (const width of [1557, 420]) {
+    await page.setViewportSize({ width, height: 720 })
+    const boxes = page.getByRole('group', { name: 'Trackers' }).getByRole('checkbox')
+    const places = await boxes.evaluateAll((all) => all.map((el) => el.getBoundingClientRect()).map((r) => [r.x, r.y]))
+    const columns = new Set(places.map(([x]) => Math.round(x))).size
+    const rows = new Set(places.map(([, y]) => Math.round(y))).size
+    expect(places.length).toBeGreaterThan(10)
+    expect(columns).toBe(Math.ceil(places.length / rows))
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/trackers-${width}.png` })
+  }
+})
+
 test('the list of sections fits, and a checkbox stands before its name', async ({ page }) => {
   await page.setViewportSize({ width: 1550, height: 720 })
   await page.goto('/#/settings/watch_folder')
