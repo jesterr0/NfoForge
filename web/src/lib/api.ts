@@ -688,10 +688,13 @@ export class ApiError extends Error {
 
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
   const file = body instanceof Blob
+  const text = body === undefined || file ? undefined : JSON.stringify(body)
   const response = await fetch(path, {
     method,
     headers: body === undefined ? undefined : { 'Content-Type': file ? 'application/zip' : 'application/json' },
-    body: body === undefined ? undefined : file ? body : JSON.stringify(body),
+    body: file ? body : text,
+    // a small change gets there also when the page is closed right after (browsers take 64 KB of these)
+    keepalive: method === 'PATCH' && Boolean(text && text.length < 30_000),
   })
   if (!response.ok) {
     let detail = response.statusText

@@ -19,6 +19,7 @@
   import { drafts } from '$lib/drafts.svelte'
   import { fieldsOf, valueOf } from '$lib/form'
   import { router } from '$lib/router.svelte'
+  import AppearanceSettings from '../components/AppearanceSettings.svelte'
   import LoginSettings from '../components/LoginSettings.svelte'
   import PluginList from '../components/PluginList.svelte'
   import ProfileCheck from '../components/ProfileCheck.svelte'
@@ -76,6 +77,7 @@
       ...placed,
       { title: 'Other', entries: other },
       { title: 'Server', entries: [{ id: 'access', title: 'Login' }] },
+      { title: 'This browser', entries: [{ id: 'appearance', title: 'Appearance' }] },
     ].filter((area) => area.entries.length)
   })
   const entries = $derived(areas.flatMap((area) => area.entries))
@@ -105,6 +107,13 @@
     loadError = ''
     try {
       form = await api.settings(name)
+      drafts.mayStore(
+        name,
+        form.sections
+          .flatMap(fieldsOf)
+          .filter((field) => field.kind !== 'secret' && field.kind !== 'sites')
+          .map((field) => field.path),
+      )
       conflict = false
       error = ''
       void loadTrackers()
@@ -252,7 +261,7 @@
   </div>
 
   <div class="min-w-0 space-y-4">
-    {#if loadError && section !== 'access'}
+    {#if loadError && section !== 'access' && section !== 'appearance'}
       <p class="rounded-md border border-destructive/40 bg-destructive/5 p-3 text-destructive" role="alert">
         {loadError}
       </p>
@@ -275,6 +284,8 @@
       {/each}
     {:else if section === 'access'}
       <LoginSettings bind:status={auth} />
+    {:else if section === 'appearance'}
+      <AppearanceSettings />
     {:else if section === 'check' && name && info}
       <ProfileCheck {name} {info} />
     {:else if open}

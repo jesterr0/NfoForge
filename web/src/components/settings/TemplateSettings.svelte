@@ -62,7 +62,7 @@
   function write(next: string) {
     if (!open) return
     if (next === open.text) templateDrafts.drop(open.name)
-    else templateDrafts.set(open.name, next)
+    else templateDrafts.set(open.name, next, open.version)
   }
 
   async function refresh(pick?: string) {
@@ -92,7 +92,7 @@
     busy = true
     error = ''
     try {
-      const saved = await api.saveTemplate(open.name, text, open.version)
+      const saved = await api.saveTemplate(open.name, text, templateDrafts.version(open.name) ?? open.version)
       templateDrafts.drop(open.name)
       open = saved
       toast.success(`Saved ${saved.name}`)

@@ -106,7 +106,8 @@
   }
 </script>
 
-<svelte:window onbeforeunload={(e) => release.unsent && e.preventDefault()} />
+<!-- what is still being typed is sent when its field is left, also when that is by closing the page -->
+<svelte:window onpagehide={() => document.activeElement instanceof HTMLElement && document.activeElement.blur()} />
 
 <!-- the margin keeps what is jumped to out from under the pinned bar -->
 <div class="space-y-3 sm:**:scroll-mt-32">

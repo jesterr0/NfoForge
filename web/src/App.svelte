@@ -13,12 +13,13 @@
   import { Toaster } from '$lib/components/ui/sonner'
   import * as Tooltip from '$lib/components/ui/tooltip'
   import { api, type AuthStatus, type Health } from '$lib/api'
-  import { drafts, templateDrafts } from '$lib/drafts.svelte'
+  import { drafts } from '$lib/drafts.svelte'
   import { layout } from '$lib/layout.svelte'
   import { profile } from '$lib/profile.svelte'
   import { router, type Page } from '$lib/router.svelte'
   import { runs } from '$lib/runs.svelte'
   import { cn } from '$lib/utils'
+  import Bubbles from './components/Bubbles.svelte'
   import KeyboardShortcuts from './components/KeyboardShortcuts.svelte'
   import LoginForm from './components/LoginForm.svelte'
   import RunStatus from './components/RunStatus.svelte'
@@ -95,8 +96,8 @@
   </select>
 {/snippet}
 
-<svelte:window onbeforeunload={(e) => (drafts.any || templateDrafts.any) && e.preventDefault()} />
 <ModeWatcher />
+<Bubbles />
 <Toaster richColors closeButton position="bottom-right" />
 
 {#if error}
@@ -117,7 +118,7 @@
       >
         Skip to main content
       </button>
-      <div
+      <header
         class={['flex shrink-0 flex-col overflow-y-auto border-r bg-card', layout.collapsed ? 'w-14' : 'w-56']}
         data-collapsed={layout.collapsed}
       >
@@ -172,7 +173,6 @@
                           'size-2 rounded-full bg-primary',
                           layout.collapsed ? 'absolute top-1 right-1' : 'ml-auto',
                         ]}
-                        title="Unsaved changes"
                       ></span>
                       <span class="sr-only">, unsaved changes</span>
                     {/if}
@@ -214,7 +214,7 @@
           {/if}
         </div>
         <RunStatus compact={layout.collapsed} />
-      </div>
+      </header>
 
       <main bind:this={main} tabindex="-1" class="relative min-w-0 flex-1 overflow-y-auto outline-none">
         <div class="mx-auto max-w-6xl space-y-6 p-6">

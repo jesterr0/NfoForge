@@ -4,6 +4,8 @@
 
 ### Added
 
+- **Web UI: themes.** **Settings → Appearance** has eight color sets for the light and dark theme, an accent color of your own, pure black for OLED screens, the size of everything and how round the corners are. It is remembered in the browser.
+- **Web UI: unsaved changes outlive a reload.** Settings and templates you changed and did not save are still there after the tab is reloaded or closed, so the browser no longer asks before you leave. Passwords and keys are not kept.
 - **Plugin repositories.** Add the address of a plugin repository, and its plugins are installed and updated from **Settings → Plugins** in the web UI or with `nfoforge plugins`. None comes with NfoForge, and nothing is installed or updated by itself. Plugins can also be installed from a ZIP, turned off and removed there. Changes happen at the next start, which **Restart now** does from the page. `nfoforge plugins index` writes the file for a repository of your own.
 - **Plugins: `name`, `version` and `api_version` in `nfoforge-plugin.toml`,** all optional, say what a plugin is before anything of it runs.
 - **nfotokens: the token engine on its own.** What fills in names and NFO templates is now a package, in `packages/nfotokens`, that works without NfoForge, as a command and from Python. `nfotokens rename` names a file or a folder's files (it only shows the names until `--apply`, takes subtitles along, and has an `undo`), `render` fills in an NFO template, and `tokens` lists what is known about a file. It is not on PyPI yet.
@@ -44,6 +46,7 @@
 
 ### Changed
 
+- **Web UI: tooltips and the message at a missing field** are in the page's own style instead of the browser's.
 - **Names and NFOs are filled in much faster:** about 30 times in a test of every token. The list of tokens was put together again for each one.
 - **`nfoforge serve` runs once per data folder.** A second one says where the first is, instead of both writing to the same drafts.
 - **Profiles move to schema 15** for the two above. A profile is upgraded when it is opened, after a copy is put in `old_configs`; an older NfoForge refuses an upgraded one.
