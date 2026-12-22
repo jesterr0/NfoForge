@@ -74,7 +74,7 @@ If NfoForge hands torrents to a client running in another container, mount the m
 | `UMASK` | `022` | Permissions of new files |
 | `NFOFORGE_HOST` | `0.0.0.0` | The address the web UI is served on |
 | `NFOFORGE_PORT` | `8766` | The web UI's port |
-| `NFOFORGE_ALLOW_HOST` | | Host names the web UI may be opened by, comma-separated. An address needs no entry |
+| `NFOFORGE_ALLOW_HOST` |  | Host names the web UI may be opened by, comma-separated. An address needs no entry |
 | `NFOFORGE_REVIEW_HOST` | `0.0.0.0` | The address the screenshot review page is served on |
 
 Running with `--user UID:GID` skips `PUID`/`PGID`.
