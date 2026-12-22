@@ -44,6 +44,8 @@ class Library:
     """What it has; None for both."""
     url: str
     api_key: str
+    app: str = ""
+    """What answers there, when it goes by a name of the user's."""
 
     def match(self, release: str, timeout: int) -> LibraryMatch | None:
         """What it has in its library that a release of this name is of."""
@@ -67,8 +69,9 @@ class Library:
         """What answers there, e.g. `Radarr 5.26.2`."""
         found = self._ask("GET", "api/v3/system/status", timeout)
         app = str(found.get("appName") or "")
-        if app != self.name:
-            raise LibraryError(f"That is {app or 'something else'}, not {self.name}")
+        wanted = self.app or self.name
+        if app != wanted:
+            raise LibraryError(f"That is {app or 'something else'}, not {wanted}")
         return f"{app} {found.get('version', '')}".strip()
 
     def _key(self) -> dict[str, str]:
@@ -166,7 +169,7 @@ class Scryer(Library):
         found = self._query("{ me { username } }", timeout)
         if not found.get("me"):
             raise LibraryError(f"{self.name} does not accept the API key")
-        return self.name
+        return self.app or self.name
 
     def _key(self) -> dict[str, str]:
         return {"Authorization": f"Bearer {self.api_key.strip()}"}
@@ -210,9 +213,11 @@ def likely_first(libraries: list[Library], release: str) -> list[Library]:
     )
 
 
-def library_at(which: str, url: str, api_key: str) -> Library:
-    """The library that the settings call `which`."""
+def library_at(which: str, url: str, api_key: str, name: str = "") -> Library:
+    """A library of the app that the settings call `which`, by the name the
+    user gave it."""
+    app = which.capitalize()
     if which == "scryer":
-        return Scryer("Scryer", None, url, api_key)
+        return Scryer(name or app, None, url, api_key, app)
     kind = MediaType.MOVIE if which == "radarr" else MediaType.SERIES
-    return Library(which.capitalize(), kind, url, api_key)
+    return Library(name or app, kind, url, api_key, app)

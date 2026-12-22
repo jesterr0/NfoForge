@@ -20,7 +20,6 @@ from nfoforge.config.models import (
     GlobalManagementSettings,
     HdrType,
     ImageHostSettings,
-    LibrariesSettings,
     LibrarySettings,
     MovieSettings,
     PluginSettings,
@@ -213,6 +212,41 @@ class TypedTomlOperations:
             instances.append(payload_cls(**known))
         return instances
 
+    @staticmethod
+    def _libraries_table(libraries: Sequence[LibrarySettings]) -> AbstractTable:
+        """One TOML table per Radarr, Sonarr or Scryer, as the Chevereto sites."""
+        container = tomlkit.table()
+        for library in libraries:
+            if not library.instance_id:
+                continue
+            table = tomlkit.table()
+            table["label"] = library.label
+            table["enabled"] = library.enabled
+            table["base_url"] = library.base_url
+            table["app"] = library.app
+            table["api_key"] = library.api_key
+            container[library.instance_id] = table
+        return cast(AbstractTable, container)
+
+    @staticmethod
+    def _decode_libraries(table: Any) -> list[LibrarySettings]:
+        """The libraries of a profile. Nothing validates inside this table, so
+        an entry of an unknown app is skipped rather than trusted."""
+        if not isinstance(table, Mapping):
+            return []
+        return [
+            LibrarySettings(
+                app=str(values["app"]),
+                label=str(values.get("label", "")).strip(),
+                enabled=bool(values.get("enabled", False)),
+                base_url=str(values.get("base_url", "")).strip(),
+                api_key=str(values.get("api_key", "")).strip(),
+                instance_id=str(instance_id),
+            )
+            for instance_id, values in table.items()
+            if isinstance(values, Mapping) and values.get("app") in LIBRARIES
+        ]
+
     @classmethod
     def _toml_mapping(
         cls,
@@ -294,11 +328,7 @@ class TypedTomlOperations:
 
             # Radarr, Sonarr and Scryer
             libraries_data = self._ensure_toml_table(self._toml_data, "libraries")
-            for key in LIBRARIES:
-                library = getattr(self.settings.libraries, key)
-                library_data = self._ensure_toml_table(libraries_data, key)
-                library_data["url"] = library.url
-                library_data["api_key"] = library.api_key
+            libraries_data["instances"] = self._libraries_table(self.settings.libraries)
 
             # trackers
             tracker_data = self._toml_table(self._toml_data, "tracker")
@@ -1911,15 +1941,8 @@ class TypedTomlOperations:
                         toml_data.get("api_keys", {}).get("tmdb_api_key", "")
                     )
                 ),
-                libraries=LibrariesSettings(
-                    **{
-                        key: LibrarySettings(
-                            url=str(table.get("url", "")).strip(),
-                            api_key=str(table.get("api_key", "")).strip(),
-                        )
-                        for key in LIBRARIES
-                        for table in (toml_data.get("libraries", {}).get(key, {}),)
-                    }
+                libraries=self._decode_libraries(
+                    toml_data.get("libraries", {}).get("instances")
                 ),
                 dependencies=DependencySettings(
                     ffmpeg=ffmpeg,

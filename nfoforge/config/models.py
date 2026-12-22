@@ -86,17 +86,16 @@ class ApiKeysSettings:
 
 @dataclass(slots=True)
 class LibrarySettings:
-    """A Radarr, Sonarr or Scryer, asked what a release is. Not without both."""
+    """A Radarr, Sonarr or Scryer, asked what a release is. There can be
+    several of each. Not asked without an address and a key."""
 
-    url: str = ""
+    app: str
+    """Which of `operations.LIBRARIES` it is."""
+    label: str = ""
+    enabled: bool = False
+    base_url: str = ""
     api_key: str = ""
-
-
-@dataclass(slots=True)
-class LibrariesSettings:
-    radarr: LibrarySettings = field(default_factory=LibrarySettings)
-    sonarr: LibrarySettings = field(default_factory=LibrarySettings)
-    scryer: LibrarySettings = field(default_factory=LibrarySettings)
+    instance_id: str = ""
 
 
 @dataclass(slots=True)
@@ -415,7 +414,7 @@ class WidgetSettings:
 class AppConfig:
     general: GeneralSettings
     api_keys: ApiKeysSettings
-    libraries: LibrariesSettings
+    libraries: list[LibrarySettings]
     dependencies: DependencySettings
     trackers: TrackerSettings
     torrent_clients: TorrentClientSettings

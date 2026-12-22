@@ -1,9 +1,10 @@
 <script lang="ts">
   // One profile setting: its name and what it does on the left, its input on the right (one above the other when it
-  // needs the width). Writes into `edits` only when it differs from what the profile holds, so `edits` is always
+  // needs the width). A checkbox comes before its name, as everywhere else. Writes into `edits` only when it differs from what the profile holds, so `edits` is always
   // exactly what Save would send.
   import { Input } from '$lib/components/ui/input'
   import type { Rule, SettingField, Site, UserToken } from '$lib/api'
+  import LibrariesInput from './LibrariesInput.svelte'
   import OrderInput from './OrderInput.svelte'
   import PathInput from './PathInput.svelte'
   import RulesInput from './RulesInput.svelte'
@@ -44,31 +45,18 @@
   }
 </script>
 
-<div
-  class={[
-    'grid gap-x-8 gap-y-2 py-3',
-    !wide && 'sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] sm:items-center',
-    edited && 'shadow-[inset_2px_0_0_var(--primary)]',
-    'px-4',
-  ]}
->
+{#snippet name()}
   <div class="min-w-0">
     <svelte:element this={list ? 'p' : 'label'} for={list ? undefined : id} class={['block', edited && 'font-medium']}>
       {field.label}{#if edited}<span class="sr-only">, changed</span>{/if}
     </svelte:element>
     {#if field.help}<p id={describedby} class="mt-0.5 text-xs text-muted-foreground">{field.help}</p>{/if}
   </div>
+{/snippet}
+
+{#snippet input()}
   <div class="min-w-0">
-    {#if field.kind === 'bool'}
-      <input
-        {id}
-        type="checkbox"
-        class="block size-4 accent-primary"
-        aria-describedby={describedby}
-        checked={Boolean(current)}
-        onchange={(e) => put(e.currentTarget.checked)}
-      />
-    {:else if field.kind === 'order'}
+    {#if field.kind === 'order'}
       <OrderInput value={current as string[]} label={field.label} onchange={put} />
     {:else if field.kind === 'words'}
       <WordsInput {id} value={current as string[]} {describedby} onchange={put} />
@@ -76,6 +64,8 @@
       <RulesInput value={current as Rule[]} initial={field.default as Rule[]} label={field.label} onchange={put} />
     {:else if field.kind === 'tokens'}
       <UserTokensInput value={current as UserToken[]} onchange={put} />
+    {:else if field.path === 'libraries.instances'}
+      <LibrariesInput value={current as Site[]} onchange={put} />
     {:else if field.kind === 'sites'}
       <SitesInput version={field.path.endsWith('v3') ? 'V3' : 'V4'} value={current as Site[]} onchange={put} />
     {:else if field.kind === 'choice'}
@@ -148,4 +138,29 @@
       />
     {/if}
   </div>
-</div>
+{/snippet}
+
+{#if field.kind === 'bool'}
+  <div class={['flex items-start gap-2 px-4 py-3', edited && 'shadow-[inset_2px_0_0_var(--primary)]']}>
+    <input
+      {id}
+      type="checkbox"
+      class="mt-0.5 size-4 shrink-0 accent-primary"
+      aria-describedby={describedby}
+      checked={Boolean(current)}
+      onchange={(e) => put(e.currentTarget.checked)}
+    />
+    {@render name()}
+  </div>
+{:else}
+  <div
+    class={[
+      'grid gap-x-8 gap-y-2 px-4 py-3',
+      !wide && 'sm:grid-cols-2 sm:items-center',
+      edited && 'shadow-[inset_2px_0_0_var(--primary)]',
+    ]}
+  >
+    {@render name()}
+    {@render input()}
+  </div>
+{/if}

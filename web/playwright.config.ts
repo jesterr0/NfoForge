@@ -4,7 +4,8 @@ import { existsSync } from 'node:fs'
 // The built page on the real server, with everything that leaves the machine faked (tests/web_server.py). Build first.
 const venv = process.platform === 'win32' ? '../.venv/Scripts/python.exe' : '../.venv/bin/python'
 const python = process.env.NFOFORGE_PYTHON || (existsSync(venv) ? venv : 'python')
-const port = 8799
+// another run at the same time needs its own two
+const port = Number(process.env.NFOFORGE_TEST_PORT) || 8799
 // one with no profile yet, as NfoForge is first started
 export const fresh = `http://127.0.0.1:${port + 1}`
 const server = (at: number, options = '') => ({

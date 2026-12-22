@@ -122,6 +122,7 @@
       <header
         class={['flex shrink-0 flex-col overflow-y-auto border-r bg-card', layout.collapsed ? 'w-14' : 'w-56']}
         data-collapsed={layout.collapsed}
+        inert={layout.maximized}
       >
         <div class={['flex items-center gap-2.5 py-4', layout.collapsed ? 'justify-center' : 'px-4']}>
           <Tip side="right" class="shrink-0" text={layout.collapsed ? `NfoForge ${health.version}` : undefined}>
@@ -220,7 +221,8 @@
       </header>
 
       <main bind:this={main} tabindex="-1" class="relative min-w-0 flex-1 overflow-y-auto outline-none">
-        <div class="mx-auto max-w-6xl space-y-6 p-6">
+        <!-- every page fills the window; only a very wide one leaves space, the same on both sides -->
+        <div class="mx-auto max-w-[100rem] space-y-5 p-4 sm:p-6">
           <div class="flex items-center justify-between gap-4">
             <h1 class="text-xl font-semibold outline-none" tabindex="-1">{heading}</h1>
             {#if layout.collapsed && (profile.info?.profiles.length ?? 0) > 1}

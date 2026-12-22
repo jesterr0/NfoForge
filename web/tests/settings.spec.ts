@@ -120,10 +120,11 @@ test('the groups a tracker does not take are typed or pasted', async ({ page }) 
 
 test('Radarr is tried with what is typed, before it is saved', async ({ page, baseURL }) => {
   await page.goto('/#/settings/libraries')
-  await page.locator('summary', { hasText: 'Radarr' }).click()
-  const radarr = page.locator('details', { hasText: 'Radarr' })
+  await page.getByRole('button', { name: 'Radarr', exact: true }).click()
+  const radarr = page.getByRole('listitem').filter({ has: page.getByLabel('Address') })
+  await expect(radarr.getByLabel('Address')).toBeFocused()
   await radarr.getByLabel('Address').fill(`${baseURL}/api/tests/radarr`)
-  const test = page.getByRole('button', { name: 'Test Radarr' })
+  const test = page.getByRole('button', { name: 'Test Radarr', exact: true })
   await test.click()
   await expect(page.getByText('Enter its address and API key first')).toBeVisible()
   await radarr.getByLabel('API key').fill('a-key')
@@ -131,5 +132,103 @@ test('Radarr is tried with what is typed, before it is saved', async ({ page, ba
   await expect(page.getByText('Radarr 5.1 answers.')).toBeVisible()
   const { violations } = await new AxeBuilder({ page }).analyze()
   expect(violations.map((v) => `${v.id} ${v.nodes.map((n) => n.target).join(' ')}`)).toEqual([])
+
+  // a second one, kept beside the first with a key of its own
+  await page.getByRole('button', { name: 'Radarr', exact: true }).click()
+  await radarr.nth(1).getByLabel('Name').fill('Radarr 4K')
+  await radarr.nth(1).getByLabel('Address').fill('http://localhost:7879')
+  await radarr.nth(1).getByLabel('API key').fill('another-key')
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/libraries.png` })
+  await page.getByRole('button', { name: 'Save 1 change' }).click()
+  await expect(page.getByRole('button', { name: /^Save \d/ })).toHaveCount(0)
+  await page.reload()
+  await expect(page.getByRole('checkbox', { name: 'Radarr 4K' })).toBeChecked()
+  expect(await page.content()).not.toContain('another-key')
+  // tested with the key it is saved with
+  await test.click()
+  await expect(page.getByText('Radarr 5.1 answers.')).toBeVisible()
+  await page.getByRole('button', { name: 'Remove Radarr 4K' }).click()
+  await page.getByRole('button', { name: 'Remove Radarr', exact: true }).click()
+  await page.getByRole('button', { name: 'Save 1 change' }).click()
+  await expect(page.getByRole('button', { name: /^Save \d/ })).toHaveCount(0)
+})
+
+test('a template is written over the whole window, and Esc brings the page back', async ({ page }) => {
+  await page.goto('/#/settings/template_settings')
+  const text = page.getByLabel('Text of basic')
+  const small = (await text.boundingBox())!
+  await page.getByRole('button', { name: 'Fill the window' }).click()
+  const large = (await text.boundingBox())!
+  expect(large.width).toBeGreaterThan(small.width + 200)
+  expect(large.height).toBeGreaterThan(small.height + 100)
+  const card = (await page.getByRole('region', { name: 'NFO templates' }).boundingBox())!
+  expect(card).toEqual({ x: 0, y: 0, width: 1280, height: 900 })
+  const menu = page.locator('header', { has: page.getByRole('navigation', { name: 'Pages' }) })
+  await expect(menu).toHaveAttribute('inert') // what is behind it is out of reach
+  const { violations } = await new AxeBuilder({ page }).analyze()
+  expect(violations.map((v) => `${v.id} ${v.nodes.map((n) => n.target).join(' ')}`)).toEqual([])
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/template-full.png` })
+
+  // a dialog over it is what Esc closes first
+  await page.getByRole('button', { name: 'Copy', exact: true }).click()
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Back to the page' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(menu).not.toHaveAttribute('inert')
+  expect((await text.boundingBox())!.width).toBeCloseTo(small.width, 0)
+})
+
+test('every page fills the window, and is in the middle of a very wide one', async ({ page }) => {
+  for (const width of [1557, 2560]) {
+    await page.setViewportSize({ width, height: 720 })
+    for (const at of ['upload', 'releases', 'presets', 'settings/watch_folder', 'settings/template_settings']) {
+      await page.goto(`/#/${at}`)
+      await expect(page.getByText('Loading…')).toHaveCount(0)
+      const menu = (await page.locator('header').first().boundingBox())!
+      const title = (await page.getByRole('heading', { level: 1 }).boundingBox())!
+      // whatever has a border and reaches furthest right: a card, or a list
+      const edge = await page
+        .locator('main *')
+        .evaluateAll((all) =>
+          Math.max(
+            ...all
+              .filter((el) => parseFloat(getComputedStyle(el).borderRightWidth) > 0)
+              .map((el) => el.getBoundingClientRect().right),
+          ),
+        )
+      const [left, right] = [title.x - menu.width, width - edge]
+      // the scroll bar of a long page is on the right
+      expect(Math.abs(right - left), `${at} at ${width}`).toBeLessThanOrEqual(18)
+      if (width === 1557) expect(left).toBeLessThanOrEqual(24)
+      if (process.env.SHOTS)
+        await page.screenshot({ path: `${process.env.SHOTS}/wide-${width}-${at.replace('/', '-')}.png` })
+    }
+  }
+})
+
+test('the list of sections fits, and a checkbox stands before its name', async ({ page }) => {
+  await page.setViewportSize({ width: 1550, height: 720 })
+  await page.goto('/#/settings/watch_folder')
+  await expect(page.getByText('Loading…')).toHaveCount(0)
+  const nav = page.getByRole('navigation', { name: 'Settings sections' })
+  await expect(nav.getByRole('link', { name: 'Appearance' })).toBeInViewport()
+  expect(await nav.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(0)
+  const box = page.getByRole('checkbox').first()
+  const name = page.locator(`label[for="${await box.getAttribute('id')}"]`)
+  const [left, right] = [(await box.boundingBox())!, (await name.boundingBox())!]
+  expect(right.x - (left.x + left.width)).toBeLessThan(16)
+  if (process.env.SHOTS)
+    for (const at of [
+      'watch_folder',
+      'dependencies',
+      'general',
+      'template_settings',
+      'movie_management',
+      'libraries',
+    ]) {
+      await page.goto(`/#/settings/${at}`)
+      await page.waitForTimeout(400)
+      await page.screenshot({ path: `${process.env.SHOTS}/settings-${at}.png` })
+    }
 })

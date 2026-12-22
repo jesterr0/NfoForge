@@ -23,6 +23,7 @@ from nfoforge.core.profile_settings import (
     save_changes,
 )
 from nfoforge.core.settings_text import DESKTOP_ONLY, HELP, LABELS, PATHS
+from nfoforge.core.workflow.steps import libraries
 from nfoforge.enums.theme import NfoForgeTheme
 from nfoforge.enums.tracker_selection import TrackerSelection
 
@@ -220,6 +221,7 @@ def test_a_secret_is_kept_unless_sent(profile: Path) -> None:
 RULES = "global_management.title_clean_rules"
 TOKENS = "user_tokens.tokens"
 SITES = "image_hosts.chevereto_v4"
+LIBRARIES = "libraries.instances"
 
 
 def _token(name: str, value: str = "x", kind: str = "FileToken") -> dict[str, str]:
@@ -283,6 +285,32 @@ def test_a_sites_credentials_are_kept_but_never_sent(profile: Path) -> None:
     assert hosts.chevereto_v4[0].api_key == ""
 
 
+def test_there_can_be_several_radarrs(profile: Path) -> None:
+    rows = [
+        _site(label="Radarr", app="radarr", api_key="first-key"),
+        _site(label="Radarr 4K", app="radarr", api_key="second-key"),
+        _site(label="Sonarr", app="sonarr", enabled=False),
+    ]
+    form = _save(profile, {LIBRARIES: rows}).form
+    first, second, _off = form.fields()[LIBRARIES].value
+    assert (second["app"], second["set"]) == ("radarr", ["api_key"])
+    assert "second-key" not in json.dumps(form.as_dict()) + repr(form)
+    _save(profile, {LIBRARIES: [{**second, "label": "UHD"}, first]})
+
+    # the desktop app's save writes them all back
+    config = ConfigManager("config")
+    config.save()
+    kept = ConfigManager("config", read_only=True).settings
+    assert [(x.label, x.api_key) for x in kept.libraries] == [
+        ("UHD", "second-key"),
+        ("Radarr", "first-key"),
+    ]
+    assert [(x.name, x.app) for x in libraries(kept)] == [
+        ("UHD", "Radarr"),
+        ("Radarr", "Radarr"),
+    ]
+
+
 def test_a_removed_site_is_forgotten_by_the_trackers(profile: Path) -> None:
     _save(profile, {SITES: [_site(api_key="k"), _site(label="Two", api_key="k")]})
     gone, stays = read_form("config", profile).fields()[SITES].value
@@ -334,6 +362,8 @@ def test_a_draft_is_the_profile_with_its_changes_and_saves_nothing(
         ({SITES: [{"id": "nope", "label": "x"}]}, "no site 'nope'"),
         ({SITES: [_site(base_url="ftp://x")]}, "starts with https://"),
         ({SITES: [_site()]}, "needs its API key"),
+        ({LIBRARIES: [_site(api_key="k")]}, "the app is one of radarr"),
+        ({LIBRARIES: [_site(app="radarr")]}, "needs its API key"),
         ({"general.nope": 1}, "Unknown settings"),
     ],
 )

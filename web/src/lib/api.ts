@@ -623,7 +623,7 @@ export type Rule = [pattern: string, replacement: string]
 
 export type UserToken = { name: string; value: string; type: 'FileToken' | 'NfoToken'; description: string }
 
-// A Chevereto site. Its password or API key is never sent: `set` names the ones filled in. Leaving one out of a save
+// A Chevereto site, or a Radarr, Sonarr or Scryer (`app` says which). Its password or API key is never sent: `set` names the ones filled in. Leaving one out of a save
 // keeps it.
 export type Site = {
   id?: string
@@ -634,6 +634,7 @@ export type Site = {
   user?: string
   password?: string
   api_key?: string
+  app?: string
 }
 
 // A profile's settings as a form (nfoforge/core/profile_settings.py). A secret's value is never sent: `set` says whether
@@ -778,8 +779,8 @@ export const api = {
     request<{ name: string }>('PUT', `${base(profile)}/presets/${encodeURIComponent(name)}`, { values, was, replace }),
   deletePreset: (profile: string, name: string) =>
     request<{ deleted: string }>('DELETE', `${base(profile)}/presets/${encodeURIComponent(name)}`),
-  testLibrary: (profile: string, which: string, url: string, api_key: string) =>
-    request<{ found: string }>('POST', `${base(profile)}/libraries/${which}/test`, { url, api_key }),
+  testLibrary: (profile: string, library: { app: string; url: string; api_key: string; id: string }) =>
+    request<{ found: string }>('POST', `${base(profile)}/libraries/test`, library),
   plugins: (profile: string) => request<Plugins>('GET', `${base(profile)}/plugins`),
   installedPlugins: () => request<InstalledPlugins>('GET', '/api/plugins'),
   pluginCatalog: (fresh = false) => request<Catalog>('GET', `/api/plugins/catalog${fresh ? '?fresh=true' : ''}`),

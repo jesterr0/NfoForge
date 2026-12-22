@@ -13,6 +13,7 @@ import tomlkit
 
 from nfoforge.backend.jobs import build_job, save_job
 from nfoforge.backend.jobs.models import JobSummary
+from nfoforge.backend.utils.arr_client import Library
 from nfoforge.cli.main import main
 from nfoforge.config.paths import default_paths
 from nfoforge.core.metadata.resolve import MediaSearchJobResult
@@ -521,3 +522,44 @@ def test_what_plugins_add_to_templates_is_listed_as_it_is_written(
     assert rows["upper_it"]["kind"] == "filter"
     settings.general.enable_plugins = False
     assert plugin_helpers(settings, plugins) == []
+
+
+def test_a_saved_library_key_goes_nowhere_but_its_own_address(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    asked: list[tuple[str, str]] = []
+
+    def answer(self: Library, _timeout: int) -> str:
+        asked.append((self.url, self.api_key))
+        return self.app
+
+    monkeypatch.setattr(Library, "test", answer)
+    path, url = "/api/profiles/config/settings", "http://radarr.test"
+    row = {
+        "label": "Radarr",
+        "enabled": True,
+        "app": "radarr",
+        "base_url": url,
+        "api_key": "saved-key",
+    }
+    saved = client.put(
+        path,
+        json={
+            "version": client.get(path).json()["version"],
+            "changes": {"libraries.instances": [row]},
+        },
+    )
+    assert saved.status_code == 200, saved.text
+    section = next(s for s in saved.json()["sections"] if s["path"] == "libraries")
+    known = {"app": "radarr", "id": section["fields"][0]["value"][0]["id"]}
+    test = "/api/profiles/config/libraries/test"
+    assert client.post(test, json={**known, "url": url}).json() == {"found": "Radarr"}
+    assert asked == [(url, "saved-key")]
+    for other in (
+        {**known, "url": "http://elsewhere.test"},
+        {**known, "url": url, "app": "sonarr"},
+        {**known, "url": url, "id": ""},
+    ):
+        assert client.post(test, json=other).status_code == 409
+    assert client.post(test, json={"app": "plex", "url": url}).status_code == 404
+    assert len(asked) == 1

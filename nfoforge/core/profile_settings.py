@@ -4,8 +4,9 @@ What the web UI's Settings page edits, without the desktop app's dialogs. The
 form follows the packaged default profile: every table there is a group, every
 value a field typed by the default's value. The lists a user adds to have
 kinds of their own, sent and saved whole: the title clean-up rules ("rules"),
-the user tokens ("tokens") and the Chevereto sites ("sites"). Settings only
-the desktop app reads are left out, and stay in the file as they are.
+the user tokens ("tokens"), and the Chevereto sites and the Radarrs, Sonarrs
+and Scryers ("sites"). Settings only the desktop app reads are left out, and
+stay in the file as they are.
 
 Credentials are write-only: a form says whether one is filled in, never what
 it is, and a save leaves it alone unless it sends a new one. The same way the
@@ -40,6 +41,7 @@ from nfoforge.config.codec import TomlConfigCodec
 from nfoforge.config.config import ConfigManager
 from nfoforge.config.migrations import document_version
 from nfoforge.config.models import AppConfig
+from nfoforge.config.operations import LIBRARIES
 from nfoforge.config.persistence import atomic_write_text
 from nfoforge.config.presets import parse_presets
 from nfoforge.core.settings_text import (
@@ -109,16 +111,23 @@ _TITLE_RULES = "global_management.title_clean_rules"
 _TITLE_RULES_MODIFIED = "global_management.title_clean_rules_modified"
 _USER_TOKENS = "user_tokens.tokens"
 _BANNED_GROUPS = ".banned_groups"
+_LIBRARIES = "libraries.instances"
 _NEWLINE = "template_settings.newline_sequence"
 # what Jinja takes
 _LINE_ENDINGS = {"\n": "LF (Linux, macOS)", "\r\n": "CRLF (Windows)", "\r": "CR"}
 
-# the sites a user adds: what each one logs in with, and which of that is secret
+# the sites a user adds: what each one has besides a name and an address
 _SITES: Mapping[str, tuple[str, ...]] = {
     "image_hosts.chevereto_v3": ("user", "password"),
     "image_hosts.chevereto_v4": ("api_key",),
+    _LIBRARIES: ("app", "api_key"),
 }
-_SITE_LABELS = {"user": "user name", "password": "password", "api_key": "API key"}
+_SITE_LABELS = {
+    "user": "user name",
+    "password": "password",
+    "api_key": "API key",
+    "app": "app",
+}
 
 _USER_TOKEN_NAME = re.compile(r"usr_[a-z_]+")
 _COLOR = re.compile(r"#(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{8})")
@@ -705,7 +714,13 @@ def _convert_sites(found: Field, value: Any) -> dict[str, dict[str, Any]]:
             site[key] = str(row[key] if key in row else before.get(key, ""))
         shown = site["label"] or site["base_url"] or "the new site"
         if site["base_url"] and not re.match(r"(?i)https?://[^/\s]+", site["base_url"]):
-            raise SettingsError(f"{name}: {shown}: the address starts with https://")
+            raise SettingsError(
+                f"{name}: {shown}: the address starts with https:// or http://"
+            )
+        if found.path == _LIBRARIES and site["app"] not in LIBRARIES:
+            raise SettingsError(
+                f"{name}: {shown}: the app is one of " + ", ".join(LIBRARIES)
+            )
         if site["enabled"]:
             missing = [
                 text

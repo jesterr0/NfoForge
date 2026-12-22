@@ -144,34 +144,35 @@ def test_webhook(request: Request, name: str) -> dict[str, bool]:
 
 
 class LibraryAddress(BaseModel):
-    """As typed. A blank key is the one the profile is saved with, for the
+    """As typed. A blank key is the one that `id` is saved with, for the
     address it is saved with: it is sent nowhere else."""
 
+    app: str
     url: str
     api_key: str = ""
+    id: str = ""
 
 
-@router.post("/profiles/{name}/libraries/{which}/test")
-def test_library(
-    request: Request, name: str, which: str, body: LibraryAddress
-) -> dict[str, str]:
+@router.post("/profiles/{name}/libraries/test")
+def test_library(request: Request, name: str, body: LibraryAddress) -> dict[str, str]:
     """Ask a Radarr, Sonarr or Scryer who it is."""
-    if which not in LIBRARIES:
-        raise HTTPException(404, f"No library named {which!r}")
+    if body.app not in LIBRARIES:
+        raise HTTPException(404, f"No library named {body.app!r}")
     try:
         settings = request.app.state.profiles.load(name).settings
     except ProfileNotFound:
         raise HTTPException(404, f"No profile named {name!r}") from None
     except ProfileUnavailable as error:
         raise HTTPException(409, str(error)) from None
-    saved = getattr(settings.libraries, which)
     url, key = body.url.strip(), body.api_key.strip()
-    if not key and url == saved.url:
-        key = saved.api_key
+    if not key and body.id:
+        saved = next((x for x in settings.libraries if x.instance_id == body.id), None)
+        if saved is not None and (saved.app, saved.base_url) == (body.app, url):
+            key = saved.api_key
     if not url or not key:
         raise HTTPException(409, "Enter its address and API key first")
     try:
-        return {"found": library_at(which, url, key).test(settings.general.timeout)}
+        return {"found": library_at(body.app, url, key).test(settings.general.timeout)}
     except LibraryError as error:
         raise HTTPException(502, str(error)) from None
 

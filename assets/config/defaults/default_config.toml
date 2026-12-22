@@ -446,18 +446,15 @@ specific_params = { "label" = "", "path" = "" }
 enabled = false
 path = ""
 
-[libraries.radarr]
-# asked what a release is before TMDB is searched; not with a blank URL
-url = ""
-api_key = ""
-
-[libraries.sonarr]
-url = ""
-api_key = ""
-
-[libraries.scryer]
-url = ""
-api_key = ""
+[libraries.instances]
+# Asked what a release is before TMDB is searched. Each Radarr, Sonarr or
+# Scryer is added here as its own sub-table, keyed by a generated id, e.g.
+#   [libraries.instances.5f2c9a1e]
+#   label = "Radarr 4K"
+#   enabled = true
+#   base_url = "http://localhost:7878"
+#   app = "radarr"
+#   api_key = ""
 
 [movie_management]
 mvr_enabled = true

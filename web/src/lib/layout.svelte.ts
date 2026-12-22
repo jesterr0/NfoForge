@@ -4,6 +4,8 @@ const KEY = 'nfoforge.navCollapsed'
 class Layout {
   #chosen = $state(localStorage.getItem(KEY) === '1')
   narrow = $state(false)
+  /** A part of the page has the whole window; what is behind it is inert. */
+  maximized = $state(false)
 
   constructor() {
     const query = window.matchMedia('(width < 64rem)') // the same edge as Tailwind's lg

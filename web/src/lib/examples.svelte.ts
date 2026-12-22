@@ -7,7 +7,7 @@ export class ExampleNames {
   error = $state('')
   #asked = 0
 
-  /** Ask in a moment, once typing pauses. Returns what cancels it: made for an effect. */
+  /** Ask once typing pauses; the last example stays until then. Returns what cancels it: made for an effect. */
   ask(profile: string, changes: Record<string, unknown>, title?: string): () => void {
     const turn = ++this.#asked
     const timer = setTimeout(
@@ -22,7 +22,7 @@ export class ExampleNames {
             if (turn === this.#asked) this.error = err instanceof Error ? err.message : String(err)
           },
         ),
-      this.found ? 250 : 0,
+      this.found ? 500 : 0,
     )
     return () => clearTimeout(timer)
   }

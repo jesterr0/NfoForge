@@ -9,6 +9,7 @@ import pytest
 
 from nfoforge.backend.utils.arr_client import Library, LibraryError, LibraryMatch
 from nfoforge.config.config import ConfigManager
+from nfoforge.config.models import LibrarySettings
 from nfoforge.enums.automation import JobState
 from nfoforge.enums.media_search_mode import MediaSearchMode
 from nfoforge.enums.media_type import MediaType
@@ -41,8 +42,9 @@ def _run(
 ) -> tuple[list[str], FakeSearch, tuple[str | None, str | None]]:
     """Run with a Radarr answering `answer`: the names it was asked for, the
     search, and the IDs the release was uploaded with."""
-    radarr = config.settings.libraries.radarr
-    radarr.url, radarr.api_key = "localhost", "key"
+    config.settings.libraries = [
+        LibrarySettings("radarr", "Radarr", True, "http://localhost", "key"),
+    ]
     asked: list[str] = []
 
     def match(_self: Library, release: str, _timeout: int) -> object:
@@ -68,6 +70,29 @@ def test_what_radarr_has_it_as_is_used(
     assert asked == [movie.stem]
     assert search.searched == []
     assert ids == ("77", "tt0000077")
+
+
+def test_the_second_radarr_is_asked_when_the_first_has_not_got_it(
+    config: ConfigManager,  # noqa: F811
+    movie: Path,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    config.settings.libraries = [
+        LibrarySettings("radarr", "HD", True, "http://localhost:1", "key"),
+        LibrarySettings("radarr", "Off", False, "http://localhost:2", "key"),
+        LibrarySettings("radarr", "4K", True, "http://localhost:3", "key"),
+    ]
+    asked: list[str] = []
+
+    def match(self: Library, _release: str, _timeout: int) -> LibraryMatch | None:
+        asked.append(self.name)
+        return KNOWN if self.name == "4K" else None
+
+    monkeypatch.setattr(Library, "match", match)
+    process, search = Process(), FakeSearch({"42": _row("42")})
+    workflow, _sink = _workflow(config, search, process)
+    assert workflow.start(_request(movie)).state is JobState.COMPLETE
+    assert asked == ["HD", "4K"] and process.ids[0] == "77"
 
 
 @pytest.mark.parametrize("answer", [None, LibraryError("Radarr could not be reached")])

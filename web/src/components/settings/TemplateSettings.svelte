@@ -3,6 +3,8 @@
   // profile and are saved here, on their own; which tracker uses which is a setting, saved with the others.
   import CopyIcon from '@lucide/svelte/icons/copy'
   import DownloadIcon from '@lucide/svelte/icons/download'
+  import MaximizeIcon from '@lucide/svelte/icons/maximize-2'
+  import MinimizeIcon from '@lucide/svelte/icons/minimize-2'
   import PencilIcon from '@lucide/svelte/icons/pencil'
   import PlusIcon from '@lucide/svelte/icons/plus'
   import TrashIcon from '@lucide/svelte/icons/trash-2'
@@ -25,6 +27,7 @@
   } from '$lib/api'
   import { templateDrafts } from '$lib/drafts.svelte'
   import { title } from '$lib/jobs'
+  import { layout } from '$lib/layout.svelte'
   import { byKey, valueOf, type SectionProps } from '$lib/form'
   import Modal from '../Modal.svelte'
   import SettingInput from '../SettingInput.svelte'
@@ -241,6 +244,20 @@
     }
   }
 
+  // the editor over the whole window: Esc or the same button brings the page back
+  const full = $derived(layout.maximized && Boolean(open))
+  $effect(() => {
+    if (!open) layout.maximized = false
+  })
+  $effect(() => () => {
+    layout.maximized = false
+  })
+  function onkeydown(e: KeyboardEvent) {
+    // a dialog over it closes first
+    if (e.key === 'Escape' && full && !e.defaultPrevented && !document.querySelector('dialog[open]'))
+      layout.maximized = false
+  }
+
   let helpers = $state<TemplateHelper[]>([])
   $effect(() => {
     // the list does without them when the profile does not load
@@ -266,161 +283,191 @@
   ] as const
 </script>
 
-<SettingsCard title="NFO templates" flush>
-  {#snippet note()}
-    Shared by every profile, in <span class="font-mono wrap-anywhere">{list?.folder ?? '…'}</span>
-  {/snippet}
-  {#snippet actions()}
-    <Button variant="outline" size="sm" onclick={() => (choosing = true)}><DownloadIcon />From a repository</Button>
-    <Button variant="outline" size="sm" onclick={() => begin('new')}><PlusIcon />New template</Button>
-  {/snippet}
+<svelte:window {onkeydown} />
 
-  {#if list && !list.templates.length}
-    <p class="p-4 text-muted-foreground">
-      None yet. A tracker with no template uploads without an NFO, so start with a new one.
-    </p>
-  {/if}
-  {#if list?.templates.length}
-    <div class="flex flex-wrap items-center gap-2 border-b px-4 py-3">
-      <label for="template-pick" class="sr-only">Template</label>
-      <select
-        id="template-pick"
-        class="min-w-48 flex-1 rounded-md border border-input bg-transparent dark:bg-input/30 px-2 py-1.5 font-medium sm:flex-none"
-        value={open?.name ?? ''}
-        onchange={(e) => show(e.currentTarget.value)}
-      >
-        {#each list.templates as item (item.name)}
-          {const count = $derived(uses(item.name))}
-          <option value={item.name}>
-            {item.name}{templateDrafts.get(item.name) !== undefined ? ' •' : ''}{count
-              ? ` (${count} tracker${count === 1 ? '' : 's'})`
-              : ''}
-          </option>
-        {/each}
-      </select>
-      <Button variant="ghost" size="sm" disabled={!open} onclick={() => begin('copy')}><CopyIcon />Copy</Button>
-      <Button variant="ghost" size="sm" disabled={!open} onclick={() => begin('rename')}><PencilIcon />Rename</Button>
-      <Button variant="ghost" size="sm" disabled={!open} onclick={() => (deleting = true)}><TrashIcon />Delete</Button>
-      <div class="ml-auto flex items-center gap-2">
-        {#if dirty}
-          <Button variant="ghost" size="sm" disabled={busy} onclick={() => open && templateDrafts.drop(open.name)}>
-            Undo changes
+<div class={full ? 'fixed inset-0 z-40 m-0! bg-card' : ''}>
+  <SettingsCard title="NFO templates" flush fill={full}>
+    {#snippet note()}
+      Shared by every profile, in <span class="font-mono wrap-anywhere">{list?.folder ?? '…'}</span>
+    {/snippet}
+    {#snippet actions()}
+      <Button variant="outline" size="sm" onclick={() => (choosing = true)}><DownloadIcon />From a repository</Button>
+      <Button variant="outline" size="sm" onclick={() => begin('new')}><PlusIcon />New template</Button>
+    {/snippet}
+
+    {#if list && !list.templates.length}
+      <p class="p-4 text-muted-foreground">
+        None yet. A tracker with no template uploads without an NFO, so start with a new one.
+      </p>
+    {/if}
+    {#if list?.templates.length}
+      <div class="flex flex-wrap items-center gap-2 border-b px-4 py-3">
+        <label for="template-pick" class="sr-only">Template</label>
+        <select
+          id="template-pick"
+          class="min-w-48 flex-1 rounded-md border border-input bg-transparent dark:bg-input/30 px-2 py-1.5 font-medium sm:flex-none"
+          value={open?.name ?? ''}
+          onchange={(e) => show(e.currentTarget.value)}
+        >
+          {#each list.templates as item (item.name)}
+            {const count = $derived(uses(item.name))}
+            <option value={item.name}>
+              {item.name}{templateDrafts.get(item.name) !== undefined ? ' •' : ''}{count
+                ? ` (${count} tracker${count === 1 ? '' : 's'})`
+                : ''}
+            </option>
+          {/each}
+        </select>
+        <Button variant="ghost" size="sm" disabled={!open} onclick={() => begin('copy')}><CopyIcon />Copy</Button>
+        <Button variant="ghost" size="sm" disabled={!open} onclick={() => begin('rename')}><PencilIcon />Rename</Button>
+        <Button variant="ghost" size="sm" disabled={!open} onclick={() => (deleting = true)}>
+          <TrashIcon />Delete
+        </Button>
+        <div class="ml-auto flex items-center gap-2">
+          {#if dirty}
+            <Button variant="ghost" size="sm" disabled={busy} onclick={() => open && templateDrafts.drop(open.name)}>
+              Undo changes
+            </Button>
+          {/if}
+          <Button size="sm" disabled={!dirty || busy} onclick={save}>Save template</Button>
+          <Button
+            variant="ghost"
+            size="icon"
+            disabled={!open}
+            title={full ? 'Back to the page (Esc)' : 'Fill the window'}
+            aria-label={full ? 'Back to the page' : 'Fill the window'}
+            onclick={() => (layout.maximized = !full)}
+          >
+            {#if full}<MinimizeIcon />{:else}<MaximizeIcon />{/if}
           </Button>
-        {/if}
-        <Button size="sm" disabled={!dirty || busy} onclick={save}>Save template</Button>
-      </div>
-    </div>
-  {/if}
-  {#if error}<p class="border-b px-4 py-3 text-destructive" role="alert">{error}</p>{/if}
-
-  {#if open}
-    <div class="grid lg:grid-cols-[minmax(0,1fr)_17rem]">
-      <div class="min-w-0 space-y-3 p-4">
-        <div class="flex flex-wrap items-center gap-3">
-          <div class="flex rounded-md border bg-background p-0.5" role="group" aria-label="Show">
-            {#each VIEWS as item (item.id)}
-              <button
-                type="button"
-                class="rounded px-3 py-1 text-sm text-muted-foreground aria-pressed:bg-primary/15 aria-pressed:font-medium aria-pressed:text-foreground"
-                aria-pressed={view === item.id}
-                onclick={() => {
-                  view = item.id
-                  if (view === 'preview') void look()
-                }}
-              >
-                {item.title}
-              </button>
-            {/each}
-          </div>
-          {#if view === 'preview'}
-            <label for="preview-kind" class="text-sm text-muted-foreground">Filled in from</label>
-            <select
-              id="preview-kind"
-              class="min-w-0 max-w-full rounded-md border border-input bg-transparent dark:bg-input/30 px-2 py-1"
-              bind:value={source}
-            >
-              <option value="movie">an example movie</option>
-              <option value="series">an example episode</option>
-              {#if releases.length}
-                <optgroup label="Your drafts">
-                  {#each releases as row (row.id)}<option value={row.id}>{title(row)}</option>{/each}
-                </optgroup>
-              {/if}
-            </select>
-          {/if}
         </div>
+      </div>
+    {/if}
+    {#if error}<p class="border-b px-4 py-3 text-destructive" role="alert">{error}</p>{/if}
 
-        {#if view === 'write'}
-          <TemplateEditor
-            bind:this={editor}
-            value={text}
-            unknown={preview?.unknown}
-            errorLine={preview?.line}
-            colors={{
-              block: color('block_syntax_color'),
-              variable: color('variable_syntax_color'),
-              comment: color('comment_syntax_color'),
-              warning: color('warning_syntax_color'),
-            }}
-            label="Text of {open.name}"
-            onchange={write}
-            onsave={save}
-          />
-        {:else}
-          {#if preview?.prompts.length}
-            <fieldset class="grid gap-3 rounded-md border p-3 sm:grid-cols-2">
-              <legend class="px-1 text-sm text-muted-foreground">Asked at each upload</legend>
-              {#each preview.prompts as prompt (prompt)}
-                <div class="space-y-1.5">
-                  <label for="prompt-{prompt}" class="font-mono text-xs">{prompt}</label>
-                  <Input
-                    id="prompt-{prompt}"
-                    value={prompts[prompt] ?? ''}
-                    oninput={(e) => (prompts[prompt] = e.currentTarget.value)}
-                  />
-                </div>
+    {#if open}
+      <div
+        class={[
+          'grid',
+          full
+            ? 'min-h-0 flex-1 grid-rows-[minmax(0,1fr)_12rem] lg:grid-cols-[minmax(0,1fr)_22rem] lg:grid-rows-1'
+            : 'lg:grid-cols-[minmax(0,1fr)_17rem]',
+        ]}
+      >
+        <div class={['min-w-0 space-y-3 p-4', full && 'flex min-h-0 flex-col overflow-y-auto']}>
+          <div class="flex flex-wrap items-center gap-3">
+            <div class="flex rounded-md border bg-background p-0.5" role="group" aria-label="Show">
+              {#each VIEWS as item (item.id)}
+                <button
+                  type="button"
+                  class="rounded px-3 py-1 text-sm text-muted-foreground aria-pressed:bg-primary/15 aria-pressed:font-medium aria-pressed:text-foreground"
+                  aria-pressed={view === item.id}
+                  onclick={() => {
+                    view = item.id
+                    if (view === 'preview') void look()
+                  }}
+                >
+                  {item.title}
+                </button>
               {/each}
-            </fieldset>
-          {/if}
-          <!-- svelte-ignore a11y_no_noninteractive_tabindex (it scrolls, so the keyboard has to reach it) -->
-          <pre
-            class="h-[max(24rem,60vh)] overflow-auto rounded-md border bg-background p-3 font-mono text-[13px] leading-5"
-            tabindex="0"
-            aria-label="Preview of {open.name}">{preview?.output ?? ''}</pre>
-          <p class="text-xs text-muted-foreground">
-            {#if !fromDraft}Screenshots are stand-ins, and changes a plugin makes to the NFO are not shown.
-            {:else if preview?.waiting}This release is still being worked out…
-            {:else if preview?.tracker}
-              As {preview.tracker} would get it. Links to screenshots not uploaded yet are stand-ins, and unsaved settings
-              are left out.
+            </div>
+            {#if view === 'preview'}
+              <label for="preview-kind" class="text-sm text-muted-foreground">Filled in from</label>
+              <select
+                id="preview-kind"
+                class="min-w-0 max-w-full rounded-md border border-input bg-transparent dark:bg-input/30 px-2 py-1"
+                bind:value={source}
+              >
+                <option value="movie">an example movie</option>
+                <option value="series">an example episode</option>
+                {#if releases.length}
+                  <optgroup label="Your drafts">
+                    {#each releases as row (row.id)}<option value={row.id}>{title(row)}</option>{/each}
+                  </optgroup>
+                {/if}
+              </select>
             {/if}
-          </p>
-        {/if}
+          </div>
 
-        <div role="status" class="space-y-1 text-sm">
-          {#if previewError}<p class="text-destructive">{previewError}</p>{/if}
-          {#if preview?.error}
-            <p class="text-destructive">
-              {preview.line ? `Line ${preview.line}: ` : ''}{preview.error}
+          {#if view === 'write'}
+            <TemplateEditor
+              bind:this={editor}
+              value={text}
+              unknown={preview?.unknown}
+              errorLine={preview?.line}
+              colors={{
+                block: color('block_syntax_color'),
+                variable: color('variable_syntax_color'),
+                comment: color('comment_syntax_color'),
+                warning: color('warning_syntax_color'),
+              }}
+              label="Text of {open.name}"
+              class={full ? 'min-h-40 flex-1' : undefined}
+              onchange={write}
+              onsave={save}
+            />
+          {:else}
+            {#if preview?.prompts.length}
+              <fieldset class="grid gap-3 rounded-md border p-3 sm:grid-cols-2">
+                <legend class="px-1 text-sm text-muted-foreground">Asked at each upload</legend>
+                {#each preview.prompts as prompt (prompt)}
+                  <div class="space-y-1.5">
+                    <label for="prompt-{prompt}" class="font-mono text-xs">{prompt}</label>
+                    <Input
+                      id="prompt-{prompt}"
+                      value={prompts[prompt] ?? ''}
+                      oninput={(e) => (prompts[prompt] = e.currentTarget.value)}
+                    />
+                  </div>
+                {/each}
+              </fieldset>
+            {/if}
+            <!-- svelte-ignore a11y_no_noninteractive_tabindex (it scrolls, so the keyboard has to reach it) -->
+            <pre
+              class={[
+                full ? 'min-h-40 flex-1' : 'h-[max(24rem,60vh)]',
+                'overflow-auto rounded-md border bg-background p-3 font-mono text-[13px] leading-5',
+              ]}
+              tabindex="0"
+              aria-label="Preview of {open.name}">{preview?.output ?? ''}</pre>
+            <p class="text-xs text-muted-foreground">
+              {#if !fromDraft}Screenshots are stand-ins, and changes a plugin makes to the NFO are not shown.
+              {:else if preview?.waiting}This release is still being worked out…
+              {:else if preview?.tracker}
+                As {preview.tracker} would get it. Links to screenshots not uploaded yet are stand-ins, and unsaved settings
+                are left out.
+              {/if}
             </p>
           {/if}
-          {#if preview?.unknown.length}
-            <p class="text-warning">
-              No such token, so {preview.unknown.length === 1 ? 'it comes' : 'they come'} out empty:
-              <span class="font-mono">{preview.unknown.join(', ')}</span>
-            </p>
-          {/if}
+
+          <div role="status" class="space-y-1 text-sm">
+            {#if previewError}<p class="text-destructive">{previewError}</p>{/if}
+            {#if preview?.error}
+              <p class="text-destructive">
+                {preview.line ? `Line ${preview.line}: ` : ''}{preview.error}
+              </p>
+            {/if}
+            {#if preview?.unknown.length}
+              <p class="text-warning">
+                No such token, so {preview.unknown.length === 1 ? 'it comes' : 'they come'} out empty:
+                <span class="font-mono">{preview.unknown.join(', ')}</span>
+              </p>
+            {/if}
+          </div>
         </div>
+        <aside
+          class={['relative border-t bg-background/40 lg:h-auto lg:border-t-0 lg:border-l', !full && 'h-80']}
+          aria-label="Tokens"
+        >
+          <!-- as tall as the editor beside it, however long the list -->
+          <div class="absolute inset-0 flex flex-col"><TokenList {own} {helpers} onpick={insert} /></div>
+        </aside>
       </div>
-      <aside class="relative h-80 border-t bg-background/40 lg:h-auto lg:border-t-0 lg:border-l" aria-label="Tokens">
-        <!-- as tall as the editor beside it, however long the list -->
-        <div class="absolute inset-0 flex flex-col"><TokenList {own} {helpers} onpick={insert} /></div>
-      </aside>
-    </div>
-  {/if}
-</SettingsCard>
+    {/if}
+  </SettingsCard>
+</div>
 
-{#if open}
+{#if open && !full}
   <SettingsCard title="Trackers that use {open.name}" note="A setting of this profile, saved with the others.">
     <div class="grid gap-x-6 gap-y-2 sm:grid-cols-2">
       {#each users as [name, field] (field.path)}
@@ -452,7 +499,7 @@
   </SettingsCard>
 {/if}
 
-<details class="overflow-clip rounded-lg border bg-card">
+<details class="overflow-clip rounded-lg border bg-card" hidden={full}>
   <summary class="cursor-pointer px-4 py-2.5 font-medium select-none hover:bg-accent">Rendering and colors</summary>
   <div class="divide-y border-t">
     {#each rendering as field (field.path)}<SettingInput {field} bind:edits />{/each}

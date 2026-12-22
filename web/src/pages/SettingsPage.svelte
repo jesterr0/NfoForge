@@ -13,20 +13,22 @@
     type Profiles,
     type SettingGroup as Group,
     type SettingsForm,
+    type Site,
     type Tracker,
     type UserToken,
   } from '$lib/api'
   import { drafts } from '$lib/drafts.svelte'
+  import { layout } from '$lib/layout.svelte'
   import { fieldsOf, valueOf } from '$lib/form'
   import { router } from '$lib/router.svelte'
   import AppearanceSettings from '../components/AppearanceSettings.svelte'
+  import LibrariesInput from '../components/LibrariesInput.svelte'
   import LoginSettings from '../components/LoginSettings.svelte'
   import PluginList from '../components/PluginList.svelte'
   import ProfileCheck from '../components/ProfileCheck.svelte'
   import SettingGroup from '../components/SettingGroup.svelte'
   import SettingsCard from '../components/SettingsCard.svelte'
   import UserTokensInput from '../components/UserTokensInput.svelte'
-  import LibraryTest from '../components/LibraryTest.svelte'
   import WebhookTest from '../components/WebhookTest.svelte'
   import ImageHostSettings from '../components/settings/ImageHostSettings.svelte'
   import NameSettings from '../components/settings/NameSettings.svelte'
@@ -175,6 +177,7 @@
   const ownTokens = $derived(
     form?.sections.find((s) => s.path === 'user_tokens')?.fields.find((f) => f.kind === 'tokens'),
   )
+  const libraries = $derived(form?.sections.find((s) => s.path === 'libraries')?.fields[0])
   const own = $derived((valueOf(ownTokens, edits) ?? []) as UserToken[])
   const assigned = $derived(
     Object.fromEntries(
@@ -199,22 +202,21 @@
   {/if}
 {/snippet}
 
-<div class="grid items-start gap-6 md:grid-cols-[13rem_minmax(0,1fr)]">
-  <div class="flex flex-col overflow-hidden rounded-lg border bg-card md:sticky md:top-4 md:max-h-[calc(100dvh-2rem)]">
+<div class="grid items-start gap-x-6 gap-y-4 md:grid-cols-[12rem_minmax(0,1fr)]">
+  <!-- part of the page, not a box on it: short enough that only a low window has to scroll it -->
+  <div class="flex flex-col gap-3 md:sticky md:top-4 md:max-h-[calc(100dvh-2rem)]" inert={layout.maximized}>
     {#if form}
-      <div class="border-b bg-muted/50 p-2.5">
-        <Input
-          data-find
-          type="search"
-          class="bg-background"
-          aria-label="Find a setting"
-          placeholder="Find a setting"
-          bind:value={filter}
-        />
-      </div>
+      <Input
+        data-find
+        type="search"
+        class="shrink-0"
+        aria-label="Find a setting"
+        placeholder="Find a setting"
+        bind:value={filter}
+      />
     {/if}
     <select
-      class="m-2.5 rounded-md border border-input bg-transparent dark:bg-input/30 px-2 py-1.5 md:hidden"
+      class="rounded-md border border-input bg-transparent dark:bg-input/30 px-2 py-1.5 md:hidden"
       aria-label="Section"
       value={section}
       onchange={(e) => goTo(e.currentTarget.value)}
@@ -225,13 +227,10 @@
         </optgroup>
       {/each}
     </select>
-    <nav
-      class="hidden min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-2.5 py-3 [scrollbar-gutter:stable] [scrollbar-width:thin] md:block"
-      aria-label="Settings sections"
-    >
+    <nav class="hidden min-h-0 divide-y overflow-y-auto [scrollbar-width:thin] md:block" aria-label="Settings sections">
       {#each areas as area (area.title)}
-        <div>
-          <h2 class="mb-1 px-2 text-xs font-medium text-muted-foreground">{area.title}</h2>
+        <div class="py-1.5 first:pt-0 last:pb-0">
+          <h2 class="sr-only">{area.title}</h2>
           <ul>
             {#each area.entries as entry (entry.id)}
               {const current = $derived(!needle && section === entry.id)}
@@ -240,8 +239,8 @@
                 <a
                   href={router.href('settings', entry.id)}
                   class={[
-                    'flex items-center rounded-md px-2 py-1 hover:bg-accent',
-                    current && 'bg-primary/15 font-semibold',
+                    'flex items-center rounded-md px-2.5 py-1 hover:bg-accent',
+                    current ? 'bg-primary/15 font-semibold' : 'text-muted-foreground hover:text-foreground',
                   ]}
                   aria-current={current ? 'page' : undefined}
                   onclick={() => (filter = '')}
@@ -290,7 +289,7 @@
     {:else if section === 'check' && name && info}
       <ProfileCheck {name} {info} />
     {:else if open}
-      <section class="space-y-6" aria-label={open.title}>
+      <section class="space-y-4" aria-label={open.title}>
         <h2 class="text-base font-semibold">{open.title}</h2>
         {#if !name}<!-- there is no form without a profile -->
         {:else if section === 'tracker'}
@@ -321,9 +320,21 @@
               }}
             />
           </SettingsCard>
+        {:else if section === 'libraries' && libraries}
+          <SettingsCard
+            title="What your files are"
+            note="A release that one of these has in its library gets its title and IDs from there. Everything else is searched for on TMDB. They are asked from top to bottom."
+          >
+            <LibrariesInput
+              value={(valueOf(libraries, edits) ?? []) as Site[]}
+              onchange={(value) => {
+                if (JSON.stringify(value) === JSON.stringify(libraries.value)) delete edits[libraries.path]
+                else edits[libraries.path] = value
+              }}
+            />
+          </SettingsCard>
         {:else}
           {@render fields(open)}
-          {#if section === 'libraries'}<LibraryTest {name} group={open} {edits} />{/if}
           {#if section === 'general'}
             <WebhookTest
               {name}
@@ -343,7 +354,7 @@
       <p class="text-muted-foreground" role="status">Loading…</p>
     {/if}
 
-    {#if changed || error}
+    {#if (changed || error) && !layout.maximized}
       <div
         class="sticky bottom-4 z-20 flex flex-wrap items-center gap-3 rounded-lg border border-primary/40 bg-card px-4 py-3 shadow-lg"
       >

@@ -41,7 +41,6 @@ from nfoforge.backend.utils.srrdb_client import SrrdbError, find_scene_release
 from nfoforge.backend.utils.title_inference import MediaTitleInferer, TitleWeight
 from nfoforge.backend.utils.tmdb_reference import TmdbReference, parse_tmdb_reference
 from nfoforge.backend.utils.working_dir import processing_dir
-from nfoforge.config.operations import LIBRARIES
 from nfoforge.context.processing_context import ProcessingContext
 from nfoforge.core.disc import (
     Disc,
@@ -678,11 +677,11 @@ def _choose_result(
 
 
 def libraries(settings: Any) -> list[Library]:
-    """The Radarr, Sonarr and Scryer to ask."""
+    """The Radarrs, Sonarrs and Scryers to ask, in their order in Settings."""
     return [
-        library_at(which, one.url, one.api_key)
-        for which in LIBRARIES
-        if (one := getattr(settings.libraries, which)).url and one.api_key
+        library_at(one.app, one.base_url, one.api_key, one.label)
+        for one in settings.libraries
+        if one.enabled and one.base_url and one.api_key
     ]
 
 

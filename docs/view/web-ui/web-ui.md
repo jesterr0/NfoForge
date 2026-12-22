@@ -146,12 +146,14 @@ Dolby Vision
 
 ## Radarr, Sonarr and Scryer
 
-If you use Radarr, Sonarr or [Scryer](https://github.com/scryer-media/scryer), they already know what your files are. Give their address and API key under **Settings > Radarr, Sonarr and Scryer**, and press **Test**. Before it searches TMDB, NfoForge then asks them for the release by its name. When it is of a movie or series in their library, that one's TMDB, IMDb and TVDB IDs are used, and the Match card says so.
+If you use Radarr, Sonarr or [Scryer](https://github.com/scryer-media/scryer), they already know what your files are. Add each one under **Settings > Radarr, Sonarr and Scryer** with its address and API key, and press **Test**. There can be several of each, such as a second Radarr for 4K. Before it searches TMDB, NfoForge then asks them for the release by its name. When it is of a movie or series in their library, that one's TMDB, IMDb and TVDB IDs are used, and the Match card says so.
 
 - In Scryer, make a key under **Settings > Profile > API keys**. A key that can only see the library is enough. Scryer is searched by title and year, and two titles it cannot tell apart are left to TMDB.
 - Nothing in them is changed, and the paths there do not have to be the same as here.
 - A release they do not know, or one of them that does not answer, is searched for on TMDB as usual.
 - An ID you give yourself always comes first.
+- They are asked from top to bottom: Sonarrs first for a name with a season or episode, Radarrs first for any other. The first one that knows the release settles it.
+- Untick one to keep it without asking it.
 
 ## Is It Seeding?
 

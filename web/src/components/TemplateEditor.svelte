@@ -10,6 +10,7 @@
     errorLine = null,
     colors,
     label,
+    class: height = 'h-[max(24rem,60vh)]',
     onchange,
     onsave,
   }: {
@@ -19,6 +20,7 @@
     errorLine?: number | null
     colors: { block: string; variable: string; comment: string; warning: string }
     label: string
+    class?: string
     onchange: (value: string) => void
     onsave: () => void
   } = $props()
@@ -74,7 +76,10 @@
 </script>
 
 <div
-  class="editor grid h-[max(24rem,60vh)] grid-cols-[auto_minmax(0,1fr)] overflow-hidden rounded-md border border-input bg-transparent dark:bg-input/30 font-mono text-[13px] leading-5 focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50"
+  class={[
+    'editor grid grid-cols-[auto_minmax(0,1fr)] overflow-hidden rounded-md border border-input bg-transparent dark:bg-input/30 font-mono text-[13px] leading-5 focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50',
+    height,
+  ]}
   style:--block={colors.block}
   style:--variable={colors.variable}
   style:--comment={colors.comment}
