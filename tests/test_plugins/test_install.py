@@ -159,6 +159,18 @@ def test_a_compiled_module_in_this_platforms_form_is_accepted(
     assert inspect_folder(root).module == "plugin_my_plugin"
 
 
+def test_a_bytecode_only_plugin_is_accepted(tmp_path: Path) -> None:
+    # A plugin shipped as .pyc with no source: one build serves every platform,
+    # since bytecode is tied to the Python version, not the OS.
+    root = tmp_path / "my-plugin"
+    package = root / "plugin_my_plugin"
+    package.mkdir(parents=True)
+    (root / "nfoforge-plugin.toml").write_text(MANIFEST, encoding="utf-8")
+    (package / "__init__.pyc").write_bytes(b"\x00")
+
+    assert inspect_folder(root).module == "plugin_my_plugin"
+
+
 def test_a_linux_compiled_plugin_installs_even_from_another_platform(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

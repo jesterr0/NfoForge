@@ -166,14 +166,19 @@ def _nested_root(folder: Path) -> Path:
 def _module_suffixes() -> tuple[str, ...]:
     """Module-file endings the loader resolves on this machine.
 
-    Source (`.py`), then the platform's compiled-extension suffixes:
-    `.pyd` on Windows, and `.so` with its versioned forms on Linux and macOS.
-    Read from `importlib` at call time so the check matches wherever NfoForge
-    runs; hardcoding only `.pyd` refused a Linux-compiled plugin (`.so`) that
-    the loader, which uses the same machinery, would in fact import -- so a
-    compiled plugin could not install in the Docker image or on any Linux host.
+    Source (`.py`), bytecode (`.pyc`, a module shipped without its source), then
+    the platform's compiled-extension suffixes: `.pyd` on Windows, and `.so`
+    with its versioned forms on Linux and macOS. Read from `importlib` at call
+    time so the check matches wherever NfoForge runs; hardcoding only `.pyd`
+    refused a Linux-compiled plugin (`.so`), or one shipped as bytecode, that
+    the loader, which uses the same machinery, would in fact import -- so such
+    a plugin could not install in the Docker image or on any Linux host.
+
+    Bytecode is tied to NfoForge's Python version, which is why one `.pyc` build
+    serves every platform: a plugin author can obfuscate lightly without a
+    compiler or a build per system.
     """
-    return (".py", *machinery.EXTENSION_SUFFIXES)
+    return (".py", *machinery.BYTECODE_SUFFIXES, *machinery.EXTENSION_SUFFIXES)
 
 
 def _module_present(root: Path, module: str) -> bool:
