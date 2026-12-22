@@ -1,3 +1,5 @@
+from collections.abc import Iterator, Mapping
+from contextlib import contextmanager
 from os import PathLike
 from pathlib import Path
 import re
@@ -99,6 +101,25 @@ def clear_restored_mediainfo() -> None:
     clear_mediainfo_obj_cache()
 
 
+_PLANNED_NAMES: dict[Path, Path] = {}
+"""Where a file will be once it is renamed -> where it is now."""
+
+
+@contextmanager
+def planned_mediainfo_names(names: Mapping[Path, Path]) -> Iterator[None]:
+    """Let MediaInfo be asked for by names the files do not have yet.
+
+    `names` is each planned path and the file it is for. The text is that
+    file's, with its name as it will be.
+    """
+    _PLANNED_NAMES.update((_cache_key(new), old) for new, old in names.items())
+    try:
+        yield
+    finally:
+        for new in names:
+            _PLANNED_NAMES.pop(_cache_key(new), None)
+
+
 def _cache_key(path: Path) -> Path:
     try:
         return path.resolve()
@@ -109,6 +130,10 @@ def _cache_key(path: Path) -> Path:
 class MinimalMediaInfo:
     def __init__(self, file_input: PathLike[str]) -> None:
         self.file_input = Path(file_input)
+        self.planned_name: Path | None = None
+        actual = _PLANNED_NAMES.get(_cache_key(self.file_input))
+        if actual is not None:
+            self.file_input, self.planned_name = actual, self.file_input
 
     def get_full_mi_str(self, cleansed: bool = False) -> str:
         cached = _FULL_MI_STR_CACHE.get(_cache_key(self.file_input))
@@ -124,6 +149,14 @@ class MinimalMediaInfo:
                 )
             )
         )
+        if self.planned_name is not None:
+            mi_str = re.sub(
+                r"^(Complete name\s+: ).*?(\r?)$",
+                lambda line: f"{line[1]}{self.planned_name}{line[2]}",
+                mi_str,
+                count=1,
+                flags=re.MULTILINE,
+            )
         return self.cleanse_mi(mi_str) if cleansed else mi_str
 
     def get_minimal_mi_str(self) -> str:
@@ -144,11 +177,12 @@ class MinimalMediaInfo:
             if track.track_type == "General":
                 mi_str = mi_str + "General\n"
                 if track.file_name_extension:
-                    mi_str = (
-                        mi_str
-                        + "Complete name".ljust(LENGTH, " ")
-                        + f": {track.file_name_extension}\n"
+                    name = (
+                        self.planned_name.name
+                        if self.planned_name is not None
+                        else track.file_name_extension
                     )
+                    mi_str = mi_str + "Complete name".ljust(LENGTH, " ") + f": {name}\n"
                 if track.other_file_size:
                     mi_str = (
                         mi_str

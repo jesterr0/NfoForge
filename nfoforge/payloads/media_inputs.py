@@ -5,6 +5,7 @@ from typing import Any
 
 from pymediainfo import MediaInfo
 
+from nfoforge.backend.rename_files import RenamePlan
 from nfoforge.core.disc.model import Disc, DiscError
 from nfoforge.core.disc.mount import MOUNTS, MountRegistry
 from nfoforge.enums.media_type import MediaType
@@ -53,6 +54,15 @@ class MediaInputPayload:
     # series stuff
     series_episode_map: dict[Path, dict[str, Any]] | None = None
     series_episode_format: EpisodeFormat = EpisodeFormat.STANDARD
+
+    # A rename agreed on but not carried out: a reviewed run renames once its
+    # review is answered. Until then every path here is where the files still
+    # are (see `core/rename/planned.py`).
+    rename_plan: RenamePlan | None = None
+    planned_source_available: bool | None = field(
+        default=None, init=False, repr=False, compare=False
+    )
+    """What `source_available` answers while the paths are planned ones."""
 
     # Derived facts are scoped to this payload so every renderer that sees the
     # same media input naturally shares them without passing a cache around.
@@ -155,7 +165,7 @@ class MediaInputPayload:
             old_root = disc.root
             new_root = registry.mount(disc.image)
             if new_root != old_root:
-                self._remap_paths(_moved_tree(old_root, new_root))
+                self.remap_paths(_moved_tree(old_root, new_root))
 
     def unmount_disc_images(self, mounts: MountRegistry | None = None) -> None:
         """Release every disc image this release mounted (before renaming one)."""
@@ -229,6 +239,8 @@ class MediaInputPayload:
 
     def source_available(self) -> bool:
         """Whether every original media path is currently readable."""
+        if self.planned_source_available is not None:
+            return self.planned_source_available
         try:
             self.require_existing_media_paths(include_comparison=False)
         except (FileNotFoundError, RuntimeError):
@@ -278,12 +290,12 @@ class MediaInputPayload:
                 return path
             return _moved_tree(old_input_path, updated_input_path)(path)
 
-        self._remap_paths(remap_path)
+        self.remap_paths(remap_path)
 
         if updated_input_path:
             self.input_path = updated_input_path
 
-    def _remap_paths(self, remap: Callable[[Path], Path]) -> None:
+    def remap_paths(self, remap: Callable[[Path], Path]) -> None:
         """Pass every path this payload holds, but `input_path`, through `remap`."""
         for i, old_path in enumerate(self.file_list):
             self.file_list[i] = remap(old_path)
@@ -332,3 +344,5 @@ class MediaInputPayload:
         self.discs.clear()
         self.series_episode_map = None
         self.series_episode_format = EpisodeFormat.STANDARD
+        self.rename_plan = None
+        self.planned_source_available = None

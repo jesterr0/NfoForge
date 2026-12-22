@@ -16,6 +16,7 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
+from nfoforge.backend.rename_files import RenamePlan
 from nfoforge.core.workflow.decisions import Decision, DecisionKind
 from nfoforge.core.workflow.upload import DupeCheckResult
 from nfoforge.enums.tracker_selection import TrackerSelection
@@ -35,8 +36,12 @@ def overview_decision(
     hosts: Mapping[TrackerSelection, ImageUploadFromTo],
     screenshots: Sequence[Path],
     comparison: bool = False,
+    rename_plan: RenamePlan | None = None,
 ) -> Decision:
-    """The review of `release_data`, each tracker's title and NFO."""
+    """The review of `release_data`, each tracker's title and NFO.
+
+    `rename_plan` is the rename the answer sets off, shown with it.
+    """
     trackers: list[dict[str, Any]] = []
     for tracker, data in release_data.items():
         name = str(tracker)
@@ -78,13 +83,29 @@ def overview_decision(
             "trackers": trackers,
             "screenshots": [str(path) for path in screenshots],
             "comparison": comparison,
+            "renames": _renames(rename_plan),
         },
     )
+
+
+def _renames(plan: RenamePlan | None) -> list[dict[str, str]]:
+    """Each folder and file that gets another name, by name alone."""
+    if plan is None:
+        return []
+    moves = [*plan.directory_targets.items(), *plan.file_targets.items()]
+    return [
+        {"from": old.name, "to": new.name} for old, new in moves if old.name != new.name
+    ]
 
 
 def review_text(decision: Decision) -> str:
     """The review as plain text, for a terminal."""
     parts: list[str] = []
+    renames = decision.context.get("renames") or ()
+    if renames:
+        lines = ["Renamed when you upload:"]
+        lines += [f"    {item['from']} -> {item['to']}" for item in renames]
+        parts.append("\n".join(lines))
     for item in decision.context.get("trackers") or ():
         lines = [f"=== {item['label']} ({item['code']}) ==="]
         if item["title"]:

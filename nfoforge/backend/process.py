@@ -1306,6 +1306,12 @@ class ProcessBackEnd:
         `nfo_edits` are NFOs changed in a review held before this was called;
         stand-in screenshot links in them become the uploaded ones.
         """
+        if getattr(context.media_input, "rename_plan", None) is not None:
+            raise ProcessError(
+                "This release's files are still to be renamed. Resume its job "
+                "where it was started: from the web UI or with nfoforge jobs."
+            )
+
         # make sure we have all the latest templates in case changes was made during the wizard
         self.template_selector_be.load_templates()
 

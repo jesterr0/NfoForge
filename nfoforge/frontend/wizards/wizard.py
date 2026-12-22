@@ -405,6 +405,15 @@ class MainWindowWizard(QWizard):
         is user-wipeable from Settings, so missing screenshots are a real
         outcome rather than an edge case.
         """
+        if context.media_input.rename_plan is not None:
+            QMessageBox.critical(
+                self,
+                "Job Waiting for Review",
+                f"Job '{job_name}' is waiting for its review, and its files are "
+                "renamed after that. Resume it where it was started: from the web "
+                "UI or with nfoforge jobs.",
+            )
+            return False
         try:
             context.media_input.require_existing_media_paths(include_comparison=False)
         except (FileNotFoundError, RuntimeError) as e:

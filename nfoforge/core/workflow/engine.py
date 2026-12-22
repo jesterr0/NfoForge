@@ -216,6 +216,10 @@ class Workflow:
             earlier = answers.pop(overview, None)
             if isinstance(earlier, dict):
                 earlier_nfos = dict(earlier.get("nfos") or {})
+        dupes = str(DecisionKind.DUPES_FOUND)
+        if answers.get(dupes) is False and dupes not in given:
+            # "no" stopped the run there, and would again: resuming is a new say
+            del answers[dupes]
         refused = self._preflight(request, stage, answers, resuming=True)
         if refused:
             return refused

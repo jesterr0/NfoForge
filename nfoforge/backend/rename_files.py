@@ -128,6 +128,10 @@ class RenamePlan:
             return directory
         return mapped_parent / directory.name
 
+    def final_path(self, path: Path) -> Path:
+        """Where `path`, a file or a folder, is once the plan is carried out."""
+        return self.file_targets.get(path) or self.final_directory(path)
+
 
 @dataclass(frozen=True, slots=True)
 class RenameResult:
@@ -149,6 +153,15 @@ class _RenameOperation:
 
 class RenameExecutor:
     """Validate and execute a rename plan without copying media data."""
+
+    @classmethod
+    def problem(cls, plan: RenamePlan) -> str | None:
+        """Why `plan` could not be carried out right now, if it could not."""
+        try:
+            cls._preflight(plan)
+        except (OSError, ValueError) as error:
+            return cls._format_error(error)
+        return None
 
     @classmethod
     def execute(cls, plan: RenamePlan) -> RenameResult:

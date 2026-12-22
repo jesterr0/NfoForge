@@ -178,7 +178,7 @@ A dry run generates no screenshots, except an interactive one with `--review-scr
 
 ### Reviewing an upload
 
-`--review` stops once everything is worked out and before anything is sent: no screenshot has gone to an image host and no tracker has the release. (Files are already renamed by then, if they are to be.) It shows each tracker's title, NFO, screenshot count and possible duplicates, as one question, `overview`. Answer `yes`, or name the trackers to upload to:
+`--review` stops once everything is worked out and before anything is sent: no screenshot has gone to an image host and no tracker has the release. No file is renamed either: the review shows the new names, and the files get them when it is answered. It shows each tracker's title, NFO, screenshot count and possible duplicates, as one question, `overview`. Answer `yes`, or name the trackers to upload to:
 
 ```bash
 nfoforge upload PATH --trackers ATH,LST --review --mode safe
@@ -189,6 +189,10 @@ nfoforge jobs answer 4fHb2 ATH    # upload to Aither only
 A tracker that may already have the release, or could not be checked, says so and is left out of a `yes`; name it to upload anyway. Duplicates are not asked about separately then.
 
 Links to `nfoforge.invalid` in the NFO stand in for the screenshots, and become the real ones once those are uploaded. To change an NFO on the command line, answer with JSON: `{"trackers": ["ATH"], "nfos": {"ATH": "the whole NFO"}}`; the web UI edits it in place. An upload is refused if a stand-in link is left in an edited NFO.
+
+Before making screenshots, a reviewed run looks for duplicates. When every tracker may already have the release it asks whether to go on (`dupes_found`), so none are made for nothing.
+
+The desktop app cannot open a job that is waiting for its review with files still to rename; answer it here or in the web UI.
 
 A reviewed run that stops or fails before it reaches a tracker is reviewed again when it is resumed in the web UI or at a terminal, with the changes made to its NFOs. An unattended run with `--review` is refused before it starts, unless `--answer overview=...` is given.
 

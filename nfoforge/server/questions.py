@@ -112,6 +112,7 @@ def question_payload(
     elif shape is DecisionShape.REVIEW:
         payload["trackers"] = [dict(item) for item in context.get("trackers") or ()]
         payload["comparison"] = bool(context.get("comparison"))
+        payload["renames"] = [dict(item) for item in context.get("renames") or ()]
         payload["screenshots"] = (
             [
                 {"url": file_url(str(image)), "name": Path(image).name}

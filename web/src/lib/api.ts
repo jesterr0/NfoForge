@@ -137,6 +137,7 @@ export type Question = {
   review_page?: string
   trackers?: ReviewedTracker[]
   screenshots?: { url: string; name: string }[]
+  renames?: { from: string; to: string }[]
 }
 
 export type PendingQuestion = Question & { waiting: boolean }

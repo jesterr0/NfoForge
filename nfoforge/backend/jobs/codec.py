@@ -41,6 +41,7 @@ from nfoforge.backend.jobs.values import (
     encode_value,
     enum_from_name,
 )
+from nfoforge.backend.rename_files import RenamePlan
 from nfoforge.backend.utils.media_info_utils import (
     cache_full_mi_str,
     cache_mediainfo_obj,
@@ -399,7 +400,35 @@ def _media_input_to_dict(
         "discs": [disc_to_dict(disc) for disc in payload.discs],
         "series_episode_map": series_episode_map,
         "series_episode_format": _enum_name(payload.series_episode_format),
+        "rename_plan": _rename_plan_to_dict(payload.rename_plan),
     }
+
+
+def _rename_plan_to_dict(plan: RenamePlan | None) -> dict[str, Any] | None:
+    if plan is None:
+        return None
+    return {
+        "files": {str(old): str(new) for old, new in plan.file_targets.items()},
+        "directories": {
+            str(old): str(new) for old, new in plan.directory_targets.items()
+        },
+    }
+
+
+def _rename_plan_from_dict(document: Any, input_path: Path | None) -> RenamePlan | None:
+    if document is None:
+        return None
+    try:
+        return RenamePlan(
+            file_targets={Path(a): Path(b) for a, b in document["files"].items()},
+            directory_targets={
+                Path(a): Path(b) for a, b in document["directories"].items()
+            },
+            input_path=input_path,
+        )
+    except (AttributeError, KeyError, TypeError) as error:
+        # going on without it would upload the release under its old names
+        raise JobCodecError("This job's pending rename could not be read") from error
 
 
 def _restore_mediainfo(
@@ -519,6 +548,10 @@ def _media_input_from_dict(
     )
     if episode_format is not None:
         payload.series_episode_format = episode_format
+
+    payload.rename_plan = _rename_plan_from_dict(
+        document.get("rename_plan"), payload.input_path
+    )
 
 
 # --------------------------------------------------------------------------

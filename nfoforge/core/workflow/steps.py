@@ -73,6 +73,7 @@ from nfoforge.core.rename.name_checks import (
     series_release_names,
     warning_issues,
 )
+from nfoforge.core.rename.planned import planned_names
 from nfoforge.core.rename.series import (
     SeriesRenameError,
     build_series_rename,
@@ -808,39 +809,93 @@ def _check_release_names(run: Run, names: Sequence[str]) -> None:
         raise WorkflowError("Release name declined:\n" + "\n".join(warned))
 
 
-def _execute_rename(run: Run, plan: RenamePlan) -> None:
+@dataclass(frozen=True, slots=True)
+class _PlannedRename:
+    """What the rename stage worked out, before anything is changed."""
+
+    plan: RenamePlan | None
+    """What moves, or None when every name stays."""
+    commit: Callable[[], None]
+    """Records the names' choices on the run, for its titles and NFOs."""
+
+
+def _rename_moves(plan: RenamePlan) -> tuple[dict[Path, Path], str]:
+    """What `plan` moves, and what those are called."""
     # a plan with no files is a disc folder: only the folder is renamed
-    targets = plan.file_targets or plan.directory_targets
-    what = "file(s)" if plan.file_targets else "folder(s)"
-    moves = {str(src): str(trg) for src, trg in targets.items()}
-    if not run.request.rename and not run.decide(
+    if plan.file_targets:
+        return plan.file_targets, "file(s)"
+    return plan.directory_targets, "folder(s)"
+
+
+def _rename_agreed(run: Run, plan: RenamePlan) -> bool:
+    if run.request.rename:
+        return True
+    targets, what = _rename_moves(plan)
+    when = " once the upload is approved" if run.request.review else ""
+    if run.decide(
         Decision(
             DecisionKind.RENAME,
-            f"Rename {len(moves)} {what}?",
+            f"Rename {len(targets)} {what}{when}?",
             hint="pass --rename to confirm, or --no-rename to skip renaming",
-            context={"files": moves},
+            context={"files": {str(src): str(trg) for src, trg in targets.items()}},
         )
     ):
-        run.log(f"Rename declined; {what} keep their names", LogLevel.WARNING)
-        return
-    if run.request.dry_run:
-        for src, trg in moves.items():
-            run.log(f"Would rename {src} -> {trg}")
-        return
+        return True
+    run.log(f"Rename declined; {what} keep their names", LogLevel.WARNING)
+    return False
 
+
+def _execute_rename(run: Run, plan: RenamePlan) -> None:
+    """Rename the files on disk and point the run at them."""
     media_input = run.context.media_input
+    targets, what = _rename_moves(plan)
     # a mounted image cannot be renamed; it is mounted again just below
     media_input.unmount_disc_images()
     result = RenameExecutor.execute(plan)
     if result.path_mapping or result.updated_input_path != media_input.input_path:
         media_input.apply_rename_mapping(result.path_mapping, result.updated_input_path)
     if not result.success:
+        if not result.rollback_complete and media_input.rename_plan is not None:
+            # some names changed, so the held plan is wrong: plan it again
+            media_input.rename_plan = None
+            run.stage = Stage.RENAME
         raise WorkflowError(result.message or "The rename failed")
+    media_input.rename_plan = None
     media_input.require_existing_media_paths(include_comparison=True)
-    run.log(f"Renamed {len(moves)} {what}")
+    run.log(f"Renamed {len(targets)} {what}")
+
+
+def _check_held_rename(run: Run) -> None:
+    """Fail now if the held rename could not be carried out after a review."""
+    plan = run.context.media_input.rename_plan
+    problem = RenameExecutor.problem(plan) if plan is not None else None
+    if problem:
+        raise WorkflowError(f"The files could not be renamed: {problem}")
 
 
 def rename(run: Run) -> None:
+    media_input = run.context.media_input
+    media_input.rename_plan = None  # from an earlier pass through this stage
+    planned = plan_rename(run)
+    plan = planned.plan
+    if plan is not None and _rename_agreed(run, plan):
+        targets, what = _rename_moves(plan)
+        if run.request.dry_run:
+            for src, trg in targets.items():
+                run.log(f"Would rename {src} -> {trg}")
+        elif run.request.review:
+            media_input.rename_plan = plan
+            _check_held_rename(run)
+            run.log(
+                f"{len(targets)} {what} will be renamed once the upload is approved"
+            )
+        else:
+            _execute_rename(run, plan)
+    planned.commit()
+
+
+def plan_rename(run: Run) -> _PlannedRename:
+    """Work out the release's names, holding them to the plugins' rules."""
     context, settings = run.context, run.settings
     media_input = context.media_input
     is_series = context.media_search.media_type is MediaType.SERIES
@@ -873,24 +928,28 @@ def rename(run: Run) -> None:
         for path in targets.failed:
             run.log(f"No name could be generated for {path.name}", LogLevel.WARNING)
         _check_release_names(run, series_release_names(media_input, targets))
-        if not targets.is_empty:
-            _execute_rename(
-                run,
-                RenamePlan.build(
-                    targets.files,
-                    media_input.input_path,
-                    directory_targets=targets.directories,
-                ),
+        plan = (
+            None
+            if targets.is_empty
+            else RenamePlan.build(
+                targets.files,
+                media_input.input_path,
+                directory_targets=targets.directories,
             )
-        commit_series_rename(context, choices, tokens)
-        return
+        )
+        return _PlannedRename(
+            plan, lambda: commit_series_rename(context, choices, tokens)
+        )
+
+    def commit_as(name: str) -> Callable[[], None]:
+        return lambda: commit_movie_rename(context, choices, tokens, name)
 
     if media_input.is_disc() and not settings.disc.rename_root_folder:
         # the choices still feed the titles and the NFO; the disc is left alone
         run.log("Full disc: nothing on it is renamed")
-        _check_release_names(run, [media_input.release_name()])
-        commit_movie_rename(context, choices, tokens, media_input.release_name())
-        return
+        name = media_input.release_name()
+        _check_release_names(run, [name])
+        return _PlannedRename(None, commit_as(name))
 
     backend = RenameEncodeBackEnd(
         context.flat_filters, context.custom_edition_info, context.custom_cut_names
@@ -908,14 +967,12 @@ def rename(run: Run) -> None:
         # only the root folder or the image: renaming anything inside breaks
         # the disc
         plan = disc_rename_plan(media_input, output_name)
-        if plan is not None:
-            _execute_rename(run, plan)
-        commit_movie_rename(context, choices, tokens, output_name)
-        return
-    rename_map = movie_rename_map(media_input, output_name)
-    if rename_map:
-        _execute_rename(run, RenamePlan.build(rename_map, media_input.input_path))
-    commit_movie_rename(context, choices, tokens, output_name)
+    else:
+        rename_map = movie_rename_map(media_input, output_name)
+        plan = (
+            RenamePlan.build(rename_map, media_input.input_path) if rename_map else None
+        )
+    return _PlannedRename(plan, commit_as(output_name))
 
 
 # --------------------------------------------------------------------------
@@ -937,6 +994,37 @@ def screenshot_dir_images(folder: Path) -> list[Path]:
     return images
 
 
+def _settle_early_dupes(run: Run) -> None:
+    """Look for duplicates before the slow work of a run that is reviewed.
+
+    The review checks again and shows what each tracker has; this only saves
+    making screenshots for a release every tracker already has.
+    """
+    request = run.request
+    if not request.review or request.dry_run or request.skip_dupe_check:
+        return
+    trackers = resolve_trackers(run)
+    dupes = _find_dupes(run, trackers)
+    for name in dupes.found:
+        run.log(f"{name} may already have this release", LogLevel.WARNING)
+    if len(dupes.found) < len(trackers) or request.mode is AutomationMode.UNATTENDED:
+        return
+    decision = Decision(
+        DecisionKind.DUPES_FOUND,
+        "Every tracker may already have this release. Go on to the review anyway?",
+        hint="pass --skip-dupe-check to upload without checking",
+        context={
+            "matches": [
+                f"{name}: {getattr(item, 'name', None) or item}"
+                for name in dupes.found
+                for item in dupes.matches.get(name, [])
+            ]
+        },
+    )
+    if not run.decide(decision):
+        raise WorkflowError("Stopped: every tracker may already have this release")
+
+
 def screenshots(run: Run) -> None:
     shared = run.context.shared_data
     chosen_dir = run.request.screenshot_dir
@@ -948,9 +1036,27 @@ def screenshots(run: Run) -> None:
         run.log(f"Using {len(images)} screenshot(s) from {chosen_dir}")
         return
 
+    plan = _plan_screenshots(run)
+    # Reviewing needs real images, so an interactive dry run that asks to
+    # review generates them; they are still never uploaded. A safe-mode dry
+    # run could only stop at the pick with no job to answer it in.
+    if run.request.dry_run and not (
+        run.request.review_screenshots
+        and run.request.mode is AutomationMode.INTERACTIVE
+    ):
+        run.log(f"Would generate {plan.total_images} screenshot(s) ({plan.mode})")
+        return
+
+    groups = _generate_screenshots(run, plan)
+    picks = _pick_screenshots(run, plan, groups)
+    images = move_to_selected(plan.output_directory, [groups[i] for i in picks])
+    shared.loaded_images = images
+    shared.generated_images = True
+    shared.is_comparison_images = plan.is_comparison
+
+
+def _plan_screenshots(run: Run) -> ScreenshotPlan:
     settings = run.settings
-    shots = settings.screenshots
-    review = run.request.review_screenshots
     source, script_values = resolve_crop(run.context, settings)
     if source is CropSource.MANUAL:
         run.log(
@@ -963,26 +1069,24 @@ def screenshots(run: Run) -> None:
     plan = plan_screenshots(
         run.context, settings, script_values=script_values, auto_accept=True
     )
-    if review:
+    if run.request.review_screenshots:
         # a reviewer needs more to choose from than will be used
-        plan = replace(plan, total_images=max(plan.total_images, shots.count))
+        plan = replace(
+            plan, total_images=max(plan.total_images, settings.screenshots.count)
+        )
     if run.request.screenshot_count:
         plan = replace(plan, total_images=run.request.screenshot_count)
-    plan = _meet_minimum(run, plan)
-    # Reviewing needs real images, so an interactive dry run that asks to
-    # review generates them; they are still never uploaded. A safe-mode dry
-    # run could only stop at the pick with no job to answer it in.
-    if run.request.dry_run and not (
-        review and run.request.mode is AutomationMode.INTERACTIVE
-    ):
-        run.log(f"Would generate {plan.total_images} screenshot(s) ({plan.mode})")
-        return
+    return _meet_minimum(run, plan)
 
+
+def _generate_screenshots(run: Run, plan: ScreenshotPlan) -> list[list[Path]]:
+    """The generated images: one per group, or a source/encode pair."""
     if already_generated(plan):
         # resumed after a question about these very images: keep them
         run.log("Using the screenshots generated before the run stopped")
         restore_candidates(plan.output_directory)
     else:
+        _settle_early_dupes(run)
         forget_generated(plan)
         run.log(f"Generating {plan.total_images} screenshot(s) ({plan.mode})")
         code = generate_screenshots(plan, run.images_backend, _ProgressSignal(run))
@@ -990,13 +1094,20 @@ def screenshots(run: Run) -> None:
             raise WorkflowError(f"Screenshot generation failed ({code})")
         mark_generated(plan)
 
-    comparison = plan.is_comparison
-    groups = screenshot_groups(plan.output_directory, comparison=comparison)
+    groups = screenshot_groups(plan.output_directory, comparison=plan.is_comparison)
     if not groups:
         # nothing to pick from or upload; asking would be a question with no answer
         raise WorkflowError(
             f"No screenshots were produced in {plan.output_directory / COMPARISON_DIR_NAME}"
         )
+    return groups
+
+
+def _pick_screenshots(
+    run: Run, plan: ScreenshotPlan, groups: list[list[Path]]
+) -> list[int]:
+    """Which of `groups` to use (0-based), asking what has to be asked."""
+    shots, comparison = run.settings.screenshots, plan.is_comparison
     automatic = auto_picks(
         len(groups), comparison=comparison, maximum=shots.max_required_selected
     )
@@ -1017,7 +1128,7 @@ def screenshots(run: Run) -> None:
             ),
             labels=(shots.comparison_source_name, shots.comparison_encode_name),
         )
-        if review
+        if run.request.review_screenshots
         else None
     )
 
@@ -1052,11 +1163,7 @@ def screenshots(run: Run) -> None:
             )
         ):
             raise WorkflowError("Not enough screenshots")
-
-    images = move_to_selected(plan.output_directory, [groups[i] for i in picks])
-    shared.loaded_images = images
-    shared.generated_images = True
-    shared.is_comparison_images = comparison
+    return picks
 
 
 def _meet_minimum(run: Run, plan: ScreenshotPlan) -> ScreenshotPlan:
@@ -1202,7 +1309,8 @@ def pre_upload(run: Run) -> None:
 # process
 # --------------------------------------------------------------------------
 def _find_dupes(run: Run, trackers: list[TrackerSelection]) -> DupeCheckResult:
-    result = asyncio.run(check_dupes(run.process_backend, run.context, trackers))
+    with planned_names(run.context.media_input):
+        result = asyncio.run(check_dupes(run.process_backend, run.context, trackers))
     if result.failure:
         run.log(f"Duplicate check failed: {result.failure}", LogLevel.ERROR)
     return result
@@ -1232,14 +1340,16 @@ def _review(
     """
     context, shared = run.context, run.context.shared_data
     backend = run.process_backend
+    _check_held_rename(run)
     run.log("Working out the titles and NFOs to review")
+    images = backend.stand_in_images(context, trackers)
     # both as `process_trackers` does first: the review must match the upload
     backend.template_selector_be.load_templates()
-    backend._seed_claim_overrides(context)
-    images = backend.stand_in_images(context, trackers)
-    release_data = backend.render_release_data(
-        context, trackers, images, shared.prompt_token_answers
-    )
+    with planned_names(context.media_input):
+        backend._seed_claim_overrides(context)
+        release_data = backend.render_release_data(
+            context, trackers, images, shared.prompt_token_answers
+        )
     edits: dict[TrackerSelection, str] = {}
     for tracker in trackers:
         earlier = run.earlier_nfos.get(tracker.name)
@@ -1255,6 +1365,7 @@ def _review(
             hosts=shared.tracker_image_hosts,
             screenshots=sorted(shared.loaded_images or ()),
             comparison=shared.is_comparison_images,
+            rename_plan=context.media_input.rename_plan,
         )
     )
     for name, text in answer["nfos"].items():
@@ -1326,7 +1437,8 @@ def upload(run: Run) -> None:
         )
 
     if request.token_overrides:
-        backend._seed_claim_overrides(context)
+        with planned_names(context.media_input):
+            backend._seed_claim_overrides(context)
         context.shared_data.dynamic_data["override_tokens"] = dict(
             context.shared_data.dynamic_data.get("override_tokens") or {}
         ) | dict(request.token_overrides)
@@ -1335,6 +1447,20 @@ def upload(run: Run) -> None:
     if request.review:
         trackers, nfo_edits = _review(run, trackers, dupes)
         _narrow(run, trackers)
+
+    _publish(run, trackers, nfo_edits)
+
+
+def _publish(
+    run: Run,
+    trackers: list[TrackerSelection],
+    nfo_edits: Mapping[TrackerSelection, str],
+) -> None:
+    """Everything that changes or sends something, once all is settled."""
+    context, request, backend = run.context, run.request, run.process_backend
+    held = context.media_input.rename_plan
+    if held is not None:
+        _execute_rename(run, held)
 
     tracker_data = run_tracker_data(context)
     for tracker in trackers:

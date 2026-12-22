@@ -10,6 +10,7 @@
 
   const trackers = $derived(question.trackers ?? [])
   const shots = $derived(question.screenshots ?? [])
+  const renames = $derived(question.renames ?? [])
   let open = $state(untrack(() => question.trackers?.[0]?.name ?? ''))
   let tablist = $state<HTMLElement>()
 
@@ -37,7 +38,22 @@
   const web = (url: string) => /^https?:\/\//i.test(url)
 </script>
 
-<div>
+<div class="space-y-4">
+  {#if renames.length}
+    <div class="rounded-md border p-3 text-sm">
+      <p class="font-medium" id="review-renames">Renamed when you upload</p>
+      <!-- svelte-ignore a11y_no_noninteractive_tabindex (a long list scrolls, so it has to be reachable) -->
+      <ul class="mt-2 max-h-48 space-y-2 overflow-y-auto" aria-labelledby="review-renames" tabindex="0">
+        {#each renames as item, i (i)}
+          <li class="font-mono text-xs wrap-anywhere">
+            <span class="text-muted-foreground">{item.from}</span>
+            <span aria-hidden="true">→</span><span class="sr-only">becomes</span>
+            {item.to}
+          </li>
+        {/each}
+      </ul>
+    </div>
+  {/if}
   <div
     bind:this={tablist}
     class="flex overflow-x-auto border-b [scrollbar-width:none]"

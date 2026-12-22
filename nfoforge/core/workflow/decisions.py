@@ -59,7 +59,8 @@ class DecisionKind(StrEnum):
     OVERVIEW = "overview"
     """Review what each tracker is sent, and edit its NFO, before upload."""
     DUPES_FOUND = "dupes_found"
-    """A tracker may already have this release."""
+    """A tracker may already have this release. Without a subject: every
+    tracker may, asked before a reviewed run makes screenshots."""
     DUPE_CHECK_FAILED = "dupe_check_failed"
     """A tracker could not be asked whether it has this release."""
     TORRENT_OVERWRITE = "torrent_overwrite"
