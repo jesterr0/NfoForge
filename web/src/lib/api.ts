@@ -64,14 +64,102 @@ export type JobListing = {
   media_available: boolean
 }
 
-export type PendingQuestion = {
-  id: string
-  prompt: string
-  shape: string
-  options: { value: string; label: string }[]
-  hint: string
-  waiting: boolean
+export type Choice = { value: string; label: string }
+
+export type QuestionField = {
+  name: string
+  title: string
+  kind: 'text' | 'secret' | 'path'
+  required: boolean
+  default: string | null
 }
+
+// A run's question, with what its shape's form needs (nfoforge/server/questions.py).
+export type Question = {
+  id: string
+  kind: string
+  prompt: string
+  shape: 'confirm' | 'choice' | 'multi' | 'text' | 'fields' | 'mapping' | 'images'
+  hint: string
+  options: Choice[]
+  default: unknown
+  listing?: string[]
+  minimum?: number
+  maximum?: number
+  numeric?: boolean
+  optional?: boolean
+  fields?: QuestionField[]
+  rows?: Choice[]
+  episodes?: boolean
+  candidates?: number
+  automatic?: number[]
+  comparison?: boolean
+  images?: { url: string; name: string }[][]
+  review_page?: string
+}
+
+export type PendingQuestion = Question & { waiting: boolean }
+
+export type RunEvent = { seq: number; kind: string; [key: string]: unknown }
+
+export type RunOutcome = {
+  state: string
+  stage?: string
+  job?: string | null
+  error: string | null
+  decision?: string | null
+  trackers: Record<string, string>
+}
+
+export type Progress = {
+  stage: string
+  message: string
+  current: number | null
+  total: number | null
+  percent: number | null
+}
+
+export type RunView = {
+  id: string
+  profile: string
+  title: string
+  started_at: string
+  ended_at: string | null
+  state: 'running' | 'waiting' | 'stopping' | 'ended'
+  seq: number
+  events: RunEvent[]
+  progress: Progress | null
+  question: Question | null
+  outcome: RunOutcome | null
+}
+
+export type RunList = { current: string | null; runs: Omit<RunView, 'events' | 'question'>[] }
+
+// `nfoforge upload`'s options; anything left out comes from the preset, then the profile.
+export type UploadOptions = {
+  path: string
+  preset?: string | null
+  trackers?: string[] | null
+  tmdb_id?: string | null
+  imdb_id?: string | null
+  tvdb_id?: string | null
+  season?: number | null
+  episode?: number | null
+  playlist?: string | null
+  rename?: boolean | null
+  screenshot_count?: number | null
+  no_screenshots?: boolean | null
+  image_host?: string | null
+  comparison_source?: string | null
+  comparison_script?: string | null
+  review_screenshots?: boolean | null
+  skip_dupe_check?: boolean | null
+  no_inject?: boolean | null
+  dry_run?: boolean | null
+}
+
+export type BrowseEntry = { name: string; path: string; dir: boolean; size: number | null }
+export type Listing = { path: string; parent: string | null; entries: BrowseEntry[]; home: string }
 
 export type JobDetail = JobListing & {
   stage: string | null
@@ -147,4 +235,42 @@ export const api = {
   search: (profile: string, path: string, q?: string) =>
     request<SearchResult>('GET', `${base(profile)}/search${query({ path, query: q })}`),
   saveLogin: (settings: LoginSettings) => request<AuthStatus>('PUT', '/api/auth/settings', settings),
+  upload: (profile: string, options: UploadOptions) => request<RunView>('POST', `${base(profile)}/upload`, options),
+  resume: (profile: string, job: string, answers: Record<string, unknown> = {}) =>
+    request<RunView>('POST', `${base(profile)}/jobs/${encodeURIComponent(job)}/resume`, { answers }),
+  runs: () => request<RunList>('GET', '/api/runs'),
+  run: (id: string) => request<RunView>('GET', `/api/runs/${id}`),
+  answer: (run: string, id: string, value: unknown) =>
+    request<RunView>('POST', `/api/runs/${run}/answer`, { id, value }),
+  stop: (run: string) => request<RunView>('POST', `/api/runs/${run}/stop`),
+  browse: (path = '') => request<Listing>('GET', `/api/browse${query({ path })}`),
+}
+
+/** Follow a run: `onview` gets the run each time it changes, with only the events not seen yet. Returns a function that
+ * stops following. EventSource reconnects by itself; `after` keeps a reconnect from sending the events again. */
+export function followRun(id: string, onview: (view: RunView) => void, onerror?: () => void): () => void {
+  let after = 0
+  let source: EventSource | null = null
+  let closed = false
+  const open = () => {
+    source = new EventSource(`/api/runs/${id}/stream?after=${after}`)
+    source.onmessage = (message) => {
+      const view = JSON.parse(message.data) as RunView
+      after = view.seq
+      onview(view)
+      if (view.state === 'ended') source?.close()
+    }
+    source.onerror = () => {
+      // the server closes the stream when the run ends; anything else, reopen from where it got to
+      source?.close()
+      if (closed) return
+      onerror?.()
+      setTimeout(() => !closed && open(), 2000)
+    }
+  }
+  open()
+  return () => {
+    closed = true
+    source?.close()
+  }
 }

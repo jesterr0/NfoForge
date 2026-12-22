@@ -1,11 +1,13 @@
 <script lang="ts">
-  // `jobs list` and `jobs show`: saved jobs, newest first, and the question one is waiting on.
-  // Answering and resuming come with the upload flow; for now `nfoforge jobs answer` does it.
+  // `jobs list`, `jobs show`, `jobs answer` and `jobs resume`: saved jobs, newest first; the question one is waiting
+  // on, answered here, carries the job on as a run on the Upload page.
   import ArrowLeftIcon from '@lucide/svelte/icons/arrow-left'
   import * as Card from '$lib/components/ui/card'
-  import { api, type JobListing } from '$lib/api'
+  import { Button } from '$lib/components/ui/button'
+  import { api, type JobDetail, type JobListing } from '$lib/api'
   import { router } from '$lib/router.svelte'
   import Loader from '../components/Loader.svelte'
+  import QuestionForm from '../components/QuestionForm.svelte'
 
   let { name }: { name: string } = $props()
   let waitingOnly = $state(false)
@@ -27,6 +29,25 @@
   }
 
   const label = (state: string) => state.replaceAll('_', ' ')
+
+  let resumeError = $state('')
+
+  // a job the command line started can carry on; an archive or a desktop job is opened in NfoForge instead
+  const resumable = (job: JobDetail) => ['waiting_for_input', 'failed'].includes(job.state)
+
+  async function resume(job: JobDetail, answers: Record<string, unknown> = {}) {
+    const run = await api.resume(name, job.id, answers)
+    location.hash = router.href('upload', run.id)
+  }
+
+  async function resumeOnly(job: JobDetail) {
+    resumeError = ''
+    try {
+      await resume(job)
+    } catch (err) {
+      resumeError = err instanceof Error ? err.message : String(err)
+    }
+  }
 </script>
 
 {#if router.jobId}
@@ -71,25 +92,22 @@
               <dd class="text-destructive">{job.error}</dd>{/if}
           </dl>
           {#if job.pending}
-            <div class="rounded-md border p-3">
-              <p class="font-medium">
-                {job.pending.waiting ? 'Waiting on' : 'Stopped at'}
-                <code class="font-mono">{job.pending.id}</code>
+            <div class="rounded-lg border-2 border-primary/50 p-4">
+              <p class="mb-3 text-sm text-muted-foreground">
+                {job.pending.waiting ? 'Waiting on this question.' : 'It stopped at this question.'} Answering it carries
+                the job on from there.
               </p>
-              <p class="mt-1">{job.pending.prompt}</p>
-              {#if job.pending.options.length}
-                <ul class="mt-2 space-y-0.5">
-                  {#each job.pending.options as option (option.value)}
-                    <li><code class="font-mono">{option.value}</code>: {option.label}</li>
-                  {/each}
-                </ul>
-              {/if}
-              {#if job.pending.hint}<p class="mt-2 text-muted-foreground">{job.pending.hint}</p>{/if}
-              <p class="mt-3 text-muted-foreground">
-                Answer it with <code>nfoforge jobs answer {job.id}</code>.
-              </p>
+              {#key job.pending.id}
+                <QuestionForm question={job.pending} onanswer={(value) => resume(job, { [job.pending!.id]: value })} />
+              {/key}
+            </div>
+          {:else if resumable(job)}
+            <div class="flex items-center gap-3">
+              <Button variant="outline" onclick={() => resumeOnly(job)}>Resume</Button>
+              <span class="text-sm text-muted-foreground">Carry it on from the {job.stage ?? 'first'} stage.</span>
             </div>
           {/if}
+          {#if resumeError}<p class="text-destructive" role="alert">{resumeError}</p>{/if}
         </Card.Content>
       </Card.Root>
     {/snippet}

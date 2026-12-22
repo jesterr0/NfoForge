@@ -1,0 +1,266 @@
+<script lang="ts">
+  // `nfoforge upload`: a release from a path on the server all the way to its trackers, its questions answered here.
+  // Shows the run that is going (started here, from another tab, or resumed from Jobs) instead of the form.
+  import ChevronRightIcon from '@lucide/svelte/icons/chevron-right'
+  import { onMount } from 'svelte'
+  import * as Card from '$lib/components/ui/card'
+  import { Button } from '$lib/components/ui/button'
+  import { Input } from '$lib/components/ui/input'
+  import { api, type Preset, type Tracker, type UploadOptions } from '$lib/api'
+  import { router } from '$lib/router.svelte'
+  import PathInput from '../components/PathInput.svelte'
+  import RunPanel from '../components/RunPanel.svelte'
+
+  let { name }: { name: string } = $props()
+
+  let runId = $state<string | null>(router.runId)
+  let checking = $state(true)
+  let trackers = $state<Tracker[]>([])
+  let presets = $state<Preset[]>([])
+  let loadError = $state('')
+
+  // the form
+  let path = $state('')
+  let preset = $state('')
+  let picked = $state<string[]>([])
+  let more = $state(false)
+  let tmdb = $state('')
+  let imdb = $state('')
+  let tvdb = $state('')
+  let season = $state('')
+  let episode = $state('')
+  let rename = $state<'' | 'yes' | 'no'>('')
+  let shots = $state<'' | 'count' | 'none'>('')
+  let shotCount = $state('')
+  let source = $state('')
+  let script = $state('')
+  let pickShots = $state(true)
+  let skipDupes = $state(false)
+  let noInject = $state(false)
+  let dryRun = $state(false)
+  let error = $state('')
+  let busy = $state(false)
+
+  onMount(async () => {
+    try {
+      const [list, t, p] = await Promise.all([api.runs(), api.trackers(name), api.presets(name)])
+      if (!runId && list.current) runId = list.current
+      trackers = t
+      presets = p
+      picked = t.filter((tracker) => tracker.uploads && tracker.credentials === 'set').map((tracker) => tracker.code)
+    } catch (err) {
+      loadError = err instanceof Error ? err.message : String(err)
+    } finally {
+      checking = false
+    }
+  })
+
+  $effect(() => {
+    if (router.runId) runId = router.runId
+  })
+
+  let presetTrackers = $derived(presets.find((p) => p.name === preset)?.settings.trackers ?? '')
+
+  const text = (value: string) => value.trim() || null
+  const number = (value: string) => (value.trim() ? Number(value) : null)
+
+  async function start(e: SubmitEvent) {
+    e.preventDefault()
+    busy = true
+    error = ''
+    const options: UploadOptions = {
+      path: path.trim(),
+      preset: preset || null,
+      // none ticked with a preset: the preset's trackers
+      trackers: picked.length || !preset ? picked : null,
+      tmdb_id: text(tmdb),
+      imdb_id: text(imdb),
+      tvdb_id: text(tvdb),
+      season: number(season),
+      episode: number(episode),
+      rename: rename === '' ? null : rename === 'yes',
+      screenshot_count: shots === 'count' ? number(shotCount) : null,
+      no_screenshots: shots === 'none' ? true : null,
+      comparison_source: text(source),
+      comparison_script: text(script),
+      review_screenshots: pickShots || null,
+      skip_dupe_check: skipDupes || null,
+      no_inject: noInject || null,
+      dry_run: dryRun || null,
+    }
+    try {
+      const run = await api.upload(name, options)
+      location.hash = router.href('upload', run.id)
+    } catch (err) {
+      error = err instanceof Error ? err.message : String(err)
+    } finally {
+      busy = false
+    }
+  }
+
+  function startAnother() {
+    runId = null
+    location.hash = router.href('upload')
+  }
+</script>
+
+{#if checking}
+  <p class="text-muted-foreground" role="status">Loading…</p>
+{:else if runId}
+  <RunPanel id={runId} onnew={startAnother} />
+{:else}
+  <Card.Root>
+    <Card.Header>
+      <Card.Title>Upload a release</Card.Title>
+      <Card.Description>
+        A file, folder, full disc folder or disc image on the server. Questions the run has are asked here.
+      </Card.Description>
+    </Card.Header>
+    <Card.Content>
+      {#if loadError}<p class="mb-4 text-destructive" role="alert">{loadError}</p>{/if}
+      <form class="grid gap-5" onsubmit={start}>
+        <div class="space-y-1.5">
+          <label for="upload-path" class="text-sm font-medium">Release</label>
+          <PathInput
+            id="upload-path"
+            required
+            placeholder="/data/The.Movie.2024.1080p.BluRay.x264-GRP.mkv"
+            bind:value={path}
+          />
+        </div>
+
+        {#if presets.length}
+          <div class="space-y-1.5">
+            <label for="upload-preset" class="text-sm font-medium">Preset</label>
+            <select id="upload-preset" class="w-full rounded-md border bg-background px-2 py-1.5" bind:value={preset}>
+              <option value="">None: the profile's settings</option>
+              {#each presets as item (item.name)}<option value={item.name}>{item.name}</option>{/each}
+            </select>
+          </div>
+        {/if}
+
+        <fieldset class="space-y-2">
+          <legend class="text-sm font-medium">Trackers</legend>
+          {#if preset && presetTrackers}
+            <p class="text-sm text-muted-foreground">
+              Untick them all to use the preset's: {presetTrackers}.
+            </p>
+          {/if}
+          <div class="flex flex-wrap gap-x-5 gap-y-2">
+            {#each trackers as tracker (tracker.code)}
+              <label class="flex items-center gap-2" title={tracker.name}>
+                <input type="checkbox" class="size-4 accent-primary" value={tracker.code} bind:group={picked} />
+                <span>{tracker.name}</span>
+                {#if tracker.credentials !== 'set'}<span class="text-xs text-warning">not set up</span>{/if}
+              </label>
+            {:else}
+              <p class="text-muted-foreground">This profile has no trackers.</p>
+            {/each}
+          </div>
+        </fieldset>
+
+        <label class="flex items-center gap-2">
+          <input type="checkbox" class="size-4 accent-primary" bind:checked={pickShots} />
+          <span>Pick the screenshots myself</span>
+        </label>
+
+        <details bind:open={more} class="rounded-md border p-3">
+          <summary class="flex cursor-pointer items-center gap-1 font-medium">
+            <ChevronRightIcon class={['size-4 transition-transform', more && 'rotate-90']} />More options
+          </summary>
+          <div class="mt-4 grid gap-4">
+            <div class="grid gap-3 sm:grid-cols-3">
+              <div class="space-y-1.5">
+                <label for="upload-tmdb" class="text-sm font-medium">TMDB ID</label>
+                <Input id="upload-tmdb" bind:value={tmdb} />
+              </div>
+              <div class="space-y-1.5">
+                <label for="upload-imdb" class="text-sm font-medium">IMDb ID</label>
+                <Input id="upload-imdb" placeholder="tt…" bind:value={imdb} />
+              </div>
+              <div class="space-y-1.5">
+                <label for="upload-tvdb" class="text-sm font-medium">TVDB ID</label>
+                <Input id="upload-tvdb" bind:value={tvdb} />
+              </div>
+              <div class="space-y-1.5">
+                <label for="upload-season" class="text-sm font-medium">Season</label>
+                <Input id="upload-season" type="number" min="0" bind:value={season} />
+              </div>
+              <div class="space-y-1.5">
+                <label for="upload-episode" class="text-sm font-medium">Episode</label>
+                <Input id="upload-episode" type="number" min="0" bind:value={episode} />
+              </div>
+            </div>
+            <div class="grid gap-3 sm:grid-cols-2">
+              <div class="space-y-1.5">
+                <label for="upload-rename" class="text-sm font-medium">Rename the files</label>
+                <select
+                  id="upload-rename"
+                  class="w-full rounded-md border bg-background px-2 py-1.5"
+                  bind:value={rename}
+                >
+                  <option value="">As the profile says</option>
+                  <option value="yes">Rename</option>
+                  <option value="no">Keep the names</option>
+                </select>
+              </div>
+              <div class="space-y-1.5">
+                <label for="upload-shots" class="text-sm font-medium">Screenshots</label>
+                <div class="flex gap-2">
+                  <select
+                    id="upload-shots"
+                    class="flex-1 rounded-md border bg-background px-2 py-1.5"
+                    bind:value={shots}
+                  >
+                    <option value="">As the profile says</option>
+                    <option value="count">This many</option>
+                    <option value="none">None</option>
+                  </select>
+                  {#if shots === 'count'}
+                    <Input class="w-24" type="number" min="1" aria-label="How many" required bind:value={shotCount} />
+                  {/if}
+                </div>
+              </div>
+            </div>
+            <div class="space-y-1.5">
+              <label for="upload-source" class="text-sm font-medium">Comparison source (optional)</label>
+              <PathInput
+                id="upload-source"
+                pick="file"
+                placeholder="the source it was encoded from"
+                bind:value={source}
+              />
+            </div>
+            {#if source.trim()}
+              <div class="space-y-1.5">
+                <label for="upload-script" class="text-sm font-medium">Encode script (optional)</label>
+                <PathInput id="upload-script" pick="file" placeholder="for the crop and resize" bind:value={script} />
+              </div>
+            {/if}
+            <div class="flex flex-wrap gap-x-6 gap-y-2">
+              <label class="flex items-center gap-2">
+                <input type="checkbox" class="size-4 accent-primary" bind:checked={dryRun} />
+                <span>Dry run: work it out, upload nothing</span>
+              </label>
+              <label class="flex items-center gap-2">
+                <input type="checkbox" class="size-4 accent-primary" bind:checked={skipDupes} />
+                <span>Skip the dupe check</span>
+              </label>
+              <label class="flex items-center gap-2">
+                <input type="checkbox" class="size-4 accent-primary" bind:checked={noInject} />
+                <span>Don't add to the torrent client</span>
+              </label>
+            </div>
+          </div>
+        </details>
+
+        {#if error}<p class="whitespace-pre-wrap text-destructive" role="alert">{error}</p>{/if}
+        <div>
+          <Button type="submit" disabled={busy || (!picked.length && !(preset && presetTrackers))}>
+            {busy ? 'Starting…' : 'Start'}
+          </Button>
+        </div>
+      </form>
+    </Card.Content>
+  </Card.Root>
+{/if}

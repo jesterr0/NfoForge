@@ -200,6 +200,7 @@ class Runs:
             run.question = decision
             run._answer = answer
             run.state = "waiting"
+            run.progress = None  # the work it reported is done; the run waits
             self._record(run, {"kind": "question", "decision": decision.id})
         return answer.result()
 

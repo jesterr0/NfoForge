@@ -1,6 +1,5 @@
 <script lang="ts">
   // The shell: asks for the login when the server wants one, then the pages, each reading the chosen profile.
-  // Read-only for now (scraps/WEB-UI-PLAN.md phase 2); uploads come in phase 3.
   import BriefcaseIcon from '@lucide/svelte/icons/briefcase'
   import ClipboardCheckIcon from '@lucide/svelte/icons/clipboard-check'
   import LayersIcon from '@lucide/svelte/icons/layers'
@@ -8,6 +7,7 @@
   import RadioTowerIcon from '@lucide/svelte/icons/radio-tower'
   import SearchIcon from '@lucide/svelte/icons/search'
   import SettingsIcon from '@lucide/svelte/icons/settings'
+  import UploadIcon from '@lucide/svelte/icons/upload'
   import { ModeWatcher } from 'mode-watcher'
   import { onMount, type Component } from 'svelte'
   import { Button } from '$lib/components/ui/button'
@@ -22,12 +22,14 @@
   import ProfilePage from './pages/ProfilePage.svelte'
   import SearchPage from './pages/SearchPage.svelte'
   import TrackersPage from './pages/TrackersPage.svelte'
+  import UploadPage from './pages/UploadPage.svelte'
 
   let health = $state<Health | null>(null)
   let auth = $state<AuthStatus | null>(null)
   let error = $state('')
 
   const nav: { page: Page; label: string; icon: Component }[] = [
+    { page: 'upload', label: 'Upload', icon: UploadIcon },
     { page: 'profile', label: 'Profile', icon: ClipboardCheckIcon },
     { page: 'trackers', label: 'Trackers', icon: RadioTowerIcon },
     { page: 'presets', label: 'Presets', icon: LayersIcon },
@@ -120,7 +122,9 @@
         <p>No config profile exists yet. Create one on the server with <code>nfoforge setup</code>.</p>
       {:else}
         {#key profile.current}
-          {#if router.page === 'profile'}
+          {#if router.page === 'upload'}
+            <UploadPage name={profile.current} />
+          {:else if router.page === 'profile'}
             <ProfilePage name={profile.current} info={profile.info} />
           {:else if router.page === 'trackers'}
             <TrackersPage name={profile.current} />

@@ -67,7 +67,7 @@ def test_a_question_waits_for_its_answer() -> None:
     _wait(lambda: run.state == "waiting")
     view = runs.snapshot(run)
     assert view["question"] is CHOICE
-    assert view["progress"]["current"] == 1
+    assert view["progress"] is None  # cleared while it waits
 
     with pytest.raises(AnswerError):
         runs.answer(run, CHOICE.id, "3")
