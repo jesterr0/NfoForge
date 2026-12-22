@@ -134,6 +134,17 @@ def preflight_problems(
             except ValueError as error:
                 problems.append(str(error))
 
+    if (
+        request.review
+        and not request.dry_run
+        and request.mode is AutomationMode.UNATTENDED
+        and str(DecisionKind.OVERVIEW) not in answers
+    ):
+        problems.append(
+            "--review needs somebody to look: use --mode safe (answer later) or "
+            "interactive, or leave it out"
+        )
+
     # only an unattended run is refused over a missing answer; an interactive
     # run asks at upload and a safe one saves a job that can be answered later
     if (

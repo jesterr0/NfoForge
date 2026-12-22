@@ -39,6 +39,9 @@ class RunPreset:
     filename_token: str | None = None
     mode: AutomationMode | None = None
     skip_dupe_check: bool | None = None
+    review: bool | None = None
+    """Review the upload before anything is sent. The web UI does unless this
+    is false; the command line only when it is true."""
     no_inject: bool | None = None
     token_overrides: dict[str, str] = field(default_factory=dict)
     prompt_tokens: dict[str, str] = field(default_factory=dict)
@@ -53,6 +56,7 @@ _BOOLS = {
     "review_screenshots",
     "rename",
     "skip_dupe_check",
+    "review",
     "no_inject",
 }
 _TABLES = {"token_overrides", "prompt_tokens", "plugin_options"}

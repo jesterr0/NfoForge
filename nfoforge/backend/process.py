@@ -119,6 +119,7 @@ from nfoforge.backend.utils.images import (
     get_parity_images_to_str,
 )
 from nfoforge.backend.utils.media_info_utils import MinimalMediaInfo
+from nfoforge.backend.utils.stand_in_images import fill_stand_ins, stand_in_image
 from nfoforge.backend.utils.token_utils import get_prompt_tokens
 from nfoforge.backend.utils.tvdb_episodes import season_episode_numbers
 from nfoforge.config.config import ConfigManager
@@ -137,6 +138,7 @@ from nfoforge.exceptions import (
     ImageHostError,
     PluginExecutionError,
     ProcessCancelled,
+    ProcessError,
     TrackerError,
 )
 from nfoforge.logger.nfo_forge_logger import LOG
@@ -1099,6 +1101,182 @@ class ProcessBackEnd:
                 )
                 return False, safe_message
 
+    def stand_in_images(
+        self, context: ProcessingContext, trackers: Iterable[TrackerSelection]
+    ) -> dict[TrackerSelection, dict[int, ImageUploadData]]:
+        """Each tracker's images as `handle_images_for_trackers` will return
+        them, with stand-in links for those not uploaded yet. Sends nothing."""
+        shared = context.shared_data
+        count = _expected_image_count(context)
+        images: dict[TrackerSelection, dict[int, ImageUploadData]] = {}
+        for tracker in trackers:
+            selection = shared.tracker_image_hosts.get(tracker)
+            if selection is None:
+                continue
+            destination = selection.img_to
+            if destination is ImageSource.URLS:
+                own = dict(enumerate(shared.url_data))
+            elif isinstance(destination, ImageHostRef) and destination != DISABLED_HOST:
+                have = self._reusable_uploaded_images(context, tracker, destination)
+                missing = {
+                    position: stand_in_image(position) for position in range(count or 0)
+                }
+                own = dict(sorted((missing | (have or {})).items()))
+            else:
+                continue
+            if own:
+                images[tracker] = own
+        return images
+
+    def render_release_data(
+        self,
+        context: ProcessingContext,
+        trackers: Iterable[TrackerSelection],
+        images: Mapping[TrackerSelection, dict[int, ImageUploadData]],
+        prompt_answers: Mapping[str, str],
+    ) -> dict[TrackerSelection, dict[str, str | None]]:
+        """Each tracker's title and NFO, with its `images` in the NFO.
+
+        Changes nothing and sends nothing, so it can be run for a review and
+        again for the upload. A tracker whose NFO is already on the context (a
+        prepared job) keeps it.
+        """
+        release_info = build_series_release_info(context.media_input)
+        rendered: dict[TrackerSelection, dict[str, str | None]] = {}
+        for cur_tracker in trackers:
+            tracker_info = self.config.settings.trackers.by_selection()[cur_tracker]
+
+            # Generate the tracker title first. It arrives already
+            # normalised -- the entry's separator, colon and vocabulary are
+            # part of rendering it now, rather than a second pass applied
+            # here and again in the uploader.
+            tracker_title = self.resolve_tracker_title(
+                cur_tracker,
+                self.generate_tracker_title(
+                    tracker=cur_tracker,
+                    context=context,
+                    release_info=release_info,
+                ),
+                context.media_input.require_input_path(),
+            )
+
+            # Everything below renders an NFO, which a prepared tracker
+            # already has. Its stored body is kept verbatim and only the
+            # freshly built title replaces what was saved.
+            reused = context.shared_data.tracker_release_data.get(cur_tracker)
+            if reused is not None:
+                rendered[cur_tracker] = {**reused, "title": tracker_title}
+                continue
+
+            nfo_template = (
+                self.template_selector_be.read_template(name=tracker_info.nfo_template)
+                if tracker_info.nfo_template
+                else None
+            )
+            user_tokens = dict(prompt_answers) | {
+                k: v for k, (v, _) in self.config.settings.user_tokens.tokens.items()
+            }
+            nfo = ""
+            tracker_images = None
+            format_images_to_str: str | None = None
+            formatted_screens = None
+            comparison_screens = None
+            even_screens = None
+            even_screens_str = None
+            odd_screens = None
+            odd_screens_str = None
+            if cur_tracker in images:
+                tracker_images = images[cur_tracker]
+                format_images_to_str = format_image_data_to_str(
+                    cur_tracker,
+                    tracker_images,
+                    tracker_info.url_type,
+                    tracker_info.column_s,
+                    tracker_info.column_space,
+                    tracker_info.row_space,
+                )
+                formatted_screens = format_image_tag(
+                    cur_tracker,
+                    format_images_to_str,
+                    getattr(tracker_info, "image_width", 350),
+                )
+                if context.shared_data.is_comparison_images:
+                    comparison_screens = format_image_data_to_comparison(tracker_images)
+                    even_screens = get_parity_images(data=tracker_images)
+                    odd_screens = get_parity_images(data=tracker_images, even=False)
+                    even_screens_str = get_parity_images_to_str(data=tracker_images)
+                    odd_screens_str = get_parity_images_to_str(
+                        data=tracker_images, even=False
+                    )
+            if nfo_template:
+                nfo_output = TokenReplacer(
+                    media_input_obj=context.media_input,
+                    jinja_engine=context.jinja_engine,
+                    token_string=nfo_template,
+                    media_search_obj=context.media_search,
+                    unfilled_token_mode=UnfilledTokenRemoval.KEEP,
+                    releasers_name=self.config.settings.general.releasers_name,
+                    group_tag=self.config.settings.general.release_group,
+                    screen_shots=formatted_screens,
+                    screen_shots_comparison=comparison_screens,
+                    screen_shots_even_obj=even_screens,
+                    screen_shots_odd_obj=odd_screens,
+                    screen_shots_even_str=even_screens_str,
+                    screen_shots_odd_str=odd_screens_str,
+                    release_notes=context.shared_data.release_notes,
+                    encode_logs=context.shared_data.encode_logs,
+                    edition_override=context.shared_data.dynamic_data.get(
+                        "edition_override"
+                    ),
+                    frame_size_override=context.shared_data.dynamic_data.get(
+                        "frame_size_override"
+                    ),
+                    override_tokens=context.shared_data.dynamic_data.get(
+                        "override_tokens"
+                    ),
+                    user_tokens=user_tokens,
+                    title_clean_rules=self.config.settings.global_management.title_clean_rules,
+                    video_dynamic_range=self.config.settings.global_management.video_dynamic_range,
+                    **self._release_info_token_kwargs(
+                        release_info,
+                        self.config.settings.series.multi_episode_style,
+                    ),
+                ).get_output()
+                if not isinstance(nfo_output, str):
+                    raise ValueError("NFO should be a string")
+                nfo = nfo_output
+
+            # run token replacer plugin if available
+            if self.config.settings.general.enable_plugins:
+                token_replacer_plugin = self.config.settings.plugins.token_replacer
+                if token_replacer_plugin:
+                    record = self.config.plugin_manager.get(token_replacer_plugin)
+                    if record and record.definition.token_replacer is not None:
+                        LOG.info(
+                            LOG.LOG_SOURCE.BE,
+                            f"Running token replacer plugin for tracker: {cur_tracker}",
+                        )
+                        nfo = self.config.plugin_manager.replace_tokens(
+                            token_replacer_plugin,
+                            TokenReplaceRequest(
+                                config=self.config,
+                                context=context,
+                                text=nfo,
+                                trackers=(cur_tracker,),
+                                tracker_images=(
+                                    tracker_images if cur_tracker in images else None
+                                ),
+                                formatted_screens=formatted_screens,
+                                preview=False,
+                                source_available=_media_source_available(
+                                    context.media_input
+                                ),
+                            ),
+                        )
+
+            rendered[cur_tracker] = {"title": tracker_title, "nfo": nfo}
+        return rendered
+
     def process_trackers(
         self,
         process_dict: dict[str, Any],
@@ -1121,7 +1299,13 @@ class ProcessBackEnd:
         run_outcome_cb: Callable[[TrackerSelection, TrackerRunOutcome], None]
         | None = None,
         phase: RunPhase = RunPhase.FULL,
+        nfo_edits: Mapping[TrackerSelection, str] | None = None,
     ) -> None:
+        """Upload to every tracker in `process_dict`.
+
+        `nfo_edits` are NFOs changed in a review held before this was called;
+        stand-in screenshot links in them become the uploaded ones.
+        """
         # make sure we have all the latest templates in case changes was made during the wizard
         self.template_selector_be.load_templates()
 
@@ -1232,139 +1416,28 @@ class ProcessBackEnd:
         )
         if not already_prepared:
             queued_text_update("<br /><span>Generating tracker titles and NFOs</span>")
-        for tracker_name in process_dict:
-            cur_tracker = TrackerSelection(tracker_name)
-            tracker_info = self.config.settings.trackers.by_selection()[cur_tracker]
-
-            # Generate the tracker title first. It arrives already
-            # normalised -- the entry's separator, colon and vocabulary are
-            # part of rendering it now, rather than a second pass applied
-            # here and again in the uploader.
-            tracker_title = self.resolve_tracker_title(
-                cur_tracker,
-                self.generate_tracker_title(
-                    tracker=cur_tracker,
-                    context=context,
-                    release_info=release_info,
-                ),
-                context.media_input.require_input_path(),
+        tracker_release_data.update(
+            self.render_release_data(
+                context,
+                [TrackerSelection(name) for name in process_dict],
+                images,
+                base_usr_tokens,
             )
-
-            # Everything below renders an NFO, which a prepared tracker
-            # already has. Its stored body is kept verbatim and only the
-            # freshly built title replaces what was saved.
-            reused = tracker_release_data.get(cur_tracker)
-            if reused is not None:
-                tracker_release_data[cur_tracker] = {**reused, "title": tracker_title}
+        )
+        for tracker, edited in (nfo_edits or {}).items():
+            if tracker not in tracker_release_data:
                 continue
-
-            nfo_template = (
-                self.template_selector_be.read_template(name=tracker_info.nfo_template)
-                if tracker_info.nfo_template
-                else None
-            )
-            user_tokens = base_usr_tokens | {
-                k: v for k, (v, _) in self.config.settings.user_tokens.tokens.items()
+            try:
+                nfo = fill_stand_ins(edited, images.get(tracker, {}))
+            except ValueError as error:
+                raise ProcessError(
+                    f"The edited NFO for {tracker} cannot be used: {error}. "
+                    "Nothing was uploaded to a tracker."
+                ) from error
+            tracker_release_data[tracker] = {
+                **tracker_release_data[tracker],
+                "nfo": nfo,
             }
-            nfo = ""
-            tracker_images = None
-            format_images_to_str: str | None = None
-            formatted_screens = None
-            comparison_screens = None
-            even_screens = None
-            even_screens_str = None
-            odd_screens = None
-            odd_screens_str = None
-            if cur_tracker in images:
-                tracker_images = images[cur_tracker]
-                format_images_to_str = format_image_data_to_str(
-                    cur_tracker,
-                    tracker_images,
-                    tracker_info.url_type,
-                    tracker_info.column_s,
-                    tracker_info.column_space,
-                    tracker_info.row_space,
-                )
-                formatted_screens = format_image_tag(
-                    cur_tracker,
-                    format_images_to_str,
-                    getattr(tracker_info, "image_width", 350),
-                )
-                if context.shared_data.is_comparison_images:
-                    comparison_screens = format_image_data_to_comparison(tracker_images)
-                    even_screens = get_parity_images(data=tracker_images)
-                    odd_screens = get_parity_images(data=tracker_images, even=False)
-                    even_screens_str = get_parity_images_to_str(data=tracker_images)
-                    odd_screens_str = get_parity_images_to_str(
-                        data=tracker_images, even=False
-                    )
-            if nfo_template:
-                nfo_output = TokenReplacer(
-                    media_input_obj=context.media_input,
-                    jinja_engine=context.jinja_engine,
-                    token_string=nfo_template,
-                    media_search_obj=context.media_search,
-                    unfilled_token_mode=UnfilledTokenRemoval.KEEP,
-                    releasers_name=self.config.settings.general.releasers_name,
-                    group_tag=self.config.settings.general.release_group,
-                    screen_shots=formatted_screens,
-                    screen_shots_comparison=comparison_screens,
-                    screen_shots_even_obj=even_screens,
-                    screen_shots_odd_obj=odd_screens,
-                    screen_shots_even_str=even_screens_str,
-                    screen_shots_odd_str=odd_screens_str,
-                    release_notes=context.shared_data.release_notes,
-                    encode_logs=context.shared_data.encode_logs,
-                    edition_override=context.shared_data.dynamic_data.get(
-                        "edition_override"
-                    ),
-                    frame_size_override=context.shared_data.dynamic_data.get(
-                        "frame_size_override"
-                    ),
-                    override_tokens=context.shared_data.dynamic_data.get(
-                        "override_tokens"
-                    ),
-                    user_tokens=user_tokens,
-                    title_clean_rules=self.config.settings.global_management.title_clean_rules,
-                    video_dynamic_range=self.config.settings.global_management.video_dynamic_range,
-                    **self._release_info_token_kwargs(
-                        release_info,
-                        self.config.settings.series.multi_episode_style,
-                    ),
-                ).get_output()
-                if not isinstance(nfo_output, str):
-                    raise ValueError("NFO should be a string")
-                nfo = nfo_output
-
-            # run token replacer plugin if available
-            if self.config.settings.general.enable_plugins:
-                token_replacer_plugin = self.config.settings.plugins.token_replacer
-                if token_replacer_plugin:
-                    record = self.config.plugin_manager.get(token_replacer_plugin)
-                    if record and record.definition.token_replacer is not None:
-                        LOG.info(
-                            LOG.LOG_SOURCE.BE,
-                            f"Running token replacer plugin for tracker: {tracker_name}",
-                        )
-                        nfo = self.config.plugin_manager.replace_tokens(
-                            token_replacer_plugin,
-                            TokenReplaceRequest(
-                                config=self.config,
-                                context=context,
-                                text=nfo,
-                                trackers=(cur_tracker,),
-                                tracker_images=(
-                                    tracker_images if cur_tracker in images else None
-                                ),
-                                formatted_screens=formatted_screens,
-                                preview=False,
-                                source_available=_media_source_available(
-                                    context.media_input
-                                ),
-                            ),
-                        )
-
-            tracker_release_data[cur_tracker] = {"title": tracker_title, "nfo": nfo}
 
         # update nfos with user updates from front end if enabled
         if (
@@ -1420,11 +1493,6 @@ class ProcessBackEnd:
             queued_text_update(
                 f'<br /><span>Starting work for <span style="font-weight: bold;">{tracker_name}</span></span>'
             )
-
-            # screenshots stuff, updated below for each tracker in the loop
-            tracker_images = None
-            format_images_to_str = None
-            formatted_screens = None
 
             # get tracker object and tracker info
             cur_tracker = TrackerSelection(tracker_name)

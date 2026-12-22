@@ -5,7 +5,8 @@
   import { untrack } from 'svelte'
   import { Button } from '$lib/components/ui/button'
   import { Input } from '$lib/components/ui/input'
-  import type { Question } from '$lib/api'
+  import type { Question, ReviewAnswer } from '$lib/api'
+  import ReviewForm from './ReviewForm.svelte'
 
   let {
     question,
@@ -35,6 +36,10 @@
   let rows = $state<Record<string, string>>(
     Object.fromEntries((q.rows ?? []).map((r) => [r.value, given[r.value] ?? ''])),
   )
+  let review = $state<ReviewAnswer>({
+    trackers: (q.trackers ?? []).filter((t) => t.selected).map((t) => t.name),
+    nfos: {},
+  })
   let picks = $state<number[]>([...(q.automatic ?? [])])
 
   async function send(value: unknown) {
@@ -62,6 +67,8 @@
       }
       case 'mapping':
         return Object.fromEntries(Object.entries(rows).map(([row, v]) => [row, v === '' ? null : v]))
+      case 'review':
+        return $state.snapshot(review)
       case 'images':
         if (!question.images?.length) return text.trim() || 'auto'
         return picksAnswer()
@@ -100,7 +107,8 @@
   class="space-y-4"
   onsubmit={(e) => {
     e.preventDefault()
-    send(value())
+    // a review goes out by its button alone, not by Enter somewhere in it
+    if (question.shape !== 'review') send(value())
   }}
 >
   <p class="font-medium wrap-anywhere whitespace-pre-wrap">{question.prompt}</p>
@@ -194,6 +202,8 @@
     {#if question.episodes}<p class="text-sm text-muted-foreground">
         Give each file's season and episode, e.g. S01E02.
       </p>{/if}
+  {:else if question.shape === 'review'}
+    <ReviewForm {question} bind:answer={review} />
   {:else if question.shape === 'images' && question.images?.length}
     <div
       class="sticky top-0 z-10 flex flex-wrap items-center gap-3 rounded-md border bg-background/95 p-2 backdrop-blur"
@@ -259,7 +269,13 @@
   {#if problem}<p class="text-destructive" role="alert">{problem}</p>{/if}
 
   <div class="flex flex-wrap items-center gap-2">
-    {#if question.shape !== 'confirm'}
+    {#if question.shape === 'review'}
+      <Button type="button" disabled={busy || !review.trackers.length} onclick={() => send(value())}>
+        {busy
+          ? 'Sending…'
+          : `Upload to ${review.trackers.length} ${review.trackers.length === 1 ? 'tracker' : 'trackers'}`}
+      </Button>
+    {:else if question.shape !== 'confirm'}
       <Button type="submit" disabled={busy || Boolean(pickProblem)}>{busy ? 'Sending…' : 'Answer'}</Button>
     {/if}
     {#if onstop}
@@ -267,7 +283,10 @@
     {/if}
     <span class="ml-auto font-mono text-xs text-muted-foreground" title="The question's id">{question.id}</span>
   </div>
-  {#if question.hint}
+  {#if onstop && Object.keys(review.nfos).length}
+    <p class="text-xs text-muted-foreground">Stopping saves the job without the changes made to its NFOs here.</p>
+  {/if}
+  {#if question.hint && question.shape !== 'review'}
     <p class="text-xs text-muted-foreground">Answered in advance with: {question.hint}</p>
   {/if}
 </form>

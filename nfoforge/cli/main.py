@@ -62,6 +62,7 @@ from nfoforge.core.workflow.decisions import DECLINED, Decision, DecisionShape
 from nfoforge.core.workflow.engine import Workflow, WorkflowResult
 from nfoforge.core.workflow.events import EventSink, LogLevel
 from nfoforge.core.workflow.presets import PresetError, build_request, find_preset
+from nfoforge.core.workflow.review import review_text
 from nfoforge.core.workflow.steps import WorkflowError
 from nfoforge.enums.automation import AutomationMode, JobState
 from nfoforge.exceptions import ConfigError, ProfileMigrationRequired
@@ -109,6 +110,7 @@ _ANSWER_FORMS = {
     DecisionShape.MULTI: "a JSON list of options below, or them comma-separated",
     DecisionShape.TEXT: "a value",
     DecisionShape.IMAGES: "screenshot numbers, e.g. 1,4,7, or auto",
+    DecisionShape.REVIEW: "yes, or the trackers to upload to, e.g. ATH,LST",
 }
 
 
@@ -284,6 +286,13 @@ def build_parser() -> argparse.ArgumentParser:
     )
     safety = upload.add_argument_group("safety")
     safety.add_argument("--skip-dupe-check", action="store_true", default=None)
+    safety.add_argument(
+        "--review",
+        action=argparse.BooleanOptionalAction,
+        default=None,
+        help="Show each tracker's title, NFO and possible duplicates, and wait "
+        "for a yes, before anything is sent.",
+    )
     safety.add_argument("--no-inject", action="store_true", default=None)
     safety.add_argument(
         "--dry-run",
@@ -539,6 +548,7 @@ def cmd_upload(
         "comparison_script": args.comparison_script,
         "review_screenshots": args.review_screenshots,
         "skip_dupe_check": args.skip_dupe_check,
+        "review": args.review,
         "no_inject": args.no_inject,
         "dry_run": args.dry_run or None,
     }
@@ -641,6 +651,8 @@ def cmd_jobs(
             label = "waiting on" if waiting else "stopped at"
             out.write(f"  {label} [{decision.id}]: {decision.prompt}\n")
             out.write(f"  answer: {_answer_form(decision)}\n")
+            if decision.answer_shape is DecisionShape.REVIEW:
+                out.write(f"\n{review_text(decision)}\n")
             for option in decision.options:
                 out.write(f"    {option}: {label_of(decision, option)}\n")
             if decision.hint:

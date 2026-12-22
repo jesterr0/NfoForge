@@ -89,7 +89,9 @@
 
   async function answer(value: unknown) {
     if (!view?.question) return
-    view = { ...(await api.answer(id, view.question.id, value)), events: [] }
+    const next = await api.answer(id, view.question.id, value)
+    // the stream may be past this reply already, at the end of the run even
+    if (view && next.seq > view.seq) view = { ...next, events: [] }
   }
 
   async function stop() {

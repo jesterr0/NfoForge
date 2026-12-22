@@ -82,6 +82,9 @@ class ReleaseRequest:
     skip_dupe_check: bool = False
     """Upload without asking the trackers whether they already have this."""
 
+    review: bool = False
+    """Show what each tracker is about to be sent, and wait for a yes."""
+
     no_inject: bool = False
     """Upload without handing the torrent to any configured client."""
 

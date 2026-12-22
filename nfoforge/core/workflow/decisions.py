@@ -57,7 +57,7 @@ class DecisionKind(StrEnum):
     PROMPT_TOKENS = "prompt_tokens"
     """Values for the `prompt_*` tokens an NFO template asks for."""
     OVERVIEW = "overview"
-    """Review or edit the titles and NFOs before upload."""
+    """Review what each tracker is sent, and edit its NFO, before upload."""
     DUPES_FOUND = "dupes_found"
     """A tracker may already have this release."""
     DUPE_CHECK_FAILED = "dupe_check_failed"
@@ -93,6 +93,10 @@ class DecisionShape(StrEnum):
     lists the rows."""
     IMAGES = "images"
     """Screenshot numbers, 1-based, or `auto`."""
+    REVIEW = "review"
+    """The trackers to upload to and the NFOs that were changed: a dict of
+    `trackers` and `nfos`. `context["trackers"]` holds what is reviewed (see
+    `review.overview_decision`)."""
 
 
 _DEFAULT_SHAPES: Final = {
@@ -109,6 +113,7 @@ _DEFAULT_SHAPES: Final = {
     DecisionKind.DUPES_FOUND: DecisionShape.CONFIRM,
     DecisionKind.DUPE_CHECK_FAILED: DecisionShape.CONFIRM,
     DecisionKind.TORRENT_OVERWRITE: DecisionShape.CONFIRM,
+    DecisionKind.OVERVIEW: DecisionShape.REVIEW,
     DecisionKind.UPLOAD_RETRY: DecisionShape.CHOICE,
     DecisionKind.IMAGE_RETRY: DecisionShape.CHOICE,
     DecisionKind.TWO_FACTOR: DecisionShape.FIELDS,

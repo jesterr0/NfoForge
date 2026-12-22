@@ -41,6 +41,8 @@
   let script = $state('')
   let pickShots = $state(true)
   let skipDupes = $state(false)
+  // null until changed: then the preset's say, and on without one
+  let reviewing = $state<boolean | null>(null)
   let noInject = $state(false)
   let dryRun = $state(false)
   let notes = $state('')
@@ -73,6 +75,7 @@
     if (router.runId) runId = router.runId
   })
 
+  let reviewed = $derived(reviewing ?? presets.find((p) => p.name === preset)?.settings.review !== 'false')
   let presetTrackers = $derived(presets.find((p) => p.name === preset)?.settings.trackers ?? '')
 
   // the ones not set up are out of the way until asked for, or ticked
@@ -107,6 +110,7 @@
       comparison_script: text(script),
       review_screenshots: pickShots || null,
       skip_dupe_check: skipDupes || null,
+      review: reviewing,
       no_inject: noInject || null,
       dry_run: dryRun || null,
       // only what is filled in: an empty one would hide the preset's
@@ -208,6 +212,14 @@
         <label class="flex items-center gap-2">
           <input type="checkbox" class="size-4 accent-primary" bind:checked={pickShots} />
           <span>Pick the screenshots myself</span>
+        </label>
+        <label class="flex items-center gap-2">
+          <input
+            type="checkbox"
+            class="size-4 accent-primary"
+            bind:checked={() => reviewed, (checked) => (reviewing = checked)}
+          />
+          <span>Review the titles and NFOs before anything is sent</span>
         </label>
 
         <details class="rounded-md border p-3" bind:open={noting}>

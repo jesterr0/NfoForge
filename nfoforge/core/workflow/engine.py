@@ -46,6 +46,7 @@ from nfoforge.core.workflow.decisions import (
     LIVE_KINDS,
     Answered,
     Decision,
+    DecisionKind,
     DecisionPolicy,
     DecisionStop,
     Pending,
@@ -66,7 +67,7 @@ from nfoforge.core.workflow.preflight import preflight_problems
 from nfoforge.core.workflow.request import ReleaseRequest
 from nfoforge.core.workflow.stages import RoutingOptions, Stage, next_stage
 from nfoforge.core.workflow.steps import STEPS, Run, WorkflowError
-from nfoforge.enums.automation import JobState
+from nfoforge.enums.automation import AutomationMode, JobState
 from nfoforge.enums.tracker_selection import TrackerSelection
 from nfoforge.utils.secret_redaction import scrub_secrets
 
@@ -205,7 +206,16 @@ class Workflow:
             )
         request = ReleaseRequest.from_dict(job.request)
         stage = Stage(job.stage) if job.stage else Stage.INPUT
-        answers = dict(job.decision_answers) | dict(answers or {})
+        given = dict(answers or {})
+        answers = dict(job.decision_answers) | given
+        earlier_nfos: Mapping[str, str] = {}
+        overview = str(DecisionKind.OVERVIEW)
+        if request.mode is AutomationMode.INTERACTIVE and overview not in given:
+            # it was reviewed, then stopped or failed: show it again, with the
+            # changes made to it, rather than upload on an old yes
+            earlier = answers.pop(overview, None)
+            if isinstance(earlier, dict):
+                earlier_nfos = dict(earlier.get("nfos") or {})
         refused = self._preflight(request, stage, answers, resuming=True)
         if refused:
             return refused
@@ -225,7 +235,9 @@ class Workflow:
         context.loaded_job_id = job.job_id
         context.loaded_job_name = job.name
 
-        return self._run(request, context, stage, answers, job_path)
+        return self._run(
+            request, context, stage, answers, job_path, earlier_nfos=earlier_nfos
+        )
 
     def _preflight(
         self,
@@ -264,6 +276,8 @@ class Workflow:
         start: Stage,
         answers: dict[str, Any],
         job_path: Path | None,
+        *,
+        earlier_nfos: Mapping[str, str] | None = None,
     ) -> WorkflowResult:
         policy = _RecordingPolicy(
             policy_for(request.mode, ask=self.ask, answers=answers), answers
@@ -277,6 +291,7 @@ class Workflow:
             process_backend=self.process_backend,
             search_backend=self.search_backend,
             images_backend=self.images_backend,
+            earlier_nfos=earlier_nfos or {},
         )
         routing = routing_for(request, self.config.settings)
         self.sink.emit(JobStateChanged(JobState.RUNNING))

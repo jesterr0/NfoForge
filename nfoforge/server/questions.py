@@ -109,6 +109,17 @@ def question_payload(
             if file_url
             else []
         )
+    elif shape is DecisionShape.REVIEW:
+        payload["trackers"] = [dict(item) for item in context.get("trackers") or ()]
+        payload["comparison"] = bool(context.get("comparison"))
+        payload["screenshots"] = (
+            [
+                {"url": file_url(str(image)), "name": Path(image).name}
+                for image in context.get("screenshots") or ()
+            ]
+            if file_url
+            else []
+        )
     if file_url and (page := _review_page(decision)):
         payload["review_page"] = file_url(str(page))
     return payload
@@ -125,10 +136,14 @@ def _review_page(decision: Decision) -> Path | None:
 
 def files_of(decision: Decision | None) -> Path | None:
     """The folder whose files the page may fetch while `decision` is open: the
-    review page's (the screenshots are under it), or the folder of images a
-    sync question points at."""
+    review page's (the screenshots are under it), the folder of images a
+    sync question points at, or that of an upload review's screenshots."""
     if decision is None:
         return None
+    if decision.answer_shape is DecisionShape.REVIEW:
+        shots = [Path(image) for image in decision.context.get("screenshots") or ()]
+        folders = {image.parent.resolve() for image in shots}
+        return folders.pop() if len(folders) == 1 else None
     page = _review_page(decision)
     if page is not None:
         return page.parent.resolve()

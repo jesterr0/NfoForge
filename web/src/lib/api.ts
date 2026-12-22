@@ -97,12 +97,28 @@ export type QuestionField = {
   default: string | null
 }
 
+/** What one tracker is about to be sent (nfoforge/core/workflow/review.py). */
+export type ReviewedTracker = {
+  name: string
+  code: string
+  label: string
+  title: string
+  nfo: string
+  problem: string
+  dupes: { name: string; url: string }[]
+  selected: boolean
+  screenshots: number
+  image_host: string
+}
+
+export type ReviewAnswer = { trackers: string[]; nfos: Record<string, string> }
+
 // A run's question, with what its shape's form needs (nfoforge/server/questions.py).
 export type Question = {
   id: string
   kind: string
   prompt: string
-  shape: 'confirm' | 'choice' | 'multi' | 'text' | 'fields' | 'mapping' | 'images'
+  shape: 'confirm' | 'choice' | 'multi' | 'text' | 'fields' | 'mapping' | 'images' | 'review'
   hint: string
   options: Choice[]
   default: unknown
@@ -119,6 +135,8 @@ export type Question = {
   comparison?: boolean
   images?: { url: string; name: string }[][]
   review_page?: string
+  trackers?: ReviewedTracker[]
+  screenshots?: { url: string; name: string }[]
 }
 
 export type PendingQuestion = Question & { waiting: boolean }
@@ -178,6 +196,7 @@ export type UploadOptions = {
   comparison_script?: string | null
   review_screenshots?: boolean | null
   skip_dupe_check?: boolean | null
+  review?: boolean | null
   no_inject?: boolean | null
   dry_run?: boolean | null
   plugin_options?: Record<string, string> | null

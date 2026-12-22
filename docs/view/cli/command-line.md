@@ -150,6 +150,7 @@ Before any work starts, the run checks everything it can without reading the rel
 | `--script FILE` | The encode's script, for the comparison's crop and resize (needs `--source`) |
 | `--review-screenshots` | Pick the screenshots from a review page instead of automatically |
 | `--skip-dupe-check` | Upload without checking the trackers for duplicates |
+| `--review` / `--no-review` | Show each tracker's title, NFO and possible duplicates, and wait for a yes, before anything is sent (see [Reviewing an upload](#reviewing-an-upload)) |
 | `--no-inject` | Do not hand the torrent to any torrent client |
 | `--dry-run` | Work everything out and report it; rename, generate and upload nothing |
 | `--answer ID=VALUE` | Answer a question in advance (see [Questions](#questions)) |
@@ -174,6 +175,22 @@ nfoforge jobs answer 4fHb2 2,5,7,9
 The page links its images by relative path, so on a headless server you can copy the `images` folder to another computer and open it there. A resumed job reuses the images it generated before it stopped, so the ones you reviewed are the ones uploaded. An unattended run with `--review-screenshots` is refused before it starts, unless `--answer screenshot_pick=...` is given.
 
 A dry run generates no screenshots, except an interactive one with `--review-screenshots`: it generates them and asks for the pick, so the review can be tried out. It still stops before anything, images included, is uploaded.
+
+### Reviewing an upload
+
+`--review` stops once everything is worked out and before anything is sent: no screenshot has gone to an image host and no tracker has the release. (Files are already renamed by then, if they are to be.) It shows each tracker's title, NFO, screenshot count and possible duplicates, as one question, `overview`. Answer `yes`, or name the trackers to upload to:
+
+```bash
+nfoforge upload PATH --trackers ATH,LST --review --mode safe
+nfoforge jobs show 4fHb2          # read the titles and NFOs
+nfoforge jobs answer 4fHb2 ATH    # upload to Aither only
+```
+
+A tracker that may already have the release, or could not be checked, says so and is left out of a `yes`; name it to upload anyway. Duplicates are not asked about separately then.
+
+Links to `nfoforge.invalid` in the NFO stand in for the screenshots, and become the real ones once those are uploaded. To change an NFO on the command line, answer with JSON: `{"trackers": ["ATH"], "nfos": {"ATH": "the whole NFO"}}`; the web UI edits it in place. An upload is refused if a stand-in link is left in an edited NFO.
+
+A reviewed run that stops or fails before it reaches a tracker is reviewed again when it is resumed in the web UI or at a terminal, with the changes made to its NFOs. An unattended run with `--review` is refused before it starts, unless `--answer overview=...` is given.
 
 ### Input plugins
 
@@ -207,6 +224,7 @@ At a terminal, an interactive run opens a full-screen view: the stages, the prog
 | a value, fields | Enter moves to the next field, and is done on the last |
 | a value per row | a picker per row (type to search it), Ctrl+S is done |
 | screenshots | a numbered list: the arrow keys move, Space picks, `A` goes back to the automatic picks, `O` opens the review page, Enter is done |
+| an upload review | Tab moves between the text, the trackers (Space ticks) and the Upload button |
 
 Ctrl+Q stops the run at the question on screen, as declining at a prompt does. While the run is working, Ctrl+Q stops it at its next question; a second Ctrl+Q leaves straight away. When the run ends the screen stays, so the log can be read, until Enter closes it. The warnings and errors are then printed again in the terminal, followed by how the run ended.
 
@@ -242,6 +260,7 @@ Each question takes one form of answer, which `jobs show` names. An answer that 
 | fields | a JSON object of field to value | `--answer 'prompt_tokens={"prompt_notes":"hi"}'` |
 | a value per row | a JSON object of row to answer | `--answer 'episode_mapping={"a.mkv":"S01E02"}'` |
 | screenshots | numbers, ranges, or `auto` | `--answer screenshot_pick=1,4,7` |
+| a review | `yes`, trackers, or a JSON object of `trackers` and `nfos` | `--answer overview=yes` |
 
 ### When an upload fails
 
@@ -290,7 +309,7 @@ token_overrides = { edition = "Directors Cut" }
 nfoforge upload PATH --preset bhd-encode
 ```
 
-An option given on the command line wins over the preset, and the preset wins over the profile. Token tables and `plugin_options` merge. A preset can set `trackers`, `image_host`, `screenshot_count`, `no_screenshots`, `review_screenshots`, `rename`, `filename_token`, `mode`, `skip_dupe_check`, `no_inject`, `token_overrides`, `prompt_tokens` and `plugin_options`. A misspelled key stops the profile from loading, naming it.
+An option given on the command line wins over the preset, and the preset wins over the profile. Token tables and `plugin_options` merge. A preset can set `trackers`, `image_host`, `screenshot_count`, `no_screenshots`, `review_screenshots`, `rename`, `filename_token`, `mode`, `skip_dupe_check`, `review`, `no_inject`, `token_overrides`, `prompt_tokens` and `plugin_options`. A misspelled key stops the profile from loading, naming it.
 
 ## Searching
 
@@ -308,7 +327,7 @@ nfoforge serve [--host ADDRESS] [--port PORT] [--allow-host NAME] [--allow-origi
 
 Serves NfoForge's web UI, on `http://127.0.0.1:8766` unless told otherwise (`--host 0.0.0.0` serves it on every address). The web UI is new, and will replace the desktop app over time. It has four pages, with a picker for the profile when there are several:
 
-- **Upload** starts an upload as `nfoforge upload` does: pick the release from the server's folders (or paste its path), a preset, the trackers, and any of the options under **More options**. **Check the TMDB match** shows what TMDB finds for the release; choosing one uses it (`--tmdb-id`). When a plugin reads the release, its options (`--plugin-opt`) are offered too, and an input plugin that only works in the desktop app is named before anything starts. The run's stages, progress and log show as it goes, and its questions (which search result, a rename, the screenshots to use, dupes) are asked on the page; the screenshot pick shows the screenshots themselves. **Stop and save the job** at a question saves it. An upload or image host that fails [is asked about](#when-an-upload-fails) here too.
+- **Upload** starts an upload as `nfoforge upload` does: pick the release from the server's folders (or paste its path), a preset, the trackers, and any of the options under **More options**. **Check the TMDB match** shows what TMDB finds for the release; choosing one uses it (`--tmdb-id`). When a plugin reads the release, its options (`--plugin-opt`) are offered too, and an input plugin that only works in the desktop app is named before anything starts. The run's stages, progress and log show as it goes, and its questions (which search result, a rename, the screenshots to use, dupes) are asked on the page; the screenshot pick shows the screenshots themselves. Before anything is sent, the page shows [the review](#reviewing-an-upload): a tab per tracker with its title, possible dupes, screenshots and NFO, which can be edited there. It does so unless the box for it is unticked or the preset has `review = false`. **Stop and save the job** at a question saves it. An upload or image host that fails [is asked about](#when-an-upload-fails) here too.
 - **Releases** lists the run going on and the saved jobs, to filter by state or find by name. Opening one that has a question answers it and carries it on (`jobs answer`, `jobs resume`).
 - **Presets** lists each preset and the settings it gives.
 - **Settings** edits the profile, a section at a time (or find a setting by name). It also holds the profile's check and where its files are (`config check`, `config path`), whether each tracker is set up, the plugins that loaded or why one did not, and the page's login.

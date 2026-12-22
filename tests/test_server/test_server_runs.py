@@ -310,6 +310,34 @@ def test_upload_runs_interactively_and_answers_in_the_browser(
     assert client.get("/api/runs").json()["current"] is None
 
 
+@pytest.mark.parametrize(
+    ("given", "preset", "expected"),
+    [
+        (None, None, True),
+        (False, None, False),
+        (None, False, False),
+        (True, False, True),
+    ],
+)
+def test_the_page_reviews_unless_told_not_to(
+    client: TestClient,
+    fake: type[_FakeWorkflow],
+    profile: Path,
+    given: bool | None,
+    preset: bool | None,
+    expected: bool,
+) -> None:
+    body: dict[str, Any] = {"path": "x.mkv", "trackers": ["ATH"], "review": given}
+    if preset is not None:
+        with profile.open("a", encoding="utf-8") as file:
+            file.write(f"\n[presets.auto]\nreview = {str(preset).lower()}\n")
+        body["preset"] = "auto"
+    response = client.post("/api/profiles/config/upload", json=body)
+    assert response.status_code == 200, response.text
+    _waiting(client, response.json()["id"])
+    assert fake.seen["request"].review is expected
+
+
 def test_an_unknown_preset_is_refused(
     client: TestClient, fake: type[_FakeWorkflow]
 ) -> None:

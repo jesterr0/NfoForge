@@ -129,8 +129,14 @@ from nfoforge.core.workflow.decisions import (
 from nfoforge.core.workflow.events import EventSink, LogLevel, LogLine, ProgressEvent
 from nfoforge.core.workflow.request import ReleaseRequest
 from nfoforge.core.workflow.retry import LiveQuestions
+from nfoforge.core.workflow.review import overview_decision
 from nfoforge.core.workflow.stages import Stage
-from nfoforge.core.workflow.upload import check_dupes, dupe_decision, run_tracker_data
+from nfoforge.core.workflow.upload import (
+    DupeCheckResult,
+    check_dupes,
+    dupe_decision,
+    run_tracker_data,
+)
 from nfoforge.enums.automation import AutomationMode
 from nfoforge.enums.media_type import MediaType
 from nfoforge.enums.series import EpisodeFormat
@@ -174,6 +180,9 @@ class Run:
     outcomes: dict[TrackerSelection, TrackerRunOutcome] = field(default_factory=dict)
     uploaded: bool = False
     """Whether anything was published, so the run is archived afterwards."""
+    earlier_nfos: Mapping[str, str] = field(default_factory=dict)
+    """NFOs changed in a review this run got past before it stopped, by
+    tracker name. The next review starts from them."""
 
     @property
     def settings(self) -> Any:
@@ -1192,12 +1201,17 @@ def pre_upload(run: Run) -> None:
 # --------------------------------------------------------------------------
 # process
 # --------------------------------------------------------------------------
-def _check_dupes(run: Run, trackers: list[TrackerSelection]) -> list[TrackerSelection]:
-    """The trackers still going ahead once possible duplicates are settled."""
+def _find_dupes(run: Run, trackers: list[TrackerSelection]) -> DupeCheckResult:
     result = asyncio.run(check_dupes(run.process_backend, run.context, trackers))
     if result.failure:
         run.log(f"Duplicate check failed: {result.failure}", LogLevel.ERROR)
+    return result
 
+
+def _settle_dupes(
+    run: Run, trackers: list[TrackerSelection], result: DupeCheckResult
+) -> list[TrackerSelection]:
+    """The trackers still going ahead once possible duplicates are settled."""
     keep: list[TrackerSelection] = []
     for tracker in trackers:
         decision = dupe_decision(tracker, result)
@@ -1207,6 +1221,63 @@ def _check_dupes(run: Run, trackers: list[TrackerSelection]) -> list[TrackerSele
             run.log(f"Skipping {tracker}", LogLevel.WARNING)
             run.outcomes[tracker] = TrackerRunOutcome.SKIPPED
     return keep
+
+
+def _review(
+    run: Run, trackers: list[TrackerSelection], dupes: DupeCheckResult
+) -> tuple[list[TrackerSelection], dict[TrackerSelection, str]]:
+    """Put what is about to be sent to a person, before any of it is.
+
+    Returns the trackers to go ahead with and the NFOs that were changed.
+    """
+    context, shared = run.context, run.context.shared_data
+    backend = run.process_backend
+    run.log("Working out the titles and NFOs to review")
+    # both as `process_trackers` does first: the review must match the upload
+    backend.template_selector_be.load_templates()
+    backend._seed_claim_overrides(context)
+    images = backend.stand_in_images(context, trackers)
+    release_data = backend.render_release_data(
+        context, trackers, images, shared.prompt_token_answers
+    )
+    edits: dict[TrackerSelection, str] = {}
+    for tracker in trackers:
+        earlier = run.earlier_nfos.get(tracker.name)
+        # an NFO kept with the job already has its changes in it
+        if earlier is not None and tracker not in shared.tracker_release_data:
+            edits[tracker] = earlier
+            release_data[tracker] = {**release_data[tracker], "nfo": earlier}
+    answer = run.decide(
+        overview_decision(
+            release_data,
+            dupes=dupes,
+            images=images,
+            hosts=shared.tracker_image_hosts,
+            screenshots=sorted(shared.loaded_images or ()),
+            comparison=shared.is_comparison_images,
+        )
+    )
+    for name, text in answer["nfos"].items():
+        edits[TrackerSelection[name]] = text
+    keep = [tracker for tracker in trackers if tracker.name in answer["trackers"]]
+    for tracker in trackers:
+        if tracker not in keep:
+            run.log(f"Skipping {tracker}", LogLevel.WARNING)
+            run.outcomes[tracker] = TrackerRunOutcome.SKIPPED
+        elif not dupes.clears(tracker):
+            run.log(
+                f"Uploading to {tracker} past its duplicate check, as reviewed",
+                LogLevel.WARNING,
+            )
+    return keep, {tracker: edits[tracker] for tracker in keep if tracker in edits}
+
+
+def _narrow(run: Run, trackers: list[TrackerSelection]) -> None:
+    """Leave only `trackers` in the run."""
+    shared = run.context.shared_data
+    shared.tracker_image_hosts = {
+        tracker: shared.tracker_image_hosts[tracker] for tracker in trackers
+    }
 
 
 def upload(run: Run) -> None:
@@ -1225,11 +1296,12 @@ def upload(run: Run) -> None:
         run.log("Dry run: stopping before anything is uploaded")
         return
 
+    dupes = DupeCheckResult()
     if not request.skip_dupe_check:
-        trackers = _check_dupes(run, trackers)
-        shared.tracker_image_hosts = {
-            tracker: shared.tracker_image_hosts[tracker] for tracker in trackers
-        }
+        dupes = _find_dupes(run, trackers)
+        if not request.review:  # a review shows them instead
+            trackers = _settle_dupes(run, trackers, dupes)
+            _narrow(run, trackers)
     if not trackers:
         run.log("Nothing left to upload", LogLevel.WARNING)
         return
@@ -1258,6 +1330,11 @@ def upload(run: Run) -> None:
         context.shared_data.dynamic_data["override_tokens"] = dict(
             context.shared_data.dynamic_data.get("override_tokens") or {}
         ) | dict(request.token_overrides)
+
+    nfo_edits: dict[TrackerSelection, str] = {}
+    if request.review:
+        trackers, nfo_edits = _review(run, trackers, dupes)
+        _narrow(run, trackers)
 
     tracker_data = run_tracker_data(context)
     for tracker in trackers:
@@ -1296,6 +1373,7 @@ def upload(run: Run) -> None:
             image_retry_cb=live.image_retry if live else None,
             run_outcome_cb=record,
             phase=RunPhase.FULL,
+            nfo_edits=nfo_edits,
         )
     except ProcessCancelled as error:
         reason = live.stopped_at if live else ""

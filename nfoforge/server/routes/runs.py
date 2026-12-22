@@ -77,6 +77,8 @@ class UploadBody(BaseModel):
     comparison_script: str | None = None
     review_screenshots: bool | None = None
     skip_dupe_check: bool | None = None
+    review: bool | None = None
+    """Unlike the command line, on unless this or the preset turns it off."""
     no_inject: bool | None = None
     dry_run: bool | None = None
     token_overrides: dict[str, str] | None = None
@@ -120,6 +122,8 @@ def upload(request: Request, name: str, body: UploadBody) -> dict[str, Any]:
         given[key] = {k: v for k, v in (given[key] or {}).items() if k.strip()} or None
     try:
         preset = find_preset(config.settings, body.preset) if body.preset else None
+        if body.review is None and (preset is None or preset.review is None):
+            given["review"] = True
         release = build_request(given, preset, preset_name=body.preset)
     except (PresetError, ValueError) as error:
         raise HTTPException(422, str(error)) from None
