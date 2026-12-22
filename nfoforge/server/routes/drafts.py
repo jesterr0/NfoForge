@@ -72,6 +72,7 @@ def _show(request: Request, draft: ReleaseDraft, after: int = 0) -> dict[str, An
     view["blocked_by"] = (
         _drafts(request).blocked_by() if view["state"] == "working" else None
     )
+    view["queued"] = _drafts(request).queued(draft)
     return view
 
 
@@ -87,6 +88,19 @@ def create(request: Request, name: str, body: UploadBody) -> dict[str, Any]:
     release = release_request(config, body)
     with _refusals():
         return _show(request, _drafts(request).create(config, release))
+
+
+@router.post("/approved/upload")
+def upload_approved(request: Request, name: str) -> dict[str, int]:
+    """Upload every approved draft, one after the other."""
+    return {"added": _drafts(request).upload_approved(_config(request, name))}
+
+
+@router.post("/approved/stop")
+def stop_approved(request: Request, name: str) -> dict[str, bool]:
+    """Leave the approved drafts that have not started uploading."""
+    _drafts(request).stop_queue(_config(request, name))
+    return {"stopped": True}
 
 
 @router.get("/{draft}")
@@ -250,6 +264,25 @@ def files(
 class DraftUpload(BaseModel):
     trackers: list[str] | None = None
     """Left out, every tracker with no possible duplicate."""
+
+
+@router.post("/{draft}/approve")
+def approve(
+    request: Request, name: str, draft: str, body: DraftUpload
+) -> dict[str, Any]:
+    """Say it may go out as it is, with the other approved ones."""
+    found = _draft(request, name, draft)
+    with _refusals():
+        found.approve(body.trackers)
+    return _show(request, found)
+
+
+@router.delete("/{draft}/approve")
+def take_back(request: Request, name: str, draft: str) -> dict[str, Any]:
+    found = _draft(request, name, draft)
+    with _refusals():
+        found.take_back()
+    return _show(request, found)
 
 
 @router.post("/{draft}/upload")

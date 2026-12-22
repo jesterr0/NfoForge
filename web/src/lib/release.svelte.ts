@@ -85,7 +85,7 @@ export class Release {
   series = $derived(Boolean(this.parts?.episodes.details.series))
 
   selected(tracker: { name: string; problem: string }): boolean {
-    return this.chosen[tracker.name] ?? !tracker.problem
+    return this.chosen[tracker.name] ?? this.view.approved?.includes(tracker.name) ?? !tracker.problem
   }
 
   async loadOptions(): Promise<void> {
@@ -177,6 +177,16 @@ export class Release {
     } finally {
       this.saving--
     }
+  }
+
+  /** Says it may go out as it is, later, with the other approved ones. */
+  approve(): Promise<boolean> {
+    const trackers = this.going.map((tracker) => tracker.name)
+    return this.#send(() => api.approveDraft(this.profile, this.id, trackers))
+  }
+
+  takeBack(): Promise<boolean> {
+    return this.#send(() => api.takeBackDraft(this.profile, this.id))
   }
 
   async upload(): Promise<void> {

@@ -1,5 +1,10 @@
 """The drafts the web UI has open, and the thread that works them out.
 
+A draft can be approved instead of uploaded there and then. The approved ones
+are uploaded when asked for, one after the other in the order they were
+approved, with nobody to answer a question: one that would ask (a possible
+duplicate found since) is left as a draft that says so, and the next one goes.
+
 Every draft is a saved job; one is opened the first time the page asks for it,
 and stays open. They share process-wide state with each other and with a run
 (`Runs.gate`), so one part of one draft is worked on at a time, and none while
@@ -9,18 +14,23 @@ for their review.
 
 from __future__ import annotations
 
+from pathlib import Path
 import threading
 from typing import Any
 
+from nfoforge.backend.jobs import JobStoreError, load_job
 from nfoforge.config.config import ConfigManager
 from nfoforge.core.listings import JobNotFound, find_job, profile_jobs
-from nfoforge.core.workflow.draft import ReleaseDraft
+from nfoforge.core.workflow.draft import DraftError, ReleaseDraft
 from nfoforge.core.workflow.engine import Workflow, WorkflowResult
 from nfoforge.core.workflow.events import EventSink, FanOutSink, LoggingSink
 from nfoforge.core.workflow.request import ReleaseRequest
 from nfoforge.enums.automation import JobState
 from nfoforge.logger.nfo_forge_logger import LOG
-from nfoforge.server.runs import Ask, Run, Runs
+from nfoforge.server.runs import Ask, Run, RunBusy, Runs
+
+_LOOK_AGAIN_SECONDS = 0.5
+"""How often a waiting upload looks whether the run before it is over."""
 
 
 class Drafts:
@@ -31,6 +41,10 @@ class Drafts:
         self._worker: threading.Thread | None = None
         self._last: ReleaseDraft | None = None
         """The draft whose context, and cached MediaInfo, is loaded."""
+        self._queue: list[tuple[ConfigManager, ReleaseDraft]] = []
+        """The approved drafts on their way out, in order."""
+        self._approved: dict[str, str | None] = {}
+        """When each draft not open here was approved, as it was saved."""
 
     # -- the page's side ---------------------------------------------------
     def create(self, config: ConfigManager, request: ReleaseRequest) -> ReleaseDraft:
@@ -70,6 +84,7 @@ class Drafts:
                 continue
             if draft is not None and draft.closed:
                 continue
+            approved = draft.approved_at if draft else self._approved_at(job.path)
             rows.append(
                 {
                     "id": job.path.name,
@@ -78,9 +93,80 @@ class Drafts:
                     "summary": job.summary.to_dict(),
                     "media_available": job.media_available,
                     "state": draft.state if draft else None,
+                    "approved_at": approved,
+                    "queued": draft is not None and self.queued(draft),
+                    "error": draft.problem if draft else None,
                 }
             )
         return rows
+
+    def _approved_at(self, path: Path) -> str | None:
+        """When the draft saved at `path` was approved. Read once: only an
+        open draft changes."""
+        if path.name not in self._approved:
+            try:
+                saved = load_job(path).draft or {}
+            except JobStoreError:
+                return None
+            self._approved[path.name] = (saved.get("approval") or {}).get("at")
+        return self._approved[path.name]
+
+    # -- the approved ones -------------------------------------------------
+    def upload_approved(self, config: ConfigManager) -> int:
+        """Upload the profile's approved drafts, one after the other. Returns
+        how many were added to those already on their way."""
+        rows = [row for row in self.listing(config) if row["approved_at"]]
+        added = 0
+        for row in sorted(rows, key=lambda row: row["approved_at"]):
+            try:
+                draft = self.get(config, row["id"])
+            except (JobNotFound, DraftError, JobStoreError) as error:
+                LOG.warning(LOG.LOG_SOURCE.BE, f"Could not open a draft: {error}")
+                continue
+            added += self.enqueue(config, draft)
+        return added
+
+    def enqueue(self, config: ConfigManager, draft: ReleaseDraft) -> bool:
+        with self._lock:
+            if draft.uploading or any(item is draft for _, item in self._queue):
+                return False
+            self._queue.append((config, draft))
+        self.wake()
+        return True
+
+    def queued(self, draft: ReleaseDraft) -> bool:
+        with self._lock:
+            return any(item is draft for _, item in self._queue)
+
+    def stop_queue(self, config: ConfigManager) -> None:
+        """Leave the profile's approved drafts that have not started. They
+        stay approved."""
+        profile = config.program.current_config
+        with self._lock:
+            self._queue = [item for item in self._queue if item[1].profile != profile]
+
+    def _next_upload(self) -> tuple[ConfigManager, ReleaseDraft] | None:
+        """The approved draft to upload now, taken off the queue. The lock is
+        held."""
+        if self.blocked_by() is not None:
+            return None
+        while self._queue:
+            config, draft = self._queue[0]
+            if draft.approved is not None and draft.state == "working":
+                return None  # checked again first; the order stands
+            self._queue.pop(0)
+            if draft.approved is not None and draft.ready:
+                return config, draft
+        return None
+
+    def _upload_next(self, config: ConfigManager, draft: ReleaseDraft) -> None:
+        try:
+            self.upload(config, draft, draft.approved, attended=False)
+        except RunBusy:  # one was started by hand just now
+            with self._lock:
+                self._queue.insert(0, (config, draft))
+        except Exception as error:
+            LOG.error(LOG.LOG_SOURCE.BE, f"An approved draft did not start: {error}")
 
     def delete(self, draft: ReleaseDraft) -> None:
         draft.delete()
@@ -88,13 +174,18 @@ class Drafts:
             self._open.pop(draft.path.name, None)
 
     def upload(
-        self, config: ConfigManager, draft: ReleaseDraft, trackers: list[str] | None
+        self,
+        config: ConfigManager,
+        draft: ReleaseDraft,
+        trackers: list[str] | None,
+        *,
+        attended: bool = True,
     ) -> Run:
         """Upload `draft` as a run, which the page follows as any other.
 
         RunBusy while another run is going, and the draft stays as it was.
         """
-        answers, seen = draft.prepare_upload(trackers)
+        answers, seen = draft.prepare_upload(trackers, attended=attended)
 
         def job(ask: Ask, sink: EventSink) -> WorkflowResult:
             error: str | None = "The upload stopped unexpectedly"
@@ -144,8 +235,15 @@ class Drafts:
         runs_seen = 0
         while True:
             with self._lock:
-                while (draft := self._next()) is None:
-                    self._lock.wait()
+                while True:
+                    upload, draft = self._next_upload(), None
+                    if upload is not None or (draft := self._next()) is not None:
+                        break
+                    self._lock.wait(_LOOK_AGAIN_SECONDS if self._queue else None)
+            if upload is not None:
+                self._upload_next(*upload)
+            if draft is None:
+                continue
             with self._runs.gate:
                 runs = len(self._runs.all())
                 if draft is not self._last or runs != runs_seen:

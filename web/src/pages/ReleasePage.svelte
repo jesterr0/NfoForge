@@ -1,6 +1,7 @@
 <script lang="ts">
   // One release, from its files to its upload, on one page. Each part is a card that can be changed at any time; only
   // what depends on it is worked out again. Nothing is sent and no file is renamed before Upload is pressed.
+  import CheckIcon from '@lucide/svelte/icons/check'
   import CloudUploadIcon from '@lucide/svelte/icons/cloud-upload'
   import Trash2Icon from '@lucide/svelte/icons/trash-2'
   import { onDestroy, untrack } from 'svelte'
@@ -60,6 +61,8 @@
     if (release.saving) return 'Saving'
     if (view.state === 'working') return 'Working it out'
     if (release.needsYou.length) return `${many(release.needsYou.length, 'part needs', 'parts need')} you`
+    if (view.queued) return 'Waiting for its turn to upload'
+    if (view.approved) return 'Approved'
     if (view.ready && !going.length) return 'Every tracker is left out'
     return view.ready ? 'Ready to upload' : ''
   })
@@ -101,6 +104,19 @@
           >
             <Trash2Icon />
           </Button>
+          {#if view.approved}
+            <Button size="lg" variant="outline" onclick={() => void release.takeBack()}>Take back</Button>
+          {:else}
+            <Button
+              size="lg"
+              variant="outline"
+              disabled={!release.ready}
+              title="Upload it later, together with the other approved ones"
+              onclick={() => void release.approve()}
+            >
+              <CheckIcon />Approve
+            </Button>
+          {/if}
           <Button
             size="lg"
             disabled={!release.ready}
@@ -115,7 +131,11 @@
         <span class={['font-medium', release.ready ? 'text-success' : release.needsYou.length && 'text-warning']}>
           {status}.
         </span>
-        {#if release.ready}Upload {plan.join(', then ')}.{:else}Nothing has been sent.{/if}
+        {#if view.approved}
+          It goes out when you press <a class="text-primary hover:underline" href={router.href('releases')}>
+            Upload approved
+          </a> on Releases, or now with Upload. A change here takes the approval back.
+        {:else if release.ready}Upload {plan.join(', then ')}.{:else}Nothing has been sent.{/if}
       </p>
       {#if release.lost}<p class="text-sm text-warning">Reconnecting to the server…</p>{/if}
       {#if release.error}<p class="wrap-anywhere text-destructive" role="alert">{release.error}</p>{/if}
@@ -124,7 +144,7 @@
     {#if view.error}
       <div class="space-y-2 rounded-lg border border-destructive/40 bg-destructive/5 p-4">
         <p class="font-medium text-destructive">
-          {view.run ? 'The upload failed before anything reached a tracker.' : 'There is a problem with this draft.'}
+          {view.run ? 'The upload stopped before anything reached a tracker.' : 'Look at this release again.'}
         </p>
         <p class="wrap-anywhere whitespace-pre-wrap">{view.error}</p>
         <div class="flex flex-wrap items-center gap-2">

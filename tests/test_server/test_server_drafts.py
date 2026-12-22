@@ -266,3 +266,71 @@ def test_a_template_must_exist_and_the_upload_is_named(
     _ended(client, run)
     body = client.get(url).json()
     assert (body["state"], body["run"]) == ("closed", run)
+
+
+def test_approved_drafts_go_out_in_order_past_one_that_cannot(
+    client: TestClient, process: NamedProcess, movie: Path
+) -> None:
+    paths = [movie]
+    for group in ("BAD", "TWO"):
+        paths.append(movie.with_name(f"The.Movie.2024.1080p.BluRay.x264-{group}.mkv"))
+        paths[-1].write_bytes(movie.read_bytes())
+    drafts = [_create(client, path, tmdb_id="2") for path in paths]
+    assert client.post(f"{DRAFTS}/approved/upload").json() == {"added": 0}
+    for draft in drafts:
+        assert _settled(client, draft)["ready"]
+        approved = client.post(f"{DRAFTS}/{draft}/approve", json={})
+        assert approved.json()["approved"] == ["AITHER"]
+    rows = {row["id"]: row for row in client.get(DRAFTS).json()}
+    assert all(rows[draft]["approved_at"] for draft in drafts)
+
+    # it is there by the time the second one's turn comes
+    sent: list[str] = []
+    check = process.dupe_checks
+
+    async def dupe_checks(*args: Any, **kwargs: Any) -> Any:
+        context_name = str(kwargs) + str(args)
+        process.dupes = ["Other"] if "BAD" in context_name else []
+        return await check(*args, **kwargs)
+
+    process.dupe_checks = dupe_checks  # type: ignore[method-assign]
+    upload = process.process_trackers
+
+    def process_trackers(**kwargs: Any) -> None:
+        sent.append(kwargs["context"].media_input.require_input_path().name)
+        upload(**kwargs)
+
+    process.process_trackers = process_trackers  # type: ignore[method-assign]
+    assert client.post(f"{DRAFTS}/approved/upload").json() == {"added": 3}
+    runs = client.app.state.runs  # type: ignore[attr-defined]
+    _wait(lambda: len(runs.all()) == 3 and all(run.ended for run in runs.all()), 30)
+    assert sent == [paths[0].name, paths[2].name]
+    (left,) = client.get(DRAFTS).json()
+    assert left["id"] == drafts[1]
+    assert left["approved_at"] is None
+    assert "may already have" in left["error"]
+
+
+def test_the_queue_can_be_stopped_and_an_approval_taken_back(
+    client: TestClient, process: NamedProcess, movie: Path, tmp_path: Path
+) -> None:
+    draft = _create(client, movie, tmdb_id="2")
+    assert _settled(client, draft)["ready"]
+    client.post(f"{DRAFTS}/{draft}/approve", json={"trackers": ["ATH"]})
+    # another server reads the approval from disk
+    assert _client(tmp_path).get(DRAFTS).json()[0]["approved_at"]
+
+    go = threading.Event()
+    runs = client.app.state.runs  # type: ignore[attr-defined]
+    runs.start("config", "Other", lambda _ask, _sink: go.wait(20))
+    try:
+        assert client.post(f"{DRAFTS}/approved/upload").json() == {"added": 1}
+        assert client.get(f"{DRAFTS}/{draft}").json()["queued"]
+        client.post(f"{DRAFTS}/approved/stop")
+        body = client.get(f"{DRAFTS}/{draft}").json()
+        assert (body["queued"], body["approved"]) == (False, ["AITHER"])
+    finally:
+        go.set()
+    body = client.delete(f"{DRAFTS}/{draft}/approve").json()
+    assert body["approved"] is None
+    assert not process.uploaded

@@ -6,9 +6,10 @@
   import * as Card from '$lib/components/ui/card'
   import { Button } from '$lib/components/ui/button'
   import { Input } from '$lib/components/ui/input'
-  import { api, ApiError, type DraftView, type JobDetail, type JobListing } from '$lib/api'
+  import { api, ApiError, type DraftRow, type DraftView, type JobDetail, type JobListing } from '$lib/api'
   import { router } from '$lib/router.svelte'
   import { runs } from '$lib/runs.svelte'
+  import ApprovedBar from '../components/ApprovedBar.svelte'
   import Loader from '../components/Loader.svelte'
   import QuestionForm from '../components/QuestionForm.svelte'
   import StateBadge from '../components/StateBadge.svelte'
@@ -28,6 +29,18 @@
 
   const matches = (job: JobListing) =>
     !find.trim() || `${title(job)} ${job.name}`.toLowerCase().includes(find.trim().toLowerCase())
+
+  async function list(profile: string) {
+    const [jobs, drafts] = await Promise.all([api.jobs(profile), api.drafts(profile)])
+    return { jobs, drafts }
+  }
+
+  /** What a draft is waiting for, once more is known than that it is one. */
+  function stateOf(job: JobListing, draft: DraftRow | undefined): string {
+    if (draft?.state === 'uploading') return 'uploading'
+    if (draft?.queued) return 'queued'
+    return draft?.approved_at ? 'approved' : job.state
+  }
 
   function title(job: JobListing): string {
     const { title, year } = job.summary
@@ -155,8 +168,9 @@
       <StateBadge state={runs.current.state} />
     </a>
   {/if}
-  <Loader load={() => api.jobs(name)}>
-    {#snippet children(jobs)}
+  <Loader load={() => list(name)}>
+    {#snippet children({ jobs, drafts }, reload)}
+      <ApprovedBar profile={name} {drafts} {reload} />
       {const found = $derived(jobs.filter(matches))}
       {const shown = $derived(found.filter((job) => !filter || job.state === filter))}
       {#if jobs.length === 0}
@@ -199,16 +213,22 @@
             </thead>
             <tbody>
               {#each shown as job (job.id)}
+                {const draft = $derived(drafts.find((row) => row.id === job.id))}
                 <tr class="border-b last:border-0 hover:bg-accent/50">
                   <td class="px-3 py-2">
                     <a href={router.href('releases', job.id)} class="font-medium hover:underline">{title(job)}</a>
-                    {#if !job.media_available}<span class="text-destructive"> (media missing)</span>{/if}
+                    {#if !job.media_available && draft?.state !== 'uploading'}<span class="text-destructive">
+                        (media missing)
+                      </span>{/if}
                     {#if job.name !== title(job)}
                       <div class="text-xs break-all text-muted-foreground">{job.name}</div>
                     {/if}
+                    {#if draft?.error}<div class="max-w-prose text-xs text-warning">{draft.error}</div>{/if}
                   </td>
-                  <td class="px-3 py-2 whitespace-nowrap"><StateBadge state={job.state} /></td>
-                  <td class="px-3 py-2">{job.summary.trackers.join(', ') || '–'}</td>
+                  <td class="px-3 py-2 whitespace-nowrap"><StateBadge state={stateOf(job, draft)} /></td>
+                  <td class="px-3 py-2">
+                    {[...new Set([...job.summary.uploaded_trackers, ...job.summary.trackers])].join(', ') || '–'}
+                  </td>
                   <td class="px-3 py-2 whitespace-nowrap text-muted-foreground">{when(job.created_at)}</td>
                 </tr>
               {:else}

@@ -402,6 +402,21 @@ export type DraftView = {
   renamed: Rename[]
   /** The run it waits for. */
   blocked_by: string | null
+  /** The trackers it was approved for, to go out with the other approved ones. */
+  approved: string[] | null
+  /** On its way out, behind the ones before it. */
+  queued: boolean
+}
+
+/** A draft as the Releases page lists it. */
+export type DraftRow = {
+  id: string
+  name: string
+  /** null when it was not opened since the server started. */
+  state: DraftView['state'] | null
+  approved_at: string | null
+  queued: boolean
+  error: string | null
 }
 
 export type DraftNfo = { nfo: string; made: string; edited: boolean; outdated: boolean }
@@ -622,6 +637,12 @@ export const api = {
     request<{ notes: Record<string, string> }>('DELETE', `${base(profile)}/release-notes/${encodeURIComponent(note)}`),
   createDraft: (profile: string, options: StartOptions) =>
     request<DraftView>('POST', `${base(profile)}/drafts`, options),
+  drafts: (profile: string) => request<DraftRow[]>('GET', `${base(profile)}/drafts`),
+  uploadApproved: (profile: string) => request<{ added: number }>('POST', `${base(profile)}/drafts/approved/upload`),
+  stopApproved: (profile: string) => request<{ stopped: true }>('POST', `${base(profile)}/drafts/approved/stop`),
+  approveDraft: (profile: string, id: string, trackers: string[]) =>
+    request<DraftView>('POST', `${draftBase(profile, id)}/approve`, { trackers }),
+  takeBackDraft: (profile: string, id: string) => request<DraftView>('DELETE', `${draftBase(profile, id)}/approve`),
   draft: (profile: string, id: string) => request<DraftView>('GET', draftBase(profile, id)),
   changeDraft: (profile: string, id: string, changes: DraftChanges) =>
     request<DraftView>('PATCH', draftBase(profile, id), changes),

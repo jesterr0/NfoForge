@@ -25,6 +25,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping
 from dataclasses import MISSING, dataclass, field, fields, replace
+from datetime import UTC, datetime
 from enum import StrEnum
 import hashlib
 import json
@@ -476,6 +477,8 @@ class ReleaseDraft:
         self._renamed: RenamePlan | None = _plan_from_dict(saved.get("renamed"))
         """What a failed upload renamed, until it is undone."""
         self._fresh_screenshots = bool(saved.get("fresh_screenshots"))
+        self._approval: dict[str, Any] | None = saved.get("approval")
+        """The trackers it was approved for, when, and what was reviewed."""
         folder = saved.get("screenshots")
         self._screenshots: Path | None = Path(folder) if folder else None
         if not job.context:
@@ -502,6 +505,7 @@ class ReleaseDraft:
             "renamed": _plan_to_dict(self._renamed),
             "screenshots": str(self._screenshots) if self._screenshots else None,
             "fresh_screenshots": self._fresh_screenshots,
+            "approval": self._approval,
         }
         try:
             write_job_document(job, self.path)
@@ -526,6 +530,11 @@ class ReleaseDraft:
         """Something changed. The lock is held."""
         self.seq += 1
         self.lock.notify_all()
+
+    def _edited(self) -> None:
+        """Save a change made by a person. The lock is held."""
+        self._approval = None
+        self._write()
 
     def _editable(self) -> None:
         if self.closed:
@@ -654,7 +663,7 @@ class ReleaseDraft:
                 kept[key] = value
                 self._asked[key] = (part, decision)
             self._touch()
-            self._write()
+            self._edited()
 
     def edit_nfo(self, tracker: str, text: str | None) -> None:
         """Change the NFO `tracker` is sent, or with None go back to the made
@@ -680,7 +689,7 @@ class ReleaseDraft:
             self._show_edits()
             self._touch()
             review.seq = self.seq
-            self._write()
+            self._edited()
 
     def redo(self, part: Part) -> None:
         """Work `part` out again: after a problem outside it was fixed, or for
@@ -692,7 +701,7 @@ class ReleaseDraft:
                 # the numbers were of the old ones
                 self.request = replace(self.request, picks=())
             self._invalidate(part)
-            self._write()
+            self._edited()
 
     def rebase(self, workflow: Workflow) -> None:
         """Go on with a changed profile. The files need no second reading."""
@@ -813,6 +822,7 @@ class ReleaseDraft:
                 record.question = question
                 if details is not None:
                     record.details = details
+            self._check_approval()
             self._write()
         return True
 
@@ -888,11 +898,97 @@ class ReleaseDraft:
                 )
             )
 
+    def approve(self, trackers: list[str] | None = None) -> None:
+        """Say it may be uploaded as it is now reviewed, for `trackers` or,
+        with None, all that have no possible duplicate. Any change takes it
+        back, and so does anything else that makes the review another one."""
+        with self.lock:
+            self._editable()
+            overview, review = self._overview(trackers)
+            self._approval = {
+                "trackers": overview["trackers"],
+                "at": datetime.now(UTC).isoformat(),
+                "of": self._reviewed(review),
+            }
+            self._job.error = None
+            self._touch()
+            self._write()
+            if self.save_error:
+                self._approval = None
+                raise DraftError(self.save_error)
+
+    def take_back(self) -> None:
+        """Undo `approve`."""
+        with self.lock:
+            self._editable()
+            self._touch()
+            self._edited()
+
+    @property
+    def approved(self) -> list[str] | None:
+        """The trackers it is approved for."""
+        with self.lock:
+            return list(self._approval["trackers"]) if self._approval else None
+
+    @property
+    def approved_at(self) -> str | None:
+        with self.lock:
+            return self._approval["at"] if self._approval else None
+
+    @property
+    def problem(self) -> str | None:
+        """What went wrong with it as a whole: an upload that failed, or an
+        approval that no longer holds."""
+        with self.lock:
+            return self.save_error or self._job.error
+
+    def _reviewed(self, review: Decision) -> str:
+        """What the review shows, to tell whether another one is the same."""
+        shown = {
+            "request": self.request.to_dict(),
+            "renames": review.context["renames"],
+            "trackers": [
+                [item[key] for key in ("name", "title", "problem", "image_host")]
+                for item in review.context["trackers"]
+            ],
+            "nfos": self._made,
+        }
+        return _digest(json.dumps(shown, sort_keys=True, default=str))
+
+    def _check_approval(self) -> None:
+        """Take the approval back when what it was for is not what is there
+        now. The lock is held."""
+        if self._approval is None or self.state == "working":
+            return
+        review = self._review if self.ready else None
+        if review is None or self._reviewed(review) != self._approval["of"]:
+            self._approval = None
+            self._job.error = (
+                "It was approved, but came out differently when it was checked "
+                "again. Look at it and approve it again."
+            )
+
+    def _overview(self, trackers: list[str] | None) -> tuple[dict[str, Any], Decision]:
+        """The review's answer, for `trackers`, and the review. The lock is
+        held."""
+        if not self.ready or self._review is None:
+            raise DraftError(self.save_error or "The draft is not ready to upload")
+        overview = check_answer(
+            self._review, {"trackers": trackers} if trackers is not None else True
+        )
+        overview["nfos"] = {
+            name: text
+            for name, text in self.request.nfo_edits.items()
+            if name in overview["trackers"]
+        }
+        return overview, self._review
+
     def prepare_upload(
-        self, trackers: list[str] | None = None
+        self, trackers: list[str] | None = None, *, attended: bool = True
     ) -> tuple[dict[str, Any], frozenset[str]]:
         """Approve the draft as reviewed, for `trackers` or, with None, all
-        that have no possible duplicate.
+        that have no possible duplicate. With nobody there (not `attended`)
+        the upload asks nothing: what it would ask about stops it.
 
         Returns what `Workflow.resume` takes: the review's answer, and the
         trackers whose duplicate check was seen not to have cleared. From here
@@ -902,24 +998,19 @@ class ReleaseDraft:
         """
         with self.lock:
             self._editable()
-            if not self.ready or self._review is None:
-                raise DraftError(self.save_error or "The draft is not ready to upload")
-            overview = check_answer(
-                self._review, {"trackers": trackers} if trackers is not None else True
-            )
-            overview["nfos"] = {
-                name: text
-                for name, text in self.request.nfo_edits.items()
-                if name in overview["trackers"]
-            }
+            overview, review = self._overview(trackers)
             seen = frozenset(
                 str(item["label"])
-                for item in self._review.context["trackers"]
+                for item in review.context["trackers"]
                 if item["problem"]
             )
             self._job.state = JobState.RUNNING
             self._job.error = None
+            asked = self.request
+            if not attended:
+                self.request = replace(asked, mode=AutomationMode.UNATTENDED)
             self._write()
+            self.request = asked
             if self.save_error:
                 self._job.state = JobState.DRAFT
                 raise DraftError(self.save_error)
@@ -946,6 +1037,7 @@ class ReleaseDraft:
         something reached, or may have reached, a tracker."""
         with self.lock:
             self.uploading = False
+            self._approval = None
             self._touch()
             try:
                 job = load_job(self.path)
@@ -1031,7 +1123,7 @@ class ReleaseDraft:
             )
             self._relabel([back.final_path(path) for path in self._files()], plan)
             self._invalidate(Part.INPUT, drop_answers=False)
-            self._write()
+            self._edited()
 
     # -- showing it --------------------------------------------------------
     @property
@@ -1093,9 +1185,10 @@ class ReleaseDraft:
                 },
                 "progress": self.progress,
                 "events": [event for event in self.events if event["seq"] > after],
-                "error": self.save_error or self._job.error,
+                "error": self.problem,
                 "run": self.run_id or None,
                 "renamed": renames_shown(self._renamed),
+                "approved": self.approved,
             }
 
     def tvdb_episodes(self) -> list[dict[str, Any]]:

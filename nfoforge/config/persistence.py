@@ -1,6 +1,10 @@
 import os
 from pathlib import Path
 import tempfile
+import time
+
+_REPLACE_TRIES = 10
+_REPLACE_WAIT_SECONDS = 0.05
 
 
 def atomic_write_text(path: Path, text: str) -> None:
@@ -18,7 +22,20 @@ def atomic_write_text(path: Path, text: str) -> None:
             temp_file.write(text)
             temp_file.flush()
             os.fsync(temp_file.fileno())
-        temp_path.replace(path)
+        _replace(temp_path, path)
     except Exception:
         temp_path.unlink(missing_ok=True)
         raise
+
+
+def _replace(source: Path, target: Path) -> None:
+    """Windows refuses to replace a file while anything is reading it, a
+    virus scanner included, which is over in a moment."""
+    for left in reversed(range(_REPLACE_TRIES)):
+        try:
+            source.replace(target)
+            return
+        except PermissionError:
+            if os.name != "nt" or not left:
+                raise
+            time.sleep(_REPLACE_WAIT_SECONDS)

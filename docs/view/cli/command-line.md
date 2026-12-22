@@ -334,7 +334,7 @@ nfoforge serve [--host ADDRESS] [--port PORT] [--allow-host NAME] [--allow-origi
 Serves NfoForge's web UI, on `http://127.0.0.1:8766` unless told otherwise (`--host 0.0.0.0` serves it on every address). The web UI is new, and will replace the desktop app over time. It has four pages, with a picker for the profile when there are several:
 
 - **Upload** starts a release: pick it from the server's folders (or paste its path), a preset and the trackers. **Start** opens it on [a page of its own](#the-release-page). When a plugin reads the release, its options (`--plugin-opt`) are offered too, and an input plugin that only works in the desktop app is named before anything starts. A saved job that is carried on shows its stages, progress and log here, and its questions are asked on the page, [the review](#reviewing-an-upload) among them. **Stop and save the job** at a question saves it. An upload or image host that fails [is asked about](#when-an-upload-fails) here too.
-- **Releases** lists the run going on and the saved jobs, to filter by state or find by name. A draft opens on its release page. Opening one that has a question answers it and carries it on (`jobs answer`, `jobs resume`).
+- **Releases** lists the run going on and the saved jobs, to filter by state or find by name. A draft opens on its release page. **Upload approved** sends [the approved ones](#approving-releases). Opening one that has a question answers it and carries it on (`jobs answer`, `jobs resume`).
 - **Presets** lists each preset and the settings it gives.
 - **Settings** edits the profile, a section at a time (or find a setting by name). It also holds the profile's check and where its files are (`config check`, `config path`), whether each tracker is set up, the plugins that loaded or why one did not, and the page's login.
 
@@ -369,6 +369,12 @@ A release started on the Upload page gets a page with a card for each of its par
 - **Review** shows each tracker's title, NFO and screenshots. An NFO can be edited there. If the release changes after that, the page says so and lets you keep yours or take the new one.
 
 Every change is saved at once, and only the parts that depend on it are worked out again, so a release can be left and opened later from **Releases**. Nothing is sent and no file is renamed until you press **Upload**, which lists what it is about to do. The page then shows how each tracker goes, with a failure's question on its tracker. An upload that fails before it reaches a tracker leaves the release as it was, to change and upload again. **Give the files their old names back** undoes the rename.
+
+### Approving releases
+
+**Approve**, next to **Upload**, says a release is fine as it is without sending it yet. **Upload approved** on the Releases page then uploads every approved one, one after the other in the order they were approved. Nobody is asked anything meanwhile: a release with a possible dupe that was not there before, or a tracker that could not be checked, is left as a draft that says why, and the next one goes. A tracker that fails is tried again by itself, then reported. **Stop after this one** leaves the rest approved.
+
+Changing an approved release takes its approval back. So does anything else that makes its review come out differently, a changed profile for one. Approvals outlast a restart of the server, but the uploads do not start again by themselves.
 
 ## Exit codes
 

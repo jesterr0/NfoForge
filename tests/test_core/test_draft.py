@@ -18,7 +18,7 @@ from nfoforge.core.workflow.draft import DraftError, Part, ReleaseDraft
 from nfoforge.core.workflow.engine import Workflow, WorkflowResult
 from nfoforge.core.workflow.events import CollectingSink, TrackerStatus
 from nfoforge.core.workflow.steps import Run, ScreenshotChoice, WorkflowError
-from nfoforge.enums.automation import JobState
+from nfoforge.enums.automation import AutomationMode, JobState
 from nfoforge.enums.tracker_selection import TrackerSelection
 from tests.test_core.test_upload_review import ReviewedProcess
 from tests.test_core.test_workflow_engine import (
@@ -815,3 +815,61 @@ def test_an_episode_that_does_not_fit_is_refused(edit: dict[str, Any]) -> None:
 def test_files_with_one_name_are_told_apart_by_their_folders() -> None:
     files = [Path("Show/S1/01.mkv"), Path("Show/S2/01.mkv"), Path("Show/S2/02.mkv")]
     assert list(file_labels(files).values()) == ["S1/01.mkv", "S2/01.mkv", "02.mkv"]
+
+
+# --------------------------------------------------------------------------
+# approved now, uploaded later
+# --------------------------------------------------------------------------
+def test_an_approval_holds_until_something_changes(
+    config: ConfigManager, movie: Path
+) -> None:
+    process = NamedProcess()
+    draft = ReleaseDraft.create(_workflow(config, process), _request(movie))
+    with pytest.raises(DraftError):
+        draft.approve()
+    _work(draft)
+    for change in (
+        lambda: draft.change({"release_notes": "New."}),
+        lambda: draft.edit_nfo("AITHER", "mine"),
+        lambda: draft.redo(Part.NOTES),
+        draft.take_back,
+    ):
+        draft.approve()
+        assert draft.view()["approved"] == ["AITHER"]
+        change()
+        assert draft.approved is None
+        _work(draft)
+        assert draft.view()["error"] is None
+
+    # a server that starts again checks it again, and it still holds
+    draft.approve()
+    again = ReleaseDraft.open(_workflow(config, process), draft.path)
+    _work(again)
+    assert again.approved == ["AITHER"]
+
+    # unless something came of it
+    process.dupes = ["Other.Release"]
+    again = ReleaseDraft.open(_workflow(config, process), draft.path)
+    _work(again)
+    assert again.approved is None
+    assert "approve it again" in again.view()["error"]
+
+
+def test_nobody_is_asked_during_an_approved_upload(
+    config: ConfigManager, movie: Path
+) -> None:
+    process = NamedProcess()
+    draft = ReleaseDraft.create(_workflow(config, process), _request(movie))
+    _work(draft)
+    draft.approve()
+    process.dupes = ["Other.Release"]
+    answers, seen = draft.prepare_upload(draft.approved, attended=False)
+    result = _workflow(config, process, ask=lambda _d: pytest.fail("asked")).resume(
+        draft.path, answers, seen_dupes=seen
+    )
+    draft.after_upload(result.error)
+    assert result.state is JobState.FAILED
+    assert not process.uploaded
+    assert draft.approved is None
+    assert draft.request.mode is AutomationMode.INTERACTIVE
+    assert "may already have" in draft.view()["error"]

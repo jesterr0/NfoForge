@@ -4,12 +4,19 @@
 
   let { state }: { state: string } = $props()
 
-  const words: Record<string, string> = { waiting_for_input: 'has a question', complete: 'finished' }
+  const words: Record<string, string> = {
+    waiting_for_input: 'has a question',
+    complete: 'finished',
+    queued: 'next to upload',
+  }
   const colors: Record<string, string> = {
     waiting_for_input: 'bg-warning/15 text-warning',
     waiting: 'bg-warning/15 text-warning',
     failed: 'bg-destructive/15 text-destructive',
     complete: 'bg-success/15 text-success',
+    approved: 'bg-success/15 text-success',
+    queued: 'bg-info/15 text-info',
+    uploading: 'bg-info/15 text-info',
     running: 'bg-info/15 text-info',
   }
 </script>
