@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
@@ -23,6 +26,7 @@ from nfoforge.server.routes import (
 )
 from nfoforge.server.runs import Runs
 from nfoforge.server.settings import ServerSettings
+from nfoforge.server.watcher import Watcher
 from nfoforge.version import __version__, program_name
 
 WILDCARD_HOSTS = frozenset({"0.0.0.0", "::"})  # noqa: S104 (compared, not bound)
@@ -41,8 +45,15 @@ npm run build</pre>
 """
 
 
+@asynccontextmanager
+async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
+    app.state.watcher.start()
+    yield
+    app.state.watcher.stop()
+
+
 def create_app(settings: ServerSettings) -> FastAPI:
-    app = FastAPI(title=program_name, version=str(__version__))
+    app = FastAPI(title=program_name, version=str(__version__), lifespan=_lifespan)
     hosts = ["localhost", "127.0.0.1", "::1", *settings.allowed_hosts]
     if settings.host not in WILDCARD_HOSTS:
         hosts.append(settings.host)
@@ -55,6 +66,7 @@ def create_app(settings: ServerSettings) -> FastAPI:
     app.state.profiles = Profiles()
     app.state.runs = Runs()
     app.state.drafts = Drafts(app.state.runs)
+    app.state.watcher = Watcher(app.state.profiles, app.state.drafts, app.state.runs)
     for module in (
         system,
         auth_routes,

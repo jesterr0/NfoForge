@@ -22,6 +22,7 @@ from nfoforge.core.profile_settings import (
     SettingsError,
     SettingsForm,
     offer_plugins,
+    offer_presets,
     offer_templates,
     read_form,
     save_changes,
@@ -63,7 +64,9 @@ def _validator(request: Request) -> ConfigManager:
 def _as_dict(request: Request, name: str, form: SettingsForm) -> dict[str, Any]:
     profiles: Profiles = request.app.state.profiles
     try:
-        choices = plugin_choices(profiles.load(name))
+        config = profiles.load(name)
+        choices = plugin_choices(config)
+        offer_presets(form, sorted(config.settings.presets))
     except (ProfileNotFound, ProfileUnavailable):
         choices = None
     if choices is not None:

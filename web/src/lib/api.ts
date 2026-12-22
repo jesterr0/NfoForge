@@ -44,6 +44,7 @@ export type Tracker = {
   uploads: boolean
   credentials: string
   nfo_template: string
+  /** Picked for a new release. */
   ticked: boolean
 }
 
@@ -441,6 +442,14 @@ export type DraftView = {
   queued: boolean
 }
 
+/** The folder new releases are taken from. */
+export type Watching = {
+  folder: string
+  problem: string
+  /** New there, and maybe still being copied. */
+  waiting: string[]
+}
+
 /** A draft as the Releases page lists it. */
 export type DraftRow = {
   id: string
@@ -639,6 +648,7 @@ export const api = {
   deletePreset: (profile: string, name: string) =>
     request<{ deleted: string }>('DELETE', `${base(profile)}/presets/${encodeURIComponent(name)}`),
   plugins: (profile: string) => request<Plugins>('GET', `${base(profile)}/plugins`),
+  watching: (profile: string) => request<Watching | null>('GET', `${base(profile)}/watching`),
   jobs: (profile: string, waiting = false) =>
     request<JobListing[]>('GET', `${base(profile)}/jobs${waiting ? '?waiting=true' : ''}`),
   job: (profile: string, id: string) => request<JobDetail>('GET', `${base(profile)}/jobs/${encodeURIComponent(id)}`),

@@ -1,6 +1,8 @@
 <script lang="ts">
-  // Where a release starts: its path, a preset and its trackers, which open its own page (ReleasePage). Shows the log of
+  // Where a release starts, or several at once: its path, a preset and its trackers, which open its own page (ReleasePage). Shows the log of
   // a run instead when there is one to show (one that is going, or picked in Releases).
+  import PlusIcon from '@lucide/svelte/icons/plus'
+  import XIcon from '@lucide/svelte/icons/x'
   import { onMount } from 'svelte'
   import * as Card from '$lib/components/ui/card'
   import { Button } from '$lib/components/ui/button'
@@ -20,7 +22,7 @@
   let loadError = $state('')
 
   // the form
-  let path = $state('')
+  let paths = $state([''])
   let preset = $state('')
   let picked = $state<string[]>([])
   /** The trackers ticked when no preset names any. */
@@ -42,10 +44,7 @@
       presets = p
       pluginInput = plugins.input
       pluginOptions = Object.fromEntries((plugins.input?.options ?? []).map((option) => [option.name, '']))
-      const usable = t.filter((tracker) => tracker.uploads && tracker.credentials === 'set')
-      // the ones ticked in Settings; with none ticked there, all that can be used
-      const ticked = usable.filter((tracker) => tracker.ticked)
-      usual = (ticked.length ? ticked : usable).map((tracker) => tracker.code)
+      usual = t.filter((tracker) => tracker.ticked).map((tracker) => tracker.code)
       picked = usual
     } catch (err) {
       loadError = err instanceof Error ? err.message : String(err)
@@ -72,27 +71,41 @@
   )
   const hiddenTrackers = $derived(trackers.length - shownTrackers.length)
 
+  /** What did not start, and why; the others have. */
+  let failed = $state<{ path: string; why: string }[]>([])
+
   async function start(e: SubmitEvent) {
     e.preventDefault()
     busy = true
     error = ''
-    try {
-      const draft = await api.createDraft(name, {
-        path: path.trim(),
-        preset: preset || null,
-        trackers: picked,
-        // only what is filled in: an empty one would hide the preset's
-        plugin_options: Object.fromEntries(
-          Object.entries(pluginOptions).flatMap(([key, value]) => (value.trim() ? [[key, value.trim()]] : [])),
-        ),
-      })
-      router.go('releases', draft.id)
-    } catch (err) {
-      error = err instanceof Error ? err.message : String(err)
-    } finally {
-      busy = false
+    failed = []
+    // only what is filled in: an empty one would hide the preset's
+    const plugin_options = Object.fromEntries(
+      Object.entries(pluginOptions).flatMap(([key, value]) => (value.trim() ? [[key, value.trim()]] : [])),
+    )
+    const given = [...new Set(paths.map((path) => path.trim()).filter(Boolean))]
+    const started: string[] = []
+    for (const path of given) {
+      try {
+        const draft = await api.createDraft(name, { path, preset: preset || null, trackers: picked, plugin_options })
+        started.push(draft.id)
+      } catch (err) {
+        failed.push({ path, why: err instanceof Error ? err.message : String(err) })
+      }
+    }
+    busy = false
+    if (!failed.length) {
+      if (started.length === 1) router.go('releases', started[0])
+      else router.go('releases')
+    } else if (given.length === 1) {
+      error = failed[0].why
+      failed = []
+    } else {
+      startedBefore = started.length
+      paths = failed.map((one) => one.path)
     }
   }
+  let startedBefore = $state(0)
 
   function startAnother() {
     runId = null
@@ -110,20 +123,40 @@
       <Card.Title>Upload a release</Card.Title>
       <Card.Description>
         A file, folder, full disc folder or disc image on the server. It opens on a page of its own, where everything
-        can be changed. Nothing is sent before you press Upload there.
+        can be changed. Nothing is sent before you press Upload there, unless reviewing is turned off in Settings or by
+        the preset.
       </Card.Description>
     </Card.Header>
     <Card.Content>
       {#if loadError}<p class="mb-4 text-destructive" role="alert">{loadError}</p>{/if}
       <form class="grid gap-5" onsubmit={start}>
         <div class="space-y-1.5">
-          <label for="upload-path" class="text-sm font-medium">Release</label>
-          <PathInput
-            id="upload-path"
-            required
-            placeholder="/data/The.Movie.2024.1080p.BluRay.x264-GRP.mkv"
-            bind:value={path}
-          />
+          <label for="upload-path-0" class="text-sm font-medium">{paths.length > 1 ? 'Releases' : 'Release'}</label>
+          {#each paths as _, index (index)}
+            <div class="flex items-center gap-2">
+              <div class="min-w-0 flex-1">
+                <PathInput
+                  id="upload-path-{index}"
+                  label={index ? `Release ${index + 1}` : undefined}
+                  required
+                  placeholder="/data/The.Movie.2024.1080p.BluRay.x264-GRP.mkv"
+                  bind:value={paths[index]}
+                  onmore={(more) => paths.push(...more)}
+                />
+              </div>
+              {#if paths.length > 1}
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label="Leave out release {index + 1}"
+                  onclick={() => paths.splice(index, 1)}
+                >
+                  <XIcon />
+                </Button>
+              {/if}
+            </div>
+          {/each}
+          <Button variant="outline" size="sm" onclick={() => paths.push('')}><PlusIcon />Add another</Button>
         </div>
 
         {#if presets.length}
@@ -185,9 +218,19 @@
           </details>
         {/if}
 
+        {#if failed.length}
+          <div class="space-y-2" role="alert">
+            <p>
+              {startedBefore ? `Started ${startedBefore}, which are on Releases.` : 'None were started.'} Not these:
+            </p>
+            <ul class="space-y-1 text-destructive">
+              {#each failed as one (one.path)}<li class="wrap-anywhere">{one.path}: {one.why}</li>{/each}
+            </ul>
+          </div>
+        {/if}
         {#if error}<p class="whitespace-pre-wrap text-destructive" role="alert">{error}</p>{/if}
         <Button type="submit" class="w-fit" disabled={busy || Boolean(pluginInput?.problem) || !picked.length}>
-          {busy ? 'Starting…' : 'Start'}
+          {busy ? 'Starting…' : paths.length > 1 ? `Start ${paths.length} releases` : 'Start'}
         </Button>
       </form>
     </Card.Content>

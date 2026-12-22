@@ -333,7 +333,7 @@ nfoforge serve [--host ADDRESS] [--port PORT] [--allow-host NAME] [--allow-origi
 
 Serves NfoForge's web UI, on `http://127.0.0.1:8766` unless told otherwise (`--host 0.0.0.0` serves it on every address). The web UI is new, and will replace the desktop app over time. It has four pages, with a picker for the profile when there are several:
 
-- **Upload** starts a release: pick it from the server's folders (or paste its path), a preset and the trackers. **Start** opens it on [a page of its own](#the-release-page). When a plugin reads the release, its options (`--plugin-opt`) are offered too, and an input plugin that only works in the desktop app is named before anything starts. A saved job that is carried on shows its stages, progress and log here, and its questions are asked on the page, [the review](#reviewing-an-upload) among them. **Stop and save the job** at a question saves it. An upload or image host that fails [is asked about](#when-an-upload-fails) here too.
+- **Upload** starts a release: pick it from the server's folders (or paste its path), a preset and the trackers. **Start** opens it on [a page of its own](#the-release-page). Several can be started at once with the same preset and trackers: tick them in the browser, or **Add another** path. Each gets its own page, listed on Releases, and one that can't start is named without holding up the others. When a plugin reads the release, its options (`--plugin-opt`) are offered too, and an input plugin that only works in the desktop app is named before anything starts. A saved job that is carried on shows its stages, progress and log here, and its questions are asked on the page, [the review](#reviewing-an-upload) among them. **Stop and save the job** at a question saves it. An upload or image host that fails [is asked about](#when-an-upload-fails) here too.
 - **Releases** lists the run going on and the saved jobs, to filter by state or find by name. A draft opens on its release page. **Upload approved** sends [the approved ones](#approving-releases). Opening one that has a question answers it and carries it on (`jobs answer`, `jobs resume`).
 - **Presets** makes, changes and deletes [presets](#presets). A release's page can also be saved as one, without what fits that release alone. Picking a preset with trackers on Upload ticks them.
 - **Settings** edits the profile, a section at a time (or find a setting by name). It also holds the profile's check and where its files are (`config check`, `config path`), whether each tracker is set up, the plugins that loaded or why one did not, and the page's login.
@@ -369,6 +369,15 @@ A release started on the Upload page gets a page with a card for each of its par
 - **Review** shows each tracker's title, NFO and screenshots. An NFO can be edited there. If the release changes after that, the page says so and lets you keep yours or take the new one.
 
 Every change is saved at once, and only the parts that depend on it are worked out again, so a release can be left and opened later from **Releases**. Nothing is sent and no file is renamed until you press **Upload**, which lists what it is about to do. With **Review each upload before it goes out** turned off in Settings (General), or `review = false` in the preset, a release uploads by itself once it is ready. It still waits when something needs you, when a tracker may already have it, or once you change anything on its page. The page then shows how each tracker goes, with a failure's question on its tracker. An upload that fails before it reaches a tracker leaves the release as it was, to change and upload again. **Give the files their old names back** undoes the rename.
+
+### A folder for new releases
+
+Set **Folder for new releases** in Settings (General) and, while `nfoforge serve` runs, each release that appears in it becomes a draft on the Releases page. **Preset for new releases** fills them in; without one they go to the trackers ticked for new uploads.
+
+- A release is taken once nothing in it has changed for a minute, and not while a file has an unfinished download's name (`.!qB`, `.part` and the like).
+- What was in the folder when it was first looked at is left alone.
+- Only what is directly in the folder counts: a file, or a folder as one release.
+- These drafts always wait for you. Turning the review off, in Settings or in the preset, does not make them upload by themselves.
 
 ### Approving releases
 

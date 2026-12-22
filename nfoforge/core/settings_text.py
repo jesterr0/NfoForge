@@ -62,6 +62,8 @@ LABELS: Mapping[str, str] = {
     "general.log_total": "Log files to keep",
     "general.working_dir": "Working folder",
     "general.review_uploads": "Review each upload before it goes out",
+    "general.release_folder": "Folder for new releases",
+    "general.release_folder_preset": "Preset for new releases",
     "dependencies.ffmpeg": "FFmpeg",
     "dependencies.ffprobe": "FFprobe",
     "dependencies.frame_forge": "FrameForge",
@@ -160,6 +162,15 @@ HELP: Mapping[str, str] = {
         "Off, a release you start here uploads by itself once it is worked out, "
         "unless it may be a dupe or something needs you. A preset can say otherwise."
     ),
+    "general.release_folder": (
+        "While the web UI runs, each release that appears here becomes a draft "
+        "once it is copied in full. It always waits for you, whatever the setting "
+        "above says. What is there already is left alone."
+    ),
+    "general.release_folder_preset": (
+        "What those drafts are filled in from. With none, they go to the trackers "
+        "ticked for new uploads."
+    ),
     "general.enable_plugins": "Off keeps the picks, but loads no plugin.",
     "dependencies.enable_mkbrr": "Falls back to the built-in maker if it fails.",
     "api_keys.tmdb_api_key": "Optional. Blank uses the key that comes with NfoForge.",
@@ -215,6 +226,7 @@ DESKTOP_ONLY = (
 # paths on the server, and what may be picked for each
 PATHS: Mapping[str, str] = {
     "general.working_dir": "folder",
+    "general.release_folder": "folder",
     "watch_folder.path": "folder",
     "dependencies.ffmpeg": "file",
     "dependencies.ffprobe": "file",

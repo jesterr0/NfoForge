@@ -120,6 +120,10 @@ class GeneralSettings:
     # The web UI's uploads wait for somebody to look at them. Off, one goes out
     # by itself once it is worked out, unless something about it needs a person.
     review_uploads: bool = True
+    # The web UI starts a draft of each release that appears here, filled in
+    # from the preset. They always wait for their review.
+    release_folder: Path | None = None
+    release_folder_preset: str = ""
 
 
 @dataclass(slots=True)

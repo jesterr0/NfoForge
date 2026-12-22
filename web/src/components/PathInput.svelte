@@ -7,13 +7,17 @@
 
   let {
     id,
+    label,
     value = $bindable(''),
     placeholder = '',
     required = false,
     pick = 'any',
     describedby,
+    onmore,
   }: {
     id: string
+    /** Its name, when no <label> names it. */
+    label?: string
     value?: string
     placeholder?: string
     required?: boolean
@@ -21,13 +25,15 @@
     pick?: 'any' | 'file' | 'folder'
     /** The id of the text that explains it. */
     describedby?: string
+    /** Several may be picked at once: this one takes the first, and this is given the others. */
+    onmore?: (paths: string[]) => void
   } = $props()
 
   let browsing = $state(false)
 </script>
 
 <div class="flex gap-2">
-  <Input {id} class="font-mono" {placeholder} {required} aria-describedby={describedby} bind:value />
+  <Input {id} aria-label={label} class="font-mono" {placeholder} {required} aria-describedby={describedby} bind:value />
   <Button type="button" variant="outline" onclick={() => (browsing = true)}>
     <FolderOpenIcon />Browse
   </Button>
@@ -36,8 +42,10 @@
   <FileBrowser
     start={value}
     {pick}
-    onchoose={(path) => {
-      value = path
+    many={Boolean(onmore)}
+    onchoose={([first, ...others]) => {
+      value = first
+      if (others.length) onmore?.(others)
       browsing = false
     }}
     onclose={() => (browsing = false)}

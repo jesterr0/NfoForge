@@ -185,8 +185,13 @@ def test_a_changed_profile_works_the_draft_out_again(
     draft = _create(client, movie, tmdb_id="2")
     _settled(client, draft)
     checks = process.checks
-    with profile.open("a", encoding="utf-8") as file:
-        file.write("\n[presets.other]\nreview = true\n")
+    # what is only kept for reuse changes nothing about it
+    text = profile.read_text(encoding="utf-8") + "\n[presets.other]\nreview = true\n"
+    profile.write_text(text, "utf-8")
+    assert _settled(client, draft)["ready"]
+    assert process.checks == checks
+    assert "\ntimeout = 60" in text
+    profile.write_text(text.replace("\ntimeout = 60", "\ntimeout = 61"), "utf-8")
     assert _settled(client, draft)["ready"]
     assert process.checks == checks + 1
 

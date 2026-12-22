@@ -245,6 +245,12 @@ class TypedTomlOperations:
                 self.settings.general.auto_upload_no_dupes
             )
             general_data["review_uploads"] = self.settings.general.review_uploads
+            general_data["release_folder"] = str(
+                self.settings.general.release_folder or ""
+            )
+            general_data["release_folder_preset"] = (
+                self.settings.general.release_folder_preset
+            )
             general_data["check_for_updates"] = self.settings.general.check_for_updates
             general_data["log_level"] = LogLevel(self.settings.general.log_level).value
             general_data["log_total"] = self.settings.general.log_total
@@ -1852,6 +1858,12 @@ class TypedTomlOperations:
                         general_data.get("auto_upload_no_dupes", False)
                     ),
                     review_uploads=bool(general_data.get("review_uploads", True)),
+                    release_folder=Path(general_data["release_folder"])
+                    if general_data.get("release_folder")
+                    else None,
+                    release_folder_preset=str(
+                        general_data.get("release_folder_preset", "")
+                    ),
                     log_level=LogLevel(general_data["log_level"]),
                     log_total=int(general_data["log_total"]),
                     working_dir=Path(general_data["working_dir"])

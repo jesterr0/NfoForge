@@ -17,6 +17,10 @@ auto_upload_no_dupes = false
 # The web UI: show each upload for review before anything is sent. Off, a release
 # uploads by itself once it is worked out, unless it may be a dupe or needs you.
 review_uploads = true
+# The web UI starts a draft of each release that appears in this folder, which
+# waits for review whatever the setting above says. Blank watches nothing.
+release_folder = ""
+release_folder_preset = ""
 check_for_updates = true
 log_level = 20
 log_total = 50

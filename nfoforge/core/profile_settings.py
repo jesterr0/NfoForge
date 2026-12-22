@@ -590,6 +590,22 @@ def offer_templates(form: SettingsForm, names: Sequence[str]) -> None:
             )
 
 
+def offer_presets(form: SettingsForm, names: Sequence[str]) -> None:
+    """Turn the preset for new releases from text into a pick of the profile's."""
+    found = form.fields().get("general.release_folder_preset")
+    if found is None:
+        return
+    found.kind = "choice"
+    found.choices = [
+        {"value": "", "label": "None"},
+        *({"value": name, "label": name} for name in names),
+    ]
+    if found.value and found.value not in names:
+        found.choices.append(
+            {"value": found.value, "label": f"{found.value} (no such preset)"}
+        )
+
+
 def _convert_rules(name: str, value: Any) -> list[list[str]]:
     if not isinstance(value, list) or not all(
         isinstance(row, list)

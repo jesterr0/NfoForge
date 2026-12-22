@@ -12,12 +12,15 @@
   let {
     start = '',
     pick = 'any',
+    many = false,
     onchoose,
     onclose,
   }: {
     start?: string
     pick?: 'any' | 'file' | 'folder'
-    onchoose: (path: string) => void
+    /** Several may be chosen, also from different folders; they come one after the other. */
+    many?: boolean
+    onchoose: (paths: string[]) => void
     onclose: () => void
   } = $props()
 
@@ -25,6 +28,7 @@
   let listing = $state<Listing | null>(null)
   let typed = $state('')
   let selected = $state<string | null>(null)
+  let picked = $state<string[]>([])
   let error = $state('')
 
   async function open(path: string) {
@@ -70,6 +74,14 @@
   })
 </script>
 
+{#snippet row(entry: Listing['entries'][number])}
+  {#if entry.dir}<FolderIcon class="size-4 shrink-0 text-primary" />{:else}<FileIcon
+      class="size-4 shrink-0 text-muted-foreground"
+    />{/if}
+  <span class="flex-1 break-all">{entry.name}</span>
+  <span class="shrink-0 text-xs text-muted-foreground">{size(entry.size)}</span>
+{/snippet}
+
 <dialog
   bind:this={dialog}
   class="m-auto w-[min(48rem,calc(100vw-2rem))] rounded-lg border bg-background p-0 text-foreground backdrop:bg-black/50"
@@ -78,7 +90,9 @@
 >
   <div class="flex max-h-[80vh] flex-col">
     <div class="space-y-3 border-b p-4">
-      <h2 id="browser-title" class="font-semibold">Choose a path on the server</h2>
+      <h2 id="browser-title" class="font-semibold">
+        {many ? 'Choose releases on the server' : 'Choose a path on the server'}
+      </h2>
       <form
         class="flex gap-2"
         onsubmit={(e) => {
@@ -115,7 +129,16 @@
     <ul class="min-h-48 flex-1 overflow-y-auto p-2" aria-label="Folder contents">
       {#if listing}
         {#each listing.entries as entry (entry.path)}
-          <li>
+          <li class="flex items-center">
+            {#if many}
+              <input
+                type="checkbox"
+                class="ml-2 size-4 shrink-0 accent-primary"
+                aria-label="Pick {entry.name}"
+                value={entry.path}
+                bind:group={picked}
+              />
+            {/if}
             <button
               type="button"
               class={[
@@ -123,13 +146,9 @@
                 selected === entry.path && 'bg-accent font-medium',
               ]}
               onclick={() => (selected = entry.path)}
-              ondblclick={() => (entry.dir ? open(entry.path) : pick !== 'folder' && onchoose(entry.path))}
+              ondblclick={() => (entry.dir ? open(entry.path) : pick !== 'folder' && !many && onchoose([entry.path]))}
             >
-              {#if entry.dir}<FolderIcon class="size-4 shrink-0 text-primary" />{:else}<FileIcon
-                  class="size-4 shrink-0 text-muted-foreground"
-                />{/if}
-              <span class="flex-1 break-all">{entry.name}</span>
-              <span class="shrink-0 text-xs text-muted-foreground">{size(entry.size)}</span>
+              {@render row(entry)}
             </button>
           </li>
         {:else}
@@ -140,10 +159,18 @@
       {/if}
     </ul>
     <div class="flex items-center justify-between gap-3 border-t p-4">
-      <p class="truncate font-mono text-xs text-muted-foreground">{chosen ?? ''}</p>
+      <p class="truncate font-mono text-xs text-muted-foreground">
+        {picked.length ? `${picked.length} picked` : (chosen ?? '')}
+      </p>
       <div class="flex shrink-0 gap-2">
         <Button type="button" variant="outline" onclick={() => dialog.close()}>Cancel</Button>
-        <Button type="button" disabled={!chosen} onclick={() => chosen && onchoose(chosen)}>Choose</Button>
+        <Button
+          type="button"
+          disabled={!chosen && !picked.length}
+          onclick={() => onchoose(picked.length ? picked : [chosen!])}
+        >
+          {picked.length ? `Choose ${picked.length}` : 'Choose'}
+        </Button>
       </div>
     </div>
   </div>

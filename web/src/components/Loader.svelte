@@ -18,7 +18,8 @@
       const value = await source()
       if (mine === run) data = value
     } catch (err) {
-      if (mine === run) {
+      // a look that failed leaves what is shown; the next one may go better
+      if (mine === run && !(quiet && data !== null)) {
         data = null
         error = err instanceof Error ? err.message : String(err)
       }

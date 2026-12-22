@@ -30,9 +30,15 @@
   const matches = (job: JobListing) =>
     !find.trim() || `${title(job)} ${job.name}`.toLowerCase().includes(find.trim().toLowerCase())
 
+  /** Look again now and then while the page is seen, for what the folder brings in. */
+  const refresh = (reload: (quiet?: boolean) => void) => () => {
+    const timer = setInterval(() => document.visibilityState === 'visible' && reload(true), 10_000)
+    return () => clearInterval(timer)
+  }
+
   async function list(profile: string) {
-    const [jobs, drafts] = await Promise.all([api.jobs(profile), api.drafts(profile)])
-    return { jobs, drafts }
+    const [jobs, drafts, watching] = await Promise.all([api.jobs(profile), api.drafts(profile), api.watching(profile)])
+    return { jobs, drafts, watching }
   }
 
   /** What a draft is waiting for, once more is known than that it is one. */
@@ -82,8 +88,18 @@
     </a>
   {/if}
   <Loader load={() => list(name)}>
-    {#snippet children({ jobs, drafts }, reload)}
+    {#snippet children({ jobs, drafts, watching }, reload)}
       <ApprovedBar profile={name} {drafts} {reload} />
+      {#if watching}
+        <p
+          {@attach refresh(reload)}
+          class={['mb-4 text-sm wrap-anywhere', watching.problem ? 'text-warning' : 'text-muted-foreground']}
+        >
+          {#if watching.problem}New releases are not picked up: {watching.problem}.
+          {:else if watching.waiting.length}Waiting until these are copied in full: {watching.waiting.join(', ')}.
+          {:else}New releases in {watching.folder} show up here by themselves.{/if}
+        </p>
+      {/if}
       {const found = $derived(jobs.filter(matches))}
       {const shown = $derived(found.filter((job) => !filter || job.state === filter))}
       {#if jobs.length === 0}

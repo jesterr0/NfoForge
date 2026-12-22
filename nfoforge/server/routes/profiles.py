@@ -7,6 +7,7 @@ Never a credential's value: trackers say only whether theirs are filled in.
 
 from __future__ import annotations
 
+from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
@@ -30,6 +31,7 @@ from nfoforge.core.listings import (
     profile_jobs,
     search_release,
     tracker_rows,
+    usual_trackers,
 )
 from nfoforge.core.rename.choices import offered_choices
 from nfoforge.core.templates import template_names
@@ -109,6 +111,8 @@ def check(request: Request, name: str, trackers: str | None = None) -> dict[str,
 
 @router.get("/profiles/{name}/trackers")
 def trackers(request: Request, name: str) -> list[dict[str, Any]]:
+    config = _config(request, name)
+    usual = usual_trackers(config)
     return [
         {
             "key": row.key,
@@ -117,9 +121,9 @@ def trackers(request: Request, name: str) -> list[dict[str, Any]]:
             "uploads": row.uploads,
             "credentials": row.credentials,
             "nfo_template": row.nfo_template,
-            "ticked": row.ticked,
+            "ticked": row.code in usual,
         }
-        for row in tracker_rows(_config(request, name))
+        for row in tracker_rows(config)
     ]
 
 
@@ -217,6 +221,14 @@ def _listing(job: JobListing) -> dict[str, Any]:
         "media_available": job.media_available,
         "archived": job.archived,
     }
+
+
+@router.get("/profiles/{name}/watching")
+def watching(request: Request, name: str) -> dict[str, Any] | None:
+    """The folder new releases are taken from, and what is not all there yet.
+    None when there is none, or it was not looked at yet."""
+    watched = request.app.state.watcher.watched(name)
+    return asdict(watched) if watched else None
 
 
 @router.get("/profiles/{name}/jobs")

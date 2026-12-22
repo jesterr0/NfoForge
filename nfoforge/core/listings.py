@@ -37,6 +37,15 @@ class TrackerRow:
     """Picked for a new upload until somebody says otherwise."""
 
 
+def usual_trackers(config: ConfigManager) -> list[str]:
+    """The trackers a new release goes to when nobody says, by their code: the
+    ones ticked for it, or with none ticked all that can be used."""
+    usable = [
+        row for row in tracker_rows(config) if row.uploads and row.credentials == "set"
+    ]
+    return [row.code for row in [r for r in usable if r.ticked] or usable]
+
+
 def credentials_state(info: object) -> str:
     """How many of a tracker's required credentials are filled in."""
     values = [
