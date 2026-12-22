@@ -2,15 +2,13 @@
 
 The TokenReplacer is a package of its own, **nfotokens**, for naming files and filling in NFO templates with no profile, tracker or upload involved. It has the same [tokens](tokens.md), [flat strings](flat.md) and [multi-line templates](multi-line.md).
 
-!!! note
+It is [on PyPI](https://pypi.org/project/nfotokens/) and needs Python 3.13 or newer:
 
-    nfotokens is not on PyPI yet. Until it is, install it from the repository:
+```sh
+pip install nfotokens
+```
 
-    ```sh
-    pip install "nfotokens @ git+https://github.com/jesterr0/NfoForge.git@dev#subdirectory=packages/nfotokens"
-    ```
-
-    In a source checkout of NfoForge it is already installed.
+In a source checkout of NfoForge it is already installed.
 
 | Command | |
 | --- | --- |
