@@ -1342,7 +1342,10 @@ class ProcessBackEnd:
                 run_outcome_cb(tracker, outcome)
 
         qbittorrent_save_path = None
-        if self.config.settings.torrent_clients.qbittorrent.enabled:
+        if (
+            self.config.settings.torrent_clients.qbittorrent.enabled
+            and not self.skip_injection
+        ):
             qbittorrent_save_path = resolve_qbittorrent_save_path(
                 self.config.settings,
                 context,

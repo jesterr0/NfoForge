@@ -177,30 +177,13 @@ export type RunView = {
 
 export type RunList = { current: string | null; runs: Omit<RunView, 'events' | 'question'>[] }
 
-// `nfoforge upload`'s options; anything left out comes from the preset, then the profile.
-export type UploadOptions = {
+/** What a release starts with; the rest is chosen on its page. */
+export type StartOptions = {
   path: string
   preset?: string | null
+  /** None: the preset's. */
   trackers?: string[] | null
-  tmdb_id?: string | null
-  imdb_id?: string | null
-  tvdb_id?: string | null
-  season?: number | null
-  episode?: number | null
-  playlist?: string | null
-  rename?: boolean | null
-  screenshot_count?: number | null
-  no_screenshots?: boolean | null
-  image_host?: string | null
-  release_notes?: string | null
-  comparison_source?: string | null
-  comparison_script?: string | null
-  review_screenshots?: boolean | null
-  skip_dupe_check?: boolean | null
-  review?: boolean | null
-  no_inject?: boolean | null
-  dry_run?: boolean | null
-  plugin_options?: Record<string, string> | null
+  plugin_options?: Record<string, string>
 }
 
 export type PartName = 'input' | 'match' | 'episodes' | 'names' | 'trackers' | 'notes' | 'screenshots' | 'review'
@@ -265,9 +248,20 @@ export type TvdbEpisode = { season: number; episode: number; name: string | null
 
 // What each part of a draft shows. Empty until it is first worked out, and kept while it is worked out again.
 export type PartDetails = {
-  input: { path: string; files: string[]; disc: string | null; comparison: string | null }
+  input: {
+    path: string
+    files: string[]
+    disc: string | null
+    comparison: string | null
+    /** The disc's playlist that is used, and those it has. */
+    playlist: string | null
+    playlists: Choice[]
+  }
   match: {
     title: string | null
+    /** TMDB's own title, whichever is used. */
+    tmdb_title: string
+    alt_titles: { title: string; countries: string[]; type: string }[]
     original_title: string | null
     year: number | null
     media_type: string | null
@@ -300,7 +294,7 @@ export type PartDetails = {
     episodes: { file: string; detected: EpisodeClaims; claims: EpisodeClaims }[]
   }
   trackers: { checked: boolean; trackers: DraftTracker[] }
-  notes: { release_notes: string; prompt_tokens: Record<string, string> }
+  notes: { release_notes: string; encode_logs: string; prompt_tokens: Record<string, string> }
   screenshots: {
     enabled: boolean
     generated: boolean
@@ -311,10 +305,32 @@ export type PartDetails = {
     minimum: number
     maximum: number
     images: string[]
+    /** Screenshots that are online already; `shown` is the smaller one. */
+    links: { url: string; shown: string }[]
+    /** How a comparison's source is cropped (top, bottom, left, right); null when nothing is. */
+    crop: Crop | null
     made: number
   }
-  review: { trackers: DraftReviewed[]; screenshots: string[]; comparison: boolean; renames: Rename[] }
+  review: {
+    trackers: DraftReviewed[]
+    screenshots: string[]
+    comparison: boolean
+    renames: Rename[]
+    /** Where qBittorrent finds the release; null when it is not used. */
+    save_path: SaveLocation | null
+  }
 }
+
+export type Crop = {
+  /** given: here; manual: to be given here. */
+  by: 'given' | 'script' | 'auto' | 'manual' | 'none'
+  values: number[]
+  source: [number, number]
+  encode: [number, number]
+}
+
+/** `configured` is the profile's, null when that is left to qBittorrent. */
+export type SaveLocation = { configured: string | null; path: string | null; problem: string; warning: string }
 
 export type DraftPart<P extends PartName = PartName> = {
   state: PartState
@@ -332,6 +348,8 @@ export type DraftRequest = {
   tmdb_id: string | null
   imdb_id: string | null
   tvdb_id: string | null
+  alt_title: string | null
+  playlist: string | null
   episode_order: string | null
   episode_format: string | null
   /** By file, as the episodes part lists it. */
@@ -341,9 +359,14 @@ export type DraftRequest = {
   rename_choices: Partial<RenameChoices>
   skip_dupe_check: boolean
   release_notes: string | null
+  encode_logs: string | null
   prompt_tokens: Record<string, string>
   screenshot_count: number | null
   screenshot_dir: string | null
+  screenshot_urls: string | null
+  own_comparison: boolean
+  crop: number[]
+  re_sync: number
   no_screenshots: boolean
   picks: number[]
   comparison_source: string | null
@@ -352,6 +375,7 @@ export type DraftRequest = {
   tracker_hosts: Record<string, string>
   tracker_templates: Record<string, string>
   no_inject: boolean
+  save_path: string | null
 }
 
 export type DraftChanges = { [K in keyof Omit<DraftRequest, 'path'>]?: DraftRequest[K] | null } & {
@@ -587,7 +611,6 @@ export const api = {
     body: { text: string; kind: TemplateKind; prompts?: Record<string, string>; changes?: Record<string, unknown> },
   ) => request<TemplatePreview>('POST', `${base(profile)}/templates/preview`, body),
   saveLogin: (settings: LoginSettings) => request<AuthStatus>('PUT', '/api/auth/settings', settings),
-  upload: (profile: string, options: UploadOptions) => request<RunView>('POST', `${base(profile)}/upload`, options),
   resume: (profile: string, job: string, answers: Record<string, unknown> = {}) =>
     request<RunView>('POST', `${base(profile)}/jobs/${encodeURIComponent(job)}/resume`, { answers }),
   releaseOptions: (profile: string) => request<ReleaseOptions>('GET', `${base(profile)}/release-options`),
@@ -597,7 +620,7 @@ export const api = {
     }),
   deleteNote: (profile: string, note: string) =>
     request<{ notes: Record<string, string> }>('DELETE', `${base(profile)}/release-notes/${encodeURIComponent(note)}`),
-  createDraft: (profile: string, options: UploadOptions) =>
+  createDraft: (profile: string, options: StartOptions) =>
     request<DraftView>('POST', `${base(profile)}/drafts`, options),
   draft: (profile: string, id: string) => request<DraftView>('GET', draftBase(profile, id)),
   changeDraft: (profile: string, id: string, changes: DraftChanges) =>

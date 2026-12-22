@@ -35,6 +35,7 @@ from nfoforge.core.workflow.steps import (
     collect_input,
     comparison_pair,
     input_plugin,
+    pasted_images,
     screenshot_dir_images,
 )
 from nfoforge.enums.automation import AutomationMode
@@ -106,7 +107,13 @@ def preflight_problems(
     )
 
     if screenshots:
-        if request.screenshot_dir is not None:
+        if request.screenshot_urls:
+            if shooting_ahead:
+                try:
+                    pasted_images(request.screenshot_urls)
+                except WorkflowError as error:
+                    problems.append(str(error))
+        elif request.screenshot_dir is not None:
             if shooting_ahead:
                 try:
                     screenshot_dir_images(request.screenshot_dir)
@@ -118,6 +125,7 @@ def preflight_problems(
             request.review_screenshots
             and shooting_ahead
             and request.screenshot_dir is None
+            and not request.screenshot_urls
             and request.mode is AutomationMode.UNATTENDED
             and str(DecisionKind.SCREENSHOT_PICK) not in answers
         ):

@@ -34,6 +34,7 @@ from nfoforge.backend.utils.episode_matching import (
 )
 from nfoforge.backend.utils.file_utilities import generate_unique_date_name
 from nfoforge.backend.utils.filename_claims import PER_FILE_CLAIM_KEYS
+from nfoforge.backend.utils.images import compare_resolutions, extract_images_from_str
 from nfoforge.backend.utils.media_files import filter_media_files
 from nfoforge.backend.utils.title_inference import MediaTitleInferer, TitleWeight
 from nfoforge.backend.utils.tmdb_reference import TmdbReference, parse_tmdb_reference
@@ -164,17 +165,21 @@ from nfoforge.core.workflow.upload import (
     run_tracker_data,
 )
 from nfoforge.enums.automation import AutomationMode
+from nfoforge.enums.cropping import Cropping
 from nfoforge.enums.image_host import ImageSource
 from nfoforge.enums.media_type import MediaType
 from nfoforge.enums.series import EpisodeFormat
+from nfoforge.enums.torrent_client import TorrentClientSelection
 from nfoforge.enums.tracker_selection import TrackerSelection
 from nfoforge.enums.upload_process import RunPhase
 from nfoforge.exceptions import PluginError, ProcessCancelled
 from nfoforge.packages.custom_types import (
     ComparisonPair,
+    CropValues,
     ImageUploadData,
     ImageUploadFromTo,
 )
+from nfoforge.payloads.script import ScriptValues
 from nfoforge.payloads.series import (
     build_series_release_info,
     describe_missing_upload_fields,
@@ -228,6 +233,8 @@ class Run:
     """The names worked out by the rename stage."""
     shots: ScreenshotChoice | None = None
     """What the screenshots were chosen from."""
+    tmdb_title: str = ""
+    """TMDB's own title for the release, whichever one is used."""
 
     @property
     def settings(self) -> Any:
@@ -701,7 +708,8 @@ def identify(run: Run) -> None:
         tvdb_id=run.request.tvdb_id or "",
     )
     context = run.context
-    apply_search_result(context, item, ids)
+    alt_title = run.request.alt_title or None
+    apply_search_result(context, item, ids, alternative_title=alt_title)
     run.log(f"Identified as {_describe(item)}")
 
     media_data = asyncio.run(
@@ -733,8 +741,14 @@ def identify(run: Run) -> None:
         return int(str(answer).strip())
 
     apply_search_result(
-        context, item, ids, media_data=media_data, ask_mal_id=ask_mal_id
+        context,
+        item,
+        ids,
+        media_data=media_data,
+        alternative_title=alt_title,
+        ask_mal_id=ask_mal_id,
     )
+    run.tmdb_title = str(item.get("title") or "")
 
     errors = metadata_errors(media_data)
     if errors.transformer:
@@ -1129,6 +1143,25 @@ def screenshot_dir_images(folder: Path) -> list[Path]:
     return images
 
 
+def pasted_images(text: str) -> list[ImageUploadData]:
+    """The images `text` links to, in its order."""
+    images = extract_images_from_str(text)[2]
+    if not images:
+        raise WorkflowError(
+            "No image links found in what was pasted. Links to .png and .jpg "
+            "images are used, alone or as BBCode or HTML"
+        )
+    return images
+
+
+def _check_own_pairs(run: Run, count: int) -> None:
+    if run.request.own_comparison and count % 2:
+        raise WorkflowError(
+            f"A comparison takes a source and an encode image for each frame, "
+            f"but there are {count} images"
+        )
+
+
 def _settle_early_dupes(run: Run) -> None:
     """Look for duplicates before the slow work of a run that is reviewed.
 
@@ -1174,12 +1207,22 @@ def ask_if_all_dupes(
 
 def screenshots(run: Run) -> None:
     shared = run.context.shared_data
+    if run.request.screenshot_urls:
+        pasted = pasted_images(run.request.screenshot_urls)
+        _check_own_pairs(run, len(pasted))
+        shared.url_data[:] = pasted
+        shared.loaded_images = None
+        shared.generated_images = False
+        shared.is_comparison_images = run.request.own_comparison
+        run.log(f"Using {len(pasted)} screenshot(s) that are online already")
+        return
     chosen_dir = run.request.screenshot_dir
     if chosen_dir is not None:
         images = screenshot_dir_images(chosen_dir)
+        _check_own_pairs(run, len(images))
         shared.loaded_images = images
         shared.generated_images = False
-        shared.is_comparison_images = False
+        shared.is_comparison_images = run.request.own_comparison
         run.log(f"Using {len(images)} screenshot(s) from {chosen_dir}")
         return
 
@@ -1202,20 +1245,78 @@ def screenshots(run: Run) -> None:
     shared.is_comparison_images = plan.is_comparison
 
 
-def _plan_screenshots(run: Run) -> ScreenshotPlan:
-    settings = run.settings
-    source, script_values = resolve_crop(run.context, settings)
+def comparison_crop(run: Run) -> dict[str, Any] | None:
+    """How a comparison's source is cropped, for a page to show and change.
+    None when there is nothing to crop: no comparison, or both of a size."""
+    pair = run.context.media_input.comparison_pair
+    mediainfo = run.context.media_input.file_list_mediainfo
+    if pair is None or not mediainfo:
+        return None
+    source, encode = mediainfo[pair.source], mediainfo[pair.media]
+    if not run.request.crop and compare_resolutions(source, encode):
+        return None
+    found, script = resolve_crop(run.context, run.settings)
+    values, by = tuple(run.request.crop), "given"
+    if not values:
+        by = "none"
+        if found is CropSource.SCRIPT and script and script.crop_values:
+            values, by = tuple(script.crop_values), "script"
+        elif found is CropSource.MANUAL:
+            by = "manual"
+        elif run.settings.screenshots.crop_mode is Cropping.AUTO:
+            by = "auto"
+    return {
+        "by": by,
+        "values": list(values),
+        "source": [
+            int(source.video_tracks[0].width),
+            int(source.video_tracks[0].height),
+        ],
+        "encode": [
+            int(encode.video_tracks[0].width),
+            int(encode.video_tracks[0].height),
+        ],
+    }
+
+
+def _crop(run: Run) -> tuple[ScriptValues | None, Cropping | None]:
+    """The crop of a comparison, and the crop mode it needs instead of the
+    profile's."""
+    source, script_values = resolve_crop(run.context, run.settings)
+    if run.request.crop:
+        given = CropValues(*run.request.crop)
+        if not any(given):
+            return None, Cropping.DISABLED
+        resize = script_values.advanced_resize if script_values else None
+        return ScriptValues(given, resize), Cropping.MANUAL
     if source is CropSource.MANUAL:
+        if run.draft:
+            raise WorkflowError(
+                "The source and the encode differ in size, and this profile has "
+                "the crop entered by hand. Enter what to cut off the source"
+            )
         run.log(
             "Manual cropping needs the desktop app; generating without a crop "
             "(pass --script to crop from the encode's script)",
             LogLevel.WARNING,
         )
+    return script_values, None
+
+
+def _plan_screenshots(run: Run) -> ScreenshotPlan:
+    settings = run.settings
+    script_values, crop_mode = _crop(run)
     # No viewer here: an advanced comparison is checked for sync by FrameForge
     # (below), and the images are chosen automatically or from the review page.
     plan = plan_screenshots(
-        run.context, settings, script_values=script_values, auto_accept=True
+        run.context,
+        settings,
+        script_values=script_values,
+        re_sync=run.request.re_sync,
+        auto_accept=True,
     )
+    if crop_mode is not None:
+        plan = replace(plan, crop_mode=crop_mode)
     if run.request.review_screenshots or run.draft:
         # a reviewer needs more to choose from than will be used
         plan = replace(
@@ -1483,12 +1584,14 @@ def choose_image_hosts(run: Run, trackers: list[TrackerSelection]) -> None:
             trackers,
             preferred=run.request.image_host,
         )
-        if context.shared_data.loaded_images and not context.shared_data.url_data:
+        online = bool(context.shared_data.url_data)
+        if context.shared_data.loaded_images or online:
             available = available_image_hosts(run.settings, run.config.plugin_manager)
             for tracker in trackers:
                 if name := run.request.tracker_hosts.get(tracker.name):
                     hosts[tracker] = ImageUploadFromTo(
-                        ImageSource.IMAGES, find_image_host(name, available)
+                        ImageSource.URLS if online else ImageSource.IMAGES,
+                        find_image_host(name, available),
                     )
     except ValueError as error:
         raise WorkflowError(str(error)) from error
@@ -1666,6 +1769,8 @@ def settle_notes(run: Run, trackers: list[TrackerSelection]) -> None:
     shared = run.context.shared_data
     if request.release_notes:
         shared.release_notes = request.release_notes
+    if request.encode_logs is not None:
+        shared.encode_logs = request.encode_logs or None
     shared.prompt_token_answers.update(request.prompt_tokens)
     unanswered = backend.unresolved_prompt_tokens(trackers, shared.prompt_token_answers)
     if unanswered:
@@ -1686,6 +1791,10 @@ def apply_overrides(run: Run) -> None:
     """Put the request's own values over the names' claims."""
     context, request = run.context, run.request
     media_input = context.media_input
+    if save_path := (request.save_path or "").strip():
+        context.torrent_client_options.save_path_overrides[
+            TorrentClientSelection.QBITTORRENT
+        ] = save_path
     reasons = {
         name: value
         for name, value in request.rename_choices.items()

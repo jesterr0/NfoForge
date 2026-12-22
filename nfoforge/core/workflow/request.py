@@ -34,6 +34,9 @@ class ReleaseRequest:
     tvdb_id: str | None = None
     """Identify the release directly instead of searching by title."""
 
+    alt_title: str | None = None
+    """One of TMDB's other titles for it, to use instead of its own."""
+
     season: int | None = None
     episode: int | None = None
     """Numbering for a release whose filenames do not carry it."""
@@ -77,11 +80,22 @@ class ReleaseRequest:
     release_notes: str | None = None
     """Notes on this release, for the `release_notes` token of its NFOs."""
 
+    encode_logs: str | None = None
+    """The encode's log, for the `encode_logs` token of its NFOs, over what an
+    input plugin gave. "" is a decision: none."""
+
     screenshot_count: int | None = None
     """How many screenshots to generate, instead of the profile's count."""
 
     screenshot_dir: Path | None = None
     """Screenshots chosen beforehand, instead of generating any."""
+
+    screenshot_urls: str | None = None
+    """Screenshots that are online already: their links, as BBCode, HTML or
+    plain addresses. Over `screenshot_dir`."""
+
+    own_comparison: bool = False
+    """The screenshots given beforehand are source/encode pairs, in turn."""
 
     image_host: str | None = None
     """Where every tracker's screenshots go, by name ("Pixhost", "Disabled").
@@ -106,6 +120,14 @@ class ReleaseRequest:
     comparison_script: Path | None = None
     """The encode's script, whose crop and resize the comparison applies."""
 
+    crop: tuple[int, ...] = ()
+    """What to cut off the source for a comparison: top, bottom, left, right.
+    Over the script's and the profile's. All 0 is a decision: nothing."""
+
+    re_sync: int = 0
+    """Frames to move the source of a comparison by. Above 0 when the source
+    is ahead of the encode."""
+
     review_screenshots: bool = False
     """Let a person choose the screenshots from a review page, instead of the
     automatic selection."""
@@ -121,6 +143,10 @@ class ReleaseRequest:
 
     no_inject: bool = False
     """Upload without handing the torrent to any configured client."""
+
+    save_path: str | None = None
+    """Where qBittorrent finds the release, as qBittorrent sees it, instead of
+    the profile's save location."""
 
     dry_run: bool = False
     """Resolve and report everything, then stop before changing anything."""
@@ -168,6 +194,8 @@ class ReleaseRequest:
             values["trackers"] = tuple(str(tracker) for tracker in values["trackers"])
         if "picks" in values:
             values["picks"] = tuple(int(pick) for pick in values["picks"])
+        if "crop" in values:
+            values["crop"] = tuple(int(side) for side in values["crop"])
         if "mode" in values:
             values["mode"] = AutomationMode(values["mode"])
         return cls(**values)

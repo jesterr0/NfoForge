@@ -5,6 +5,7 @@
   import { Button } from '$lib/components/ui/button'
   import { Input } from '$lib/components/ui/input'
   import { api, type SearchResult } from '$lib/api'
+  import { selectClass } from '$lib/form'
   import type { Release } from '$lib/release.svelte'
   import PartCard from './PartCard.svelte'
   import PartProblem from './PartProblem.svelte'
@@ -29,6 +30,17 @@
     { label: 'MAL', id: match.mal_id, url: `https://myanimelist.net/anime/${match.mal_id}` },
   ])
   const poster = $derived(match.poster_url?.startsWith('https://') ? match.poster_url : null)
+
+  const titles = $derived(match.alt_titles ?? [])
+  // the regions TMDB lists it for, short enough for a line
+  const regions = (countries: string[]) =>
+    countries.length > 3 ? `${countries.slice(0, 3).join(', ')} +${countries.length - 3}` : countries.join(', ')
+  // one given elsewhere that TMDB does not list
+  const unlisted = $derived(
+    release.request.alt_title && !titles.some((item) => item.title === release.request.alt_title)
+      ? release.request.alt_title
+      : null,
+  )
 
   let changing = $state(false)
   let query = $state('')
@@ -109,6 +121,44 @@
           {/each}
         </p>
       </div>
+    </div>
+  {/if}
+
+  {#if titles.length || unlisted}
+    <div class="max-w-lg space-y-1">
+      <label for="match-title" class="text-sm font-medium">Title to use</label>
+      <select
+        id="match-title"
+        class={selectClass}
+        value={release.request.alt_title ?? ''}
+        onchange={(e) => void release.change({ alt_title: e.currentTarget.value || null })}
+      >
+        <option value="">{match.tmdb_title || 'The usual one'} (TMDB's own)</option>
+        {#if unlisted}<option value={unlisted}>{unlisted}</option>{/if}
+        {#each titles as item (item.title)}
+          <option value={item.title}>
+            {item.title}{item.countries.length || item.type
+              ? ` (${[regions(item.countries), item.type].filter(Boolean).join(', ')})`
+              : ''}
+          </option>
+        {/each}
+      </select>
+    </div>
+  {/if}
+
+  {#if (input.details.playlists?.length ?? 0) > 1 && input.details.playlist && !input.question}
+    <div class="max-w-lg space-y-1">
+      <label for="match-playlist" class="text-sm font-medium">Playlist of the disc</label>
+      <select
+        id="match-playlist"
+        class={selectClass}
+        value={input.details.playlist}
+        onchange={(e) => void release.change({ playlist: e.currentTarget.value })}
+      >
+        {#each input.details.playlists ?? [] as item (item.value)}<option value={item.value}>
+            {item.label}
+          </option>{/each}
+      </select>
     </div>
   {/if}
 

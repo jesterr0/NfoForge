@@ -1,6 +1,7 @@
 <script lang="ts">
   // Where it goes: each tracker with what it may already have, its image host and its NFO template.
   import { Button } from '$lib/components/ui/button'
+  import { Input } from '$lib/components/ui/input'
   import XIcon from '@lucide/svelte/icons/x'
   import { selectClass } from '$lib/form'
   import type { Release } from '$lib/release.svelte'
@@ -40,6 +41,7 @@
   const hostNow = (name: string) => release.reviewed.find((t) => t.name === name)?.image_host
   const shown = $derived(release.parts.screenshots.details.enabled !== false)
   const clients = $derived(release.options?.clients ?? [])
+  const location = $derived(release.parts.review.details.save_path)
 </script>
 
 <PartCard
@@ -176,4 +178,26 @@
       </label>
     {/if}
   </div>
+
+  {#if location && !release.request.no_inject}
+    <div class="max-w-xl space-y-1">
+      <label for="save-path" class="text-sm font-medium">Where qBittorrent finds this release</label>
+      <Input
+        id="save-path"
+        class="font-mono"
+        spellcheck="false"
+        placeholder={location.configured ?? "qBittorrent's own choice"}
+        aria-describedby="save-path-help"
+        value={release.request.save_path ?? ''}
+        onchange={(e) => void release.change({ save_path: e.currentTarget.value.trim() || null })}
+      />
+      <p id="save-path-help" class="text-xs text-muted-foreground">
+        The folder as qBittorrent sees it, for this release only. Empty uses the profile's.
+      </p>
+      {#if location.problem && !release.request.save_path}
+        <p class="text-destructive wrap-anywhere">{location.problem}</p>
+      {/if}
+      {#if location.warning}<p class="text-warning wrap-anywhere">{location.warning}</p>{/if}
+    </div>
+  {/if}
 </PartCard>

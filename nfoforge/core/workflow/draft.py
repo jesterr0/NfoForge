@@ -59,17 +59,24 @@ from nfoforge.backend.jobs.store import (
     JOB_IMAGES_DIR_NAME,
     JOB_MEDIAINFO_DIR_NAME,
 )
+from nfoforge.backend.media_search import MediaSearchBackEnd
 from nfoforge.backend.rename_files import RenameExecutor, RenamePlan
+from nfoforge.backend.torrent_clients.qbittorrent.save_path import (
+    get_qbittorrent_save_path_warning,
+    resolve_configured_qbittorrent_save_path,
+)
 from nfoforge.backend.utils.media_info_utils import clear_restored_mediainfo
 from nfoforge.config.config import ConfigManager
 from nfoforge.context.factory import create_processing_context
 from nfoforge.context.processing_context import ProcessingContext
+from nfoforge.core.disc import describe_playlist
 from nfoforge.core.rename.choices import (
     RenameChoices,
     choices_to_dict,
     record_reasons,
     with_choices,
 )
+from nfoforge.core.rename.planned import planned_names
 from nfoforge.core.rename.series import checked_episode_claims
 from nfoforge.core.screenshots.plan import COMPARISON_DIR_NAME, SELECTED_DIR_NAME
 from nfoforge.core.series.match import (
@@ -103,6 +110,8 @@ from nfoforge.core.workflow.steps import (
     check_templates,
     check_trackers,
     choose_image_hosts,
+    comparison_crop,
+    comparison_pair,
     find_dupes,
     identify,
     match_episodes,
@@ -116,7 +125,9 @@ from nfoforge.core.workflow.upload import DupeCheckResult
 from nfoforge.enums.automation import AutomationMode, JobState
 from nfoforge.enums.media_type import MediaType
 from nfoforge.enums.series import EpisodeFormat
+from nfoforge.enums.torrent_client import TorrentClientSelection
 from nfoforge.enums.tracker_selection import TrackerSelection
+from nfoforge.exceptions import TrackerClientError
 from nfoforge.utils.secret_redaction import scrub_secrets
 
 _SAVE_ERRORS = (JobAssetError, JobCodecError, JobStoreError, OSError, RuntimeError)
@@ -170,6 +181,7 @@ _FIELD_PARTS: Mapping[str, Part | None] = {
     "tmdb_id": Part.MATCH,
     "imdb_id": Part.MATCH,
     "tvdb_id": Part.MATCH,
+    "alt_title": Part.MATCH,
     "season": Part.EPISODES,
     "episode": Part.EPISODES,
     "episode_order": Part.EPISODES,
@@ -183,21 +195,31 @@ _FIELD_PARTS: Mapping[str, Part | None] = {
     "trackers": Part.TRACKERS,
     "skip_dupe_check": Part.TRACKERS,
     "release_notes": Part.NOTES,
+    "encode_logs": Part.NOTES,
     "prompt_tokens": Part.NOTES,
     "tracker_templates": Part.NOTES,
     "screenshot_count": Part.SCREENSHOTS,
     "screenshot_dir": Part.SCREENSHOTS,
+    "screenshot_urls": Part.SCREENSHOTS,
+    "own_comparison": Part.SCREENSHOTS,
+    "crop": Part.SCREENSHOTS,
+    "re_sync": Part.SCREENSHOTS,
     "no_screenshots": Part.SCREENSHOTS,
     "picks": Part.SCREENSHOTS,
     "image_host": Part.REVIEW,
     "tracker_hosts": Part.REVIEW,
+    "save_path": Part.REVIEW,
     "no_inject": None,
 }
 """The request's fields a draft can change, and the part each belongs to. None
 is for a field only the upload reads."""
 
-_KEEPS_ANSWERS = {"picks"}
+_KEEPS_ANSWERS = {"picks", "alt_title"}
 """Fields whose change leaves their own part's answers standing."""
+
+_REMAKES_SCREENSHOTS = {"comparison_script", "crop"}
+"""Fields that make other images of the same frames, which the ones made
+before would otherwise be taken for."""
 
 _OVERRIDE_KEYS = ("override_tokens", "edition_override", "frame_size_override")
 
@@ -360,6 +382,8 @@ def _changed(request: ReleaseRequest, changes: Mapping[str, Any]) -> ReleaseRequ
     changed = ReleaseRequest.from_dict(document)
     if changed.screenshot_count is not None and changed.screenshot_count < 1:
         raise ValueError("The screenshot count must be at least 1")
+    if changed.crop and (len(changed.crop) != 4 or min(changed.crop) < 0):
+        raise ValueError("A crop is four numbers from 0: top, bottom, left, right")
     with_choices(RenameChoices(), changed.rename_choices)
     if (
         changed.episode_format
@@ -398,6 +422,7 @@ class ReleaseDraft:
         self._secrets: dict[str, Any] = {}
         """Answers with a password in them: used, never written down."""
         self._fresh_screenshots = False
+        """Make them again, though they were made already."""
         self.run_id = ""
         """The run that uploads it, or did last."""
         self._plan: RenamePlan | None = None
@@ -450,6 +475,7 @@ class ReleaseDraft:
         self._edited_from: dict[str, str] = dict(saved.get("edited_from") or {})
         self._renamed: RenamePlan | None = _plan_from_dict(saved.get("renamed"))
         """What a failed upload renamed, until it is undone."""
+        self._fresh_screenshots = bool(saved.get("fresh_screenshots"))
         folder = saved.get("screenshots")
         self._screenshots: Path | None = Path(folder) if folder else None
         if not job.context:
@@ -475,6 +501,7 @@ class ReleaseDraft:
             "edited_from": self._edited_from,
             "renamed": _plan_to_dict(self._renamed),
             "screenshots": str(self._screenshots) if self._screenshots else None,
+            "fresh_screenshots": self._fresh_screenshots,
         }
         try:
             write_job_document(job, self.path)
@@ -560,13 +587,17 @@ class ReleaseDraft:
                 if getattr(request, name) != getattr(self.request, name)
             ]
             self.request = request
-            if any(_FIELD_PARTS[name] is Part.MATCH for name in changed) or any(
+            if any(
+                _FIELD_PARTS[name] is Part.MATCH and name != "alt_title"
+                for name in changed
+            ) or any(
                 part is Part.MATCH and self.answers.get(key) != value
                 for key, (part, _decision, value) in checked.items()
             ):
-                # they were about another show's episodes
+                # they were about another title and its episodes
                 self.request = replace(
                     self.request,
+                    alt_title=request.alt_title if "alt_title" in changes else None,
                     episode_order=request.episode_order
                     if "episode_order" in changes
                     else None,
@@ -580,6 +611,14 @@ class ReleaseDraft:
                 ):
                     # it may be what the problem is: a tracker without one
                     part = Part.TRACKERS
+                if (
+                    name == "no_inject"
+                    and self._parts[Part.REVIEW].state is PartState.ERROR
+                ):
+                    # it may be about a save location that is not needed now
+                    part = Part.REVIEW
+                if name in _REMAKES_SCREENSHOTS:
+                    self._fresh_screenshots = True
                 if part is not None:
                     self._invalidate(part, drop_answers=name not in _KEEPS_ANSWERS)
             for key, (part, decision, value) in checked.items():
@@ -720,6 +759,10 @@ class ReleaseDraft:
                 return False
             record = self._parts[part]
             version, request = record.version, self.request
+            fresh = part is Part.SCREENSHOTS and self._fresh_screenshots
+            if fresh:
+                # from here on it means asked for again, while these are made
+                self._fresh_screenshots = False
             record.state = PartState.WORKING
             self._touch()
             record.seq = self.seq
@@ -728,7 +771,7 @@ class ReleaseDraft:
         state, problem, question = PartState.READY, "", None
         try:
             context = self._context_for(part)
-            details = _WORK[part](self, self._run(part, context, request))
+            details = _WORK[part](self, self._run(part, context, request, fresh))
             self._capture(context)
         except DecisionStop as stop:
             state, question, details = (
@@ -754,6 +797,8 @@ class ReleaseDraft:
             self._context = None  # half read; it starts over
         with self.lock:
             self.progress = None
+            if state is PartState.ERROR and fresh:
+                self._fresh_screenshots = True  # none were made
             if self.closed:
                 # deleted meanwhile, and this may have written to it since
                 shutil.rmtree(self.path, ignore_errors=True)
@@ -795,7 +840,11 @@ class ReleaseDraft:
         return create_processing_context(config.settings, config.plugin_manager)
 
     def _run(
-        self, part: Part, context: ProcessingContext, request: ReleaseRequest
+        self,
+        part: Part,
+        context: ProcessingContext,
+        request: ReleaseRequest,
+        fresh_screenshots: bool = False,
     ) -> Run:
         workflow = self._workflow
         workflow.process_backend.nfo_templates = request.templates()
@@ -810,7 +859,7 @@ class ReleaseDraft:
             images_backend=workflow.images_backend,
             stage=_STAGES[part],
             draft=True,
-            fresh_screenshots=self._fresh_screenshots,
+            fresh_screenshots=fresh_screenshots,
         )
 
     def _emit(self, event: Event) -> None:
@@ -1134,6 +1183,8 @@ def _input(draft: ReleaseDraft, run: Run) -> dict[str, Any]:
             },
             "episode_format": media_input.series_episode_format.name,
             "release_notes": shared.release_notes,
+            "encode_logs": shared.encode_logs,
+            "save_path": _save_paths(run).get(TorrentClientSelection.QBITTORRENT),
         }
     disc = media_input.discs[0] if media_input.discs else None
     pair = media_input.comparison_pair
@@ -1141,6 +1192,13 @@ def _input(draft: ReleaseDraft, run: Run) -> dict[str, Any]:
         "path": str(media_input.input_path),
         "files": [path.name for path in media_input.file_list],
         "disc": disc.label if disc else None,
+        "playlist": disc.selected[0] if disc and disc.selected else None,
+        "playlists": [
+            {"value": item.playlist_id, "label": describe_playlist(item)}
+            for item in disc.playlists
+        ]
+        if disc
+        else [],
         "comparison": pair.source.name if pair else None,
     }
 
@@ -1152,6 +1210,13 @@ def _match(_draft: ReleaseDraft, run: Run) -> dict[str, Any]:
     identify(run)
     return {
         "title": search.title,
+        "tmdb_title": run.tmdb_title,
+        "alt_titles": [
+            {"title": item.title, "countries": list(item.countries), "type": item.type}
+            for item in MediaSearchBackEnd.parse_alternative_titles(
+                search.tmdb_data, run.tmdb_title
+            )
+        ],
         "original_title": search.original_title,
         "year": search.year,
         "media_type": str(search.media_type) if search.media_type else None,
@@ -1163,6 +1228,10 @@ def _match(_draft: ReleaseDraft, run: Run) -> dict[str, Any]:
         "plot": search.plot,
         "poster_url": search.poster_url,
     }
+
+
+def _save_paths(run: Run) -> dict[TorrentClientSelection, str]:
+    return run.context.torrent_client_options.save_path_overrides
 
 
 def _is_series(run: Run) -> bool:
@@ -1302,26 +1371,37 @@ def _selected(run: Run) -> list[TrackerSelection]:
 def _notes(draft: ReleaseDraft, run: Run) -> dict[str, Any]:
     shared = run.context.shared_data
     shared.release_notes = draft._baseline.get("release_notes")
+    shared.encode_logs = draft._baseline.get("encode_logs")
     shared.prompt_token_answers.clear()
     check_templates(run, _selected(run))
     settle_notes(run, _selected(run))
     return {
         "release_notes": shared.release_notes or "",
+        "encode_logs": shared.encode_logs or "",
         "prompt_tokens": dict(shared.prompt_token_answers),
     }
 
 
 def _screenshots(draft: ReleaseDraft, run: Run) -> dict[str, Any]:
     shared, shots = run.context.shared_data, run.settings.screenshots
+    media_input = run.context.media_input
     # filed by a screenshot's position, which is about to change
     run.context.uploaded_images.clear()
     shared.uploaded_images.clear()
     shared.uploaded_image_hosts.clear()
     shared.uploaded_images_by_host.clear()
     shared.loaded_images = None
+    shared.url_data.clear()
     shared.generated_images = shared.is_comparison_images = False
     enabled = routing_for(run.request, run.settings).screenshots
+    if run.request.comparison_source is not None:
+        # the script can have changed since the files were read
+        media_input.comparison_pair = comparison_pair(
+            run.request, media_input.file_list, None
+        )
+    crop = comparison_crop(run) if enabled else None
     if enabled:
+        draft._shown = {"enabled": True, "crop": crop}  # what a problem is about
         screenshots(run)
     choice = run.shots
     # copied to the job, so the review still has them if the working folder is
@@ -1330,7 +1410,6 @@ def _screenshots(draft: ReleaseDraft, run: Run) -> dict[str, Any]:
     shared.loaded_images = copy_images(draft.path, list(shared.loaded_images or ()))
     with draft.lock:
         draft._screenshots = choice.output_directory if choice else None
-        draft._fresh_screenshots = False
     return {
         "enabled": enabled,
         "generated": choice is not None,
@@ -1343,14 +1422,50 @@ def _screenshots(draft: ReleaseDraft, run: Run) -> dict[str, Any]:
         "minimum": shots.min_required_selected,
         "maximum": shots.max_required_selected,
         "images": [image.name for image in shared.loaded_images],
+        "links": [
+            {"url": item.url or "", "shown": item.medium_url or item.url or ""}
+            for item in shared.url_data
+        ],
+        "crop": crop,
         "made": _made_at(choice),
+    }
+
+
+def _save_location(run: Run) -> dict[str, Any] | None:
+    """Where qBittorrent is told to find the release; None when it is not
+    used. `path` is None when that is left to qBittorrent."""
+    client = run.settings.torrent_clients.qbittorrent
+    if not client.enabled:
+        return None
+    configured, problem = None, ""
+    try:
+        with planned_names(run.context.media_input):
+            configured = resolve_configured_qbittorrent_save_path(
+                run.settings, run.context
+            )
+    except TrackerClientError as error:
+        problem = str(error)
+    path = _save_paths(run).get(TorrentClientSelection.QBITTORRENT) or configured
+    return {
+        "configured": configured,
+        "path": path,
+        "problem": problem,
+        "warning": get_qbittorrent_save_path_warning(client.host, path) or "",
     }
 
 
 def _review(draft: ReleaseDraft, run: Run) -> dict[str, Any]:
     shared, trackers = run.context.shared_data, _selected(run)
     choose_image_hosts(run, trackers)
+    _save_paths(run).pop(TorrentClientSelection.QBITTORRENT, None)
+    if given := draft._baseline.get("save_path"):
+        _save_paths(run)[TorrentClientSelection.QBITTORRENT] = given
     apply_overrides(run)
+    location = _save_location(run)
+    if location and location["problem"] and not location["path"]:
+        draft._shown = {"save_path": location}
+        if not run.request.no_inject:
+            raise WorkflowError(location["problem"])
     release_data, images = render_review(run, trackers)
     decision = overview_decision(
         release_data,
@@ -1382,6 +1497,7 @@ def _review(draft: ReleaseDraft, run: Run) -> dict[str, Any]:
             ],
             "comparison": decision.context["comparison"],
             "renames": decision.context["renames"],
+            "save_path": location,
         }
 
 

@@ -20,6 +20,21 @@
   const kept = $derived(Object.keys(saved).find((name) => text && same(saved[name], text)))
   const prompts = $derived(Object.entries(at.details.prompt_tokens ?? {}))
 
+  const sentLogs = $derived(release.request.encode_logs ?? at.details.encode_logs ?? '')
+  let typedLogs = $state<string | null>(null)
+  const logs = $derived(typedLogs ?? sentLogs)
+
+  function typeLogs(value: string | null) {
+    typedLogs = value
+    release.typing.logs = value !== null
+  }
+
+  // an empty box is a decision too: a plugin may have filled it in
+  async function sendLogs(value: string) {
+    const taken = await release.change({ encode_logs: value.trim() ? value : '' })
+    if (taken && typedLogs === value) typeLogs(null)
+  }
+
   let name = $state('')
   let busy = $state(false)
   let error = $state('')
@@ -113,6 +128,22 @@
       {/if}
     {/if}
     {#if error}<p class="text-destructive" role="alert">{error}</p>{/if}
+  </div>
+
+  <div class="space-y-2">
+    <label for="notes-logs" class="font-medium">Encode logs</label>
+    <textarea
+      id="notes-logs"
+      class={[textClass, 'max-h-96 min-h-16 text-xs']}
+      rows="2"
+      spellcheck="false"
+      aria-describedby="logs-help"
+      value={logs}
+      oninput={(e) => typeLogs(e.currentTarget.value)}
+      onchange={(e) => void sendLogs(e.currentTarget.value)}></textarea>
+    <p id="logs-help" class="text-xs text-muted-foreground">
+      They go where the NFO template has <code class="font-mono">{'{{ encode_logs }}'}</code>.
+    </p>
   </div>
 
   {#if prompts.length}

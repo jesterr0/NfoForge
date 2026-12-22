@@ -116,7 +116,7 @@ def routing_for(request: ReleaseRequest, settings: Any) -> RoutingOptions:
     rename = request.rename
     if request.no_screenshots:
         screenshots = False
-    elif request.screenshot_dir is not None:
+    elif request.screenshot_dir is not None or request.screenshot_urls:
         screenshots = True
     else:
         screenshots = profile.screenshots

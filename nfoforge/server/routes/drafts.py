@@ -118,6 +118,8 @@ class DraftChanges(BaseModel):
     tmdb_id: str | None = None
     imdb_id: str | None = None
     tvdb_id: str | None = None
+    alt_title: str | None = None
+    """One of the match's `alt_titles`, or any other title to use."""
     season: int | None = None
     episode: int | None = None
     episode_order: str | None = None
@@ -132,15 +134,24 @@ class DraftChanges(BaseModel):
     trackers: list[str] | None = None
     skip_dupe_check: bool | None = None
     release_notes: str | None = None
+    encode_logs: str | None = None
+    """"" for none, over what an input plugin gave."""
     prompt_tokens: dict[str, str] | None = None
     tracker_templates: dict[str, str] | None = None
     screenshot_count: int | None = None
     screenshot_dir: str | None = None
+    screenshot_urls: str | None = None
+    own_comparison: bool | None = None
+    crop: list[int] | None = None
+    """Top, bottom, left, right."""
+    re_sync: int | None = None
     no_screenshots: bool | None = None
     picks: list[int] | None = None
     image_host: str | None = None
     tracker_hosts: dict[str, str] | None = None
     no_inject: bool | None = None
+    save_path: str | None = None
+    """As qBittorrent sees it, so not a path on this server."""
     answers: dict[str, Any] | None = None
     """By question id: a part's open question, or one it asked before."""
 
