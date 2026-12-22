@@ -78,6 +78,7 @@ from nfoforge.core.disc import describe_playlist
 from nfoforge.core.rename.choices import (
     RenameChoices,
     choices_to_dict,
+    common_value,
     record_reasons,
     with_choices,
 )
@@ -118,9 +119,10 @@ from nfoforge.core.workflow.steps import (
     choose_image_hosts,
     comparison_crop,
     comparison_pair,
-    find_dupes,
+    find_objections,
     identify,
     match_episodes,
+    note_release,
     read_input,
     rename,
     render_review,
@@ -138,6 +140,8 @@ from nfoforge.exceptions import TrackerClientError
 from nfoforge.logger.nfo_forge_logger import LOG
 from nfoforge.utils.secret_redaction import scrub_secrets
 from nfotokens.rename_files import RenameExecutor, RenamePlan
+from nfotokens.settings import ClaimSwitches
+from nfotokens.utils.filename_claims import detect_file_claims
 from nfotokens.utils.media_info_utils import clear_restored_mediainfo
 
 _SAVE_ERRORS = (JobAssetError, JobCodecError, JobStoreError, OSError, RuntimeError)
@@ -1630,7 +1634,9 @@ def _episodes(draft: ReleaseDraft, run: Run) -> dict[str, Any]:
         match_episodes(run)
     finally:
         if run.matching is not None:  # also shown when some file has none
-            draft._shown = _episodes_shown(run.matching, run.request)
+            draft._shown = _episodes_shown(run.matching, run.request) | {
+                "notes": list(run.notes)
+            }
     return draft._shown or {}
 
 
@@ -1699,7 +1705,17 @@ def _names(draft: ReleaseDraft, run: Run) -> dict[str, Any]:
 
     routing = routing_for(run.request, run.settings)
     if not (routing.rename_series if _is_series(run) else routing.rename_movies):
-        return {"enabled": False, "names": [], "renames": []}
+        edition = common_value(
+            detect_file_claims(path.stem, ClaimSwitches()).edition
+            for path in context.media_input.file_list
+        )
+        note_release(run, edition or "", renamed=False)
+        return {
+            "enabled": False,
+            "names": [],
+            "renames": [],
+            "notes": list(run.notes),
+        }
     rename(run)
     planned = run.renaming
     if planned is None:
@@ -1707,6 +1723,7 @@ def _names(draft: ReleaseDraft, run: Run) -> dict[str, Any]:
     labels = file_labels(context.media_input.file_list)
     return {
         "enabled": True,
+        "notes": list(run.notes),
         "names": list(planned.names),
         "renames": renames_shown(context.media_input.rename_plan),
         "choices": choices_to_dict(planned.choices),
@@ -1724,7 +1741,7 @@ def _names(draft: ReleaseDraft, run: Run) -> dict[str, Any]:
 def _trackers(draft: ReleaseDraft, run: Run) -> dict[str, Any]:
     trackers = check_trackers(run)
     checked = not run.request.skip_dupe_check
-    dupes = find_dupes(run, trackers) if checked else DupeCheckResult()
+    dupes = find_objections(run, trackers, dupes=checked)
     details = {
         "checked": checked,
         "trackers": [

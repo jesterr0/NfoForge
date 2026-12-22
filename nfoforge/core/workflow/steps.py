@@ -29,6 +29,7 @@ from nfoforge.backend.trackers.media_support import disc_refusal
 from nfoforge.backend.upload_retry import TrackerRunOutcome
 from nfoforge.backend.utils.file_utilities import generate_unique_date_name
 from nfoforge.backend.utils.images import compare_resolutions, extract_images_from_str
+from nfoforge.backend.utils.srrdb_client import SrrdbError, find_scene_release
 from nfoforge.backend.utils.title_inference import MediaTitleInferer, TitleWeight
 from nfoforge.backend.utils.tmdb_reference import TmdbReference, parse_tmdb_reference
 from nfoforge.backend.utils.working_dir import processing_dir
@@ -56,6 +57,7 @@ from nfoforge.core.metadata.resolve import (
     run_media_search,
     run_tmdb_id_lookup,
 )
+from nfoforge.core.release_checks import banned_groups, pack_notes, runtime_note
 from nfoforge.core.rename.choices import (
     RenameChoices,
     quality_problem,
@@ -153,6 +155,7 @@ from nfoforge.core.workflow.review import overview_decision
 from nfoforge.core.workflow.stages import Stage
 from nfoforge.core.workflow.upload import (
     DupeCheckResult,
+    banned_decision,
     check_dupes,
     dupe_decision,
     run_tracker_data,
@@ -227,6 +230,8 @@ class Run:
     run would ask about is shown and can be changed instead."""
     fresh_screenshots: bool = False
     """Make the screenshots again, even if they were already made."""
+    notes: list[str] = field(default_factory=list)
+    """What was worth a second look, as `note` was told it."""
     matching: EpisodeMatching | None = None
     """How the files were matched to episodes, also when some were not."""
     renaming: _PlannedRename | None = None
@@ -260,6 +265,12 @@ class Run:
 
     def log(self, message: str, level: LogLevel = LogLevel.INFO) -> None:
         self.sink.emit(LogLine(message, level))
+
+    def note(self, *notes: str) -> None:
+        """Things worth a second look: warned about, and kept for a page."""
+        self.notes.extend(notes)
+        for text in notes:
+            self.log(text, LogLevel.WARNING)
 
     def log_html(self, text: str) -> None:
         """A backend status line, which is HTML, as a plain log line."""
@@ -881,6 +892,7 @@ def match_episodes(run: Run) -> None:
     if missing:
         raise WorkflowError(missing)
     run.log(f"Matched {len(files)} file(s) to episodes")
+    run.note(*pack_notes(matcher.mappings, labels))
 
 
 # --------------------------------------------------------------------------
@@ -989,11 +1001,43 @@ def _check_held_rename(run: Run) -> None:
         raise WorkflowError(f"The files could not be renamed: {problem}")
 
 
+def note_release(run: Run, edition: str, *, renamed: bool) -> None:
+    """Look at the release's length and whether the scene made it."""
+    context = run.context
+    if context.media_search.media_type is not MediaType.SERIES:
+        if note := runtime_note(context, edition):
+            run.note(note)
+    if not run.settings.general.check_scene:
+        return
+    media_input = context.media_input
+    # a pack's folder or a movie's file: the names a release goes by
+    if len(media_input.file_list) == 1 and not media_input.is_disc():
+        name = media_input.file_list[0].stem
+    else:
+        path = media_input.require_input_path()
+        name = path.name if path.is_dir() else path.stem
+    try:
+        scene = find_scene_release(name)
+    except SrrdbError as error:
+        run.log(f"{error}, so it is not known if this is a scene release")
+        return
+    if scene is not None:
+        run.note(
+            f"This is a scene release: {scene.name}. "
+            + (
+                "Many trackers want those under their own name, and it is renamed"
+                if renamed
+                else "It keeps its name"
+            )
+        )
+
+
 def rename(run: Run) -> None:
     media_input = run.context.media_input
     media_input.rename_plan = None  # from an earlier pass through this stage
     planned = run.renaming = plan_rename(run)
     plan = planned.plan
+    note_release(run, planned.choices.edition, renamed=plan is not None)
     if plan is not None and _rename_agreed(run, plan):
         targets, what = _rename_moves(plan)
         if run.request.dry_run:
@@ -1638,14 +1682,30 @@ def find_dupes(run: Run, trackers: list[TrackerSelection]) -> DupeCheckResult:
     return result
 
 
+def find_objections(
+    run: Run, trackers: list[TrackerSelection], *, dupes: bool
+) -> DupeCheckResult:
+    """What there is against uploading to each of `trackers`: a group it does
+    not take and, with `dupes`, a release it may have already."""
+    result = find_dupes(run, trackers) if dupes else DupeCheckResult()
+    with planned_names(run.context.media_input):
+        banned = banned_groups(trackers, run.settings, run.context)
+    return replace(result, banned=banned)
+
+
+def _settled(run: Run, tracker: TrackerSelection, result: DupeCheckResult) -> bool:
+    """Whether `tracker` goes ahead, asking about anything against it."""
+    asked = (banned_decision(tracker, result), dupe_decision(tracker, result))
+    return all(run.decide(decision) for decision in asked if decision is not None)
+
+
 def _settle_dupes(
     run: Run, trackers: list[TrackerSelection], result: DupeCheckResult
 ) -> list[TrackerSelection]:
     """The trackers still going ahead once possible duplicates are settled."""
     keep: list[TrackerSelection] = []
     for tracker in trackers:
-        decision = dupe_decision(tracker, result)
-        if decision is None or run.decide(decision):
+        if _settled(run, tracker, result):
             keep.append(tracker)
         else:
             run.log(f"Skipping {tracker}", LogLevel.WARNING)
@@ -1729,7 +1789,7 @@ def _review(
             run.outcomes[tracker] = TrackerRunOutcome.SKIPPED
         elif not dupes.clears(tracker):
             run.log(
-                f"Uploading to {tracker} past its duplicate check, as reviewed",
+                f"Uploading to {tracker} past its warning, as reviewed",
                 LogLevel.WARNING,
             )
     return keep, {tracker: edits[tracker] for tracker in keep if tracker in edits}
@@ -1740,8 +1800,7 @@ def _dupe_was_seen(run: Run, tracker: TrackerSelection, dupes: DupeCheckResult) 
     its possible duplicate was found."""
     if run.seen_dupes is None or str(tracker) in run.seen_dupes:
         return True
-    decision = dupe_decision(tracker, dupes)
-    return decision is None or bool(run.decide(decision))
+    return _settled(run, tracker, dupes)
 
 
 def _narrow(run: Run, trackers: list[TrackerSelection]) -> None:
@@ -1769,12 +1828,10 @@ def upload(run: Run) -> None:
         run.log("Dry run: stopping before anything is uploaded")
         return
 
-    dupes = DupeCheckResult()
-    if not request.skip_dupe_check:
-        dupes = find_dupes(run, trackers)
-        if not request.review:  # a review shows them instead
-            trackers = _settle_dupes(run, trackers, dupes)
-            _narrow(run, trackers)
+    dupes = find_objections(run, trackers, dupes=not request.skip_dupe_check)
+    if not request.review:  # a review shows them instead
+        trackers = _settle_dupes(run, trackers, dupes)
+        _narrow(run, trackers)
     if not trackers:
         run.log("Nothing left to upload", LogLevel.WARNING)
         return

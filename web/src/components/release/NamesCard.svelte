@@ -9,6 +9,7 @@
   import RenameList from '../RenameList.svelte'
   import EpisodeClaims from './EpisodeClaims.svelte'
   import PartCard from './PartCard.svelte'
+  import PartNotes from './PartNotes.svelte'
   import PartProblem from './PartProblem.svelte'
 
   type Key = keyof RenameChoices
@@ -22,6 +23,7 @@
   const quality = $derived(offered?.quality.find((q) => q.value === release.choice('quality')))
   const reRelease = $derived(String(release.choice('re_release') ?? ''))
   const renames = $derived(names.renames ?? [])
+  const notes = $derived(names.notes ?? [])
   // a lone episode is the release, so there is only one set of values
   const pack = $derived((names.episodes?.length ?? 0) > 1)
 
@@ -83,8 +85,15 @@
   </span>
 {/snippet}
 
-<PartCard title="Names" states={[at.state]} {summary}>
+<PartCard
+  title="Names"
+  states={[at.state]}
+  {summary}
+  warning={notes.length ? `${notes.length} to check` : ''}
+  attention={notes.length > 0}
+>
   <PartProblem {release} part="names" />
+  <PartNotes {notes} />
 
   <label class="flex w-fit items-center gap-2">
     <input

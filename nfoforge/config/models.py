@@ -116,6 +116,8 @@ class GeneralSettings:
     # Where the web UI says a release needs somebody, or went out. Whoever has
     # the address can post there, so it is kept like a credential.
     webhook_url: str = ""
+    # Asking sends the file's name to srrdb.com, so it is off until wanted.
+    check_scene: bool = False
 
 
 @dataclass(slots=True)

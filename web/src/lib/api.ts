@@ -384,9 +384,13 @@ export type PartDetails = {
     order: string | null
     orders: { value: string; label: string; fit: string }[]
     files: DraftEpisode[]
+    /** What is worth a second look: a stray file, an episode that is not there. */
+    notes?: string[]
   }
   names: {
     enabled: boolean
+    /** What is worth a second look: its length, or that the scene made it. */
+    notes?: string[]
     names: string[]
     renames: Rename[]
     choices: RenameChoices
@@ -615,6 +619,7 @@ export type SettingField = {
     | 'secret'
     | 'color'
     | 'order'
+    | 'words'
     | 'rules'
     | 'tokens'
     | 'sites'

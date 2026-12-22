@@ -99,3 +99,21 @@ for (const colorScheme of ['light', 'dark'] as const) {
     }
   })
 }
+
+test('the groups a tracker does not take are typed or pasted', async ({ page }) => {
+  await page.goto('/#/settings/tracker')
+  await page.locator('summary', { hasText: 'HUNO' }).click()
+  const groups = page.locator('[id="setting-tracker.huno.banned_groups"]')
+  await groups.fill('ABC, ')
+  await expect(groups).toHaveValue('ABC, ') // not tidied while it is typed
+  await groups.fill('ABC XY*\nGRPS')
+  await page.getByRole('button', { name: 'Save 1 change' }).click()
+  await expect(page.getByRole('button', { name: /^Save \d/ })).toHaveCount(0)
+  await page.reload()
+  await expect(page.getByText('Loading…')).toHaveCount(0)
+  if (!(await groups.isVisible())) await page.locator('summary', { hasText: 'HUNO' }).click()
+  await expect(groups).toHaveValue('ABC, XY*, GRPS')
+  await groups.fill('')
+  await page.getByRole('button', { name: 'Save 1 change' }).click()
+  await expect(page.getByRole('button', { name: /^Save \d/ })).toHaveCount(0)
+})

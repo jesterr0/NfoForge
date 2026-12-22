@@ -375,3 +375,14 @@ def test_not_toml_is_an_error(profile: Path) -> None:
     profile.write_text("not = [toml", encoding="utf-8")
     with pytest.raises(SettingsError, match="not valid TOML"):
         read_form("config", profile)
+
+
+def test_a_trackers_banned_groups_are_a_list_of_names(profile: Path) -> None:
+    path = "tracker.huno.banned_groups"
+    found = read_form("config", profile).fields()[path]
+    assert (found.kind, found.value) == ("words", [])
+    saved = _save(profile, {path: ["ABC", " XY* ", "ABC"]})
+    assert saved.form.fields()[path].value == ["ABC", "XY*"]
+    for wrong in ("ABC", [1], [""], ["A,B"]):
+        with pytest.raises(SettingsError):
+            _save(profile, {path: wrong})

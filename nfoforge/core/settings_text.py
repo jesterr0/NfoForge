@@ -65,6 +65,7 @@ LABELS: Mapping[str, str] = {
     "general.release_folder": "Folder for new releases",
     "general.release_folder_preset": "Preset for new releases",
     "general.webhook_url": "Webhook for notifications",
+    "general.check_scene": "Look scene releases up on srrDB",
     "dependencies.ffmpeg": "FFmpeg",
     "dependencies.ffprobe": "FFprobe",
     "dependencies.frame_forge": "FrameForge",
@@ -76,6 +77,7 @@ LABELS: Mapping[str, str] = {
     "tracker.*.enabled": "Ticked for new uploads",
     "tracker.*.source": "Torrent source",
     "tracker.*.comments": "Torrent comment",
+    "tracker.*.banned_groups": "Groups it does not take",
     "tracker.*.url_type": "Screenshot link format",
     "tracker.*.column_s": "Screenshot columns",
     "tracker.*.column_space": "Spaces between columns",
@@ -175,6 +177,15 @@ HELP: Mapping[str, str] = {
     "general.webhook_url": (
         "Told when a release waits for review, needs an answer, was uploaded or "
         "failed. A Discord webhook, or any address that takes JSON."
+    ),
+    "general.check_scene": (
+        "Says on the release page when a file has a scene release's name. "
+        "Sends that name to srrdb.com."
+    ),
+    "tracker.*.banned_groups": (
+        "A release by one of these is left out for this tracker until you tick "
+        "it. Copy them from the tracker's rules: none come with NfoForge. "
+        "* stands for any text."
     ),
     "general.enable_plugins": "Off keeps the picks, but loads no plugin.",
     "dependencies.enable_mkbrr": "Falls back to the built-in maker if it fails.",

@@ -45,6 +45,10 @@ class DupeCheckResult:
     failure: str | None = None
     """Set when the whole check fell over, rather than one tracker's."""
 
+    banned: dict[str, str] = field(default_factory=dict)
+    """Trackers that do not take the release's group, with why. Not a duplicate,
+    but it holds a tracker back and is settled the same way."""
+
     def blocks_upload(self) -> bool:
         """Whether this release may be uploaded unattended.
 
@@ -56,9 +60,11 @@ class DupeCheckResult:
         return bool(self.found or self.unverified)
 
     def clears(self, tracker: TrackerSelection | str) -> bool:
-        """Whether `tracker` was checked and reported no duplicate."""
+        """Whether nothing was found against uploading to `tracker`."""
         name = str(tracker)
-        return name not in self.found and name not in self.unverified
+        return not any(
+            name in held for held in (self.found, self.unverified, self.banned)
+        )
 
 
 async def check_dupes(
@@ -124,6 +130,21 @@ def check_dupes_blocking(
         return loop.run_until_complete(check_dupes(backend, context, trackers))
     finally:
         loop.close()
+
+
+def banned_decision(
+    tracker: TrackerSelection, result: DupeCheckResult
+) -> Decision | None:
+    """The question left by a group `tracker` does not take, or None."""
+    reason = result.banned.get(str(tracker))
+    if reason is None:
+        return None
+    return Decision(
+        DecisionKind.BANNED_GROUP,
+        f"{reason}. Upload anyway?",
+        subject=tracker.name,
+        hint="leave the tracker out",
+    )
 
 
 def dupe_decision(

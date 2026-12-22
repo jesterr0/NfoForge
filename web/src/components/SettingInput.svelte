@@ -10,6 +10,7 @@
   import SecretInput from './SecretInput.svelte'
   import SitesInput from './SitesInput.svelte'
   import UserTokensInput from './UserTokensInput.svelte'
+  import WordsInput from './WordsInput.svelte'
 
   let { field, edits = $bindable() }: { field: SettingField; edits: Record<string, unknown> } = $props()
 
@@ -69,6 +70,8 @@
       />
     {:else if field.kind === 'order'}
       <OrderInput value={current as string[]} label={field.label} onchange={put} />
+    {:else if field.kind === 'words'}
+      <WordsInput {id} value={current as string[]} {describedby} onchange={put} />
     {:else if field.kind === 'rules'}
       <RulesInput value={current as Rule[]} initial={field.default as Rule[]} label={field.label} onchange={put} />
     {:else if field.kind === 'tokens'}

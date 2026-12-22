@@ -37,6 +37,7 @@ from nfoforge.config.models import (
 from nfoforge.config.paths import ConfigPaths
 from nfoforge.config.persistence import atomic_write_text
 from nfoforge.config.presets import parse_presets
+from nfoforge.core.settings_text import TRACKER_TABLES
 from nfoforge.enums.cropping import Cropping
 from nfoforge.enums.image_host import ImageSource
 from nfoforge.enums.logging_settings import LogLevel
@@ -252,6 +253,7 @@ class TypedTomlOperations:
                 self.settings.general.release_folder_preset
             )
             general_data["webhook_url"] = self.settings.general.webhook_url
+            general_data["check_scene"] = self.settings.general.check_scene
             general_data["check_for_updates"] = self.settings.general.check_for_updates
             general_data["log_level"] = LogLevel(self.settings.general.log_level).value
             general_data["log_total"] = self.settings.general.log_total
@@ -779,6 +781,12 @@ class TypedTomlOperations:
             speedapp_data["column_space"] = speedapp.column_space
             speedapp_data["row_space"] = speedapp.row_space
             speedapp_data["api_token"] = speedapp.api_token
+
+            by_selection = self.settings.trackers.by_selection()
+            for tracker_key, selection in TRACKER_TABLES.items():
+                self._ensure_toml_table(tracker_data, tracker_key)["banned_groups"] = (
+                    list(by_selection[selection].banned_groups)
+                )
 
             for tracker_key in (
                 "torrent_leech",
@@ -1866,6 +1874,7 @@ class TypedTomlOperations:
                         general_data.get("release_folder_preset", "")
                     ),
                     webhook_url=str(general_data.get("webhook_url", "")).strip(),
+                    check_scene=bool(general_data.get("check_scene", False)),
                     log_level=LogLevel(general_data["log_level"]),
                     log_total=int(general_data["log_total"]),
                     working_dir=Path(general_data["working_dir"])
@@ -2123,6 +2132,12 @@ class TypedTomlOperations:
             )
 
             # validate before ever assigning to instance state
+            by_selection = config_payload.trackers.by_selection()
+            for tracker_key, selection in TRACKER_TABLES.items():
+                by_selection[selection].banned_groups = [
+                    str(group) for group in tracker_data[tracker_key]["banned_groups"]
+                ]
+
             self.codec.validate_settings(config_payload)
             if dry_run:
                 return

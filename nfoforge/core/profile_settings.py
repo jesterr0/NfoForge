@@ -108,6 +108,7 @@ _LAST_IMAGE_HOSTS = "tracker.settings.last_used_img_host"
 _TITLE_RULES = "global_management.title_clean_rules"
 _TITLE_RULES_MODIFIED = "global_management.title_clean_rules_modified"
 _USER_TOKENS = "user_tokens.tokens"
+_BANNED_GROUPS = ".banned_groups"
 _NEWLINE = "template_settings.newline_sequence"
 # what Jinja takes
 _LINE_ENDINGS = {"\n": "LF (Linux, macOS)", "\r\n": "CRLF (Windows)", "\r": "CR"}
@@ -192,7 +193,7 @@ class Field:
     key: str
     label: str
     kind: str
-    """bool, integer, float, text, choice, secret, color, order, rules,
+    """bool, integer, float, text, choice, secret, color, order, words, rules,
     tokens, sites or json."""
     value: Any = None
     choices: list[dict[str, str]] | None = None
@@ -348,6 +349,9 @@ def _field(path: str, key: str, default: Any, value: Any) -> Field:
     elif path == _TRACKER_ORDER:
         found.kind = "order"
         found.value = _whole_order(value)
+    elif path.endswith(_BANNED_GROUPS):
+        found.kind = "words"
+        found.value = [str(item) for item in value or ()]
     elif path == _TITLE_RULES:
         found.kind = "rules"
         found.value = _rules(value)
@@ -751,6 +755,12 @@ def _convert(found: Field, value: Any) -> Any:
         ):
             raise SettingsError(f"{name}: expected every tracker once")
         return value
+    if found.kind == "words":
+        if not isinstance(value, list) or not all(
+            isinstance(word, str) and word.strip() and "," not in word for word in value
+        ):
+            raise SettingsError(f"{name}: expected a list of names")
+        return list(dict.fromkeys(word.strip() for word in value))
     if found.kind == "color":
         if not isinstance(value, str) or not _COLOR.fullmatch(value):
             raise SettingsError(f"{name}: expected a color such as #f5c70a")

@@ -192,6 +192,8 @@ Links to `nfoforge.invalid` in the NFO stand in for the screenshots, and become 
 
 Before making screenshots, a reviewed run looks for duplicates. When every tracker may already have the release it asks whether to go on (`dupes_found`), so none are made for nothing.
 
+Each tracker's `banned_groups` in the profile lists the groups it does not take, e.g. `banned_groups = ["ABC", "XYZ*"]`. A release by one starts left out in a review. Without a review it is a question for that tracker, `banned_group:HUNO`, and an unattended run stops there unless it was answered.
+
 The desktop app cannot open a job that is waiting for its review with files still to rename; answer it here or in the web UI.
 
 A job whose state is `draft` was started through the web UI's server and is worked on and uploaded there; `jobs resume` and the desktop app refuse it.

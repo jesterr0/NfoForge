@@ -7,6 +7,7 @@
   import EpisodeLookup from './EpisodeLookup.svelte'
   import EpisodeRow from './EpisodeRow.svelte'
   import PartCard from './PartCard.svelte'
+  import PartNotes from './PartNotes.svelte'
   import PartProblem from './PartProblem.svelte'
 
   let { release }: { release: Release } = $props()
@@ -22,6 +23,7 @@
   const unmatched = $derived(files.filter((file) => file.problem === 'unmatched').length)
   const seasons = $derived([...new Set(files.flatMap((file) => file.season ?? []))].sort((a, b) => a - b))
 
+  const notes = $derived(at.details.notes ?? [])
   let all = $state<boolean | null>(null)
   const everything = $derived(all ?? (files.length <= MANY || !problems.length))
   const shown = $derived(everything ? files : problems)
@@ -50,8 +52,8 @@
   title="Episodes"
   states={[at.state]}
   {summary}
-  warning={problems.length ? `${problems.length} to check` : ''}
-  attention={problems.some((file) => file.problem === 'title')}
+  warning={problems.length || notes.length ? `${problems.length + notes.length} to check` : ''}
+  attention={notes.length > 0 || problems.some((file) => file.problem === 'title')}
 >
   <PartProblem {release} part="episodes" asks={false} />
   {#if at.state === 'needs_input' && unmatched}
@@ -61,6 +63,7 @@
         : `${unmatched} files have no episode yet. Give each a season and an episode.`}
     </p>
   {/if}
+  <PartNotes {notes} />
   {#if files.length && !orders.length}
     <p class="text-sm text-muted-foreground">TVDB lists no episodes for this show, so none has a title of its own.</p>
   {/if}

@@ -4,6 +4,9 @@
 
 ### Added
 
+- **Groups a tracker does not take.** Each tracker in Settings has a list of them, empty until you fill it in. A release by one is left out for that tracker until you tick it, and a run without a review asks (`banned_group`). `*` stands for any text.
+- **Look twice: a pack's files and a movie's length.** The release page and the log point out a special or another season's file in a pack, episodes missing from the middle of a season, and a movie that is much longer or shorter than TMDB lists it, which is how a longer cut without its edition shows. None of these stops anything.
+- **Scene releases.** With **Look scene releases up on srrDB** turned on in Settings, a file that has a scene release's name is pointed out, since many trackers want those unrenamed. It is off at first because it sends the name to srrdb.com.
 - **Dolby Vision tokens**: `{dv_enhancement_layer}` (FEL or MEL), `{dv_layers}` (BL+FEL+RPU), `{dv_base_layer}` (what it is by itself: HDR10, HLG or SDR), `{dv_profile}` (7.6, 8.1, 5) and `{dv_cm_version}`. For NFOs also `{{ dv_target_displays }}`, `{{ hdr_format }}`, `{{ max_cll }}`, `{{ max_fall }}`, `{{ mastering_display_luminance }}` and `{{ mastering_display_primaries }}`.
 - **Web UI: themes.** **Settings → Appearance** has eight color sets for the light and dark theme, an accent color of your own, pure black for OLED screens, the size of everything and how round the corners are. It is remembered in the browser.
 - **Web UI: unsaved changes outlive a reload.** Settings and templates you changed and did not save are still there after the tab is reloaded or closed, so the browser no longer asks before you leave. Passwords and keys are not kept.

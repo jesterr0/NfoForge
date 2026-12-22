@@ -29,13 +29,16 @@ from nfotokens.rename_files import RenamePlan
 
 
 def dupes_shown(tracker: TrackerSelection, dupes: DupeCheckResult) -> dict[str, Any]:
-    """What `tracker`'s duplicate check found, or why it could not be made."""
+    """What there is against uploading to `tracker`: a group it does not take,
+    what its duplicate check found, or why that could not be made."""
     name, problem = str(tracker), ""
     if name in dupes.unverified:
         reason = dupes.errors.get(name, "unknown error")
         problem = f"Could not be checked for duplicates: {reason}"
     elif name in dupes.found:
         problem = "May already have this release"
+    if banned := dupes.banned.get(name):
+        problem = f"{banned}. {problem}" if problem else banned
     return {
         "problem": problem,
         "dupes": [
