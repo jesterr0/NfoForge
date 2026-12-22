@@ -695,6 +695,21 @@ def test_the_command_line_installs_updates_and_removes(
     assert "No repositories" in _run("repo", "list")[1]
 
 
+def test_an_update_fails_when_a_repository_cannot_be_read(
+    site: Site, tmp_path: Path
+) -> None:
+    url = publish(site, "1.0")
+    _run("repo", "add", url)
+    _run("install", ID, "--yes")
+    assert _run("update")[0] == 0
+
+    site.token = "another"  # noqa: S105
+    for named in ((), (ID,)):
+        code, out, err = _run("update", "--yes", *named)
+        assert code == 1 and "HTTP 401" in err
+        assert "Nothing to update" not in out
+
+
 def test_the_command_line_installs_a_zip_and_writes_an_index(tmp_path: Path) -> None:
     (tmp_path / "one.zip").write_bytes(plugin_zip())
     assert _run("index", str(tmp_path), "--name", "Mine")[0] == 0

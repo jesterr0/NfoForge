@@ -177,8 +177,9 @@ _STATES = {
 }
 
 
-def _catalog(store: PluginStore, err: TextIO, *, fresh: bool) -> list[CatalogRow]:
-    reads, rows = store.catalog(fresh=fresh)
+def _catalog(store: PluginStore, err: TextIO) -> tuple[list[CatalogRow], set[str]]:
+    """What the repositories have, and the addresses of those not read."""
+    reads, rows = store.catalog(fresh=True)
     if not reads:
         raise CliError(f"No repository yet. Add one with: {PROGRAM} plugins repo add")
     for read in reads:
@@ -186,14 +187,14 @@ def _catalog(store: PluginStore, err: TextIO, *, fresh: bool) -> list[CatalogRow
             err.write(f"warning: {read.repository.url}: {read.problem}\n")
         for left_out in read.index.problems if read.index else ():
             err.write(f"warning: {read.repository.name}: left out {left_out}\n")
-    return rows
+    return rows, {read.repository.url for read in reads if read.problem}
 
 
 def _available(
     _args: argparse.Namespace, store: PluginStore, out: TextIO, err: TextIO
 ) -> ExitCode:
     rows = [("Plugin", "Version", "Repository", "State", "")]
-    for row in _catalog(store, err, fresh=True):
+    for row in _catalog(store, err)[0]:
         rows.append(
             (
                 row.plugin.plugin_id,
@@ -221,7 +222,7 @@ def _install(
         return _apply(store, out, err)
     found = [
         row
-        for row in _catalog(store, err, fresh=True)
+        for row in _catalog(store, err)[0]
         if row.plugin.plugin_id == args.plugin
         and (not args.repo or row.repository == args.repo)
     ]
@@ -276,16 +277,26 @@ def _update(
     known = {row.plugin_id for row in store.installed()}
     if unknown := [name for name in args.plugin if name not in known]:
         raise CliError(f"Not installed: {', '.join(unknown)}")
+    found, unread = _catalog(store, err)
+    if args.plugin:
+        sources = store.file.read().sources
+        unread &= {sources[name].repository for name in args.plugin if name in sources}
     rows = [
         row
-        for row in _catalog(store, err, fresh=True)
+        for row in found
         if row.state == "update"
         and (not args.plugin or row.plugin.plugin_id in args.plugin)
     ]
-    if not rows:
-        out.write("Nothing to update.\n")
-        return ExitCode.OK
-    return _take(args, rows, store, out, err)
+    if rows:
+        done = _take(args, rows, store, out, err)
+    else:
+        done = ExitCode.OK
+        if not unread:
+            out.write("Nothing to update.\n")
+    if unread:
+        err.write("error: Not every repository could be read; see above.\n")
+        return ExitCode.FAILED
+    return done
 
 
 def _remove(

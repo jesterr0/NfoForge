@@ -9,7 +9,8 @@ A plugin repository is a web address with a list of plugins. Add one, and NfoFor
 
 1. Open **Settings → Plugins → Repositories**, paste the address of its JSON file, and a token if it is private.
 2. Under **Available**, press **Install** beside a plugin.
-3. Press **Restart now**.
+3. Turn on **Enable plugins** under **Settings → General**, if it is off.
+4. Press **Restart now**.
 
 To make a repository of your own, see [Publishing Your Own](#publishing-your-own).
 
@@ -54,7 +55,7 @@ nfoforge plugins update
 | `plugins repo add URL [--token]` | Add a repository, or give one another token. |
 | `plugins repo list`, `plugins repo remove URL` | The repositories. |
 
-Installing, updating and removing ask first; `--yes` answers for you. If the web UI is running on the same data folder, the change waits until it is started again.
+Installing, updating and removing ask first; `--yes` answers for you. If the web UI is running on the same data folder, the change waits until it is started again. `plugins update` fails when a repository it needs cannot be read, so a script notices.
 
 ## What NfoForge Checks
 
@@ -150,7 +151,7 @@ This works on any git host that serves raw files over HTTPS, for a public or a p
     | GitHub | `https://raw.githubusercontent.com/OWNER/REPOSITORY/main/plugins/plugins.json` |
     | Gitea | `https://HOST/OWNER/REPOSITORY/raw/branch/main/plugins/plugins.json` |
 
-For a **private** repository, each user makes an access token of their own on the host, allowed only to read that repository, and enters it with the address. On the command line, `nfoforge plugins repo add URL --token` asks for it. Adding the same address again replaces the token.
+For a **private** repository, each user makes an access token of their own on the host, allowed only to read, and enters it with the address. Where the host can limit a token to one repository, do that. Gitea cannot: a token with **repository: Read** and nothing else is the least that works there, and it reads every repository its user can. On the command line, `nfoforge plugins repo add URL --token` asks for it. Adding the same address again replaces the token.
 
 ### Publishing an Update
 
@@ -227,7 +228,7 @@ Templates are listed beside the plugins:
 | What it says | What to do |
 | --- | --- |
 | It asks for a token, or refuses the one given | The repository is private, or the token has run out or may not read it. Add the address again with a new token |
-| There is nothing at its address (HTTP 404) | Check the address. Many hosts also say this of a private repository when there is no token |
+| There is nothing at its address (HTTP 404) | Check the address. Many hosts also say this of a private repository when there is no token, and Gitea when the address is that of the page that shows the file instead of the raw one |
 | This is not a plugin repository (no JSON) | The address is that of a web page. Use the raw file's |
 | What was downloaded is not the file the repository describes | The ZIP or template was changed after the JSON file was written: run `plugins index` again. For a template, see `.gitattributes` [above](#in-a-git-repository) |
 | Does not fit | It is made for another plugin API, NfoForge version, Python or system. The line below the plugin says which |
