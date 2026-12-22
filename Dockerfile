@@ -53,8 +53,9 @@ LABEL org.opencontainers.image.title="NfoForge" \
       org.opencontainers.image.source="https://github.com/jesterr0/NfoForge" \
       org.opencontainers.image.licenses="GPL-3.0-or-later"
 
+# libpsl is what pymediainfo's MediaInfo library is linked to and does not bring along;
 # tini reaps the tools' processes and passes Ctrl+C on; nano is `nfoforge config edit`'s editor
-RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates tini nano \
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates libpsl5t64 tini nano \
     && rm -rf /var/lib/apt/lists/*
 
 COPY --from=ffmpeg /ffmpeg /ffprobe /usr/local/bin/
@@ -75,6 +76,8 @@ COPY . .
 COPY --from=web /web/dist /app/web/dist
 RUN uv sync --locked --no-dev --extra tui --extra server \
     && chmod -R a+rX /app /opt/venv
+# a library MediaInfo misses shows only once a file is read, so it is loaded here
+RUN /opt/venv/bin/python -c "from pymediainfo import MediaInfo; assert MediaInfo.can_parse()"
 
 COPY docker/entrypoint.sh /usr/local/bin/entrypoint.sh
 RUN chmod 0755 /usr/local/bin/entrypoint.sh
