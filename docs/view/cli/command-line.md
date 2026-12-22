@@ -333,8 +333,8 @@ nfoforge serve [--host ADDRESS] [--port PORT] [--allow-host NAME] [--allow-origi
 
 Serves NfoForge's web UI, on `http://127.0.0.1:8766` unless told otherwise (`--host 0.0.0.0` serves it on every address). The web UI is new, and will replace the desktop app over time. It has four pages, with a picker for the profile when there are several:
 
-- **Upload** starts an upload as `nfoforge upload` does: pick the release from the server's folders (or paste its path), a preset, the trackers, and any of the options under **More options**. **Check the TMDB match** shows what TMDB finds for the release; choosing one uses it (`--tmdb-id`). When a plugin reads the release, its options (`--plugin-opt`) are offered too, and an input plugin that only works in the desktop app is named before anything starts. The run's stages, progress and log show as it goes, and its questions (which search result, a rename, the screenshots to use, dupes) are asked on the page; the screenshot pick shows the screenshots themselves. Before anything is sent, the page shows [the review](#reviewing-an-upload): a tab per tracker with its title, possible dupes, screenshots and NFO, which can be edited there. It does so unless the box for it is unticked or the preset has `review = false`. **Stop and save the job** at a question saves it. An upload or image host that fails [is asked about](#when-an-upload-fails) here too.
-- **Releases** lists the run going on and the saved jobs, to filter by state or find by name. Opening one that has a question answers it and carries it on (`jobs answer`, `jobs resume`).
+- **Upload** starts a release: pick it from the server's folders (or paste its path), a preset and the trackers. **Start** opens it on [a page of its own](#the-release-page). **Upload in one go instead** does what `nfoforge upload` does, with every option given first: more of them are under **More options**. **Check the TMDB match** shows what TMDB finds for the release; choosing one uses it (`--tmdb-id`). When a plugin reads the release, its options (`--plugin-opt`) are offered too, and an input plugin that only works in the desktop app is named before anything starts. The run's stages, progress and log show as it goes, and its questions (which search result, a rename, the screenshots to use, dupes) are asked on the page; the screenshot pick shows the screenshots themselves. Before anything is sent, the page shows [the review](#reviewing-an-upload): a tab per tracker with its title, possible dupes, screenshots and NFO, which can be edited there. It does so unless the box for it is unticked or the preset has `review = false`. **Stop and save the job** at a question saves it. An upload or image host that fails [is asked about](#when-an-upload-fails) here too.
+- **Releases** lists the run going on and the saved jobs, to filter by state or find by name. A draft opens on its release page. Opening one that has a question answers it and carries it on (`jobs answer`, `jobs resume`).
 - **Presets** lists each preset and the settings it gives.
 - **Settings** edits the profile, a section at a time (or find a setting by name). It also holds the profile's check and where its files are (`config check`, `config path`), whether each tracker is set up, the plugins that loaded or why one did not, and the page's login.
 
@@ -355,6 +355,20 @@ Templates run in Jinja's sandbox: a template can use its tokens, filters and blo
 From a source checkout the web UI needs the `server` extra (`uv sync --extra server`) and a build of the page (`npm ci` and `npm run build` in `web/`); the [Docker image](docker.md#the-web-ui) has both.
 
 There is no login until you set one on the page, so serve beyond this machine only on your own network. A page opened by a host name rather than an address needs that name in `--allow-host` (or `NFOFORGE_ALLOW_HOST`, comma-separated); `NFOFORGE_HOST` and `NFOFORGE_PORT` set the address and port. Deleting `auth.json` from the data folder while NfoForge is stopped turns the login off.
+
+### The release page
+
+A release started on the Upload page gets a page with a card for each of its parts. A card shows one line of what it holds and whether it is ready, and opens by itself when it needs you.
+
+- **Match** is what TMDB found. **Not this one** searches again, or takes an ID.
+- **Episodes**, for a series, says which episode each file is.
+- **Names** has the new file names and the values they are made of. Each says where it came from (the file name, the profile, or you), and one you set can go back to what was found.
+- **Screenshots** shows the picked ones. Pick others, make new ones or another number of them, use your own from a folder, compare with the source, or use none.
+- **Trackers** has the possible dupes, and an image host and NFO template for each tracker. These are for this release only. A tracker that may already have the release is left out until you tick **Upload anyway**.
+- **Notes** holds the release notes, which can be kept under a name and used again, and whatever the NFO templates ask for.
+- **Review** shows each tracker's title, NFO and screenshots. An NFO can be edited there. If the release changes after that, the page says so and lets you keep yours or take the new one.
+
+Every change is saved at once, and only the parts that depend on it are worked out again, so a release can be left and opened later from **Releases**. Nothing is sent and no file is renamed until you press **Upload**, which lists what it is about to do. The page then shows how each tracker goes, with a failure's question on its tracker. An upload that fails before it reaches a tracker leaves the release as it was, to change and upload again. **Give the files their old names back** undoes the rename.
 
 ## Exit codes
 

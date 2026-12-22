@@ -1,0 +1,179 @@
+<script lang="ts">
+  // Where it goes: each tracker with what it may already have, its image host and its NFO template.
+  import { Button } from '$lib/components/ui/button'
+  import XIcon from '@lucide/svelte/icons/x'
+  import { selectClass } from '$lib/form'
+  import type { Release } from '$lib/release.svelte'
+  import { router } from '$lib/router.svelte'
+  import DupeList from '../DupeList.svelte'
+  import PartCard from './PartCard.svelte'
+  import PartProblem from './PartProblem.svelte'
+
+  let { release }: { release: Release } = $props()
+
+  const at = $derived(release.parts.trackers)
+  const rows = $derived(at.details.trackers ?? [])
+  const named = (code: string) => release.trackers.find((t) => t.code === code)
+
+  // the request names them by code, label or full name, as whoever started it did
+  const asked = $derived(
+    release.trackers.filter((t) =>
+      release.request.trackers.some((given) =>
+        [t.code, t.name, rows.find((row) => row.code === t.code)?.name].some(
+          (known) => known?.toLowerCase() === given.toLowerCase(),
+        ),
+      ),
+    ),
+  )
+  let all = $state(false)
+  const others = $derived(release.trackers.filter((t) => !asked.includes(t) && (all || t.credentials === 'set')))
+  const hidden = $derived(release.trackers.filter((t) => !asked.includes(t) && t.credentials !== 'set').length)
+
+  const warned = $derived(rows.filter((row) => row.problem))
+  const warning = $derived(
+    !warned.length ? '' : warned.length === 1 ? 'Look at 1 tracker' : `Look at ${warned.length} trackers`,
+  )
+
+  const setTrackers = (codes: string[]) => void release.change({ trackers: codes })
+  const codes = $derived(asked.map((t) => t.code))
+  const hosts = $derived(release.options?.image_hosts ?? [])
+  const hostNow = (name: string) => release.reviewed.find((t) => t.name === name)?.image_host
+  const shown = $derived(release.parts.screenshots.details.enabled !== false)
+  const clients = $derived(release.options?.clients ?? [])
+</script>
+
+<PartCard
+  title="Trackers"
+  states={[at.state]}
+  summary={asked.map((t) => t.name).join(', ')}
+  {warning}
+  attention={warned.length > 0}
+>
+  <PartProblem {release} part="trackers" />
+
+  {#if rows.length}
+    <ul class="divide-y rounded-md border">
+      {#each rows as row (row.name)}
+        {const own = $derived(named(row.code)?.nfo_template)}
+        <li class="space-y-2 p-3">
+          <div class="flex items-center gap-2">
+            <span class="min-w-0 flex-1 font-medium">{row.label}</span>
+            {#if !row.problem}
+              <span class="text-xs text-muted-foreground">
+                {at.details.checked ? 'No dupes found' : 'Not checked for dupes'}
+              </span>
+            {/if}
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              title="Take it off this release"
+              aria-label="Take {row.label} off this release"
+              onclick={() => setTrackers(codes.filter((code) => code !== row.code))}
+            >
+              <XIcon />
+            </Button>
+          </div>
+          {#if row.problem}
+            <div class="space-y-2 rounded-md border border-warning/60 p-3">
+              <p class="font-medium text-warning wrap-anywhere">{row.problem}</p>
+              {#if row.dupes.length}<DupeList dupes={row.dupes} />{/if}
+              <label class="flex w-fit items-center gap-2">
+                <input
+                  type="checkbox"
+                  class="size-4 accent-primary"
+                  checked={release.selected(row)}
+                  onchange={(e) => (release.chosen[row.name] = e.currentTarget.checked)}
+                />
+                <span>Upload to {row.label} anyway</span>
+              </label>
+            </div>
+          {/if}
+          <div class="grid gap-3 sm:grid-cols-2">
+            {#if shown && hosts.length}
+              <div>
+                <label for="host-{row.name}" class="mb-1 block text-sm text-muted-foreground">Image host</label>
+                <select
+                  id="host-{row.name}"
+                  class={selectClass}
+                  value={release.request.tracker_hosts[row.name] ?? ''}
+                  onchange={(e) => release.forTracker('tracker_hosts', row.name, e.currentTarget.value)}
+                >
+                  <option value="">
+                    {release.request.tracker_hosts[row.name] || hostNow(row.name) === undefined
+                      ? 'The one used last'
+                      : `${hostNow(row.name) || 'None'} (used last)`}
+                  </option>
+                  {#each hosts as host (host)}
+                    <option value={host}>{host === 'Disabled' ? 'None: send no screenshots' : host}</option>
+                  {/each}
+                </select>
+              </div>
+            {/if}
+            <div>
+              <label for="template-{row.name}" class="mb-1 block text-sm text-muted-foreground">NFO template</label>
+              <select
+                id="template-{row.name}"
+                class={selectClass}
+                value={release.request.tracker_templates[row.name] ?? ''}
+                onchange={(e) => release.forTracker('tracker_templates', row.name, e.currentTarget.value)}
+              >
+                <option value="">{own ? `${own} (the profile's)` : "The profile's"}</option>
+                {#each release.options?.templates ?? [] as template (template)}
+                  {#if template !== own}<option value={template}>{template}</option>{/if}
+                {/each}
+              </select>
+            </div>
+          </div>
+        </li>
+      {/each}
+    </ul>
+  {/if}
+
+  {#if !rows.length && at.state === 'error' && release.options}
+    <!-- one without a template stops the check, so it can be given one here too -->
+    {#each asked.filter((t) => !t.nfo_template) as tracker (tracker.code)}
+      <p class="text-muted-foreground">
+        {tracker.name} has no NFO template.
+        <a class="text-primary hover:underline" href={router.href('settings', 'tracker')}>Give it one in Settings</a>
+      </p>
+    {/each}
+  {/if}
+
+  {#if others.length || hidden}
+    <div class="flex flex-wrap items-center gap-2" role="group" aria-label="Add a tracker">
+      {#each others as tracker (tracker.code)}
+        <Button size="sm" variant="outline" onclick={() => setTrackers([...codes, tracker.code])}>
+          + {tracker.name}{tracker.credentials === 'set' ? '' : ' (not set up)'}
+        </Button>
+      {/each}
+      {#if hidden}
+        <Button size="sm" variant="ghost" aria-expanded={all} onclick={() => (all = !all)}>
+          {all ? 'Hide the ones not set up' : `${hidden} not set up`}
+        </Button>
+      {/if}
+    </div>
+  {/if}
+
+  <div class="flex flex-wrap gap-x-6 gap-y-2">
+    <label class="flex items-center gap-2">
+      <input
+        type="checkbox"
+        class="size-4 accent-primary"
+        checked={!release.request.skip_dupe_check}
+        onchange={(e) => void release.change({ skip_dupe_check: !e.currentTarget.checked })}
+      />
+      <span>Look for dupes</span>
+    </label>
+    {#if clients.length}
+      <label class="flex items-center gap-2">
+        <input
+          type="checkbox"
+          class="size-4 accent-primary"
+          checked={!release.request.no_inject}
+          onchange={(e) => void release.change({ no_inject: !e.currentTarget.checked })}
+        />
+        <span>Add the torrent to {clients.join(', ')}</span>
+      </label>
+    {/if}
+  </div>
+</PartCard>

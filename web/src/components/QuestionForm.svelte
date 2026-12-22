@@ -13,12 +13,15 @@
     onanswer,
     onstop,
     stopLabel = 'Stop here',
+    hints = true,
   }: {
     question: Question
     /** Gives the answer; throws (with the server's reason) when it does not fit. */
     onanswer: (value: unknown) => Promise<void>
     onstop?: () => void
     stopLabel?: string
+    /** Show how the command line answers it, and its id. */
+    hints?: boolean
   } = $props()
 
   let busy = $state(false)
@@ -281,12 +284,14 @@
     {#if onstop}
       <Button type="button" variant="ghost" disabled={busy} onclick={onstop}>{stopLabel}</Button>
     {/if}
-    <span class="ml-auto font-mono text-xs text-muted-foreground" title="The question's id">{question.id}</span>
+    {#if hints}
+      <span class="ml-auto font-mono text-xs text-muted-foreground" title="The question's id">{question.id}</span>
+    {/if}
   </div>
   {#if onstop && Object.keys(review.nfos).length}
     <p class="text-xs text-muted-foreground">Stopping saves the job without the changes made to its NFOs here.</p>
   {/if}
-  {#if question.hint && question.shape !== 'review'}
+  {#if hints && question.hint && question.shape !== 'review'}
     <p class="text-xs text-muted-foreground">Answered in advance with: {question.hint}</p>
   {/if}
 </form>

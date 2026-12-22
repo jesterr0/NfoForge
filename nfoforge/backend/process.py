@@ -4,6 +4,7 @@ from html import escape
 from pathlib import Path
 import shutil
 import traceback
+from types import MappingProxyType
 from typing import Any, TypeVar
 
 from tenacity import Retrying, retry_if_exception, stop_after_attempt
@@ -231,6 +232,9 @@ def upload_disc_release(context: ProcessingContext) -> DiscRelease | None:
 
 
 class ProcessBackEnd:
+    nfo_templates: Mapping[TrackerSelection, str] = MappingProxyType({})
+    """One run's own NFO templates, over the profile's."""
+
     def __init__(
         self,
         config: ConfigManager,
@@ -257,6 +261,14 @@ class ProcessBackEnd:
         self.watch_folder_counter = 0
         self.clients_can_logout = (self.qbit_client, self.deluge_client)
 
+    def _nfo_template(self, tracker: str | TrackerSelection) -> str | None:
+        """The name of the NFO template `tracker` is given."""
+        selection = TrackerSelection(tracker)
+        return (
+            self.nfo_templates.get(selection)
+            or self.config.settings.trackers.by_selection()[selection].nfo_template
+        )
+
     def unresolved_prompt_tokens(
         self, trackers: Iterable[str | TrackerSelection], answered: Mapping[str, str]
     ) -> list[str]:
@@ -264,17 +276,13 @@ class ProcessBackEnd:
         `answered` does not cover, in template order, without repeats."""
         all_prompt_tokens: list[str] = []
         for tracker_name in trackers:
-            tracker_info = self.config.settings.trackers.by_selection()[
-                TrackerSelection(tracker_name)
-            ]
+            template_name = self._nfo_template(tracker_name)
             # An unassigned template is a legitimate state -- the tracker
             # simply uploads without an NFO. Reading one by an empty name is
             # not: `read_template` treats that as a programmer error and raises.
-            if not tracker_info.nfo_template:
+            if not template_name:
                 continue
-            nfo_template = self.template_selector_be.read_template(
-                name=tracker_info.nfo_template
-            )
+            nfo_template = self.template_selector_be.read_template(name=template_name)
             if nfo_template:
                 all_prompt_tokens.extend(get_prompt_tokens(nfo_template))
         return [
@@ -1168,9 +1176,10 @@ class ProcessBackEnd:
                 rendered[cur_tracker] = {**reused, "title": tracker_title}
                 continue
 
+            template_name = self._nfo_template(cur_tracker)
             nfo_template = (
-                self.template_selector_be.read_template(name=tracker_info.nfo_template)
-                if tracker_info.nfo_template
+                self.template_selector_be.read_template(name=template_name)
+                if template_name
                 else None
             )
             user_tokens = dict(prompt_answers) | {
@@ -2339,10 +2348,7 @@ class ProcessBackEnd:
         """
         context.shared_data.template_fingerprints.clear()
         for tracker_name in process_dict:
-            tracker_info = self.config.settings.trackers.by_selection()[
-                TrackerSelection(tracker_name)
-            ]
-            name = tracker_info.nfo_template
+            name = self._nfo_template(tracker_name)
             if not name:
                 continue
             template = self.template_selector_be.read_template(name=name)

@@ -48,6 +48,8 @@ from nfoforge.backend.utils.streaming_services import (
 from nfoforge.config.config import ConfigManager
 from nfoforge.context.processing_context import ProcessingContext
 from nfoforge.core.rename.choices import (
+    PROPER_REASONS,
+    REPACK_REASONS,
     RenameChoices,
     file_user_tokens,
     quality_problem,
@@ -84,21 +86,8 @@ if TYPE_CHECKING:
 class RenameEncodeSeries(BaseWizardPage):
     """Series rename wizard page with episode selection capabilities."""
 
-    REPACK_REASONS = (
-        "",
-        "Repacked to correct filename",
-        "Repacked due to subtitle issue",
-        "Repacked to fix aspect ratio issue",
-        "Repacked due to audio issues",
-        "Repacked due to problem with file",
-    )
-
-    PROPER_REASONS = (
-        "",
-        "Proper for superior audio quality",
-        "Proper for superior video quality",
-        "Proper for superior video and audio quality",
-    )
+    REPACK_REASONS = ("", *REPACK_REASONS)
+    PROPER_REASONS = ("", *PROPER_REASONS)
 
     REASON_STR = "Select or enter reason"
 

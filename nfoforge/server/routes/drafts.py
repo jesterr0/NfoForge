@@ -21,6 +21,7 @@ from pydantic import BaseModel, ConfigDict
 
 from nfoforge.backend.jobs import JobAssetError, JobStoreError
 from nfoforge.core.listings import JobAmbiguous, JobNotFound
+from nfoforge.core.templates import template_names
 from nfoforge.core.workflow.answers import AnswerError
 from nfoforge.core.workflow.decisions import Decision
 from nfoforge.core.workflow.draft import DraftError, Part, ReleaseDraft
@@ -116,6 +117,7 @@ class DraftChanges(BaseModel):
     skip_dupe_check: bool | None = None
     release_notes: str | None = None
     prompt_tokens: dict[str, str] | None = None
+    tracker_templates: dict[str, str] | None = None
     screenshot_count: int | None = None
     screenshot_dir: str | None = None
     no_screenshots: bool | None = None
@@ -140,6 +142,9 @@ def change(
         if key in changes:
             path = _path(changes[key])
             changes[key] = str(path) if path else None
+    missing = set((body.tracker_templates or {}).values()) - set(template_names())
+    if missing:
+        raise HTTPException(422, f"No template named {min(missing)!r}")
     with _refusals():
         found.change(changes, body.answers)
     _drafts(request).wake()
@@ -161,6 +166,16 @@ def redo(request: Request, name: str, draft: str, part: Part) -> dict[str, Any]:
     found = _draft(request, name, draft)
     with _refusals():
         found.redo(part)
+    _drafts(request).wake()
+    return _show(request, found)
+
+
+@router.post("/{draft}/undo-rename")
+def undo_rename(request: Request, name: str, draft: str) -> dict[str, Any]:
+    """Give the files back the names a failed upload changed."""
+    found = _draft(request, name, draft)
+    with _refusals():
+        found.undo_rename()
     _drafts(request).wake()
     return _show(request, found)
 

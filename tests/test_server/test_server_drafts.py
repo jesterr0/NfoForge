@@ -221,3 +221,48 @@ def test_delete_and_what_is_not_a_draft(
     assert not path.exists()
     assert movie.exists()
     assert client.get(f"{DRAFTS}/{draft}").status_code == 404
+
+
+def test_what_a_release_can_be_set_to(client: TestClient) -> None:
+    options = client.get("/api/profiles/config/release-options").json()
+    assert "IMAX" in options["choices"]["frame_size"]
+    bluray = next(q for q in options["choices"]["quality"] if q["value"] == "BLURAY")
+    assert (bluray["label"], bluray["disc"], bluray["web"]) == ("BluRay", True, False)
+    assert options["image_hosts"][-1] == "Disabled"
+    assert isinstance(options["templates"], list)
+    assert options["clients"] == []
+
+
+def test_release_notes_are_kept_in_the_profile(
+    client: TestClient, process: NamedProcess, movie: Path, profile: Path
+) -> None:
+    draft = _create(client, movie, tmdb_id="2")
+    _settled(client, draft)
+    checks = process.checks
+    url = "/api/profiles/config/release-notes"
+    text = 'Line one\nLine "two"'
+    kept = client.put(f"{url}/Thanks%20to%20A/B", json={"text": text})
+    assert kept.json()["notes"]["Thanks to A/B"] == text
+    options = client.get("/api/profiles/config/release-options").json()
+    assert options["notes"]["Thanks to A/B"] == text
+    assert client.put(f"{url}/%20", json={"text": "x"}).status_code == 422
+    assert _settled(client, draft)["ready"]
+    assert process.checks == checks  # the draft is as it was
+    left = client.delete(f"{url}/Thanks%20to%20A/B").json()["notes"]
+    assert "Thanks to A/B" not in left
+
+
+def test_a_template_must_exist_and_the_upload_is_named(
+    client: TestClient, process: NamedProcess, movie: Path
+) -> None:
+    draft = _create(client, movie, tmdb_id="2")
+    _settled(client, draft)
+    url = f"{DRAFTS}/{draft}"
+    refused = client.patch(url, json={"tracker_templates": {"AITHER": "nope"}})
+    assert refused.status_code == 422
+    assert client.post(f"{url}/undo-rename").status_code == 409
+    assert client.get(url).json()["run"] is None
+    run = client.post(f"{url}/upload", json={}).json()["id"]
+    _ended(client, run)
+    body = client.get(url).json()
+    assert (body["state"], body["run"]) == ("closed", run)

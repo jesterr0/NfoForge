@@ -25,6 +25,7 @@ from nfoforge.core.trackers.validate import (
     missing_nfo_templates,
     resolve_tracker_names,
     tracker_profile_problems,
+    with_templates,
 )
 from nfoforge.core.workflow.decisions import DecisionKind
 from nfoforge.core.workflow.request import ReleaseRequest
@@ -179,7 +180,7 @@ def _tracker_problems(
             "preset that names them)"
         )
         return []
-    tracker_map = settings.trackers.by_selection()
+    tracker_map = with_templates(settings.trackers.by_selection(), request.templates())
     trackers, unknown = resolve_tracker_names(
         request.trackers, tracker_map, settings.trackers.order
     )

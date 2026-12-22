@@ -1,16 +1,18 @@
 <script lang="ts">
   // Every release worked on so far (`jobs list`, `jobs show`, `jobs answer`, `jobs resume`): the run going on, then the
-  // saved jobs, newest first. The question one is waiting on, answered here, carries it on as a run on the Upload page.
+  // saved jobs, newest first. A draft opens on its own page (ReleasePage). The question another is waiting on, answered
+  // here, carries it on as a run on the Upload page.
   import ArrowLeftIcon from '@lucide/svelte/icons/arrow-left'
   import * as Card from '$lib/components/ui/card'
   import { Button } from '$lib/components/ui/button'
   import { Input } from '$lib/components/ui/input'
-  import { api, type JobDetail, type JobListing } from '$lib/api'
+  import { api, ApiError, type DraftView, type JobDetail, type JobListing } from '$lib/api'
   import { router } from '$lib/router.svelte'
   import { runs } from '$lib/runs.svelte'
   import Loader from '../components/Loader.svelte'
   import QuestionForm from '../components/QuestionForm.svelte'
   import StateBadge from '../components/StateBadge.svelte'
+  import ReleasePage from './ReleasePage.svelte'
 
   let { name }: { name: string } = $props()
 
@@ -37,6 +39,19 @@
     return isNaN(date.getTime()) ? iso : date.toLocaleString()
   }
 
+  type Opened = { draft: DraftView; job?: undefined } | { job: JobDetail; draft?: undefined }
+
+  /** A draft, or one still being uploaded, to work on; anything else as it was saved. */
+  async function open(id: string): Promise<Opened> {
+    try {
+      const draft = await api.draft(name, id)
+      if (draft.state !== 'closed') return { draft }
+    } catch (err) {
+      if (!(err instanceof ApiError && [404, 409].includes(err.status))) throw err
+    }
+    return { job: await api.job(name, id) }
+  }
+
   let resumeError = $state('')
 
   // a job the command line started can carry on; an archive or a desktop job is opened in NfoForge instead
@@ -58,6 +73,63 @@
   }
 </script>
 
+{#snippet saved(job: JobDetail)}
+  <Card.Root>
+    <Card.Header>
+      <Card.Title>{title(job)}</Card.Title>
+      <Card.Description class="font-mono">{job.id}</Card.Description>
+    </Card.Header>
+    <Card.Content class="space-y-4">
+      <dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5">
+        <dt class="text-muted-foreground">State</dt>
+        <dd><StateBadge state={job.state} /></dd>
+        {#if job.stage}<dt class="text-muted-foreground">Stage</dt>
+          <dd>{job.stage}</dd>{/if}
+        <dt class="text-muted-foreground">Saved</dt>
+        <dd>{when(job.created_at)}</dd>
+        {#if job.summary.input_path || job.summary.input_name}
+          <dt class="text-muted-foreground">Media</dt>
+          <dd class="font-mono break-all">
+            {job.summary.input_path || job.summary.input_name}
+            {#if !job.media_available}<span class="text-destructive"> (missing)</span>{/if}
+          </dd>
+        {/if}
+        {#if job.summary.trackers.length}
+          <dt class="text-muted-foreground">Trackers</dt>
+          <dd>{job.summary.trackers.join(', ')}</dd>
+        {/if}
+        {#if job.uploaded_trackers.length}
+          <dt class="text-muted-foreground">Uploaded to</dt>
+          <dd class="text-success">{job.uploaded_trackers.join(', ')}</dd>
+        {/if}
+        {#if job.uncertain_trackers.length}
+          <dt class="text-muted-foreground">May have uploaded</dt>
+          <dd class="text-warning">{job.uncertain_trackers.join(', ')}</dd>
+        {/if}
+        {#if job.error}<dt class="text-muted-foreground">Error</dt>
+          <dd class="text-destructive">{job.error}</dd>{/if}
+      </dl>
+      {#if job.pending}
+        <div class="rounded-lg border-2 border-primary/50 p-4">
+          <p class="mb-3 text-sm text-muted-foreground">
+            {job.pending.waiting ? 'Waiting on this question.' : 'It stopped at this question.'} Answering it carries the
+            job on from there.
+          </p>
+          {#key job.pending.id}
+            <QuestionForm question={job.pending} onanswer={(value) => resume(job, { [job.pending!.id]: value })} />
+          {/key}
+        </div>
+      {:else if resumable(job)}
+        <div class="flex items-center gap-3">
+          <Button variant="outline" onclick={() => resumeOnly(job)}>Resume</Button>
+          <span class="text-sm text-muted-foreground">Carry it on from the {job.stage ?? 'first'} stage.</span>
+        </div>
+      {/if}
+      {#if resumeError}<p class="text-destructive" role="alert">{resumeError}</p>{/if}
+    </Card.Content>
+  </Card.Root>
+{/snippet}
+
 {#if router.jobId}
   <a
     href={router.href('releases')}
@@ -65,62 +137,12 @@
   >
     <ArrowLeftIcon class="size-4" /> All releases
   </a>
-  <Loader load={() => api.job(name, router.jobId!)}>
-    {#snippet children(job)}
-      <Card.Root>
-        <Card.Header>
-          <Card.Title>{title(job)}</Card.Title>
-          <Card.Description class="font-mono">{job.id}</Card.Description>
-        </Card.Header>
-        <Card.Content class="space-y-4">
-          <dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5">
-            <dt class="text-muted-foreground">State</dt>
-            <dd><StateBadge state={job.state} /></dd>
-            {#if job.stage}<dt class="text-muted-foreground">Stage</dt>
-              <dd>{job.stage}</dd>{/if}
-            <dt class="text-muted-foreground">Saved</dt>
-            <dd>{when(job.created_at)}</dd>
-            {#if job.summary.input_path || job.summary.input_name}
-              <dt class="text-muted-foreground">Media</dt>
-              <dd class="font-mono break-all">
-                {job.summary.input_path || job.summary.input_name}
-                {#if !job.media_available}<span class="text-destructive"> (missing)</span>{/if}
-              </dd>
-            {/if}
-            {#if job.summary.trackers.length}
-              <dt class="text-muted-foreground">Trackers</dt>
-              <dd>{job.summary.trackers.join(', ')}</dd>
-            {/if}
-            {#if job.uploaded_trackers.length}
-              <dt class="text-muted-foreground">Uploaded to</dt>
-              <dd class="text-success">{job.uploaded_trackers.join(', ')}</dd>
-            {/if}
-            {#if job.uncertain_trackers.length}
-              <dt class="text-muted-foreground">May have uploaded</dt>
-              <dd class="text-warning">{job.uncertain_trackers.join(', ')}</dd>
-            {/if}
-            {#if job.error}<dt class="text-muted-foreground">Error</dt>
-              <dd class="text-destructive">{job.error}</dd>{/if}
-          </dl>
-          {#if job.pending}
-            <div class="rounded-lg border-2 border-primary/50 p-4">
-              <p class="mb-3 text-sm text-muted-foreground">
-                {job.pending.waiting ? 'Waiting on this question.' : 'It stopped at this question.'} Answering it carries
-                the job on from there.
-              </p>
-              {#key job.pending.id}
-                <QuestionForm question={job.pending} onanswer={(value) => resume(job, { [job.pending!.id]: value })} />
-              {/key}
-            </div>
-          {:else if resumable(job)}
-            <div class="flex items-center gap-3">
-              <Button variant="outline" onclick={() => resumeOnly(job)}>Resume</Button>
-              <span class="text-sm text-muted-foreground">Carry it on from the {job.stage ?? 'first'} stage.</span>
-            </div>
-          {/if}
-          {#if resumeError}<p class="text-destructive" role="alert">{resumeError}</p>{/if}
-        </Card.Content>
-      </Card.Root>
+  {const id = $derived(router.jobId)}
+  <Loader load={() => open(id)}>
+    {#snippet children(opened)}
+      {#if opened.draft}
+        {#key opened.draft.id}<ReleasePage {name} draft={opened.draft} />{/key}
+      {:else}{@render saved(opened.job)}{/if}
     {/snippet}
   </Loader>
 {:else}

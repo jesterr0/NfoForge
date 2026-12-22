@@ -30,9 +30,13 @@ from nfoforge.core.listings import (
     search_release,
     tracker_rows,
 )
+from nfoforge.core.rename.choices import offered_choices
+from nfoforge.core.templates import template_names
+from nfoforge.core.trackers.image_hosts import available_image_hosts
 from nfoforge.core.workflow.decisions import Decision
 from nfoforge.core.workflow.steps import WorkflowError, input_plugin
 from nfoforge.enums.automation import JobState
+from nfoforge.enums.image_host import ImageHost
 from nfoforge.exceptions import MediaSearchError, MediaSearchUnavailableError
 from nfoforge.server.profiles import ProfileNotFound, Profiles, ProfileUnavailable
 from nfoforge.server.questions import question_payload
@@ -113,6 +117,25 @@ def trackers(request: Request, name: str) -> list[dict[str, Any]]:
         }
         for row in tracker_rows(_config(request, name))
     ]
+
+
+@router.get("/profiles/{name}/release-options")
+def release_options(request: Request, name: str) -> dict[str, Any]:
+    """What the parts of a release can be set to in this profile."""
+    config = _config(request, name)
+    settings = config.settings
+    editions = config.plugin_manager.custom_edition_info(
+        enabled=settings.general.enable_plugins
+    )
+    hosts = sorted(map(str, available_image_hosts(settings, config.plugin_manager)))
+    clients = settings.torrent_clients.by_selection().items()
+    return {
+        "choices": offered_choices(editions),
+        "image_hosts": [*hosts, str(ImageHost.DISABLED)],
+        "templates": template_names(),
+        "clients": [str(client) for client, given in clients if given.enabled],
+        "notes": dict(settings.release_notes.notes),
+    }
 
 
 @router.get("/profiles/{name}/presets")

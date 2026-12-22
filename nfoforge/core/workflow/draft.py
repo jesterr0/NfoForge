@@ -58,6 +58,7 @@ from nfoforge.backend.jobs.store import (
     JOB_IMAGES_DIR_NAME,
     JOB_MEDIAINFO_DIR_NAME,
 )
+from nfoforge.backend.rename_files import RenameExecutor, RenamePlan
 from nfoforge.backend.utils.media_info_utils import clear_restored_mediainfo
 from nfoforge.config.config import ConfigManager
 from nfoforge.context.factory import create_processing_context
@@ -86,9 +87,11 @@ from nfoforge.core.workflow.review import dupes_shown, overview_decision, rename
 from nfoforge.core.workflow.stages import Stage
 from nfoforge.core.workflow.steps import (
     Run,
+    ScreenshotChoice,
     WorkflowError,
     apply_overrides,
     ask_if_all_dupes,
+    check_templates,
     check_trackers,
     choose_image_hosts,
     find_dupes,
@@ -168,6 +171,7 @@ _FIELD_PARTS: Mapping[str, Part | None] = {
     "skip_dupe_check": Part.TRACKERS,
     "release_notes": Part.NOTES,
     "prompt_tokens": Part.NOTES,
+    "tracker_templates": Part.NOTES,
     "screenshot_count": Part.SCREENSHOTS,
     "screenshot_dir": Part.SCREENSHOTS,
     "no_screenshots": Part.SCREENSHOTS,
@@ -252,6 +256,50 @@ def _digest(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
+def _plan_to_dict(plan: RenamePlan | None) -> dict[str, Any] | None:
+    if plan is None:
+        return None
+    return {
+        "files": [[str(old), str(new)] for old, new in plan.file_targets.items()],
+        "folders": [
+            [str(old), str(new)] for old, new in plan.directory_targets.items()
+        ],
+        "input": str(plan.input_path) if plan.input_path else None,
+    }
+
+
+def _plan_from_dict(document: Mapping[str, Any] | None) -> RenamePlan | None:
+    if not document:
+        return None
+    return RenamePlan(
+        {Path(old): Path(new) for old, new in document["files"]},
+        {Path(old): Path(new) for old, new in document["folders"]},
+        Path(document["input"]) if document["input"] else None,
+    )
+
+
+def _carried_out(plan: RenamePlan) -> bool:
+    """Whether everything `plan` renames has its new name."""
+    moves = {**plan.directory_targets, **plan.file_targets}
+    return bool(moves) and all(
+        new.exists() and not old.exists() for old, new in moves.items()
+    )
+
+
+def _made_at(choice: ScreenshotChoice | None) -> int:
+    """When the screenshots were made, so a page asks again for a new image
+    with an old one's name."""
+    if choice is None:
+        return 0
+    # the picked ones have been moved out from among the candidates
+    images = [
+        image
+        for folder in (COMPARISON_DIR_NAME, SELECTED_DIR_NAME)
+        for image in (choice.output_directory / folder).glob("*.png")
+    ]
+    return max((image.stat().st_mtime_ns // 1_000_000 for image in images), default=0)
+
+
 def _tracker(name: str) -> TrackerSelection:
     try:
         return TrackerSelection[name]
@@ -291,7 +339,7 @@ def _changed(request: ReleaseRequest, changes: Mapping[str, Any]) -> ReleaseRequ
     if changed.screenshot_count is not None and changed.screenshot_count < 1:
         raise ValueError("The screenshot count must be at least 1")
     with_choices(RenameChoices(), changed.rename_choices)
-    for name in changed.tracker_hosts:
+    for name in (*changed.tracker_hosts, *changed.tracker_templates):
         _tracker(name)
     return changed
 
@@ -318,6 +366,10 @@ class ReleaseDraft:
         self._secrets: dict[str, Any] = {}
         """Answers with a password in them: used, never written down."""
         self._fresh_screenshots = False
+        self.run_id = ""
+        """The run that uploads it, or did last."""
+        self._plan: RenamePlan | None = None
+        """The rename the review was made with."""
         self._shown: dict[str, Any] | None = None
         with self.lock:
             self._read(job)
@@ -364,6 +416,8 @@ class ReleaseDraft:
         }
         self._baseline: dict[str, Any] = dict(saved.get("baseline") or {})
         self._edited_from: dict[str, str] = dict(saved.get("edited_from") or {})
+        self._renamed: RenamePlan | None = _plan_from_dict(saved.get("renamed"))
+        """What a failed upload renamed, until it is undone."""
         folder = saved.get("screenshots")
         self._screenshots: Path | None = Path(folder) if folder else None
         if not job.context:
@@ -387,6 +441,7 @@ class ReleaseDraft:
             },
             "baseline": self._baseline,
             "edited_from": self._edited_from,
+            "renamed": _plan_to_dict(self._renamed),
             "screenshots": str(self._screenshots) if self._screenshots else None,
         }
         try:
@@ -474,10 +529,29 @@ class ReleaseDraft:
             ]
             self.request = request
             for name in changed:
-                if (part := _FIELD_PARTS[name]) is not None:
+                part = _FIELD_PARTS[name]
+                if (
+                    name == "tracker_templates"
+                    and self._parts[Part.TRACKERS].state is PartState.ERROR
+                ):
+                    # it may be what the problem is: a tracker without one
+                    part = Part.TRACKERS
+                if part is not None:
                     self._invalidate(part, drop_answers=name not in _KEEPS_ANSWERS)
             for key, (part, decision, value) in checked.items():
                 self._invalidate(part, drop_answers=False)
+                if decision.kind is DecisionKind.PROMPT_TOKENS:
+                    # what was typed for a template still holds when something
+                    # earlier changes, and does not answer for a new token
+                    given = {
+                        **dict.fromkeys(decision.context.get("tokens") or (), ""),
+                        **{token: str(text) for token, text in value.items()},
+                    }
+                    self.request = _changed(
+                        self.request,
+                        {"prompt_tokens": {**self.request.prompt_tokens, **given}},
+                    )
+                    continue
                 kept = self._secrets if secret_fields(decision) else self.answers
                 kept[key] = value
                 self._asked[key] = (part, decision)
@@ -525,9 +599,14 @@ class ReleaseDraft:
     def rebase(self, workflow: Workflow) -> None:
         """Go on with a changed profile. The files need no second reading."""
         with self.lock:
-            if self._workflow.config is workflow.config or self.uploading:
+            before, after = self._workflow.config, workflow.config
+            if before is after or self.uploading:
                 return
             self._workflow = workflow
+            if after.settings == replace(
+                before.settings, release_notes=after.settings.release_notes
+            ):
+                return  # only the notes kept for reuse, which no draft reads
             for part in (Part.MATCH, Part.SCREENSHOTS):
                 self._invalidate(part, drop_answers=False)
             self._write()
@@ -660,6 +739,7 @@ class ReleaseDraft:
         self, part: Part, context: ProcessingContext, request: ReleaseRequest
     ) -> Run:
         workflow = self._workflow
+        workflow.process_backend.nfo_templates = request.templates()
         return Run(
             config=workflow.config,
             request=request,
@@ -739,6 +819,12 @@ class ReleaseDraft:
             self._touch()
             return {str(DecisionKind.OVERVIEW): overview}, seen
 
+    def uploading_in(self, run_id: str) -> None:
+        """Say which run the upload is, for a page that did not start it."""
+        with self.lock:
+            self.run_id = run_id
+            self._touch()
+
     def cancel_upload(self) -> None:
         """Take back `prepare_upload` when the upload never started."""
         with self.lock:
@@ -787,6 +873,30 @@ class ReleaseDraft:
         moved = Path(str(media_input.get("input_path") or ""))
         if not self.request.path.exists() and moved.name and moved.exists():
             self.request = replace(self.request, path=moved)
+        if self._plan is not None and _carried_out(self._plan):
+            self._renamed = self._plan
+
+    def undo_rename(self) -> None:
+        """Give the files the names they had before the upload that failed."""
+        with self.lock:
+            self._editable()
+            plan = self._renamed
+            if plan is None:
+                raise DraftError("There is no rename to undo")
+            back = RenamePlan.build(
+                {new: old for old, new in plan.file_targets.items()},
+                self.request.path,
+                {new: old for old, new in plan.directory_targets.items()},
+            )
+            result = RenameExecutor.execute(back)
+            if not result.success:
+                raise DraftError(result.message or "The files could not be renamed")
+            self._renamed = None
+            self.request = replace(
+                self.request, path=plan.input_path or self.request.path
+            )
+            self._invalidate(Part.INPUT, drop_answers=False)
+            self._write()
 
     # -- showing it --------------------------------------------------------
     @property
@@ -849,6 +959,8 @@ class ReleaseDraft:
                 "progress": self.progress,
                 "events": [event for event in self.events if event["seq"] > after],
                 "error": self.save_error or self._job.error,
+                "run": self.run_id or None,
+                "renamed": renames_shown(self._renamed),
             }
 
     def nfo(self, tracker: str) -> dict[str, Any]:
@@ -998,6 +1110,8 @@ def _names(draft: ReleaseDraft, run: Run) -> dict[str, Any]:
         "choices": choices_to_dict(planned.choices),
         "detected": choices_to_dict(planned.detected),
         "given": sorted(run.request.rename_choices),
+        # the profile's group tag goes before the file name's
+        "from_profile": ["release_group"] if run.settings.general.release_group else [],
     }
 
 
@@ -1032,6 +1146,7 @@ def _notes(draft: ReleaseDraft, run: Run) -> dict[str, Any]:
     shared = run.context.shared_data
     shared.release_notes = draft._baseline.get("release_notes")
     shared.prompt_token_answers.clear()
+    check_templates(run, _selected(run))
     settle_notes(run, _selected(run))
     return {
         "release_notes": shared.release_notes or "",
@@ -1071,6 +1186,7 @@ def _screenshots(draft: ReleaseDraft, run: Run) -> dict[str, Any]:
         "minimum": shots.min_required_selected,
         "maximum": shots.max_required_selected,
         "images": [image.name for image in shared.loaded_images],
+        "made": _made_at(choice),
     }
 
 
@@ -1090,6 +1206,7 @@ def _review(draft: ReleaseDraft, run: Run) -> dict[str, Any]:
     )
     with draft.lock:
         draft._review = decision
+        draft._plan = run.context.media_input.rename_plan
         draft._made = {
             item["name"]: item["nfo"] for item in decision.context["trackers"]
         }

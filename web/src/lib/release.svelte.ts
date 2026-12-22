@@ -1,0 +1,201 @@
+// One release being worked out (a draft on the server): its parts as they stand, and the changes made to it. A change
+// goes to the server at once; the parts it made stale come back over the stream as each is worked out again.
+import {
+  api,
+  followDraft,
+  type DraftChanges,
+  type DraftParts,
+  type DraftRequest,
+  type DraftReviewed,
+  type DraftView,
+  type PartName,
+  type ReleaseOptions,
+  type RenameChoices,
+  type RunEvent,
+  type Tracker,
+} from './api'
+
+const PARTS: PartName[] = ['input', 'match', 'episodes', 'names', 'trackers', 'notes', 'screenshots', 'review']
+
+const words = (err: unknown) => (err instanceof Error ? err.message : String(err))
+
+export class Release {
+  view = $state.raw() as DraftView
+  parts = $state.raw() as DraftParts
+  events = $state.raw<RunEvent[]>([])
+  options = $state.raw<ReleaseOptions | null>(null)
+  /** The profile's trackers. */
+  trackers = $state.raw<Tracker[]>([])
+  /** The stream broke and is being opened again. */
+  lost = $state(false)
+  /** What the server said about the last change it did not take. */
+  error = $state('')
+  /** Changes on their way to the server. */
+  saving = $state(0)
+  /** Text typed and not sent yet, by field. */
+  typing = $state<Record<string, boolean>>({})
+  /** Trackers ticked or unticked by hand, by name; the others follow the duplicate check. */
+  chosen = $state<Record<string, boolean>>({})
+
+  #queue: Promise<unknown> = Promise.resolve()
+  #stop: () => void
+
+  constructor(
+    readonly profile: string,
+    view: DraftView,
+  ) {
+    this.view = view
+    this.parts = view.parts as DraftParts
+    this.events = view.events
+    this.#stop = followDraft(
+      profile,
+      view.id,
+      view.seq,
+      (next) => {
+        this.lost = false
+        this.#take(next)
+      },
+      () => (this.lost = true),
+    )
+    void this.loadOptions()
+  }
+
+  close(): void {
+    this.#stop()
+  }
+
+  get id(): string {
+    return this.view.id
+  }
+
+  get request(): DraftRequest {
+    return this.view.request
+  }
+
+  get unsent(): boolean {
+    return this.saving > 0 || Object.values(this.typing).some(Boolean)
+  }
+
+  reviewed = $derived<DraftReviewed[]>(this.parts?.review.details.trackers ?? [])
+  /** The trackers it goes to when Upload is pressed. */
+  going = $derived(this.reviewed.filter((tracker) => this.selected(tracker)))
+  ready = $derived(Boolean(this.view?.ready) && !this.saving && this.going.length > 0)
+  series = $derived(Boolean(this.parts?.episodes.details.series))
+
+  selected(tracker: { name: string; problem: string }): boolean {
+    return this.chosen[tracker.name] ?? !tracker.problem
+  }
+
+  async loadOptions(): Promise<void> {
+    try {
+      ;[this.options, this.trackers] = await Promise.all([api.releaseOptions(this.profile), api.trackers(this.profile)])
+    } catch (err) {
+      this.error = words(err)
+    }
+  }
+
+  #take(next: DraftView): void {
+    if (next.seq < this.view.seq) return // an answer the stream has overtaken
+    this.parts = { ...this.parts, ...next.parts }
+    const seen = this.events.at(-1)?.seq ?? 0
+    const fresh = next.events.filter((event) => event.seq > seen)
+    if (fresh.length) this.events = [...this.events, ...fresh]
+    this.view = next
+  }
+
+  /** One request at a time, so a change is made on top of the one before it. Resolves to whether it was taken. */
+  #send(call: () => Promise<DraftView>, rethrow = false): Promise<boolean> {
+    this.saving++
+    const done = this.#queue.then(async () => {
+      try {
+        this.#take(await call())
+        this.error = ''
+        return true
+      } catch (err) {
+        if (rethrow) throw err
+        this.error = words(err)
+        return false
+      } finally {
+        this.saving--
+      }
+    })
+    this.#queue = done.catch(() => {})
+    return done
+  }
+
+  change(changes: DraftChanges | ((request: DraftRequest) => DraftChanges)): Promise<boolean> {
+    return this.#send(() =>
+      api.changeDraft(this.profile, this.id, typeof changes === 'function' ? changes(this.request) : changes),
+    )
+  }
+
+  /** Answers a part's question; throws what is wrong with an answer that does not fit. */
+  async answer(id: string, value: unknown): Promise<void> {
+    await this.#send(() => api.changeDraft(this.profile, this.id, { answers: { [id]: value } }), true)
+  }
+
+  redo(part: PartName): Promise<boolean> {
+    return this.#send(() => api.redoDraft(this.profile, this.id, part))
+  }
+
+  undoRename(): Promise<boolean> {
+    return this.#send(() => api.undoRename(this.profile, this.id))
+  }
+
+  async editNfo(tracker: string, nfo: string | null) {
+    this.saving++
+    try {
+      const done = await api.editDraftNfo(this.profile, this.id, tracker, nfo)
+      this.error = ''
+      return done
+    } catch (err) {
+      this.error = words(err)
+      return null
+    } finally {
+      this.saving--
+    }
+  }
+
+  async upload(): Promise<void> {
+    const trackers = this.going.map((tracker) => tracker.name)
+    this.saving++
+    try {
+      await api.uploadDraft(this.profile, this.id, trackers)
+      this.error = ''
+    } catch (err) {
+      this.error = words(err)
+    } finally {
+      this.saving--
+    }
+  }
+
+  // -- the choices behind the new name --------------------------------------
+  /** A choice as it stands: set here, or as it was found. */
+  choice<K extends keyof RenameChoices>(key: K): RenameChoices[K] | undefined {
+    const given = this.request.rename_choices[key]
+    return given !== undefined ? (given as RenameChoices[K]) : this.parts.names.details.choices?.[key]
+  }
+
+  choose(changes: Partial<RenameChoices>): void {
+    void this.change((request) => ({ rename_choices: { ...request.rename_choices, ...changes } }))
+  }
+
+  /** Back to what was found. */
+  unchoose(key: keyof RenameChoices): void {
+    void this.change((request) => {
+      const { [key]: _, ...rest } = request.rename_choices
+      return { rename_choices: Object.keys(rest).length ? rest : null }
+    })
+  }
+
+  /** One tracker's own host or template; empty goes back to the profile's. */
+  forTracker(field: 'tracker_hosts' | 'tracker_templates', tracker: string, value: string): void {
+    void this.change((request) => {
+      const { [tracker]: _, ...rest } = request[field]
+      return { [field]: value ? { ...rest, [tracker]: value } : rest }
+    })
+  }
+
+  /** The parts that need the person, in the page's order. */
+  needsYou = $derived(PARTS.filter((part) => this.parts && ['needs_input', 'error'].includes(this.parts[part].state)))
+}

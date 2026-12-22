@@ -124,6 +124,7 @@ from nfoforge.core.trackers.validate import (
     resolve_tracker_names,
     series_unsupported_trackers,
     tracker_profile_problems,
+    with_templates,
 )
 from nfoforge.core.workflow.answers import AnswerError, check_answer
 from nfoforge.core.workflow.decisions import (
@@ -134,7 +135,13 @@ from nfoforge.core.workflow.decisions import (
     Refused,
     require,
 )
-from nfoforge.core.workflow.events import EventSink, LogLevel, LogLine, ProgressEvent
+from nfoforge.core.workflow.events import (
+    EventSink,
+    LogLevel,
+    LogLine,
+    ProgressEvent,
+    TrackerStatus,
+)
 from nfoforge.core.workflow.request import ReleaseRequest
 from nfoforge.core.workflow.retry import LiveQuestions
 from nfoforge.core.workflow.review import overview_decision
@@ -676,7 +683,8 @@ def identify(run: Run) -> None:
     ids = ReleaseIds(
         # what the search page's ID entries show for the chosen row
         imdb_id=run.request.imdb_id or str(item.get("imdb_id") or ""),
-        tmdb_id=run.request.tmdb_id or str(item.get("tmdb_id") or ""),
+        # the request may name it by its TMDB page, which says movie or series
+        tmdb_id=str(item.get("tmdb_id") or run.request.tmdb_id or ""),
         tvdb_id=run.request.tvdb_id or "",
     )
     context = run.context
@@ -1343,7 +1351,6 @@ def check_trackers(run: Run) -> list[TrackerSelection]:
     """The run's trackers, held to what each of them takes and needs."""
     context = run.context
     trackers = resolve_trackers(run)
-    by_selection = run.settings.trackers.by_selection()
 
     unsupported = series_unsupported_trackers(trackers, context.media_search.media_type)
     if unsupported:
@@ -1360,6 +1367,22 @@ def check_trackers(run: Run) -> list[TrackerSelection]:
                 disc_refusal(tracker, disc_type, image=image) for tracker in no_discs
             )
         )
+    check_templates(run, trackers)
+    warning = multi_season_pack_warning(trackers, context)
+    if warning and not run.decide(
+        Decision(DecisionKind.MULTI_SEASON_PACK, f"{warning} Continue?")
+    ):
+        raise WorkflowError(warning)
+
+    context.shared_data.selected_trackers = trackers
+    return trackers
+
+
+def check_templates(run: Run, trackers: list[TrackerSelection]) -> None:
+    """Refuse a tracker the profile cannot upload to, or has no NFO for."""
+    by_selection = with_templates(
+        run.settings.trackers.by_selection(), run.request.templates()
+    )
     problems = tracker_profile_problems(
         trackers, by_selection, TemplateSelectorBackEnd()
     )
@@ -1370,14 +1393,6 @@ def check_trackers(run: Run) -> list[TrackerSelection]:
         raise WorkflowError(
             "No NFO template is assigned to: " + ", ".join(map(str, missing))
         )
-    warning = multi_season_pack_warning(trackers, context)
-    if warning and not run.decide(
-        Decision(DecisionKind.MULTI_SEASON_PACK, f"{warning} Continue?")
-    ):
-        raise WorkflowError(warning)
-
-    context.shared_data.selected_trackers = trackers
-    return trackers
 
 
 def choose_image_hosts(run: Run, trackers: list[TrackerSelection]) -> None:
@@ -1628,9 +1643,18 @@ def _publish(
     tracker_data = run_tracker_data(context)
     for tracker in trackers:
         run.outcomes.setdefault(tracker, TrackerRunOutcome.NOT_ATTEMPTED)
+        run.sink.emit(TrackerStatus(tracker.name, str(tracker)))
 
     def record(tracker: TrackerSelection, outcome: TrackerRunOutcome) -> None:
         run.outcomes[tracker] = outcome
+        run.sink.emit(
+            TrackerStatus(tracker.name, str(tracker), outcome=outcome.name.lower())
+        )
+
+    def status(name: str, text: str) -> None:
+        tracker = TrackerSelection(name)
+        run.log(f"{tracker}: {text}")
+        run.sink.emit(TrackerStatus(tracker.name, str(tracker), _plain(text)))
 
     # Only a run somebody is following asks about a failure as it happens. Any
     # other fails the tracker, or the run, once the automatic retries are spent.
@@ -1648,9 +1672,7 @@ def _publish(
     try:
         backend.process_trackers(
             process_dict=tracker_data,
-            queued_status_update=lambda tracker, status: run.log(
-                f"{tracker}: {status}"
-            ),
+            queued_status_update=status,
             queued_text_update=lambda text: run.log_html(text),
             queued_text_update_replace_last_line=lambda text: run.progress(
                 _plain(text)

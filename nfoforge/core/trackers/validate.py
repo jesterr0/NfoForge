@@ -12,6 +12,7 @@ config, never the job.
 from __future__ import annotations
 
 from collections.abc import Iterable, Mapping, Sequence
+import copy
 from typing import Any
 
 from nfoforge.backend.jobs.assets import template_fingerprint
@@ -68,6 +69,20 @@ def known_tracker_names(trackers: Iterable[TrackerSelection]) -> str:
         f"{tracker.short_name} ({tracker})"
         for tracker in sorted(trackers, key=lambda t: t.short_name)
     )
+
+
+def with_templates(
+    tracker_map: Mapping[TrackerSelection, Any],
+    templates: Mapping[TrackerSelection, str],
+) -> dict[TrackerSelection, Any]:
+    """`tracker_map` with one run's own NFO templates. The profile's settings
+    are not touched."""
+    changed = dict(tracker_map)
+    for tracker, template in templates.items():
+        if tracker in changed:
+            changed[tracker] = copy.copy(changed[tracker])
+            changed[tracker].nfo_template = template
+    return changed
 
 
 def tracker_profile_problems(

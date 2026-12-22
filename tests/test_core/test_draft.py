@@ -1,6 +1,8 @@
 """A draft: its parts, what a change makes stale, saving, and its upload."""
 
+from dataclasses import replace
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any, cast
 
 import pytest
@@ -8,11 +10,12 @@ import pytest
 from nfoforge.backend.images import ImagesBackEnd
 from nfoforge.backend.jobs import load_job
 from nfoforge.config.config import ConfigManager
+from nfoforge.core.screenshots.plan import move_to_selected, restore_candidates
 from nfoforge.core.workflow.answers import AnswerError
 from nfoforge.core.workflow.decisions import Decision
 from nfoforge.core.workflow.draft import DraftError, Part, ReleaseDraft
 from nfoforge.core.workflow.engine import Workflow, WorkflowResult
-from nfoforge.core.workflow.events import CollectingSink
+from nfoforge.core.workflow.events import CollectingSink, TrackerStatus
 from nfoforge.core.workflow.steps import Run, ScreenshotChoice, WorkflowError
 from nfoforge.enums.automation import JobState
 from nfoforge.enums.tracker_selection import TrackerSelection
@@ -455,6 +458,8 @@ def test_screenshots_are_kept_with_the_draft_and_picked_again(
 
     def shoot(run: Run) -> None:
         fresh.append(run.fresh_screenshots)
+        # as the real step does: the picked ones leave the candidates
+        restore_candidates(folder)
         candidates = folder / "img_comparison"
         candidates.mkdir(parents=True, exist_ok=True)
         groups = [[candidates / f"{n}.png"] for n in range(1, 4)]
@@ -462,7 +467,9 @@ def test_screenshots_are_kept_with_the_draft_and_picked_again(
             image.write_bytes(image.name.encode())
         picks = [pick - 1 for pick in run.request.picks] or [0, 1]
         run.shots = ScreenshotChoice(folder, groups, [0, 1], picks, False)
-        run.context.shared_data.loaded_images = [groups[pick][0] for pick in picks]
+        run.context.shared_data.loaded_images = move_to_selected(
+            folder, [groups[pick] for pick in picks]
+        )
 
     monkeypatch.setattr("nfoforge.core.workflow.draft.screenshots", shoot)
     monkeypatch.setattr(
@@ -474,6 +481,7 @@ def test_screenshots_are_kept_with_the_draft_and_picked_again(
     config.settings.screenshots.enabled = True
     _work(draft)
     assert _part(draft, "screenshots")["details"]["picks"] == [1, 2]
+    assert _part(draft, "screenshots")["details"]["made"] > 0
 
     draft.change({"picks": [3]})
     _work(draft)
@@ -511,3 +519,116 @@ def test_a_draft_needs_something_at_its_path(
         ReleaseDraft.create(
             _workflow(config, NamedProcess()), _request(tmp_path / "no.mkv")
         )
+
+
+def test_a_tracker_can_have_its_own_template(
+    config: ConfigManager, movie: Path
+) -> None:
+    process = NamedProcess()
+    draft = ReleaseDraft.create(_workflow(config, process), _request(movie))
+    _work(draft)
+    draft.change({"tracker_templates": {"AITHER": "other"}})
+    # the duplicates are not looked for again for it
+    assert _work(draft) == ["notes", "review"]
+    assert process.nfo_templates == {AITHER: "other"}  # type: ignore[attr-defined]
+    with pytest.raises(ValueError):
+        draft.change({"tracker_templates": {"NOPE": "other"}})
+
+    process.nfo_templates = {}  # type: ignore[attr-defined]
+    assert _upload(draft, config, process).state is JobState.COMPLETE
+    assert process.nfo_templates == {AITHER: "other"}  # type: ignore[attr-defined]
+
+
+@pytest.mark.parametrize("in_folder", [False, True])
+def test_the_rename_of_a_failed_upload_can_be_undone(
+    config: ConfigManager, movie: Path, in_folder: bool
+) -> None:
+    config.settings.movie.filename_token = "{title_clean}{:opt=-:release_group}"  # noqa: S105
+    release = movie
+    if in_folder:
+        release = movie.parent / "Some.Movie.2024"
+        release.mkdir()
+        movie = movie.rename(release / movie.name)
+    process = NamedProcess(fails=True)
+    draft = ReleaseDraft.create(_workflow(config, process), _request(release))
+    draft.change({"rename": True})
+    _work(draft)
+    with pytest.raises(DraftError):
+        draft.undo_rename()
+    assert _upload(draft, config, process).state is JobState.FAILED
+    assert not movie.exists()
+    renamed = draft.view()["renamed"]
+    assert movie.name in [item["from"] for item in renamed]
+
+    # still there for a server started since
+    opened = ReleaseDraft.open(_workflow(config, process), draft.path)
+    assert opened.view()["renamed"] == renamed
+    opened.undo_rename()
+    assert movie.exists()
+    assert opened.request.path == release
+    assert not opened.view()["renamed"]
+    _work(opened)
+    assert opened.ready, _states(opened)
+    assert _part(opened, "review")["details"]["renames"] == renamed
+
+
+def test_a_note_kept_for_reuse_redoes_nothing(
+    config: ConfigManager, movie: Path
+) -> None:
+    draft = ReleaseDraft.create(_workflow(config, NamedProcess()), _request(movie))
+    _work(draft)
+    settings = replace(
+        config.settings,
+        release_notes=replace(config.settings.release_notes, notes={"a": "b"}),
+    )
+    changed = cast(
+        ConfigManager,
+        SimpleNamespace(settings=settings, plugin_manager=config.plugin_manager),
+    )
+    draft.rebase(_workflow(changed, NamedProcess()))
+    assert not draft.outdated_by(changed)
+    assert _work(draft) == []
+    assert draft.ready
+
+
+def test_the_upload_says_how_each_tracker_is_doing(
+    config: ConfigManager, movie: Path
+) -> None:
+    process = NamedProcess()
+    draft = ReleaseDraft.create(_workflow(config, process), _request(movie))
+    _work(draft)
+    answers, seen = draft.prepare_upload()
+    workflow = _workflow(config, process, ask=lambda _d: False)
+    workflow.resume(draft.path, answers, seen_dupes=seen)
+    events = cast(CollectingSink, workflow.sink).of(TrackerStatus)
+    assert {event.tracker for event in events} == {"AITHER"}
+    assert events[0].outcome == ""
+    assert events[-1].outcome == "uploaded"
+
+
+def test_what_was_typed_for_a_template_outlives_a_new_match(
+    config: ConfigManager, movie: Path
+) -> None:
+    process = NamedProcess()
+    tokens = ["prompt_thanks"]
+    process.unresolved_prompt_tokens = (  # type: ignore[method-assign]
+        lambda _trackers, answered: [t for t in tokens if t not in answered]
+    )
+    draft = ReleaseDraft.create(_workflow(config, process), _request(movie))
+    _work(draft)
+    question = _part(draft, "notes")["question"]
+    draft.change(answers={question.id: {"prompt_thanks": "everyone"}})
+    _work(draft)
+    assert draft.ready
+
+    draft.redo(Part.MATCH)
+    _work(draft)
+    assert draft.ready
+    given = _part(draft, "notes")["details"]["prompt_tokens"]
+    assert given["prompt_thanks"] == "everyone"
+
+    # and a template's new one is asked for, though the question's id is the same
+    tokens.append("prompt_more")
+    draft.redo(Part.NOTES)
+    _work(draft)
+    assert _part(draft, "notes")["state"] == "needs_input"

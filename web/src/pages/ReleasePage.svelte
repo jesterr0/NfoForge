@@ -1,0 +1,163 @@
+<script lang="ts">
+  // One release, from its files to its upload, on one page. Each part is a card that can be changed at any time; only
+  // what depends on it is worked out again. Nothing is sent and no file is renamed before Upload is pressed.
+  import CloudUploadIcon from '@lucide/svelte/icons/cloud-upload'
+  import Trash2Icon from '@lucide/svelte/icons/trash-2'
+  import { onDestroy, untrack } from 'svelte'
+  import { Button } from '$lib/components/ui/button'
+  import { api, type DraftView } from '$lib/api'
+  import { Release } from '$lib/release.svelte'
+  import { router } from '$lib/router.svelte'
+  import { runs } from '$lib/runs.svelte'
+  import Modal from '../components/Modal.svelte'
+  import EpisodesCard from '../components/release/EpisodesCard.svelte'
+  import MatchCard from '../components/release/MatchCard.svelte'
+  import NamesCard from '../components/release/NamesCard.svelte'
+  import NotesCard from '../components/release/NotesCard.svelte'
+  import ReviewCard from '../components/release/ReviewCard.svelte'
+  import ScreenshotsCard from '../components/release/ScreenshotsCard.svelte'
+  import TrackersCard from '../components/release/TrackersCard.svelte'
+  import UploadProgress from '../components/release/UploadProgress.svelte'
+
+  let { name, draft }: { name: string; draft: DraftView } = $props()
+
+  const release = untrack(() => new Release(name, draft))
+  onDestroy(() => {
+    release.close()
+    runs.watched = null
+  })
+
+  const view = $derived(release.view)
+  // also once it has failed: this page says so
+  $effect(() => {
+    runs.watched = view.run
+  })
+  const uploading = $derived(view.state === 'uploading' || view.state === 'closed')
+  const going = $derived(release.going)
+
+  // a file's or folder's own name says more than the title it was matched to
+  const heading = $derived(view.request.path.split(/[\\/]/).filter(Boolean).at(-1) ?? view.name)
+
+  const many = (n: number, one: string, more = `${one}s`) => `${n} ${n === 1 ? one : more}`
+  /** What pressing Upload does, in the order it is done. */
+  const plan = $derived.by(() => {
+    const steps: string[] = []
+    const renames = release.parts.review.details.renames?.length ?? 0
+    if (renames) steps.push(`renames ${many(renames, 'item')}`)
+    const hosts = [...new Set(going.map((tracker) => tracker.image_host).filter(Boolean))]
+    if (hosts.length) {
+      const count = Math.max(...going.map((tracker) => tracker.screenshots))
+      steps.push(`sends ${many(count, 'screenshot')} to ${hosts.join(' and ')}`)
+    }
+    steps.push(`uploads to ${going.map((tracker) => tracker.label).join(', ')}`)
+    const clients = release.options?.clients ?? []
+    if (clients.length && !view.request.no_inject) steps.push(`adds the torrent to ${clients.join(', ')}`)
+    return steps
+  })
+
+  const status = $derived.by(() => {
+    if (view.blocked_by) return `Waiting for ${view.blocked_by} to finish`
+    if (release.saving) return 'Saving'
+    if (view.state === 'working') return 'Working it out'
+    if (release.needsYou.length) return `${many(release.needsYou.length, 'part needs', 'parts need')} you`
+    if (view.ready && !going.length) return 'Every tracker is left out'
+    return view.ready ? 'Ready to upload' : ''
+  })
+  // told once it settles, not at every step on the way
+  const settled = $derived(['Saving', 'Working it out'].includes(status) ? '' : status)
+
+  let deleting = $state(false)
+  async function remove() {
+    try {
+      await api.deleteDraft(name, release.id)
+      release.typing = {}
+      router.go('releases')
+    } catch (err) {
+      deleting = false
+      release.error = err instanceof Error ? err.message : String(err)
+    }
+  }
+</script>
+
+<svelte:window onbeforeunload={(e) => release.unsent && e.preventDefault()} />
+
+<!-- the margin keeps what is jumped to out from under the pinned bar -->
+<div class="space-y-3 sm:**:scroll-mt-32">
+  {#if uploading}
+    <h2 class="text-lg font-semibold wrap-anywhere">{view.name}</h2>
+    {#if view.run}<UploadProgress id={view.run} />{:else}<p role="status">Starting the upload…</p>{/if}
+  {:else}
+    <p class="sr-only" role="status">{settled}</p>
+    <div class="top-0 z-20 sm:sticky space-y-2 rounded-lg border bg-card p-4 shadow-sm">
+      <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <h2 class="min-w-0 flex-1 basis-60 text-base font-semibold wrap-anywhere">{heading}</h2>
+        <div class="flex items-center gap-2">
+          <Button
+            variant="ghost"
+            size="icon"
+            title="Delete this draft"
+            aria-label="Delete this draft"
+            onclick={() => (deleting = true)}
+          >
+            <Trash2Icon />
+          </Button>
+          <Button
+            size="lg"
+            disabled={!release.ready}
+            aria-describedby="upload-plan"
+            onclick={() => void release.upload()}
+          >
+            <CloudUploadIcon />{going.length ? `Upload to ${many(going.length, 'tracker')}` : 'Upload'}
+          </Button>
+        </div>
+      </div>
+      <p id="upload-plan" class="text-sm text-muted-foreground wrap-anywhere">
+        <span class={['font-medium', release.ready ? 'text-success' : release.needsYou.length && 'text-warning']}>
+          {status}.
+        </span>
+        {#if release.ready}Upload {plan.join(', then ')}.{:else}Nothing has been sent.{/if}
+      </p>
+      {#if release.lost}<p class="text-sm text-warning">Reconnecting to the server…</p>{/if}
+      {#if release.error}<p class="wrap-anywhere text-destructive" role="alert">{release.error}</p>{/if}
+    </div>
+
+    {#if view.error}
+      <div class="space-y-2 rounded-lg border border-destructive/40 bg-destructive/5 p-4">
+        <p class="font-medium text-destructive">
+          {view.run ? 'The upload failed before anything reached a tracker.' : 'There is a problem with this draft.'}
+        </p>
+        <p class="wrap-anywhere whitespace-pre-wrap">{view.error}</p>
+        <div class="flex flex-wrap items-center gap-2">
+          {#if view.renamed.length}
+            <Button size="sm" variant="outline" disabled={release.saving > 0} onclick={() => void release.undoRename()}>
+              Give the files their old names back
+            </Button>
+          {/if}
+          {#if view.run}
+            <a class="text-sm text-primary hover:underline" href={router.href('upload', view.run)}>See its log</a>
+          {/if}
+        </div>
+      </div>
+    {/if}
+
+    <MatchCard {release} />
+    {#if release.series}<EpisodesCard {release} />{/if}
+    <NamesCard {release} />
+    <ScreenshotsCard {release} />
+    <TrackersCard {release} />
+    <NotesCard {release} />
+    <ReviewCard {release} />
+  {/if}
+</div>
+
+{#if deleting}
+  <Modal title="Delete this draft?" onclose={() => (deleting = false)}>
+    <div class="space-y-4 p-4">
+      <p>What was worked out and changed here is deleted, with its screenshots. The release's own files stay.</p>
+      <div class="flex justify-end gap-2">
+        <Button variant="outline" onclick={() => (deleting = false)}>Keep it</Button>
+        <Button variant="destructive" onclick={remove}>Delete the draft</Button>
+      </div>
+    </div>
+  </Modal>
+{/if}

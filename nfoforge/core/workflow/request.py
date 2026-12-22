@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Any
 
 from nfoforge.enums.automation import AutomationMode
+from nfoforge.enums.tracker_selection import TrackerSelection
 
 
 @dataclass(frozen=True, slots=True)
@@ -73,6 +74,10 @@ class ReleaseRequest:
     tracker_hosts: dict[str, str] = field(default_factory=dict)
     """One tracker's image host, by `TrackerSelection` name, over `image_host`."""
 
+    tracker_templates: dict[str, str] = field(default_factory=dict)
+    """One tracker's NFO template, by `TrackerSelection` name, instead of the
+    profile's."""
+
     no_screenshots: bool = False
 
     picks: tuple[int, ...] = ()
@@ -110,6 +115,14 @@ class ReleaseRequest:
 
     preset: str | None = None
     """The profile preset this request was filled from, for the record."""
+
+    def templates(self) -> dict[TrackerSelection, str]:
+        """`tracker_templates` by tracker."""
+        return {
+            TrackerSelection[name]: template
+            for name, template in self.tracker_templates.items()
+            if template
+        }
 
     def to_dict(self) -> dict[str, Any]:
         document: dict[str, Any] = {}

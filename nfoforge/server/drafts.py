@@ -109,10 +109,12 @@ class Drafts:
                 self.wake()
 
         try:
-            return self._runs.start(draft.profile, draft.name, job)
+            run = self._runs.start(draft.profile, draft.name, job)
         except BaseException:
             draft.cancel_upload()
             raise
+        draft.uploading_in(run.id)
+        return run
 
     def blocked_by(self) -> str | None:
         """The run that keeps drafts from being worked on, by its title."""

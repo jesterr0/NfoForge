@@ -4,12 +4,13 @@
   import CheckIcon from '@lucide/svelte/icons/check'
   import CircleIcon from '@lucide/svelte/icons/circle'
   import LoaderIcon from '@lucide/svelte/icons/loader-circle'
-  import { tick } from 'svelte'
   import * as Card from '$lib/components/ui/card'
   import { Button } from '$lib/components/ui/button'
   import { api, followRun, type RunEvent, type RunView } from '$lib/api'
   import { router } from '$lib/router.svelte'
+  import ProgressBar from './ProgressBar.svelte'
   import QuestionForm from './QuestionForm.svelte'
+  import RunLog from './RunLog.svelte'
 
   let { id, onnew }: { id: string; onnew: () => void } = $props()
 
@@ -18,7 +19,6 @@
   let view = $state<RunView | null>(null)
   let events = $state<RunEvent[]>([])
   let lost = $state(false)
-  let log: HTMLOListElement | undefined = $state()
   let stopping = $state(false)
 
   $effect(() => {
@@ -26,13 +26,10 @@
     view = null
     return followRun(
       id,
-      async (next) => {
+      (next) => {
         lost = false
-        const atBottom = !log || log.scrollHeight - log.scrollTop - log.clientHeight < 40
         events = [...events, ...next.events.filter((e) => e.seq > (events.at(-1)?.seq ?? 0))]
         view = next
-        await tick()
-        if (atBottom && log) log.scrollTop = log.scrollHeight
       },
       () => (lost = true),
     )
@@ -50,41 +47,6 @@
     }
     if (view?.state === 'ended') for (const s of STAGES) if (state[s] === 'running') state[s] = 'done'
     return state
-  })
-
-  const lines = (all: RunEvent[]) =>
-    all.flatMap((event) => {
-      switch (event.kind) {
-        case 'stage_started':
-          return [{ seq: event.seq, text: `== ${String(event.stage).replaceAll('_', ' ')} ==`, tone: 'font-semibold' }]
-        case 'log': {
-          const level = String(event.level)
-          const tone = level === 'error' ? 'text-destructive' : level === 'warning' ? 'text-warning' : ''
-          const prefix = level === 'error' || level === 'warning' ? `${level}: ` : ''
-          return [{ seq: event.seq, text: `${prefix}${event.message}`, tone }]
-        }
-        case 'question':
-          return [{ seq: event.seq, text: `Asked: ${event.decision}`, tone: 'text-primary' }]
-        case 'answered':
-          return [{ seq: event.seq, text: `${event.decision}: ${event.given}`, tone: 'text-muted-foreground' }]
-        case 'job_state':
-          return [
-            {
-              seq: event.seq,
-              text: `Job ${event.state}${event.detail ? `: ${event.detail}` : ''}`,
-              tone: 'text-muted-foreground',
-            },
-          ]
-        default:
-          return []
-      }
-    })
-
-  let percent = $derived.by(() => {
-    const p = view?.progress
-    if (!p) return null
-    if (p.current !== null && p.total) return (100 * p.current) / p.total
-    return p.percent
   })
 
   async function answer(value: unknown) {
@@ -143,35 +105,8 @@
       {/each}
     </ol>
 
-    {#if view?.progress}
-      <div class="space-y-1" role="status">
-        <div class="flex justify-between text-sm">
-          <span>{view.progress.message}</span>
-          {#if view.progress.current !== null && view.progress.total}
-            <span class="text-muted-foreground">{view.progress.current}/{view.progress.total}</span>
-          {:else if percent !== null}<span class="text-muted-foreground">{percent.toFixed(0)}%</span>{/if}
-        </div>
-        <div class="h-2 overflow-hidden rounded-full bg-muted">
-          {#if percent !== null}
-            <div class="h-full bg-primary transition-[width]" style:width="{percent}%"></div>
-          {:else}
-            <div class="h-full w-1/3 animate-pulse bg-primary/60"></div>
-          {/if}
-        </div>
-      </div>
-    {/if}
-
-    <ol
-      bind:this={log}
-      class="max-h-72 overflow-y-auto rounded-md border bg-muted/30 p-3 font-mono text-xs"
-      aria-label="Log"
-    >
-      {#each lines(events) as line (line.seq)}
-        <li class={['break-words whitespace-pre-wrap', line.tone]}>{line.text}</li>
-      {:else}
-        <li class="text-muted-foreground">Nothing yet.</li>
-      {/each}
-    </ol>
+    {#if view?.progress}<ProgressBar progress={view.progress} />{/if}
+    <RunLog {events} />
 
     {#if view?.question}
       <div class="rounded-lg border-2 border-primary/50 p-4">

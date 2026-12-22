@@ -1,6 +1,7 @@
 <script lang="ts">
-  // `nfoforge upload`: a release from a path on the server all the way to its trackers, its questions answered here.
-  // Shows the run that is going (started here, from another tab, or resumed from Jobs) instead of the form.
+  // Where a release starts: its path, a preset and its trackers, which open its own page (ReleasePage). Or all in one
+  // go, as `nfoforge upload` does it, with every option given here first and the questions asked as they come up. Shows
+  // the run that is going (started here, from another tab, or resumed from Releases) instead of the form.
   import ChevronRightIcon from '@lucide/svelte/icons/chevron-right'
   import { onMount } from 'svelte'
   import * as Card from '$lib/components/ui/card'
@@ -27,6 +28,7 @@
   let path = $state('')
   let preset = $state('')
   let picked = $state<string[]>([])
+  let oneGo = $state(false)
   let more = $state(false)
   let noting = $state(false)
   let tmdb = $state('')
@@ -92,11 +94,18 @@
     e.preventDefault()
     busy = true
     error = ''
-    const options: UploadOptions = {
+    const given = {
       path: path.trim(),
       preset: preset || null,
       // none ticked with a preset: the preset's trackers
       trackers: picked.length || !preset ? picked : null,
+      // only what is filled in: an empty one would hide the preset's
+      plugin_options: Object.fromEntries(
+        Object.entries(pluginOptions).flatMap(([key, value]) => (value.trim() ? [[key, value.trim()]] : [])),
+      ),
+    }
+    const options: UploadOptions = {
+      ...given,
       tmdb_id: text(tmdb),
       imdb_id: text(imdb),
       tvdb_id: text(tvdb),
@@ -113,12 +122,12 @@
       review: reviewing,
       no_inject: noInject || null,
       dry_run: dryRun || null,
-      // only what is filled in: an empty one would hide the preset's
-      plugin_options: Object.fromEntries(
-        Object.entries(pluginOptions).flatMap(([key, value]) => (value.trim() ? [[key, value.trim()]] : [])),
-      ),
     }
     try {
+      if (!oneGo) {
+        router.go('releases', (await api.createDraft(name, given)).id)
+        return
+      }
       const run = await api.upload(name, options)
       void runs.refresh()
       router.go('upload', run.id)
@@ -135,6 +144,124 @@
   }
 </script>
 
+{#snippet oneGoChoices()}
+  <label class="flex items-center gap-2">
+    <input type="checkbox" class="size-4 accent-primary" bind:checked={pickShots} />
+    <span>Pick the screenshots myself</span>
+  </label>
+  <label class="flex items-center gap-2">
+    <input
+      type="checkbox"
+      class="size-4 accent-primary"
+      bind:checked={() => reviewed, (checked) => (reviewing = checked)}
+    />
+    <span>Review the titles and NFOs before anything is sent</span>
+  </label>
+
+  <details class="rounded-md border p-3" bind:open={noting}>
+    <summary class="flex cursor-pointer items-center gap-1 font-medium">
+      <ChevronRightIcon class={['size-4 transition-transform', noting && 'rotate-90']} />Release notes
+      {#if notes.trim() && !noting}<span class="ml-2 text-xs font-normal text-primary">added</span>{/if}
+    </summary>
+    <label for="upload-notes" class="mt-3 mb-1.5 block text-sm text-muted-foreground">
+      For this release only. They go where the NFO template has
+      <code class="font-mono">{'{{ release_notes }}'}</code>.
+    </label>
+    <textarea
+      id="upload-notes"
+      class="field-sizing-content block max-h-96 min-h-24 w-full rounded-md border border-input bg-transparent dark:bg-input/30 px-2.5 py-1.5 font-mono text-sm"
+      rows="4"
+      bind:value={notes}></textarea>
+  </details>
+{/snippet}
+
+{#snippet moreOptions()}
+  <details bind:open={more} class="rounded-md border p-3">
+    <summary class="flex cursor-pointer items-center gap-1 font-medium">
+      <ChevronRightIcon class={['size-4 transition-transform', more && 'rotate-90']} />More options
+    </summary>
+    <div class="mt-4 grid gap-4">
+      <div class="grid gap-3 sm:grid-cols-3">
+        <div class="space-y-1.5">
+          <label for="upload-tmdb" class="text-sm font-medium">TMDB ID</label>
+          <Input id="upload-tmdb" bind:value={tmdb} />
+        </div>
+        <div class="space-y-1.5">
+          <label for="upload-imdb" class="text-sm font-medium">IMDb ID</label>
+          <Input id="upload-imdb" placeholder="tt…" bind:value={imdb} />
+        </div>
+        <div class="space-y-1.5">
+          <label for="upload-tvdb" class="text-sm font-medium">TVDB ID</label>
+          <Input id="upload-tvdb" bind:value={tvdb} />
+        </div>
+        <div class="space-y-1.5">
+          <label for="upload-season" class="text-sm font-medium">Season</label>
+          <Input id="upload-season" type="number" min="0" bind:value={season} />
+        </div>
+        <div class="space-y-1.5">
+          <label for="upload-episode" class="text-sm font-medium">Episode</label>
+          <Input id="upload-episode" type="number" min="0" bind:value={episode} />
+        </div>
+      </div>
+      <div class="grid gap-3 sm:grid-cols-2">
+        <div class="space-y-1.5">
+          <label for="upload-rename" class="text-sm font-medium">Rename the files</label>
+          <select
+            id="upload-rename"
+            class="w-full rounded-md border border-input bg-transparent dark:bg-input/30 px-2 py-1.5"
+            bind:value={rename}
+          >
+            <option value="">As the profile says</option>
+            <option value="yes">Rename</option>
+            <option value="no">Keep the names</option>
+          </select>
+        </div>
+        <div class="space-y-1.5">
+          <label for="upload-shots" class="text-sm font-medium">Screenshots</label>
+          <div class="flex gap-2">
+            <select
+              id="upload-shots"
+              class="flex-1 rounded-md border border-input bg-transparent dark:bg-input/30 px-2 py-1.5"
+              bind:value={shots}
+            >
+              <option value="">As the profile says</option>
+              <option value="count">This many</option>
+              <option value="none">None</option>
+            </select>
+            {#if shots === 'count'}
+              <Input class="w-24" type="number" min="1" aria-label="How many" required bind:value={shotCount} />
+            {/if}
+          </div>
+        </div>
+      </div>
+      <div class="space-y-1.5">
+        <label for="upload-source" class="text-sm font-medium">Comparison source (optional)</label>
+        <PathInput id="upload-source" pick="file" placeholder="the source it was encoded from" bind:value={source} />
+      </div>
+      {#if source.trim()}
+        <div class="space-y-1.5">
+          <label for="upload-script" class="text-sm font-medium">Encode script (optional)</label>
+          <PathInput id="upload-script" pick="file" placeholder="for the crop and resize" bind:value={script} />
+        </div>
+      {/if}
+      <div class="flex flex-wrap gap-x-6 gap-y-2">
+        <label class="flex items-center gap-2">
+          <input type="checkbox" class="size-4 accent-primary" bind:checked={dryRun} />
+          <span>Dry run: work it out, upload nothing</span>
+        </label>
+        <label class="flex items-center gap-2">
+          <input type="checkbox" class="size-4 accent-primary" bind:checked={skipDupes} />
+          <span>Skip the dupe check</span>
+        </label>
+        <label class="flex items-center gap-2">
+          <input type="checkbox" class="size-4 accent-primary" bind:checked={noInject} />
+          <span>Don't add to the torrent client</span>
+        </label>
+      </div>
+    </div>
+  </details>
+{/snippet}
+
 {#if checking}
   <p class="text-muted-foreground" role="status">Loading…</p>
 {:else if runId}
@@ -144,7 +271,10 @@
     <Card.Header>
       <Card.Title>Upload a release</Card.Title>
       <Card.Description>
-        A file, folder, full disc folder or disc image on the server. Questions the run has are asked here.
+        A file, folder, full disc folder or disc image on the server.
+        {oneGo
+          ? 'It is worked out and uploaded in one go; its questions are asked here.'
+          : 'It opens on a page of its own, where everything can be changed. Nothing is sent before you press Upload there.'}
       </Card.Description>
     </Card.Header>
     <Card.Content>
@@ -159,7 +289,7 @@
             bind:value={path}
           />
           <!-- an input plugin finds the release its own way, so its path may not name one -->
-          {#if !pluginInput}<div class="pt-1"><MatchCheck {name} {path} bind:tmdb /></div>{/if}
+          {#if oneGo && !pluginInput}<div class="pt-1"><MatchCheck {name} {path} bind:tmdb /></div>{/if}
         </div>
 
         {#if presets.length}
@@ -209,35 +339,7 @@
           {/if}
         </fieldset>
 
-        <label class="flex items-center gap-2">
-          <input type="checkbox" class="size-4 accent-primary" bind:checked={pickShots} />
-          <span>Pick the screenshots myself</span>
-        </label>
-        <label class="flex items-center gap-2">
-          <input
-            type="checkbox"
-            class="size-4 accent-primary"
-            bind:checked={() => reviewed, (checked) => (reviewing = checked)}
-          />
-          <span>Review the titles and NFOs before anything is sent</span>
-        </label>
-
-        <details class="rounded-md border p-3" bind:open={noting}>
-          <summary class="flex cursor-pointer items-center gap-1 font-medium">
-            <ChevronRightIcon class={['size-4 transition-transform', noting && 'rotate-90']} />Release notes
-            {#if notes.trim() && !noting}<span class="ml-2 text-xs font-normal text-primary">added</span>{/if}
-          </summary>
-          <label for="upload-notes" class="mt-3 mb-1.5 block text-sm text-muted-foreground">
-            For this release only. They go where the NFO template has
-            <code class="font-mono">{'{{ release_notes }}'}</code>.
-          </label>
-          <textarea
-            id="upload-notes"
-            class="field-sizing-content block max-h-96 min-h-24 w-full rounded-md border border-input bg-transparent dark:bg-input/30 px-2.5 py-1.5 font-mono text-sm"
-            rows="4"
-            bind:value={notes}></textarea>
-        </details>
-
+        {#if oneGo}{@render oneGoChoices()}{/if}
         {#if pluginInput?.problem}
           <p class="text-warning" role="alert">{pluginInput.problem}</p>
         {:else if pluginInput?.options.length}
@@ -254,103 +356,17 @@
           </details>
         {/if}
 
-        <details bind:open={more} class="rounded-md border p-3">
-          <summary class="flex cursor-pointer items-center gap-1 font-medium">
-            <ChevronRightIcon class={['size-4 transition-transform', more && 'rotate-90']} />More options
-          </summary>
-          <div class="mt-4 grid gap-4">
-            <div class="grid gap-3 sm:grid-cols-3">
-              <div class="space-y-1.5">
-                <label for="upload-tmdb" class="text-sm font-medium">TMDB ID</label>
-                <Input id="upload-tmdb" bind:value={tmdb} />
-              </div>
-              <div class="space-y-1.5">
-                <label for="upload-imdb" class="text-sm font-medium">IMDb ID</label>
-                <Input id="upload-imdb" placeholder="tt…" bind:value={imdb} />
-              </div>
-              <div class="space-y-1.5">
-                <label for="upload-tvdb" class="text-sm font-medium">TVDB ID</label>
-                <Input id="upload-tvdb" bind:value={tvdb} />
-              </div>
-              <div class="space-y-1.5">
-                <label for="upload-season" class="text-sm font-medium">Season</label>
-                <Input id="upload-season" type="number" min="0" bind:value={season} />
-              </div>
-              <div class="space-y-1.5">
-                <label for="upload-episode" class="text-sm font-medium">Episode</label>
-                <Input id="upload-episode" type="number" min="0" bind:value={episode} />
-              </div>
-            </div>
-            <div class="grid gap-3 sm:grid-cols-2">
-              <div class="space-y-1.5">
-                <label for="upload-rename" class="text-sm font-medium">Rename the files</label>
-                <select
-                  id="upload-rename"
-                  class="w-full rounded-md border border-input bg-transparent dark:bg-input/30 px-2 py-1.5"
-                  bind:value={rename}
-                >
-                  <option value="">As the profile says</option>
-                  <option value="yes">Rename</option>
-                  <option value="no">Keep the names</option>
-                </select>
-              </div>
-              <div class="space-y-1.5">
-                <label for="upload-shots" class="text-sm font-medium">Screenshots</label>
-                <div class="flex gap-2">
-                  <select
-                    id="upload-shots"
-                    class="flex-1 rounded-md border border-input bg-transparent dark:bg-input/30 px-2 py-1.5"
-                    bind:value={shots}
-                  >
-                    <option value="">As the profile says</option>
-                    <option value="count">This many</option>
-                    <option value="none">None</option>
-                  </select>
-                  {#if shots === 'count'}
-                    <Input class="w-24" type="number" min="1" aria-label="How many" required bind:value={shotCount} />
-                  {/if}
-                </div>
-              </div>
-            </div>
-            <div class="space-y-1.5">
-              <label for="upload-source" class="text-sm font-medium">Comparison source (optional)</label>
-              <PathInput
-                id="upload-source"
-                pick="file"
-                placeholder="the source it was encoded from"
-                bind:value={source}
-              />
-            </div>
-            {#if source.trim()}
-              <div class="space-y-1.5">
-                <label for="upload-script" class="text-sm font-medium">Encode script (optional)</label>
-                <PathInput id="upload-script" pick="file" placeholder="for the crop and resize" bind:value={script} />
-              </div>
-            {/if}
-            <div class="flex flex-wrap gap-x-6 gap-y-2">
-              <label class="flex items-center gap-2">
-                <input type="checkbox" class="size-4 accent-primary" bind:checked={dryRun} />
-                <span>Dry run: work it out, upload nothing</span>
-              </label>
-              <label class="flex items-center gap-2">
-                <input type="checkbox" class="size-4 accent-primary" bind:checked={skipDupes} />
-                <span>Skip the dupe check</span>
-              </label>
-              <label class="flex items-center gap-2">
-                <input type="checkbox" class="size-4 accent-primary" bind:checked={noInject} />
-                <span>Don't add to the torrent client</span>
-              </label>
-            </div>
-          </div>
-        </details>
-
+        {#if oneGo}{@render moreOptions()}{/if}
         {#if error}<p class="whitespace-pre-wrap text-destructive" role="alert">{error}</p>{/if}
-        <div>
+        <div class="flex flex-wrap items-center gap-3">
           <Button
             type="submit"
             disabled={busy || Boolean(pluginInput?.problem) || (!picked.length && !(preset && presetTrackers))}
           >
             {busy ? 'Starting…' : 'Start'}
+          </Button>
+          <Button type="button" variant="ghost" onclick={() => (oneGo = !oneGo)}>
+            {oneGo ? 'Use the release page instead' : 'Upload in one go instead'}
           </Button>
         </div>
       </form>

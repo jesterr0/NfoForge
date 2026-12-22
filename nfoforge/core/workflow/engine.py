@@ -272,6 +272,7 @@ class Workflow:
         resuming: bool = False,
     ) -> WorkflowResult | None:
         """The refusal for a run that cannot succeed from `stage`, if it cannot."""
+        self.process_backend.nfo_templates = request.templates()
         problems = preflight_problems(
             request,
             self.config,

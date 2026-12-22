@@ -47,7 +47,12 @@ from nfoforge.backend.utils.streaming_services import (
 from nfoforge.config.config import ConfigManager
 from nfoforge.context.processing_context import ProcessingContext
 from nfoforge.core.disc import DISC_REGIONS, DiscType
-from nfoforge.core.rename.choices import RenameChoices, quality_problem
+from nfoforge.core.rename.choices import (
+    PROPER_REASONS,
+    REPACK_REASONS,
+    RenameChoices,
+    quality_problem,
+)
 from nfoforge.core.rename.movie import (
     commit_movie_rename,
     default_name_token,
@@ -74,21 +79,8 @@ if TYPE_CHECKING:
 
 
 class RenameEncode(BaseWizardPage):
-    REPACK_REASONS = (
-        "",
-        "Repacked to correct filename",
-        "Repacked due to subtitle issue",
-        "Repacked to fix aspect ratio issue",
-        "Repacked due to audio issues",
-        "Repacked due to problem with file",
-    )
-
-    PROPER_REASONS = (
-        "",
-        "Proper for superior audio quality",
-        "Proper for superior video quality",
-        "Proper for superior video and audio quality",
-    )
+    REPACK_REASONS = ("", *REPACK_REASONS)
+    PROPER_REASONS = ("", *PROPER_REASONS)
 
     REASON_STR = "Select or enter reason"
 

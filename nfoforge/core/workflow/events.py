@@ -68,6 +68,20 @@ class LogLine(Event):
 
 
 @dataclass(frozen=True, slots=True)
+class TrackerStatus(Event):
+    """How far one tracker is in the upload."""
+
+    kind: ClassVar[str] = "tracker"
+    tracker: str
+    """Its `TrackerSelection` name."""
+    label: str
+    status: str = ""
+    """What it is doing, in words."""
+    outcome: str = ""
+    """How it ended (`TrackerRunOutcome`, lower case), once it has."""
+
+
+@dataclass(frozen=True, slots=True)
 class JobStateChanged(Event):
     kind: ClassVar[str] = "job_state"
     state: JobState

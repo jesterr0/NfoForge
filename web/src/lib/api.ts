@@ -203,6 +203,167 @@ export type UploadOptions = {
   plugin_options?: Record<string, string> | null
 }
 
+export type PartName = 'input' | 'match' | 'episodes' | 'names' | 'trackers' | 'notes' | 'screenshots' | 'review'
+export type PartState = 'stale' | 'working' | 'needs_input' | 'ready' | 'error'
+
+export type Dupe = { name: string; url: string }
+export type Rename = { from: string; to: string }
+
+/** What a new name is built from (nfoforge/core/rename/choices.py). */
+export type RenameChoices = {
+  edition: string
+  frame_size: string
+  localization: string
+  re_release: string
+  streaming_service: string
+  remux: boolean
+  hybrid: boolean
+  /** By name ("BLURAY"), "" for none. */
+  quality: string
+  release_group: string
+  repack_reason: string
+  proper_reason: string
+  region: string
+  distributor: string
+}
+
+export type DraftTracker = { name: string; code: string; label: string; problem: string; dupes: Dupe[] }
+
+export type DraftReviewed = DraftTracker & {
+  title: string
+  selected: boolean
+  screenshots: number
+  image_host: string
+  edited: boolean
+  outdated: boolean
+}
+
+// What each part of a draft shows. Empty until it is first worked out, and kept while it is worked out again.
+export type PartDetails = {
+  input: { path: string; files: string[]; disc: string | null; comparison: string | null }
+  match: {
+    title: string | null
+    original_title: string | null
+    year: number | null
+    media_type: string | null
+    tmdb_id: string | null
+    imdb_id: string | null
+    tvdb_id: string | null
+    mal_id: string | null
+    genres: string[]
+    plot: string | null
+    poster_url: string | null
+  }
+  episodes: {
+    series: boolean
+    files: { file: string; season: number; episodes: number[]; name: string | null; verified: boolean }[]
+  }
+  names: {
+    enabled: boolean
+    names: string[]
+    renames: Rename[]
+    choices: RenameChoices
+    detected: RenameChoices
+    given: (keyof RenameChoices)[]
+    from_profile: (keyof RenameChoices)[]
+  }
+  trackers: { checked: boolean; trackers: DraftTracker[] }
+  notes: { release_notes: string; prompt_tokens: Record<string, string> }
+  screenshots: {
+    enabled: boolean
+    generated: boolean
+    comparison: boolean
+    candidates: string[][]
+    automatic: number[]
+    picks: number[]
+    minimum: number
+    maximum: number
+    images: string[]
+    made: number
+  }
+  review: { trackers: DraftReviewed[]; screenshots: string[]; comparison: boolean; renames: Rename[] }
+}
+
+export type DraftPart<P extends PartName = PartName> = {
+  state: PartState
+  problem: string
+  question: Question | null
+  details: Partial<PartDetails[P]>
+}
+
+export type DraftParts = { [P in PartName]: DraftPart<P> }
+
+/** What a draft was asked to be. A change to it is a PATCH of these; null puts one back. */
+export type DraftRequest = {
+  path: string
+  trackers: string[]
+  tmdb_id: string | null
+  imdb_id: string | null
+  tvdb_id: string | null
+  rename: boolean | null
+  rename_choices: Partial<RenameChoices>
+  skip_dupe_check: boolean
+  release_notes: string | null
+  prompt_tokens: Record<string, string>
+  screenshot_count: number | null
+  screenshot_dir: string | null
+  no_screenshots: boolean
+  picks: number[]
+  comparison_source: string | null
+  comparison_script: string | null
+  image_host: string | null
+  tracker_hosts: Record<string, string>
+  tracker_templates: Record<string, string>
+  no_inject: boolean
+}
+
+export type DraftChanges = { [K in keyof Omit<DraftRequest, 'path'>]?: DraftRequest[K] | null } & {
+  answers?: Record<string, unknown>
+}
+
+export type DraftView = {
+  id: string
+  profile: string
+  name: string
+  state: 'working' | 'needs_input' | 'error' | 'ready' | 'uploading' | 'closed'
+  ready: boolean
+  seq: number
+  request: DraftRequest
+  answers: Record<string, unknown>
+  /** Those changed since the last view. */
+  parts: Partial<DraftParts>
+  progress: Progress | null
+  events: RunEvent[]
+  error: string | null
+  /** The run that uploads it, or did last. */
+  run: string | null
+  /** What an upload that failed renamed. */
+  renamed: Rename[]
+  /** The run it waits for. */
+  blocked_by: string | null
+}
+
+export type DraftNfo = { nfo: string; made: string; edited: boolean; outdated: boolean }
+
+export type ReleaseOptions = {
+  choices: {
+    edition: string[]
+    frame_size: string[]
+    localization: string[]
+    re_release: string[]
+    streaming_service: string[]
+    quality: { value: string; label: string; disc: boolean; web: boolean }[]
+    repack_reason: string[]
+    proper_reason: string[]
+  }
+  image_hosts: string[]
+  templates: string[]
+  /** The torrent clients an upload is added to. */
+  clients: string[]
+  /** The release notes kept for reuse, by name. */
+  notes: Record<string, string>
+}
+
 export type BrowseEntry = { name: string; path: string; dir: boolean; size: number | null }
 export type Listing = { path: string; parent: string | null; entries: BrowseEntry[]; home: string }
 
@@ -343,6 +504,7 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
 }
 
 const base = (profile: string) => `/api/profiles/${encodeURIComponent(profile)}`
+const draftBase = (profile: string, id: string) => `${base(profile)}/drafts/${encodeURIComponent(id)}`
 
 function query(params: Record<string, string | undefined>): string {
   const search = new URLSearchParams()
@@ -390,6 +552,30 @@ export const api = {
   upload: (profile: string, options: UploadOptions) => request<RunView>('POST', `${base(profile)}/upload`, options),
   resume: (profile: string, job: string, answers: Record<string, unknown> = {}) =>
     request<RunView>('POST', `${base(profile)}/jobs/${encodeURIComponent(job)}/resume`, { answers }),
+  releaseOptions: (profile: string) => request<ReleaseOptions>('GET', `${base(profile)}/release-options`),
+  saveNote: (profile: string, note: string, text: string) =>
+    request<{ notes: Record<string, string> }>('PUT', `${base(profile)}/release-notes/${encodeURIComponent(note)}`, {
+      text,
+    }),
+  deleteNote: (profile: string, note: string) =>
+    request<{ notes: Record<string, string> }>('DELETE', `${base(profile)}/release-notes/${encodeURIComponent(note)}`),
+  createDraft: (profile: string, options: UploadOptions) =>
+    request<DraftView>('POST', `${base(profile)}/drafts`, options),
+  draft: (profile: string, id: string) => request<DraftView>('GET', draftBase(profile, id)),
+  changeDraft: (profile: string, id: string, changes: DraftChanges) =>
+    request<DraftView>('PATCH', draftBase(profile, id), changes),
+  deleteDraft: (profile: string, id: string) => request<{ deleted: string }>('DELETE', draftBase(profile, id)),
+  redoDraft: (profile: string, id: string, part: PartName) =>
+    request<DraftView>('POST', `${draftBase(profile, id)}/parts/${part}/redo`),
+  undoRename: (profile: string, id: string) => request<DraftView>('POST', `${draftBase(profile, id)}/undo-rename`),
+  draftNfo: (profile: string, id: string, tracker: string) =>
+    request<DraftNfo>('GET', `${draftBase(profile, id)}/nfo/${tracker}`),
+  editDraftNfo: (profile: string, id: string, tracker: string, nfo: string | null) =>
+    request<DraftNfo>('PUT', `${draftBase(profile, id)}/nfo/${tracker}`, { nfo }),
+  uploadDraft: (profile: string, id: string, trackers: string[]) =>
+    request<RunView>('POST', `${draftBase(profile, id)}/upload`, { trackers }),
+  draftFile: (profile: string, id: string, kind: 'candidates' | 'picked', name: string, made: number) =>
+    `${draftBase(profile, id)}/files/${kind}/${encodeURIComponent(name)}?made=${made}`,
   runs: () => request<RunList>('GET', '/api/runs'),
   run: (id: string) => request<RunView>('GET', `/api/runs/${id}`),
   answer: (run: string, id: string, value: unknown) =>
@@ -398,22 +584,27 @@ export const api = {
   browse: (path = '') => request<Listing>('GET', `/api/browse${query({ path })}`),
 }
 
-/** Follow a run: `onview` gets the run each time it changes, with only the events not seen yet. Returns a function that
- * stops following. EventSource reconnects by itself; `after` keeps a reconnect from sending the events again. */
-export function followRun(id: string, onview: (view: RunView) => void, onerror?: () => void): () => void {
-  let after = 0
+/** Follow a stream of views: `onview` gets one each time something changes, with only what is new since the last. Ends
+ * with the view that is `last`. Returns a function that stops following. */
+function follow<V extends { seq: number }>(
+  url: string,
+  after: number,
+  last: (view: V) => boolean,
+  onview: (view: V) => void,
+  onerror?: () => void,
+): () => void {
   let source: EventSource | null = null
   let closed = false
   const open = () => {
-    source = new EventSource(`/api/runs/${id}/stream?after=${after}`)
+    source = new EventSource(`${url}?after=${after}`)
     source.onmessage = (message) => {
-      const view = JSON.parse(message.data) as RunView
+      const view = JSON.parse(message.data) as V
       after = view.seq
       onview(view)
-      if (view.state === 'ended') source?.close()
+      if (last(view)) source?.close()
     }
     source.onerror = () => {
-      // the server closes the stream when the run ends; anything else, reopen from where it got to
+      // the server closes the stream at its end; anything else, reopen from where it got to
       source?.close()
       if (closed) return
       onerror?.()
@@ -426,3 +617,14 @@ export function followRun(id: string, onview: (view: RunView) => void, onerror?:
     source?.close()
   }
 }
+
+export const followRun = (id: string, onview: (view: RunView) => void, onerror?: () => void) =>
+  follow<RunView>(`/api/runs/${id}/stream`, 0, (view) => view.state === 'ended', onview, onerror)
+
+export const followDraft = (
+  profile: string,
+  id: string,
+  after: number,
+  onview: (view: DraftView) => void,
+  onerror?: () => void,
+) => follow<DraftView>(`${draftBase(profile, id)}/stream`, after, (view) => view.state === 'closed', onview, onerror)

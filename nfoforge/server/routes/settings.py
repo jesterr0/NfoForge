@@ -25,6 +25,7 @@ from nfoforge.core.profile_settings import (
     offer_templates,
     read_form,
     save_changes,
+    save_release_note,
 )
 from nfoforge.core.templates import template_names
 from nfoforge.server.profiles import ProfileNotFound, Profiles, ProfileUnavailable
@@ -78,6 +79,37 @@ def settings(request: Request, name: str) -> dict[str, Any]:
     except SettingsError as error:
         raise HTTPException(409, str(error)) from None
     return _as_dict(request, name, form)
+
+
+class ReleaseNote(BaseModel):
+    text: str
+
+
+def _keep_note(
+    request: Request, name: str, note: str, text: str | None
+) -> dict[str, Any]:
+    path = _profile_path(request, name)
+    try:
+        save_release_note(path, note, text, _validator(request))
+        profiles: Profiles = request.app.state.profiles
+        return {"notes": dict(profiles.load(name).settings.release_notes.notes)}
+    except SettingsError as error:
+        raise HTTPException(422, str(error)) from None
+    except ProfileUnavailable as error:
+        raise HTTPException(409, str(error)) from None
+
+
+@router.put("/profiles/{name}/release-notes/{note:path}")
+def save_note(
+    request: Request, name: str, note: str, body: ReleaseNote
+) -> dict[str, Any]:
+    """Keep a release note for reuse. Returns every note kept."""
+    return _keep_note(request, name, note, body.text)
+
+
+@router.delete("/profiles/{name}/release-notes/{note:path}")
+def delete_note(request: Request, name: str, note: str) -> dict[str, Any]:
+    return _keep_note(request, name, note, None)
 
 
 @router.put("/profiles/{name}/settings")

@@ -866,6 +866,20 @@ def save_changes(
     if not changed:
         return SaveOutcome(form=form, backup=None, changed=[])
 
+    backup = _write(path, data, document, validator)
+    return SaveOutcome(
+        form=read_form(profile, path, validator), backup=backup, changed=changed
+    )
+
+
+def _write(
+    path: Path,
+    data: bytes,
+    document: MutableMapping[str, Any],
+    validator: ConfigManager,
+) -> Path:
+    """Save `document` over the profile that held `data`, if it would load.
+    Returns the copy kept of the old one."""
     text = TomlConfigCodec.dumps(document)
     if (problem := _load_problem(validator, tomlkit.parse(text))) is not None:
         raise SettingsError(f"Not saved: the profile would not load: {problem}")
@@ -876,9 +890,31 @@ def save_changes(
         atomic_write_text(path, text)
     except OSError as error:
         raise SettingsError(f"Could not save {path}: {error}") from error
-    return SaveOutcome(
-        form=read_form(profile, path, validator), backup=backup, changed=changed
-    )
+    return backup
+
+
+def save_release_note(
+    path: Path, name: str, text: str | None, validator: ConfigManager | None = None
+) -> None:
+    """Keep a release note in the profile under `name`, in place of any there,
+    or with None delete it. The desktop app's notes are the same ones."""
+    name = name.strip()
+    if not name:
+        raise SettingsError("Give the note a name")
+    data, document = _read(path)
+    section = document.get("release_notes")
+    notes = section.get("notes") if isinstance(section, MutableMapping) else None
+    if not isinstance(notes, MutableMapping):
+        raise SettingsError(f"{path.name} has no place for saved release notes")
+    if text is None:
+        if name not in notes:
+            return
+        del notes[name]
+    elif notes.get(name) == text:
+        return
+    else:
+        notes[name] = text
+    _write(path, data, document, validator or ConfigManager.validator())
 
 
 def _sent_value(found: Field) -> Any:

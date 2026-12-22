@@ -20,6 +20,7 @@ from nfoforge.backend.utils.rename_normalizations import (
     FRAME_SIZE_INFO,
     LOCALIZATION_INFO,
     RE_RELEASE_INFO,
+    RenameNormalization,
 )
 from nfoforge.backend.utils.resolution import VideoResolutionAnalyzer
 from nfoforge.backend.utils.streaming_services import STREAMING_SERVICE_CHOICES
@@ -48,6 +49,21 @@ _OFFERED = {
     "streaming_service": set(STREAMING_SERVICE_CHOICES),
 }
 """The values each choice can take -- what the Rename pages' combos offer."""
+
+
+REPACK_REASONS = (
+    "Repacked to correct filename",
+    "Repacked due to subtitle issue",
+    "Repacked to fix aspect ratio issue",
+    "Repacked due to audio issues",
+    "Repacked due to problem with file",
+)
+
+PROPER_REASONS = (
+    "Proper for superior audio quality",
+    "Proper for superior video quality",
+    "Proper for superior video and audio quality",
+)
 
 
 @dataclass(slots=True)
@@ -83,6 +99,31 @@ def normalize_choices(choices: RenameChoices) -> RenameChoices:
         if choices.quality not in WEB_QUALITIES:
             choices.streaming_service = ""
     return choices
+
+
+def offered_choices(
+    custom_editions: Iterable[RenameNormalization] = (),
+) -> dict[str, list[Any]]:
+    """What each choice can be picked from, for a page. `quality` says which
+    sources a REMUX or a streaming service goes with."""
+    return {
+        "edition": [item.normalized for item in (*EDITION_INFO, *custom_editions)],
+        "frame_size": [item.normalized for item in FRAME_SIZE_INFO],
+        "localization": [item.normalized for item in LOCALIZATION_INFO],
+        "re_release": [item.normalized for item in RE_RELEASE_INFO],
+        "streaming_service": list(STREAMING_SERVICE_CHOICES),
+        "quality": [
+            {
+                "value": quality.name,
+                "label": str(quality),
+                "disc": quality in DISC_QUALITIES,
+                "web": quality in WEB_QUALITIES,
+            }
+            for quality in QualitySelection
+        ],
+        "repack_reason": list(REPACK_REASONS),
+        "proper_reason": list(PROPER_REASONS),
+    }
 
 
 def with_choices(choices: RenameChoices, given: Mapping[str, Any]) -> RenameChoices:
