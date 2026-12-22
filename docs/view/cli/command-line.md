@@ -194,6 +194,8 @@ Before making screenshots, a reviewed run looks for duplicates. When every track
 
 The desktop app cannot open a job that is waiting for its review with files still to rename; answer it here or in the web UI.
 
+A job whose state is `draft` was started through the web UI's server and is worked on and uploaded there; `jobs resume` and the desktop app refuse it.
+
 A reviewed run that stops or fails before it reaches a tracker is reviewed again when it is resumed in the web UI or at a terminal, with the changes made to its NFOs. An unattended run with `--review` is refused before it starts, unless `--answer overview=...` is given.
 
 ### Input plugins

@@ -58,7 +58,13 @@ from nfoforge.core.metadata.resolve import (
     run_media_search,
     run_tmdb_id_lookup,
 )
-from nfoforge.core.rename.choices import quality_problem, rename_override_tokens
+from nfoforge.core.rename.choices import (
+    RenameChoices,
+    quality_problem,
+    record_reasons,
+    rename_override_tokens,
+    with_choices,
+)
 from nfoforge.core.rename.movie import (
     commit_movie_rename,
     detect_movie_choices,
@@ -109,6 +115,7 @@ from nfoforge.core.series.match import EpisodeMatcher, parsed_file_summary
 from nfoforge.core.trackers.image_hosts import (
     available_image_hosts,
     default_image_hosts,
+    find_image_host,
 )
 from nfoforge.core.trackers.validate import (
     disc_unsupported_trackers,
@@ -139,12 +146,17 @@ from nfoforge.core.workflow.upload import (
     run_tracker_data,
 )
 from nfoforge.enums.automation import AutomationMode
+from nfoforge.enums.image_host import ImageSource
 from nfoforge.enums.media_type import MediaType
 from nfoforge.enums.series import EpisodeFormat
 from nfoforge.enums.tracker_selection import TrackerSelection
 from nfoforge.enums.upload_process import RunPhase
 from nfoforge.exceptions import PluginError, ProcessCancelled
-from nfoforge.packages.custom_types import ComparisonPair
+from nfoforge.packages.custom_types import (
+    ComparisonPair,
+    ImageUploadData,
+    ImageUploadFromTo,
+)
 from nfoforge.payloads.series import (
     build_series_release_info,
     describe_missing_upload_fields,
@@ -184,6 +196,18 @@ class Run:
     earlier_nfos: Mapping[str, str] = field(default_factory=dict)
     """NFOs changed in a review this run got past before it stopped, by
     tracker name. The next review starts from them."""
+    seen_dupes: frozenset[str] | None = None
+    """The trackers whose duplicate check had not cleared when a draft was
+    approved. One found since is asked about; None for any other run."""
+    draft: bool = False
+    """Worked out part by part for a page (`draft.ReleaseDraft`), where what a
+    run would ask about is shown and can be changed instead."""
+    fresh_screenshots: bool = False
+    """Make the screenshots again, even if they were already made."""
+    renaming: _PlannedRename | None = None
+    """The names worked out by the rename stage."""
+    shots: ScreenshotChoice | None = None
+    """What the screenshots were chosen from."""
 
     @property
     def settings(self) -> Any:
@@ -817,6 +841,22 @@ class _PlannedRename:
     """What moves, or None when every name stays."""
     commit: Callable[[], None]
     """Records the names' choices on the run, for its titles and NFOs."""
+    choices: RenameChoices
+    detected: RenameChoices
+    """The choices before the request had its say."""
+    names: tuple[str, ...] = ()
+    """The release's new name; for a series, its folders' and episodes'."""
+
+
+@dataclass(frozen=True, slots=True)
+class ScreenshotChoice:
+    """The generated screenshots and which were picked (0-based)."""
+
+    output_directory: Path
+    groups: list[list[Path]]
+    automatic: list[int]
+    picks: list[int]
+    comparison: bool
 
 
 def _rename_moves(plan: RenamePlan) -> tuple[dict[Path, Path], str]:
@@ -828,7 +868,7 @@ def _rename_moves(plan: RenamePlan) -> tuple[dict[Path, Path], str]:
 
 
 def _rename_agreed(run: Run, plan: RenamePlan) -> bool:
-    if run.request.rename:
+    if run.request.rename or run.draft:
         return True
     targets, what = _rename_moves(plan)
     when = " once the upload is approved" if run.request.review else ""
@@ -876,7 +916,7 @@ def _check_held_rename(run: Run) -> None:
 def rename(run: Run) -> None:
     media_input = run.context.media_input
     media_input.rename_plan = None  # from an earlier pass through this stage
-    planned = plan_rename(run)
+    planned = run.renaming = plan_rename(run)
     plan = planned.plan
     if plan is not None and _rename_agreed(run, plan):
         targets, what = _rename_moves(plan)
@@ -900,11 +940,15 @@ def plan_rename(run: Run) -> _PlannedRename:
     media_input = context.media_input
     is_series = context.media_search.media_type is MediaType.SERIES
 
-    choices = (
+    detected = (
         detect_series_choices(context, settings)
         if is_series
         else detect_movie_choices(context, settings)
     )
+    try:
+        choices = with_choices(detected, run.request.rename_choices)
+    except ValueError as error:
+        raise WorkflowError(str(error)) from error
     tokens = rename_override_tokens(choices) | dict(run.request.token_overrides)
     problem = quality_problem(choices.quality, media_input)
     if problem:
@@ -927,7 +971,8 @@ def plan_rename(run: Run) -> _PlannedRename:
             raise WorkflowError(str(error)) from error
         for path in targets.failed:
             run.log(f"No name could be generated for {path.name}", LogLevel.WARNING)
-        _check_release_names(run, series_release_names(media_input, targets))
+        names = series_release_names(media_input, targets)
+        _check_release_names(run, names)
         plan = (
             None
             if targets.is_empty
@@ -938,7 +983,11 @@ def plan_rename(run: Run) -> _PlannedRename:
             )
         )
         return _PlannedRename(
-            plan, lambda: commit_series_rename(context, choices, tokens)
+            plan,
+            lambda: commit_series_rename(context, choices, tokens),
+            choices,
+            detected,
+            tuple(names),
         )
 
     def commit_as(name: str) -> Callable[[], None]:
@@ -949,7 +998,7 @@ def plan_rename(run: Run) -> _PlannedRename:
         run.log("Full disc: nothing on it is renamed")
         name = media_input.release_name()
         _check_release_names(run, [name])
-        return _PlannedRename(None, commit_as(name))
+        return _PlannedRename(None, commit_as(name), choices, detected, (name,))
 
     backend = RenameEncodeBackEnd(
         context.flat_filters, context.custom_edition_info, context.custom_cut_names
@@ -972,7 +1021,9 @@ def plan_rename(run: Run) -> _PlannedRename:
         plan = (
             RenamePlan.build(rename_map, media_input.input_path) if rename_map else None
         )
-    return _PlannedRename(plan, commit_as(output_name))
+    return _PlannedRename(
+        plan, commit_as(output_name), choices, detected, (output_name,)
+    )
 
 
 # --------------------------------------------------------------------------
@@ -1001,13 +1052,25 @@ def _settle_early_dupes(run: Run) -> None:
     making screenshots for a release every tracker already has.
     """
     request = run.request
-    if not request.review or request.dry_run or request.skip_dupe_check:
+    if (
+        run.draft  # looked for with its trackers
+        or not request.review
+        or request.dry_run
+        or request.skip_dupe_check
+    ):
         return
     trackers = resolve_trackers(run)
-    dupes = _find_dupes(run, trackers)
+    ask_if_all_dupes(run, trackers, find_dupes(run, trackers))
+
+
+def ask_if_all_dupes(
+    run: Run, trackers: list[TrackerSelection], dupes: DupeCheckResult
+) -> None:
+    """Ask whether to go on when every tracker may already have the release."""
     for name in dupes.found:
         run.log(f"{name} may already have this release", LogLevel.WARNING)
-    if len(dupes.found) < len(trackers) or request.mode is AutomationMode.UNATTENDED:
+    unattended = run.request.mode is AutomationMode.UNATTENDED
+    if len(dupes.found) < len(trackers) or unattended:
         return
     decision = Decision(
         DecisionKind.DUPES_FOUND,
@@ -1069,7 +1132,7 @@ def _plan_screenshots(run: Run) -> ScreenshotPlan:
     plan = plan_screenshots(
         run.context, settings, script_values=script_values, auto_accept=True
     )
-    if run.request.review_screenshots:
+    if run.request.review_screenshots or run.draft:
         # a reviewer needs more to choose from than will be used
         plan = replace(
             plan, total_images=max(plan.total_images, settings.screenshots.count)
@@ -1081,7 +1144,7 @@ def _plan_screenshots(run: Run) -> ScreenshotPlan:
 
 def _generate_screenshots(run: Run, plan: ScreenshotPlan) -> list[list[Path]]:
     """The generated images: one per group, or a source/encode pair."""
-    if already_generated(plan):
+    if already_generated(plan) and not run.fresh_screenshots:
         # resumed after a question about these very images: keep them
         run.log("Using the screenshots generated before the run stopped")
         restore_candidates(plan.output_directory)
@@ -1128,7 +1191,7 @@ def _pick_screenshots(
             ),
             labels=(shots.comparison_source_name, shots.comparison_encode_name),
         )
-        if run.request.review_screenshots
+        if run.request.review_screenshots and not run.draft
         else None
     )
 
@@ -1149,6 +1212,8 @@ def _pick_screenshots(
     picks = automatic
     if page is not None:
         picks = _reviewed_picks(run, page, groups, automatic, comparison)
+    elif run.request.picks:
+        picks = _requested_picks(run, len(groups), comparison)
 
     size = 2 if comparison else 1
     minimum = shots.min_required_selected
@@ -1163,6 +1228,9 @@ def _pick_screenshots(
             )
         ):
             raise WorkflowError("Not enough screenshots")
+    run.shots = ScreenshotChoice(
+        plan.output_directory, groups, automatic, picks, comparison
+    )
     return picks
 
 
@@ -1183,6 +1251,25 @@ def _meet_minimum(run: Run, plan: ScreenshotPlan) -> ScreenshotPlan:
         LogLevel.WARNING,
     )
     return replace(plan, total_images=needed)
+
+
+def _requested_picks(run: Run, total: int, comparison: bool) -> list[int]:
+    """The groups the request picks (0-based)."""
+    shots = run.settings.screenshots
+    try:
+        picks = parse_picks(list(run.request.picks), total) or []
+    except ValueError as error:
+        raise WorkflowError(str(error)) from error
+    problem = pick_problem(
+        len(picks),
+        comparison=comparison,
+        # too few is asked about, as it is for the automatic selection
+        minimum=0,
+        maximum=shots.max_required_selected,
+    )
+    if problem:
+        raise WorkflowError(problem)
+    return picks
 
 
 def _reviewed_picks(
@@ -1249,6 +1336,11 @@ def resolve_trackers(run: Run) -> list[TrackerSelection]:
 
 
 def choose_trackers(run: Run) -> None:
+    choose_image_hosts(run, check_trackers(run))
+
+
+def check_trackers(run: Run) -> list[TrackerSelection]:
+    """The run's trackers, held to what each of them takes and needs."""
     context = run.context
     trackers = resolve_trackers(run)
     by_selection = run.settings.trackers.by_selection()
@@ -1285,6 +1377,13 @@ def choose_trackers(run: Run) -> None:
         raise WorkflowError(warning)
 
     context.shared_data.selected_trackers = trackers
+    return trackers
+
+
+def choose_image_hosts(run: Run, trackers: list[TrackerSelection]) -> None:
+    """Where each tracker's screenshots go. Needs the screenshots: a release
+    without any goes to no host."""
+    context = run.context
     try:
         hosts, notes = default_image_hosts(
             context,
@@ -1293,10 +1392,23 @@ def choose_trackers(run: Run) -> None:
             trackers,
             preferred=run.request.image_host,
         )
+        if context.shared_data.loaded_images and not context.shared_data.url_data:
+            available = available_image_hosts(run.settings, run.config.plugin_manager)
+            for tracker in trackers:
+                if name := run.request.tracker_hosts.get(tracker.name):
+                    hosts[tracker] = ImageUploadFromTo(
+                        ImageSource.IMAGES, find_image_host(name, available)
+                    )
     except ValueError as error:
         raise WorkflowError(str(error)) from error
     context.shared_data.tracker_image_hosts = hosts
     for note in notes:
+        if any(
+            tracker.name in run.request.tracker_hosts
+            and note.startswith(f"{tracker}: ")
+            for tracker in trackers
+        ):
+            continue
         run.log(f"No screenshots will be uploaded for {note}", LogLevel.WARNING)
 
 
@@ -1308,7 +1420,7 @@ def pre_upload(run: Run) -> None:
 # --------------------------------------------------------------------------
 # process
 # --------------------------------------------------------------------------
-def _find_dupes(run: Run, trackers: list[TrackerSelection]) -> DupeCheckResult:
+def find_dupes(run: Run, trackers: list[TrackerSelection]) -> DupeCheckResult:
     with planned_names(run.context.media_input):
         result = asyncio.run(check_dupes(run.process_backend, run.context, trackers))
     if result.failure:
@@ -1331,15 +1443,15 @@ def _settle_dupes(
     return keep
 
 
-def _review(
-    run: Run, trackers: list[TrackerSelection], dupes: DupeCheckResult
-) -> tuple[list[TrackerSelection], dict[TrackerSelection, str]]:
-    """Put what is about to be sent to a person, before any of it is.
-
-    Returns the trackers to go ahead with and the NFOs that were changed.
-    """
-    context, shared = run.context, run.context.shared_data
-    backend = run.process_backend
+def render_review(
+    run: Run, trackers: list[TrackerSelection]
+) -> tuple[
+    dict[TrackerSelection, dict[str, str | None]],
+    dict[TrackerSelection, dict[int, ImageUploadData]],
+]:
+    """Each tracker's title and NFO as they would be uploaded, but with
+    stand-in links to its screenshots, and those stand-ins. Sends nothing."""
+    context, backend = run.context, run.process_backend
     _check_held_rename(run)
     run.log("Working out the titles and NFOs to review")
     images = backend.stand_in_images(context, trackers)
@@ -1348,8 +1460,20 @@ def _review(
     with planned_names(context.media_input):
         backend._seed_claim_overrides(context)
         release_data = backend.render_release_data(
-            context, trackers, images, shared.prompt_token_answers
+            context, trackers, images, context.shared_data.prompt_token_answers
         )
+    return release_data, images
+
+
+def _review(
+    run: Run, trackers: list[TrackerSelection], dupes: DupeCheckResult
+) -> tuple[list[TrackerSelection], dict[TrackerSelection, str]]:
+    """Put what is about to be sent to a person, before any of it is.
+
+    Returns the trackers to go ahead with and the NFOs that were changed.
+    """
+    context, shared = run.context, run.context.shared_data
+    release_data, images = render_review(run, trackers)
     edits: dict[TrackerSelection, str] = {}
     for tracker in trackers:
         earlier = run.earlier_nfos.get(tracker.name)
@@ -1370,7 +1494,11 @@ def _review(
     )
     for name, text in answer["nfos"].items():
         edits[TrackerSelection[name]] = text
-    keep = [tracker for tracker in trackers if tracker.name in answer["trackers"]]
+    keep = [
+        tracker
+        for tracker in trackers
+        if tracker.name in answer["trackers"] and _dupe_was_seen(run, tracker, dupes)
+    ]
     for tracker in trackers:
         if tracker not in keep:
             run.log(f"Skipping {tracker}", LogLevel.WARNING)
@@ -1381,6 +1509,15 @@ def _review(
                 LogLevel.WARNING,
             )
     return keep, {tracker: edits[tracker] for tracker in keep if tracker in edits}
+
+
+def _dupe_was_seen(run: Run, tracker: TrackerSelection, dupes: DupeCheckResult) -> bool:
+    """Whether `tracker` may go ahead: asked when a draft was approved before
+    its possible duplicate was found."""
+    if run.seen_dupes is None or str(tracker) in run.seen_dupes:
+        return True
+    decision = dupe_decision(tracker, dupes)
+    return decision is None or bool(run.decide(decision))
 
 
 def _narrow(run: Run, trackers: list[TrackerSelection]) -> None:
@@ -1409,7 +1546,7 @@ def upload(run: Run) -> None:
 
     dupes = DupeCheckResult()
     if not request.skip_dupe_check:
-        dupes = _find_dupes(run, trackers)
+        dupes = find_dupes(run, trackers)
         if not request.review:  # a review shows them instead
             trackers = _settle_dupes(run, trackers, dupes)
             _narrow(run, trackers)
@@ -1417,8 +1554,25 @@ def upload(run: Run) -> None:
         run.log("Nothing left to upload", LogLevel.WARNING)
         return
 
-    backend = run.process_backend
-    backend.skip_injection = request.no_inject
+    run.process_backend.skip_injection = request.no_inject
+    settle_notes(run, trackers)
+    apply_overrides(run)
+
+    nfo_edits: dict[TrackerSelection, str] = {}
+    if request.review:
+        trackers, nfo_edits = _review(run, trackers, dupes)
+        _narrow(run, trackers)
+        if not trackers:
+            run.log("Nothing left to upload", LogLevel.WARNING)
+            return
+
+    _publish(run, trackers, nfo_edits)
+
+
+def settle_notes(run: Run, trackers: list[TrackerSelection]) -> None:
+    """The release's notes, and the values its NFO templates ask for."""
+    request, backend = run.request, run.process_backend
+    shared = run.context.shared_data
     if request.release_notes:
         shared.release_notes = request.release_notes
     shared.prompt_token_answers.update(request.prompt_tokens)
@@ -1436,19 +1590,28 @@ def upload(run: Run) -> None:
             {token: str(value) for token, value in dict(answers or {}).items()}
         )
 
+
+def apply_overrides(run: Run) -> None:
+    """Put the request's own values over the names' claims."""
+    context, request = run.context, run.request
+    media_input = context.media_input
+    reasons = {
+        name: value
+        for name, value in request.rename_choices.items()
+        if name in ("repack_reason", "proper_reason") and value
+    }
+    if reasons:
+        # recorded by the rename stage, but a saved job does not keep them
+        is_series = context.media_search.media_type is MediaType.SERIES
+        with planned_names(media_input):
+            name = None if is_series else media_input.release_name()
+        record_reasons(context, with_choices(RenameChoices(), reasons), name)
     if request.token_overrides:
-        with planned_names(context.media_input):
-            backend._seed_claim_overrides(context)
+        with planned_names(media_input):
+            run.process_backend._seed_claim_overrides(context)
         context.shared_data.dynamic_data["override_tokens"] = dict(
             context.shared_data.dynamic_data.get("override_tokens") or {}
         ) | dict(request.token_overrides)
-
-    nfo_edits: dict[TrackerSelection, str] = {}
-    if request.review:
-        trackers, nfo_edits = _review(run, trackers, dupes)
-        _narrow(run, trackers)
-
-    _publish(run, trackers, nfo_edits)
 
 
 def _publish(

@@ -31,6 +31,7 @@ from nfoforge.context.factory import create_processing_context
 from nfoforge.context.processing_context import ProcessingContext
 from nfoforge.core.trackers.validate import job_profile_problems
 from nfoforge.core.workflow.stages import RoutingOptions, Stage, next_stage
+from nfoforge.enums.automation import JobState
 from nfoforge.enums.media_type import MediaType
 from nfoforge.enums.tracker_selection import TrackerSelection
 from nfoforge.enums.wizard import WizardPages
@@ -271,6 +272,14 @@ class MainWindowWizard(QWizard):
         except JobStoreError as e:
             LOG.error(LOG.LOG_SOURCE.FE, f"Failed to load job: {e}")
             QMessageBox.critical(self, "Load Failed", f"Could not load job:\n\n{e}")
+            return
+        if job.state is JobState.DRAFT:
+            QMessageBox.critical(
+                self,
+                "Draft",
+                f"'{job.name}' is a draft, which is worked on and uploaded from "
+                "the web UI.",
+            )
             return
 
         # The profile has to be switched *before* the context is built: the

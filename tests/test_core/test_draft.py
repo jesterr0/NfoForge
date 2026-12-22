@@ -1,0 +1,513 @@
+"""A draft: its parts, what a change makes stale, saving, and its upload."""
+
+from pathlib import Path
+from typing import Any, cast
+
+import pytest
+
+from nfoforge.backend.images import ImagesBackEnd
+from nfoforge.backend.jobs import load_job
+from nfoforge.config.config import ConfigManager
+from nfoforge.core.workflow.answers import AnswerError
+from nfoforge.core.workflow.decisions import Decision
+from nfoforge.core.workflow.draft import DraftError, Part, ReleaseDraft
+from nfoforge.core.workflow.engine import Workflow, WorkflowResult
+from nfoforge.core.workflow.events import CollectingSink
+from nfoforge.core.workflow.steps import Run, ScreenshotChoice, WorkflowError
+from nfoforge.enums.automation import JobState
+from nfoforge.enums.tracker_selection import TrackerSelection
+from tests.test_core.test_upload_review import ReviewedProcess
+from tests.test_core.test_workflow_engine import (
+    FakeSearch,
+    _request,
+    _row,
+    config,
+    movie,
+)
+
+__all__ = ["config", "movie"]  # fixtures
+
+AITHER, HUNO = TrackerSelection.AITHER, TrackerSelection.HUNO
+REMAKES = {"1": _row("1"), "2": _row("2")}
+
+
+class NamedProcess(ReviewedProcess):
+    """Makes NFOs of what they depend on, and counts the duplicate checks."""
+
+    checks = 0
+
+    async def dupe_checks(self, *args: Any, **kwargs: Any) -> Any:
+        self.checks += 1
+        return await super().dupe_checks(*args, **kwargs)
+
+    def render_release_data(
+        self, context: Any, trackers: list[TrackerSelection], *_args: object
+    ) -> dict[TrackerSelection, dict[str, str | None]]:
+        name = context.media_input.require_input_path().stem
+        notes = context.shared_data.release_notes or ""
+        return {
+            tracker: {"title": name, "nfo": f"{name} {notes}".strip()}
+            for tracker in trackers
+        }
+
+
+def _workflow(
+    config: ConfigManager,
+    process: NamedProcess,
+    results: dict[str, dict[str, Any]] | None = None,
+    ask: Any = None,
+) -> Workflow:
+    return Workflow(
+        config,
+        sink=CollectingSink(),
+        ask=ask,
+        process_backend=cast(Any, process),
+        search_backend=cast(Any, FakeSearch(results or {"42": _row("42")})),
+        images_backend=cast(ImagesBackEnd, None),
+    )
+
+
+def _work(draft: ReleaseDraft) -> list[str]:
+    """Work until there is nothing to do. Returns the parts, in order."""
+    done: list[str] = []
+    while (part := draft._next()) is not None:
+        done.append(str(part))
+        assert draft.work()
+    return done
+
+
+def _states(draft: ReleaseDraft) -> dict[str, str]:
+    return {name: part["state"] for name, part in draft.view()["parts"].items()}
+
+
+def _part(draft: ReleaseDraft, part: str) -> dict[str, Any]:
+    return draft.view()["parts"][part]
+
+
+def _upload(
+    draft: ReleaseDraft,
+    config: ConfigManager,
+    process: NamedProcess,
+    trackers: list[str] | None = None,
+    ask: Any = None,
+) -> WorkflowResult:
+    answers, seen = draft.prepare_upload(trackers)
+    result = _workflow(config, process, ask=ask or (lambda _d: False)).resume(
+        draft.path, answers, seen_dupes=seen
+    )
+    draft.after_upload(result.error)
+    return result
+
+
+def test_a_draft_is_worked_out_without_sending_or_renaming(
+    config: ConfigManager, movie: Path
+) -> None:
+    process = NamedProcess()
+    draft = ReleaseDraft.create(_workflow(config, process), _request(movie))
+    assert load_job(draft.path).state is JobState.DRAFT
+
+    assert _work(draft) == [str(part) for part in Part]
+
+    assert draft.state == "ready"
+    assert draft.ready
+    assert _part(draft, "match")["details"]["title"] == "The Movie"
+    assert _part(draft, "review")["details"]["trackers"][0]["name"] == "AITHER"
+    assert load_job(draft.path).name == "The Movie (2024)"
+    assert not process.uploaded
+    assert movie.exists()
+
+
+def test_a_question_holds_up_only_what_needs_it(
+    config: ConfigManager, movie: Path
+) -> None:
+    draft = ReleaseDraft.create(
+        _workflow(config, NamedProcess(), REMAKES), _request(movie)
+    )
+    assert _work(draft) == ["input", "match", "screenshots"]
+    assert draft.state == "needs_input"
+    question: Decision = _part(draft, "match")["question"]
+    assert question.id == "search_result"
+
+    with pytest.raises(AnswerError):
+        draft.change(answers={"search_result": "9"})
+    with pytest.raises(AnswerError):
+        draft.change(answers={"rename": True})
+    draft.change(answers={"search_result": "2"})
+    _work(draft)
+    assert draft.ready
+    assert _part(draft, "match")["details"]["tmdb_id"] == "2"
+
+    # a question that was answered can be answered again
+    draft.change(answers={"search_result": "1"})
+    _work(draft)
+    assert _part(draft, "match")["details"]["tmdb_id"] == "1"
+
+
+@pytest.mark.parametrize(
+    ("change", "redone"),
+    [
+        (
+            {"tmdb_id": "7"},
+            ["match", "episodes", "names", "trackers", "notes", "review"],
+        ),
+        ({"trackers": ["huno"]}, ["trackers", "notes", "review"]),
+        ({"release_notes": "New."}, ["notes", "review"]),
+        ({"picks": [1]}, ["screenshots", "review"]),
+        ({"image_host": "Disabled"}, ["review"]),
+        ({"no_inject": True}, []),
+        ({"trackers": ["aither"]}, []),
+    ],
+)
+def test_a_change_redoes_what_depends_on_it(
+    config: ConfigManager, movie: Path, change: dict[str, Any], redone: list[str]
+) -> None:
+    draft = ReleaseDraft.create(_workflow(config, NamedProcess()), _request(movie))
+    _work(draft)
+    seq = draft.seq
+    draft.change(change)
+    assert _work(draft) == redone
+    assert list(draft.view(seq)["parts"]) == redone
+    assert draft.ready
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"path": "x"},
+        {"dry_run": True},
+        {"screenshot_count": 0},
+        {"rename_choices": {"colour": "red"}},
+        {"rename_choices": {"quality": "Betamax"}},
+        {"rename_choices": {"remux": "yes"}},
+        {"tracker_hosts": {"NOPE": "Pixhost"}},
+    ],
+)
+def test_a_change_that_does_not_fit_changes_nothing(
+    config: ConfigManager, movie: Path, change: dict[str, Any]
+) -> None:
+    draft = ReleaseDraft.create(_workflow(config, NamedProcess()), _request(movie))
+    _work(draft)
+    before = draft.request
+    with pytest.raises(ValueError):
+        draft.change({"release_notes": "New.", **change})
+    assert draft.request == before
+    assert draft.ready
+
+
+def test_a_rename_is_shown_changed_and_done_on_upload(
+    config: ConfigManager, movie: Path
+) -> None:
+    config.settings.movie.filename_token = (
+        "{title_clean} {release_year} {edition} {source}{:opt=-:release_group}"  # noqa: S105
+    )
+    process = NamedProcess()
+    draft = ReleaseDraft.create(
+        _workflow(config, process), _request(movie, rename=None)
+    )
+    draft.change({"rename": True})
+    _work(draft)
+    names = _part(draft, "names")
+    assert names["state"] == "ready", names["problem"]
+    first = names["details"]["names"][0]
+    assert names["details"]["detected"]["release_group"] == "GRP"
+
+    draft.change({"rename_choices": {"edition": "Extended", "release_group": "NEW"}})
+    _work(draft)
+    details = _part(draft, "names")["details"]
+    name = details["names"][0]
+    assert name != first
+    assert "Extended" in name and name.endswith("NEW")
+    assert details["given"] == ["edition", "release_group"]
+    assert details["detected"]["release_group"] == "GRP"
+    assert draft.nfo("AITHER")["made"] == name
+    assert movie.exists()
+
+    # going back to what was detected leaves nothing of the change behind
+    draft.change({"rename_choices": None})
+    _work(draft)
+    assert _part(draft, "names")["details"]["names"] == [first]
+
+    result = _upload(draft, config, process)
+    assert result.state is JobState.COMPLETE, result.error
+    assert not movie.exists()
+    assert (movie.parent / f"{first}.mkv").exists()
+
+
+def test_an_edited_nfo_is_sent_and_marked_when_the_made_one_changes(
+    config: ConfigManager, movie: Path
+) -> None:
+    process = NamedProcess()
+    draft = ReleaseDraft.create(_workflow(config, process), _request(movie))
+    with pytest.raises(DraftError):
+        draft.edit_nfo("AITHER", "early")
+    _work(draft)
+    made = draft.nfo("AITHER")["made"]
+    draft.edit_nfo("AITHER", "mine")
+    assert draft.ready  # nothing else is worked out again
+    assert draft.nfo("AITHER") == {
+        "nfo": "mine",
+        "made": made,
+        "edited": True,
+        "outdated": False,
+    }
+
+    draft.change({"release_notes": "New audio."})
+    _work(draft)
+    assert draft.nfo("AITHER")["outdated"]
+    assert _part(draft, "review")["details"]["trackers"][0]["outdated"]
+    draft.edit_nfo("AITHER", "mine, again")
+    assert not draft.nfo("AITHER")["outdated"]
+
+    assert _upload(draft, config, process).state is JobState.COMPLETE
+    assert process.edits == {AITHER: "mine, again"}
+
+
+def test_a_draft_is_carried_on_from_disk(config: ConfigManager, movie: Path) -> None:
+    first = NamedProcess()
+    draft = ReleaseDraft.create(_workflow(config, first), _request(movie))
+    _work(draft)
+    draft.edit_nfo("AITHER", "mine")
+
+    process = NamedProcess()
+    opened = ReleaseDraft.open(_workflow(config, process), draft.path)
+    # the duplicates are looked for again; the files are not read again
+    assert _work(opened) == ["trackers", "notes", "review"]
+    assert process.checks == 1
+    assert opened.nfo("AITHER")["nfo"] == "mine"
+    assert not opened.nfo("AITHER")["outdated"]
+    assert _part(opened, "match")["details"]["title"] == "The Movie"
+
+    result = _upload(opened, config, process)
+    assert result.state is JobState.COMPLETE, result.error
+    assert process.uploaded == [str(AITHER)]
+    assert opened.state == "closed"
+    archive = load_job(draft.path)
+    assert archive.archived
+    assert archive.draft is None
+    with pytest.raises(DraftError):
+        ReleaseDraft.open(_workflow(config, process), draft.path)
+
+
+def test_a_draft_waiting_at_a_question_is_carried_on_from_disk(
+    config: ConfigManager, movie: Path
+) -> None:
+    draft = ReleaseDraft.create(
+        _workflow(config, NamedProcess(), REMAKES), _request(movie)
+    )
+    _work(draft)
+    opened = ReleaseDraft.open(_workflow(config, NamedProcess(), REMAKES), draft.path)
+    assert _work(opened) == []
+    opened.change(answers={"search_result": "2"})
+    _work(opened)
+    assert opened.ready
+
+
+def test_a_draft_is_not_resumed_as_a_job(config: ConfigManager, movie: Path) -> None:
+    process = NamedProcess()
+    draft = ReleaseDraft.create(_workflow(config, process), _request(movie))
+    _work(draft)
+    result = _workflow(config, process, ask=lambda _d: True).resume(draft.path)
+    assert result.state is JobState.FAILED
+    assert "draft" in (result.error or "")
+    assert not process.uploaded
+    assert load_job(draft.path).state is JobState.DRAFT
+
+
+def test_while_uploading_it_cannot_change_and_is_no_draft_on_disk(
+    config: ConfigManager, movie: Path
+) -> None:
+    draft = ReleaseDraft.create(_workflow(config, NamedProcess()), _request(movie))
+    with pytest.raises(DraftError):
+        draft.prepare_upload()
+    _work(draft)
+    draft.prepare_upload()
+    for act in (
+        lambda: draft.change({"release_notes": "x"}),
+        lambda: draft.edit_nfo("AITHER", "x"),
+        lambda: draft.redo(Part.MATCH),
+        draft.delete,
+        draft.prepare_upload,
+    ):
+        with pytest.raises(DraftError):
+            act()
+    # a server that dies here must not offer it as one never sent
+    assert load_job(draft.path).state is JobState.RUNNING
+
+    draft.cancel_upload()
+    assert draft.ready
+    assert load_job(draft.path).state is JobState.DRAFT
+
+
+def test_a_failed_upload_is_a_draft_again(config: ConfigManager, movie: Path) -> None:
+    config.settings.movie.filename_token = "{title_clean}{:opt=-:release_group}"  # noqa: S105
+    process = NamedProcess(fails=True)
+    draft = ReleaseDraft.create(_workflow(config, process), _request(movie))
+    draft.change({"rename": True, "token_overrides": {"release_group": "NEW"}})
+    _work(draft)
+    draft.edit_nfo("AITHER", "mine")
+
+    assert _upload(draft, config, process).state is JobState.FAILED
+    assert "image host down" in draft.view()["error"]
+    assert load_job(draft.path).state is JobState.DRAFT
+    # the files were renamed before it failed
+    assert not movie.exists()
+    assert draft.request.path.exists()
+
+    _work(draft)
+    assert draft.ready, _states(draft)
+    assert draft.nfo("AITHER")["nfo"] == "mine"
+    process.fails = False
+    assert _upload(draft, config, process).state is JobState.COMPLETE
+    assert process.uploaded == [str(AITHER)]
+
+
+def test_a_tracker_with_a_dupe_is_uploaded_only_by_name(
+    config: ConfigManager, movie: Path
+) -> None:
+    process = NamedProcess(dupes=("Other.Release",))
+    draft = ReleaseDraft.create(_workflow(config, process), _request(movie))
+    assert "screenshots" not in _work(draft)
+    assert _part(draft, "trackers")["question"].id == "dupes_found"
+    shown = _part(draft, "trackers")["details"]["trackers"][0]
+    assert shown["dupes"][0]["name"] == "Other.Release"
+
+    draft.change(answers={"dupes_found": True})
+    _work(draft)
+    with pytest.raises(AnswerError):
+        draft.prepare_upload()
+    assert draft.ready
+    asked: list[str] = []
+    result = _upload(
+        draft, config, process, ["AITHER"], lambda d: asked.append(d.id) or False
+    )
+    assert result.state is JobState.COMPLETE, result.error
+    assert process.uploaded == [str(AITHER)]
+    assert not asked  # it was seen in the review
+
+
+def test_a_dupe_found_since_the_review_is_asked_about(
+    config: ConfigManager, movie: Path
+) -> None:
+    process = NamedProcess()
+    draft = ReleaseDraft.create(_workflow(config, process), _request(movie))
+    _work(draft)
+    process.dupes = ["Other.Release"]
+    asked: list[str] = []
+    _upload(draft, config, process, None, lambda d: asked.append(d.id) or False)
+    assert asked == ["dupes_found:AITHER"]
+    assert not process.uploaded
+
+
+def test_a_change_during_work_is_worked_out_again(
+    config: ConfigManager, movie: Path
+) -> None:
+    process = NamedProcess()
+    draft = ReleaseDraft.create(_workflow(config, process), _request(movie))
+    _work(draft)
+    made = process.render_release_data
+
+    def render(context: Any, *args: Any) -> Any:
+        if draft.request.release_notes is None:
+            draft.change({"release_notes": "Late."})
+        return made(context, *args)
+
+    process.render_release_data = render  # type: ignore[method-assign]
+    draft.redo(Part.REVIEW)
+    assert _work(draft) == ["review", "notes", "review"]
+    assert draft.nfo("AITHER")["made"].endswith("Late.")
+
+
+def test_a_problem_is_on_its_part_and_redo_tries_again(
+    config: ConfigManager, movie: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    draft = ReleaseDraft.create(
+        _workflow(config, NamedProcess()), _request(movie, trackers=())
+    )
+    _work(draft)
+    assert draft.state == "error"
+    assert "No trackers" in _part(draft, "trackers")["problem"]
+    assert _states(draft)["screenshots"] == "ready"
+    draft.change({"trackers": ["aither"]})
+    _work(draft)
+    assert draft.ready
+
+    def fails(_run: Run) -> None:
+        raise WorkflowError("TMDB is down")
+
+    with monkeypatch.context() as patched:
+        patched.setattr("nfoforge.core.workflow.draft.identify", fails)
+        draft.redo(Part.MATCH)
+        _work(draft)
+        assert _part(draft, "match")["problem"] == "TMDB is down"
+    draft.redo(Part.MATCH)
+    _work(draft)
+    assert draft.ready
+
+
+def test_screenshots_are_kept_with_the_draft_and_picked_again(
+    config: ConfigManager,
+    movie: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    folder = tmp_path / "shots"
+    fresh: list[bool] = []
+
+    def shoot(run: Run) -> None:
+        fresh.append(run.fresh_screenshots)
+        candidates = folder / "img_comparison"
+        candidates.mkdir(parents=True, exist_ok=True)
+        groups = [[candidates / f"{n}.png"] for n in range(1, 4)]
+        for (image,) in groups:
+            image.write_bytes(image.name.encode())
+        picks = [pick - 1 for pick in run.request.picks] or [0, 1]
+        run.shots = ScreenshotChoice(folder, groups, [0, 1], picks, False)
+        run.context.shared_data.loaded_images = [groups[pick][0] for pick in picks]
+
+    monkeypatch.setattr("nfoforge.core.workflow.draft.screenshots", shoot)
+    monkeypatch.setattr(
+        "nfoforge.core.workflow.draft.COMPARISON_DIR_NAME", "img_comparison"
+    )
+    draft = ReleaseDraft.create(
+        _workflow(config, NamedProcess()), _request(movie, no_screenshots=False)
+    )
+    config.settings.screenshots.enabled = True
+    _work(draft)
+    assert _part(draft, "screenshots")["details"]["picks"] == [1, 2]
+
+    draft.change({"picks": [3]})
+    _work(draft)
+    details = _part(draft, "review")["details"]
+    assert details["screenshots"] == ["3.png"]
+    picked = draft.file("picked", "3.png")
+    assert picked is not None and draft.path in picked.parents
+    assert draft.file("picked", "1.png") is None  # no longer picked
+    assert draft.file("candidates", "1.png") is not None
+    assert draft.file("candidates", "../../media/x") is None
+    assert draft.file("picked", "../job.json") is None
+
+    draft.redo(Part.SCREENSHOTS)
+    _work(draft)
+    assert fresh == [False, False, True]
+    assert _part(draft, "screenshots")["details"]["picks"] == [1, 2]
+
+
+def test_deleting_a_draft_leaves_the_release(
+    config: ConfigManager, movie: Path
+) -> None:
+    draft = ReleaseDraft.create(_workflow(config, NamedProcess()), _request(movie))
+    draft.work()
+    draft.delete()
+    assert not draft.path.exists()
+    assert movie.exists()
+    assert draft.state == "closed"
+    assert not draft.work()
+
+
+def test_a_draft_needs_something_at_its_path(
+    config: ConfigManager, tmp_path: Path
+) -> None:
+    with pytest.raises(ValueError, match="nothing at"):
+        ReleaseDraft.create(
+            _workflow(config, NamedProcess()), _request(tmp_path / "no.mkv")
+        )

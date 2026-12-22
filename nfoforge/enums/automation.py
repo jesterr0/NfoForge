@@ -17,6 +17,9 @@ class AutomationMode(StrEnum):
 class JobState(StrEnum):
     """Where a job is in its life. Recorded in the job file."""
 
+    DRAFT = "draft"
+    """Being put together in the web UI; nothing is sent until it is approved."""
+
     QUEUED = "queued"
     """Configured and ready to run."""
 

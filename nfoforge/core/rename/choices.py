@@ -8,8 +8,9 @@ uses, and the override tokens they become.
 
 from __future__ import annotations
 
-from collections.abc import Iterable
-from dataclasses import dataclass
+from collections.abc import Iterable, Mapping
+from dataclasses import dataclass, fields, replace
+import re
 from typing import TYPE_CHECKING, Any
 
 from nfoforge.backend.tokens import TokenSelection
@@ -82,6 +83,45 @@ def normalize_choices(choices: RenameChoices) -> RenameChoices:
         if choices.quality not in WEB_QUALITIES:
             choices.streaming_service = ""
     return choices
+
+
+def with_choices(choices: RenameChoices, given: Mapping[str, Any]) -> RenameChoices:
+    """`choices` with the ones a person set in place of the detected.
+
+    `given` is JSON: `quality` by name ("BLURAY") or label, "" for none; the
+    others as they are. Raises ValueError for a choice or a value that is not one.
+    """
+    kinds = {
+        item.name: type(getattr(RenameChoices(), item.name)) for item in fields(choices)
+    }
+    values: dict[str, Any] = {}
+    for name, value in given.items():
+        if name not in kinds:
+            raise ValueError(f"Not a rename choice: {name!r}")
+        if name == "quality":
+            values[name] = _quality(value)
+        elif not isinstance(value, kinds[name]):
+            wanted = "true or false" if kinds[name] is bool else "text"
+            raise ValueError(f"{name} takes {wanted}, not {value!r}")
+        else:
+            values[name] = value
+    return normalize_choices(replace(choices, **values))
+
+
+def _quality(value: Any) -> QualitySelection | None:
+    if value is None or value == "":
+        return None
+    for quality in QualitySelection:
+        if str(value).casefold() in {quality.name.casefold(), str(quality).casefold()}:
+            return quality
+    raise ValueError(f"Not a source: {value!r}")
+
+
+def choices_to_dict(choices: RenameChoices) -> dict[str, Any]:
+    """`choices` as JSON, in the form `with_choices` takes."""
+    document = {item.name: getattr(choices, item.name) for item in fields(choices)}
+    document["quality"] = choices.quality.name if choices.quality else ""
+    return document
 
 
 def choices_from_claims(
@@ -191,3 +231,38 @@ def record_overrides(
     if choices.frame_size:
         dynamic_data["frame_size_override"] = choices.frame_size
     dynamic_data["override_tokens"] = override_tokens
+
+
+_REASON_GLOBALS = tuple(
+    f"{name}_{part}"
+    for name in ("repack", "proper")
+    for part in ("reason", "n", "pattern")
+)
+
+
+def record_reasons(
+    context: ProcessingContext, choices: RenameChoices, output_name: str | None
+) -> None:
+    """Give the NFO templates the repack or proper reason, in place of any
+    recorded before.
+
+    With the release's one name, the repack/proper number is read out of it. A
+    pack has no single name (None), so the pattern is recorded instead, for each
+    episode's to match.
+    """
+    engine = context.jinja_engine
+    engine.reset_specific_globals(_REASON_GLOBALS)
+    for name, reason in (
+        ("repack", choices.repack_reason),
+        ("proper", choices.proper_reason),
+    ):
+        if not reason:
+            continue
+        pattern = rf"({name}\d*)"
+        engine.add_global(f"{name}_reason", reason, True)
+        if output_name is None:
+            engine.add_global(f"{name}_pattern", pattern, True)
+        elif match := re.search(pattern, output_name, flags=re.I):
+            engine.add_global(f"{name}_n", match.group(1), True)
+        # only one of the two applies to a release
+        break

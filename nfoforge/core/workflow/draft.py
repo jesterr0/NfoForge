@@ -1,0 +1,1134 @@
+"""A release put together part by part, for a page that shows all of it at once.
+
+A headless run goes straight through its stages and stops at a question. A
+draft runs the same steps (`steps`), but each belongs to a `Part` with a state
+of its own: a part that has a question or a problem holds up only the parts
+that need it. Any part can be changed at any time. A change is a field of the
+request, or an answer; it makes its part, and those that depend on it, stale,
+and `work` works them out again.
+
+Nothing is sent and no file is renamed. `prepare_upload` hands the finished
+draft to `Workflow.resume`, which does both, and `after_upload` takes it back
+if nothing reached a tracker.
+
+A draft is a saved job in state DRAFT, written after every change, so it
+outlives the page and the server. What it learned from the trackers (the
+duplicates) is not kept: it is looked up again when the draft is opened, and
+the review with it.
+
+Two threads use a draft. One at a time, whoever holds the process-wide state
+(MediaInfo's cache), calls `work`; only it touches the processing context. The
+page's side reads `view` and changes the request, under the draft's lock.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Mapping
+from dataclasses import MISSING, dataclass, field, fields, replace
+from enum import StrEnum
+import hashlib
+import json
+from pathlib import Path
+import shutil
+import threading
+import traceback
+from typing import Any
+
+from nfoforge.backend.jobs import (
+    JobAssetError,
+    JobCodecError,
+    JobStoreError,
+    JobSummary,
+    SavedJob,
+    build_job,
+    build_job_document,
+    context_from_dict,
+    copy_images,
+    default_job_name,
+    delete_job,
+    job_summary,
+    load_job,
+    read_job_asset,
+    rebuild_job_document,
+    save_job,
+    write_job_document,
+)
+from nfoforge.backend.jobs.store import (
+    JOB_BASE_TORRENT_NAME,
+    JOB_IMAGES_DIR_NAME,
+    JOB_MEDIAINFO_DIR_NAME,
+)
+from nfoforge.backend.utils.media_info_utils import clear_restored_mediainfo
+from nfoforge.config.config import ConfigManager
+from nfoforge.context.factory import create_processing_context
+from nfoforge.context.processing_context import ProcessingContext
+from nfoforge.core.rename.choices import (
+    RenameChoices,
+    choices_to_dict,
+    record_reasons,
+    with_choices,
+)
+from nfoforge.core.screenshots.plan import COMPARISON_DIR_NAME, SELECTED_DIR_NAME
+from nfoforge.core.workflow.answers import AnswerError, check_answer, secret_fields
+from nfoforge.core.workflow.decisions import (
+    Answered,
+    Decision,
+    DecisionKind,
+    DecisionStop,
+    Pending,
+    Refused,
+    Resolution,
+)
+from nfoforge.core.workflow.engine import Workflow, routing_for
+from nfoforge.core.workflow.events import Event, LogLevel, LogLine, ProgressEvent
+from nfoforge.core.workflow.request import ReleaseRequest
+from nfoforge.core.workflow.review import dupes_shown, overview_decision, renames_shown
+from nfoforge.core.workflow.stages import Stage
+from nfoforge.core.workflow.steps import (
+    Run,
+    WorkflowError,
+    apply_overrides,
+    ask_if_all_dupes,
+    check_trackers,
+    choose_image_hosts,
+    find_dupes,
+    identify,
+    match_episodes,
+    read_input,
+    rename,
+    render_review,
+    screenshots,
+    settle_notes,
+)
+from nfoforge.core.workflow.upload import DupeCheckResult
+from nfoforge.enums.automation import AutomationMode, JobState
+from nfoforge.enums.media_type import MediaType
+from nfoforge.enums.series import EpisodeFormat
+from nfoforge.enums.tracker_selection import TrackerSelection
+from nfoforge.utils.secret_redaction import scrub_secrets
+
+_SAVE_ERRORS = (JobAssetError, JobCodecError, JobStoreError, OSError, RuntimeError)
+_KEPT_EVENTS = 500
+
+
+class Part(StrEnum):
+    """One part of a draft, in the order they are worked on."""
+
+    INPUT = "input"
+    """Its files, read with MediaInfo."""
+    MATCH = "match"
+    EPISODES = "episodes"
+    """Which episode each file is. Nothing to do for a movie."""
+    NAMES = "names"
+    TRACKERS = "trackers"
+    """Where it goes, and what is there already."""
+    NOTES = "notes"
+    """Release notes and the values the NFO templates ask for."""
+    SCREENSHOTS = "screenshots"
+    REVIEW = "review"
+    """Each tracker's title and NFO, as they will be uploaded."""
+
+
+class PartState(StrEnum):
+    STALE = "stale"
+    """To be worked out, once the parts it needs are ready."""
+    WORKING = "working"
+    NEEDS_INPUT = "needs_input"
+    READY = "ready"
+    ERROR = "error"
+
+
+_NEEDS: Mapping[Part, tuple[Part, ...]] = {
+    Part.INPUT: (),
+    Part.MATCH: (Part.INPUT,),
+    Part.EPISODES: (Part.MATCH,),
+    Part.NAMES: (Part.EPISODES,),
+    Part.TRACKERS: (Part.NAMES,),
+    Part.NOTES: (Part.TRACKERS,),
+    # they show the files as they are, whatever the release turns out to be
+    Part.SCREENSHOTS: (Part.INPUT,),
+    Part.REVIEW: (Part.NOTES, Part.SCREENSHOTS),
+}
+
+_FIELD_PARTS: Mapping[str, Part | None] = {
+    "playlist": Part.INPUT,
+    "comparison_source": Part.INPUT,
+    "comparison_script": Part.SCREENSHOTS,
+    "plugin_options": Part.INPUT,
+    "tmdb_id": Part.MATCH,
+    "imdb_id": Part.MATCH,
+    "tvdb_id": Part.MATCH,
+    "season": Part.EPISODES,
+    "episode": Part.EPISODES,
+    "rename": Part.NAMES,
+    "filename_token": Part.NAMES,
+    "token_overrides": Part.NAMES,
+    "rename_choices": Part.NAMES,
+    "trackers": Part.TRACKERS,
+    "skip_dupe_check": Part.TRACKERS,
+    "release_notes": Part.NOTES,
+    "prompt_tokens": Part.NOTES,
+    "screenshot_count": Part.SCREENSHOTS,
+    "screenshot_dir": Part.SCREENSHOTS,
+    "no_screenshots": Part.SCREENSHOTS,
+    "picks": Part.SCREENSHOTS,
+    "image_host": Part.REVIEW,
+    "tracker_hosts": Part.REVIEW,
+    "no_inject": None,
+}
+"""The request's fields a draft can change, and the part each belongs to. None
+is for a field only the upload reads."""
+
+_KEEPS_ANSWERS = {"picks"}
+"""Fields whose change leaves their own part's answers standing."""
+
+_OVERRIDE_KEYS = ("override_tokens", "edition_override", "frame_size_override")
+
+
+class DraftError(RuntimeError):
+    """The draft cannot do that now; the message says why."""
+
+
+@dataclass(slots=True)
+class _Record:
+    state: PartState = PartState.STALE
+    problem: str = ""
+    question: Decision | None = None
+    details: dict[str, Any] = field(default_factory=dict)
+    """What the page shows of it, as JSON. Kept while it is stale."""
+    seq: int = 0
+    """The draft's `seq` when this last changed."""
+    version: int = 0
+    """Raised each time it goes stale, so work begun before is not kept."""
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "state": str(self.state),
+            "problem": self.problem,
+            "question": self.question.to_dict() if self.question else None,
+            "details": self.details,
+        }
+
+    @classmethod
+    def from_dict(cls, document: Mapping[str, Any]) -> _Record:
+        state = PartState(document.get("state", PartState.STALE))
+        question = document.get("question")
+        return cls(
+            # what was being worked on when the server stopped starts over
+            state=PartState.STALE if state is PartState.WORKING else state,
+            problem=str(document.get("problem") or ""),
+            question=Decision.from_dict(question) if question else None,
+            details=dict(document.get("details") or {}),
+        )
+
+
+class _Sink:
+    def __init__(self, draft: ReleaseDraft) -> None:
+        self._draft = draft
+
+    def emit(self, event: Event, /) -> None:
+        self._draft._emit(event)
+
+
+class _Policy:
+    """Answers from what the page gave; anything else becomes its part's
+    question."""
+
+    def __init__(self, draft: ReleaseDraft, part: Part) -> None:
+        self._draft = draft
+        self._part = part
+
+    def resolve(self, decision: Decision, /) -> Resolution:
+        draft = self._draft
+        with draft.lock:
+            draft._asked[decision.id] = (self._part, decision)
+            for answers in (draft._secrets, draft.answers):
+                if decision.id in answers:
+                    return Answered(answers[decision.id])
+        return Pending(decision)
+
+
+def _digest(text: str) -> str:
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def _tracker(name: str) -> TrackerSelection:
+    try:
+        return TrackerSelection[name]
+    except KeyError:
+        raise ValueError(f"Not a tracker: {name!r}") from None
+
+
+def drafted(request: ReleaseRequest) -> ReleaseRequest:
+    """`request` as a draft holds it: what a run would ask about is shown on
+    the page instead, and it is always reviewed."""
+    return replace(
+        request,
+        path=request.path.expanduser(),
+        mode=AutomationMode.INTERACTIVE,
+        review=True,
+        review_screenshots=False,
+        dry_run=False,
+    )
+
+
+def _changed(request: ReleaseRequest, changes: Mapping[str, Any]) -> ReleaseRequest:
+    """`request` with `changes`, given as JSON. None puts a field back to what
+    it is when nobody says."""
+    document = request.to_dict()
+    for item in fields(ReleaseRequest):
+        if item.name not in changes:
+            continue
+        value = changes[item.name]
+        if value is None:
+            value = (
+                item.default_factory()
+                if item.default_factory is not MISSING
+                else item.default
+            )
+        document[item.name] = value
+    changed = ReleaseRequest.from_dict(document)
+    if changed.screenshot_count is not None and changed.screenshot_count < 1:
+        raise ValueError("The screenshot count must be at least 1")
+    with_choices(RenameChoices(), changed.rename_choices)
+    for name in changed.tracker_hosts:
+        _tracker(name)
+    return changed
+
+
+class ReleaseDraft:
+    def __init__(self, workflow: Workflow, job: SavedJob, path: Path) -> None:
+        """Use `create` or `open`."""
+        self.lock = threading.Condition(threading.RLock())
+        self.path = path
+        self.seq = 0
+        self.events: list[dict[str, Any]] = []
+        self.progress: dict[str, Any] | None = None
+        self.uploading = False
+        self.closed = False
+        """Uploaded or deleted: nothing can change it any more."""
+        self.save_error = ""
+        self._workflow = workflow
+        self._job = job
+        self._context: ProcessingContext | None = None
+        self._dupes: DupeCheckResult | None = None
+        self._review: Decision | None = None
+        self._made: dict[str, str] = {}
+        """Each reviewed tracker's NFO as it was made, before any edit."""
+        self._secrets: dict[str, Any] = {}
+        """Answers with a password in them: used, never written down."""
+        self._fresh_screenshots = False
+        self._shown: dict[str, Any] | None = None
+        with self.lock:
+            self._read(job)
+
+    # -- opening and saving ------------------------------------------------
+    @classmethod
+    def create(cls, workflow: Workflow, request: ReleaseRequest) -> ReleaseDraft:
+        """Start a draft of `request`, saved before any of it is worked out."""
+        request = drafted(request)
+        if not request.path.exists():
+            raise ValueError(f"There is nothing at {request.path}")
+        job = build_job(
+            name=request.path.stem if request.path.is_file() else request.path.name,
+            summary=JobSummary(
+                input_name=request.path.name, input_path=str(request.path)
+            ),
+            context={},
+            config_profile=workflow.config.program.current_config,
+        )
+        job.state = JobState.DRAFT
+        job.request = request.to_dict()
+        path = save_job(job, workflow.config.settings.general.working_dir)
+        return cls(workflow, job, path)
+
+    @classmethod
+    def open(cls, workflow: Workflow, path: Path) -> ReleaseDraft:
+        """Carry on the draft saved at `path`."""
+        job = load_job(path)
+        if job.state is not JobState.DRAFT or not job.request:
+            raise DraftError("This release is not a draft")
+        return cls(workflow, job, path)
+
+    def _read(self, job: SavedJob) -> None:
+        saved = job.draft or {}
+        self.request = ReleaseRequest.from_dict(job.request or {})
+        self.answers: dict[str, Any] = dict(job.decision_answers)
+        parts = saved.get("parts") or {}
+        self._parts = {
+            part: _Record.from_dict(parts.get(str(part)) or {}) for part in Part
+        }
+        self._asked: dict[str, tuple[Part, Decision]] = {
+            key: (Part(item["part"]), Decision.from_dict(item["decision"]))
+            for key, item in (saved.get("asked") or {}).items()
+        }
+        self._baseline: dict[str, Any] = dict(saved.get("baseline") or {})
+        self._edited_from: dict[str, str] = dict(saved.get("edited_from") or {})
+        folder = saved.get("screenshots")
+        self._screenshots: Path | None = Path(folder) if folder else None
+        if not job.context:
+            self._invalidate(Part.INPUT, drop_answers=False)
+        elif self._parts[Part.TRACKERS].state is PartState.READY:
+            self._invalidate(Part.TRACKERS, drop_answers=False)
+
+    def _write(self) -> None:
+        """Save the draft as it stands. The lock is held."""
+        if self.closed:
+            return
+        job = self._job
+        job.request = self.request.to_dict()
+        job.decision_answers = dict(self.answers)
+        job.stage = str(Stage.PROCESS)
+        job.draft = {
+            "parts": {str(part): item.to_dict() for part, item in self._parts.items()},
+            "asked": {
+                key: {"part": str(part), "decision": decision.to_dict()}
+                for key, (part, decision) in self._asked.items()
+            },
+            "baseline": self._baseline,
+            "edited_from": self._edited_from,
+            "screenshots": str(self._screenshots) if self._screenshots else None,
+        }
+        try:
+            write_job_document(job, self.path)
+            self.save_error = ""
+        except _SAVE_ERRORS as error:
+            self.save_error = f"The draft could not be saved: {error}"
+
+    def _capture(self, context: ProcessingContext) -> None:
+        """Put `context` in the job. Slow, so the lock is not held for it."""
+        job = self._job
+        if job.context:
+            document = rebuild_job_document(job, self.path, context)
+        else:
+            document = build_job_document(context, self.path)
+        with self.lock:
+            job.context = document
+            job.name = default_job_name(context)
+            job.summary = job_summary(context)
+
+    # -- changing it -------------------------------------------------------
+    def _touch(self) -> None:
+        """Something changed. The lock is held."""
+        self.seq += 1
+        self.lock.notify_all()
+
+    def _editable(self) -> None:
+        if self.closed:
+            raise DraftError("This draft was uploaded or deleted")
+        if self.uploading:
+            raise DraftError("This draft is being uploaded")
+
+    def _invalidate(self, part: Part, *, drop_answers: bool = True) -> None:
+        """Make `part` and all that depends on it stale. The lock is held."""
+        stale = {part}
+        for later in Part:  # in an order where needs come first
+            if any(need in stale for need in _NEEDS[later]):
+                stale.add(later)
+        self._touch()
+        for item in stale:
+            record = self._parts[item]
+            record.state = PartState.STALE
+            record.problem = ""
+            record.question = None
+            record.version += 1
+            record.seq = self.seq
+        for key, (asked, _decision) in list(self._asked.items()):
+            # an answer about what has changed is not an answer any more
+            if asked in stale and (asked is not part or drop_answers):
+                self.answers.pop(key, None)
+                self._secrets.pop(key, None)
+                del self._asked[key]
+
+    def change(
+        self,
+        changes: Mapping[str, Any] | None = None,
+        answers: Mapping[str, Any] | None = None,
+    ) -> None:
+        """Change fields of the request, and answer questions.
+
+        All of it or, if anything does not fit, none: ValueError for a field,
+        AnswerError for an answer.
+        """
+        changes, answers = dict(changes or {}), dict(answers or {})
+        for name in changes:
+            if name not in _FIELD_PARTS:
+                raise ValueError(f"A draft cannot change {name!r}")
+        with self.lock:
+            self._editable()
+            try:
+                request = _changed(self.request, changes)
+            except TypeError as error:
+                raise ValueError(str(error)) from error
+            checked: dict[str, tuple[Part, Decision, Any]] = {}
+            for key, value in answers.items():
+                if key not in self._asked:
+                    raise AnswerError(f"The draft has no question {key!r}")
+                part, decision = self._asked[key]
+                checked[key] = (part, decision, check_answer(decision, value))
+
+            changed = [
+                name
+                for name in changes
+                if getattr(request, name) != getattr(self.request, name)
+            ]
+            self.request = request
+            for name in changed:
+                if (part := _FIELD_PARTS[name]) is not None:
+                    self._invalidate(part, drop_answers=name not in _KEEPS_ANSWERS)
+            for key, (part, decision, value) in checked.items():
+                self._invalidate(part, drop_answers=False)
+                kept = self._secrets if secret_fields(decision) else self.answers
+                kept[key] = value
+                self._asked[key] = (part, decision)
+            self._touch()
+            self._write()
+
+    def edit_nfo(self, tracker: str, text: str | None) -> None:
+        """Change the NFO `tracker` is sent, or with None go back to the made
+        one. Everything else in the review stands."""
+        name = _tracker(tracker).name
+        with self.lock:
+            self._editable()
+            review = self._parts[Part.REVIEW]
+            if self._review is None or review.state is not PartState.READY:
+                raise DraftError("The review is not ready")
+            if name not in self._made:
+                raise ValueError(f"{name} is not one of the trackers reviewed")
+            edits = dict(self.request.nfo_edits)
+            made = self._made[name]
+            text = text.replace("\r\n", "\n") if text is not None else None
+            if text is None or text == made.replace("\r\n", "\n"):
+                edits.pop(name, None)
+                self._edited_from.pop(name, None)
+            else:
+                edits[name] = text
+                self._edited_from[name] = _digest(made)
+            self.request = replace(self.request, nfo_edits=edits)
+            self._show_edits()
+            self._touch()
+            review.seq = self.seq
+            self._write()
+
+    def redo(self, part: Part) -> None:
+        """Work `part` out again: after a problem outside it was fixed, or for
+        new screenshots."""
+        with self.lock:
+            self._editable()
+            if part is Part.SCREENSHOTS:
+                self._fresh_screenshots = True
+                # the numbers were of the old ones
+                self.request = replace(self.request, picks=())
+            self._invalidate(part)
+            self._write()
+
+    def rebase(self, workflow: Workflow) -> None:
+        """Go on with a changed profile. The files need no second reading."""
+        with self.lock:
+            if self._workflow.config is workflow.config or self.uploading:
+                return
+            self._workflow = workflow
+            for part in (Part.MATCH, Part.SCREENSHOTS):
+                self._invalidate(part, drop_answers=False)
+            self._write()
+
+    def delete(self) -> None:
+        """Delete the draft. The release's own files are not touched."""
+        with self.lock:
+            self._editable()
+            self.closed = True
+            self._touch()
+            delete_job(self.path)
+
+    # -- working it out ----------------------------------------------------
+    def _next(self) -> Part | None:
+        """The next part that can be worked out. The lock is held."""
+        if self.closed or self.uploading:
+            return None
+        trackers = self._parts[Part.TRACKERS].question
+        for part, record in self._parts.items():
+            if record.state is not PartState.STALE:
+                continue
+            if any(
+                self._parts[need].state is not PartState.READY for need in _NEEDS[part]
+            ):
+                continue
+            if (
+                part is Part.SCREENSHOTS
+                and trackers is not None
+                and trackers.id == str(DecisionKind.DUPES_FOUND)
+            ):
+                # every tracker may have this release already
+                continue
+            return part
+        return None
+
+    @property
+    def has_work(self) -> bool:
+        with self.lock:
+            return self._next() is not None
+
+    def park(self) -> None:
+        """Let go of the processing context; it is read back from the job.
+        Only for whoever calls `work`: another release's context, and its
+        cached MediaInfo, must not be mixed with this one's."""
+        self._context = None
+
+    def work(self) -> bool:
+        """Work out one part. Returns whether there was one to do."""
+        with self.lock:
+            part = self._next()
+            if part is None:
+                return False
+            record = self._parts[part]
+            version, request = record.version, self.request
+            record.state = PartState.WORKING
+            self._touch()
+            record.seq = self.seq
+        self._shown = None
+
+        state, problem, question = PartState.READY, "", None
+        try:
+            context = self._context_for(part)
+            details = _WORK[part](self, self._run(part, context, request))
+            self._capture(context)
+        except DecisionStop as stop:
+            state, question, details = (
+                PartState.NEEDS_INPUT,
+                stop.decision,
+                self._shown,
+            )
+            if isinstance(stop.resolution, Refused):
+                problem = stop.resolution.reason
+                with self.lock:  # an answer that does not fit; ask again
+                    self.answers.pop(stop.decision.id, None)
+                    self._secrets.pop(stop.decision.id, None)
+        except WorkflowError as error:
+            state, problem, details = PartState.ERROR, str(error), self._shown
+        except _SAVE_ERRORS as error:
+            state, problem, details = PartState.ERROR, str(error), self._shown
+        except Exception as error:
+            self._emit(LogLine(scrub_secrets(traceback.format_exc()), LogLevel.DEBUG))
+            state, problem = PartState.ERROR, f"{type(error).__name__}: {error}"
+            details = self._shown
+
+        if part is Part.INPUT and state is not PartState.READY:
+            self._context = None  # half read; it starts over
+        with self.lock:
+            self.progress = None
+            if self.closed:
+                # deleted meanwhile, and this may have written to it since
+                shutil.rmtree(self.path, ignore_errors=True)
+                return True
+            self._touch()
+            record.seq = self.seq
+            if record.version != version:
+                record.state = PartState.STALE  # changed meanwhile: do it again
+            else:
+                record.state = state
+                record.problem = scrub_secrets(problem)
+                record.question = question
+                if details is not None:
+                    record.details = details
+            self._write()
+        return True
+
+    def _context_for(self, part: Part) -> ProcessingContext:
+        if part is Part.INPUT:
+            clear_restored_mediainfo()
+            self._context = self._new_context()
+            with self.lock:
+                self._job.context = {}
+            shutil.rmtree(self.path / JOB_MEDIAINFO_DIR_NAME, ignore_errors=True)
+            return self._context
+        if self._context is None:
+            clear_restored_mediainfo()
+            context = self._new_context()
+            context_from_dict(
+                self._job.context,
+                context,
+                lambda name: read_job_asset(self.path, name),
+            )
+            self._context = context
+        return self._context
+
+    def _new_context(self) -> ProcessingContext:
+        config = self._workflow.config
+        return create_processing_context(config.settings, config.plugin_manager)
+
+    def _run(
+        self, part: Part, context: ProcessingContext, request: ReleaseRequest
+    ) -> Run:
+        workflow = self._workflow
+        return Run(
+            config=workflow.config,
+            request=request,
+            context=context,
+            policy=_Policy(self, part),
+            sink=_Sink(self),
+            process_backend=workflow.process_backend,
+            search_backend=workflow.search_backend,
+            images_backend=workflow.images_backend,
+            stage=_STAGES[part],
+            draft=True,
+            fresh_screenshots=self._fresh_screenshots,
+        )
+
+    def _emit(self, event: Event) -> None:
+        with self.lock:
+            if isinstance(event, ProgressEvent):
+                self.progress = event.to_dict()
+            elif isinstance(event, LogLine) and event.level is not LogLevel.DEBUG:
+                self.seq += 1
+                self.events.append({"seq": self.seq, **event.to_dict()})
+                del self.events[:-_KEPT_EVENTS]
+            else:
+                return
+            self.lock.notify_all()
+
+    # -- uploading it ------------------------------------------------------
+    @property
+    def ready(self) -> bool:
+        with self.lock:
+            return (
+                not self.closed
+                and not self.uploading
+                and not self.save_error
+                and self._review is not None
+                and all(
+                    record.state is PartState.READY for record in self._parts.values()
+                )
+            )
+
+    def prepare_upload(
+        self, trackers: list[str] | None = None
+    ) -> tuple[dict[str, Any], frozenset[str]]:
+        """Approve the draft as reviewed, for `trackers` or, with None, all
+        that have no possible duplicate.
+
+        Returns what `Workflow.resume` takes: the review's answer, and the
+        trackers whose duplicate check was seen not to have cleared. From here
+        until `after_upload` the draft cannot be changed, and its job is not a
+        draft: if the server stops during the upload, it does not come back as
+        one that was never sent.
+        """
+        with self.lock:
+            self._editable()
+            if not self.ready or self._review is None:
+                raise DraftError(self.save_error or "The draft is not ready to upload")
+            overview = check_answer(
+                self._review, {"trackers": trackers} if trackers is not None else True
+            )
+            overview["nfos"] = {
+                name: text
+                for name, text in self.request.nfo_edits.items()
+                if name in overview["trackers"]
+            }
+            seen = frozenset(
+                str(item["label"])
+                for item in self._review.context["trackers"]
+                if item["problem"]
+            )
+            self._job.state = JobState.RUNNING
+            self._job.error = None
+            self._write()
+            if self.save_error:
+                self._job.state = JobState.DRAFT
+                raise DraftError(self.save_error)
+            self.uploading = True
+            self._touch()
+            return {str(DecisionKind.OVERVIEW): overview}, seen
+
+    def cancel_upload(self) -> None:
+        """Take back `prepare_upload` when the upload never started."""
+        with self.lock:
+            self.uploading = False
+            self._job.state = JobState.DRAFT
+            self._touch()
+            self._write()
+
+    def after_upload(self, error: str | None = None) -> None:
+        """Settle the draft once its upload ended. It is a draft again unless
+        something reached, or may have reached, a tracker."""
+        with self.lock:
+            self.uploading = False
+            self._touch()
+            try:
+                job = load_job(self.path)
+            except _SAVE_ERRORS as problem:
+                # without its job nothing says what was sent, so not again
+                self.closed = True
+                self.save_error = f"The draft's job could not be read: {problem}"
+                return
+            if job.archived or job.state is JobState.COMPLETE:
+                self.closed = True
+                return
+            self._job = job
+            job.state = JobState.DRAFT
+            job.error = error or job.error
+            job.pending_decision = None
+            self._context = None
+            if job.context:
+                self._forget_upload(job.context)
+            self._invalidate(Part.NAMES, drop_answers=False)
+            self._write()
+
+    def _forget_upload(self, document: dict[str, Any]) -> None:
+        """Take what the failed upload made out of the saved context, since
+        the names and NFOs it was made for can change now."""
+        shared = document.get("shared_data") or {}
+        for name in ("tracker_release_data", "template_fingerprints"):
+            if name in shared:
+                shared[name] = {}
+        document.pop("base_torrent", None)
+        (self.path / JOB_BASE_TORRENT_NAME).unlink(missing_ok=True)
+        # the upload may have got as far as renaming the files
+        media_input = document.get("media_input") or {}
+        moved = Path(str(media_input.get("input_path") or ""))
+        if not self.request.path.exists() and moved.name and moved.exists():
+            self.request = replace(self.request, path=moved)
+
+    # -- showing it --------------------------------------------------------
+    @property
+    def profile(self) -> str:
+        return self._job.config_profile
+
+    @property
+    def name(self) -> str:
+        return self._job.name
+
+    def outdated_by(self, config: ConfigManager) -> bool:
+        """Whether the profile was read again since, as `config`."""
+        return self._workflow.config is not config
+
+    def wait(self, seq: int, progress: str, timeout: float) -> None:
+        """Wait up to `timeout` for a change after `seq`, or for progress
+        other than `progress` (as JSON)."""
+        with self.lock:
+            if self.seq <= seq and json.dumps(self.progress) == progress:
+                self.lock.wait(timeout)
+
+    @property
+    def state(self) -> str:
+        with self.lock:
+            if self.uploading:
+                return "uploading"
+            if self.closed:
+                return "closed"
+            states = {record.state for record in self._parts.values()}
+            if PartState.WORKING in states or self._next() is not None:
+                return "working"
+            for state in (PartState.NEEDS_INPUT, PartState.ERROR):
+                if state in states:
+                    return str(state)
+            return "ready"
+
+    def view(self, after: int = 0) -> dict[str, Any]:
+        """The draft as it stands: every part, or those changed since the
+        `after`th change. Questions are `Decision`s."""
+        with self.lock:
+            return {
+                "id": self.path.name,
+                "profile": self._job.config_profile,
+                "name": self._job.name,
+                "state": self.state,
+                "ready": self.ready,
+                "seq": self.seq,
+                "request": self.request.to_dict(),
+                "answers": dict(self.answers),
+                "parts": {
+                    str(part): {
+                        "state": str(record.state),
+                        "problem": record.problem,
+                        "question": record.question,
+                        "details": record.details,
+                    }
+                    for part, record in self._parts.items()
+                    if not after or record.seq > after
+                },
+                "progress": self.progress,
+                "events": [event for event in self.events if event["seq"] > after],
+                "error": self.save_error or self._job.error,
+            }
+
+    def nfo(self, tracker: str) -> dict[str, Any]:
+        """The NFO `tracker` is sent. KeyError when it is not reviewed."""
+        with self.lock:
+            made = self._made[tracker]
+            edit = self.request.nfo_edits.get(tracker)
+            return {
+                "nfo": made if edit is None else edit,
+                "made": made,
+                "edited": edit is not None,
+                "outdated": self._outdated(tracker),
+            }
+
+    def file(self, kind: str, name: str) -> Path | None:
+        """A screenshot the page may show: one of the `candidates`, one
+        `picked`, or a file of the screenshots' `question`."""
+        with self.lock:
+            question = self._parts[Part.SCREENSHOTS].question
+            folder = self._screenshots
+        roots: list[Path] = []
+        if kind == "picked":
+            roots = [self.path / JOB_IMAGES_DIR_NAME]
+        elif kind == "candidates" and folder is not None:
+            roots = [folder / COMPARISON_DIR_NAME, folder / SELECTED_DIR_NAME]
+        elif kind == "question" and question is not None:
+            images = question.context.get("images")
+            roots = [Path(images)] if isinstance(images, str) and images else []
+        for root in roots:
+            root = root.resolve()
+            file = (root / name).resolve()
+            if root in file.parents and file.is_file():
+                return file
+        return None
+
+    def _outdated(self, name: str) -> bool:
+        """Whether the NFO is made differently now than when it was edited."""
+        return (
+            name in self.request.nfo_edits
+            and name in self._made
+            and self._edited_from.get(name) != _digest(self._made[name])
+        )
+
+    def _show_edits(self) -> None:
+        """Mark the reviewed trackers whose NFO was edited. The lock is held."""
+        for item in self._parts[Part.REVIEW].details.get("trackers") or ():
+            item["edited"] = item["name"] in self.request.nfo_edits
+            item["outdated"] = self._outdated(item["name"])
+
+
+# --------------------------------------------------------------------------
+# what each part does, and what it shows
+# --------------------------------------------------------------------------
+def _input(draft: ReleaseDraft, run: Run) -> dict[str, Any]:
+    read_input(run)
+    media_input, shared = run.context.media_input, run.context.shared_data
+    # an input plugin can set these, and later parts write over them
+    with draft.lock:
+        draft._baseline = {
+            "overrides": {
+                key: shared.dynamic_data[key]
+                for key in _OVERRIDE_KEYS
+                if shared.dynamic_data.get(key)
+            },
+            "episode_format": media_input.series_episode_format.name,
+            "release_notes": shared.release_notes,
+        }
+    disc = media_input.discs[0] if media_input.discs else None
+    pair = media_input.comparison_pair
+    return {
+        "path": str(media_input.input_path),
+        "files": [path.name for path in media_input.file_list],
+        "disc": disc.label if disc else None,
+        "comparison": pair.source.name if pair else None,
+    }
+
+
+def _match(_draft: ReleaseDraft, run: Run) -> dict[str, Any]:
+    search = run.context.media_search
+    # the rest is replaced by the search; these only when AniList has it
+    search.anilist_id = search.anilist_data = search.mal_id = None
+    identify(run)
+    return {
+        "title": search.title,
+        "original_title": search.original_title,
+        "year": search.year,
+        "media_type": str(search.media_type) if search.media_type else None,
+        "tmdb_id": search.tmdb_id,
+        "imdb_id": search.imdb_id,
+        "tvdb_id": search.tvdb_id,
+        "mal_id": search.mal_id,
+        "genres": list(search.genre_names),
+        "plot": search.plot,
+        "poster_url": search.poster_url,
+    }
+
+
+def _is_series(run: Run) -> bool:
+    return run.context.media_search.media_type is MediaType.SERIES
+
+
+def _episodes(draft: ReleaseDraft, run: Run) -> dict[str, Any]:
+    media_input = run.context.media_input
+    media_input.series_episode_map = None
+    media_input.series_episode_format = EpisodeFormat[
+        draft._baseline.get("episode_format") or EpisodeFormat.STANDARD.name
+    ]
+    if not _is_series(run):
+        return {"series": False, "files": []}
+    match_episodes(run)
+    return {
+        "series": True,
+        "format": media_input.series_episode_format.name,
+        "files": [
+            {
+                "file": path.name,
+                "season": episode["season"],
+                "episodes": list(episode["episode_list"]),
+                "name": episode["episode_name"],
+                "verified": episode["verified"],
+            }
+            for path, episode in (media_input.series_episode_map or {}).items()
+        ],
+    }
+
+
+def _names(draft: ReleaseDraft, run: Run) -> dict[str, Any]:
+    context = run.context
+    dynamic = context.shared_data.dynamic_data
+    for key in _OVERRIDE_KEYS:
+        dynamic.pop(key, None)
+    dynamic.update(draft._baseline.get("overrides") or {})
+    record_reasons(context, RenameChoices(), None)
+    context.media_input.rename_plan = None
+
+    routing = routing_for(run.request, run.settings)
+    if not (routing.rename_series if _is_series(run) else routing.rename_movies):
+        return {"enabled": False, "names": [], "renames": []}
+    rename(run)
+    planned = run.renaming
+    if planned is None:
+        raise WorkflowError("No name was worked out")
+    return {
+        "enabled": True,
+        "names": list(planned.names),
+        "renames": renames_shown(context.media_input.rename_plan),
+        "choices": choices_to_dict(planned.choices),
+        "detected": choices_to_dict(planned.detected),
+        "given": sorted(run.request.rename_choices),
+    }
+
+
+def _trackers(draft: ReleaseDraft, run: Run) -> dict[str, Any]:
+    trackers = check_trackers(run)
+    checked = not run.request.skip_dupe_check
+    dupes = find_dupes(run, trackers) if checked else DupeCheckResult()
+    details = {
+        "checked": checked,
+        "trackers": [
+            {
+                "name": tracker.name,
+                "code": tracker.short_name,
+                "label": str(tracker),
+                **dupes_shown(tracker, dupes),
+            }
+            for tracker in trackers
+        ],
+    }
+    with draft.lock:
+        draft._dupes = dupes
+    draft._shown = details  # what the question below is about
+    ask_if_all_dupes(run, trackers, dupes)
+    return details
+
+
+def _selected(run: Run) -> list[TrackerSelection]:
+    return list(run.context.shared_data.selected_trackers or ())
+
+
+def _notes(draft: ReleaseDraft, run: Run) -> dict[str, Any]:
+    shared = run.context.shared_data
+    shared.release_notes = draft._baseline.get("release_notes")
+    shared.prompt_token_answers.clear()
+    settle_notes(run, _selected(run))
+    return {
+        "release_notes": shared.release_notes or "",
+        "prompt_tokens": dict(shared.prompt_token_answers),
+    }
+
+
+def _screenshots(draft: ReleaseDraft, run: Run) -> dict[str, Any]:
+    shared, shots = run.context.shared_data, run.settings.screenshots
+    # filed by a screenshot's position, which is about to change
+    run.context.uploaded_images.clear()
+    shared.uploaded_images.clear()
+    shared.uploaded_image_hosts.clear()
+    shared.uploaded_images_by_host.clear()
+    shared.loaded_images = None
+    shared.generated_images = shared.is_comparison_images = False
+    enabled = routing_for(run.request, run.settings).screenshots
+    if enabled:
+        screenshots(run)
+    choice = run.shots
+    # copied to the job, so the review still has them if the working folder is
+    # cleaned up; the ones not picked stay there to pick from
+    shutil.rmtree(draft.path / JOB_IMAGES_DIR_NAME, ignore_errors=True)
+    shared.loaded_images = copy_images(draft.path, list(shared.loaded_images or ()))
+    with draft.lock:
+        draft._screenshots = choice.output_directory if choice else None
+        draft._fresh_screenshots = False
+    return {
+        "enabled": enabled,
+        "generated": choice is not None,
+        "comparison": shared.is_comparison_images,
+        "candidates": [[image.name for image in group] for group in choice.groups]
+        if choice
+        else [],
+        "automatic": [pick + 1 for pick in choice.automatic] if choice else [],
+        "picks": [pick + 1 for pick in choice.picks] if choice else [],
+        "minimum": shots.min_required_selected,
+        "maximum": shots.max_required_selected,
+        "images": [image.name for image in shared.loaded_images],
+    }
+
+
+def _review(draft: ReleaseDraft, run: Run) -> dict[str, Any]:
+    shared, trackers = run.context.shared_data, _selected(run)
+    choose_image_hosts(run, trackers)
+    apply_overrides(run)
+    release_data, images = render_review(run, trackers)
+    decision = overview_decision(
+        release_data,
+        dupes=draft._dupes or DupeCheckResult(),
+        images=images,
+        hosts=shared.tracker_image_hosts,
+        screenshots=list(shared.loaded_images or ()),
+        comparison=shared.is_comparison_images,
+        rename_plan=run.context.media_input.rename_plan,
+    )
+    with draft.lock:
+        draft._review = decision
+        draft._made = {
+            item["name"]: item["nfo"] for item in decision.context["trackers"]
+        }
+        return {
+            # the NFOs are asked for one at a time (`ReleaseDraft.nfo`)
+            "trackers": [
+                {key: value for key, value in item.items() if key != "nfo"}
+                | {
+                    "edited": item["name"] in draft.request.nfo_edits,
+                    "outdated": draft._outdated(item["name"]),
+                }
+                for item in decision.context["trackers"]
+            ],
+            "screenshots": [
+                Path(image).name for image in decision.context["screenshots"]
+            ],
+            "comparison": decision.context["comparison"],
+            "renames": decision.context["renames"],
+        }
+
+
+_WORK: Mapping[Part, Callable[[ReleaseDraft, Run], dict[str, Any]]] = {
+    Part.INPUT: _input,
+    Part.MATCH: _match,
+    Part.EPISODES: _episodes,
+    Part.NAMES: _names,
+    Part.TRACKERS: _trackers,
+    Part.NOTES: _notes,
+    Part.SCREENSHOTS: _screenshots,
+    Part.REVIEW: _review,
+}
+
+_STAGES: Mapping[Part, Stage] = {
+    Part.INPUT: Stage.INPUT,
+    Part.MATCH: Stage.SEARCH,
+    Part.EPISODES: Stage.SERIES_MATCH,
+    Part.NAMES: Stage.RENAME,
+    Part.TRACKERS: Stage.TRACKERS,
+    Part.NOTES: Stage.PRE_UPLOAD,
+    Part.SCREENSHOTS: Stage.SCREENSHOTS,
+    Part.REVIEW: Stage.PROCESS,
+}

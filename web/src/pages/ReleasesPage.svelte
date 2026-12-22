@@ -16,6 +16,7 @@
 
   const FILTERS = [
     { state: '', label: 'All' },
+    { state: 'draft', label: 'Drafts' },
     { state: 'waiting_for_input', label: 'Has a question' },
     { state: 'failed', label: 'Failed' },
     { state: 'complete', label: 'Finished' },

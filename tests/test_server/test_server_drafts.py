@@ -1,0 +1,223 @@
+"""Drafts over HTTP: worked on in the background, changed, and uploaded."""
+
+from __future__ import annotations
+
+import io
+import json
+from pathlib import Path
+import threading
+from typing import Any
+
+from fastapi.testclient import TestClient
+import pytest
+
+from nfoforge.backend.jobs import load_job
+from nfoforge.cli.main import main
+from nfoforge.config.paths import default_paths
+from nfoforge.core.workflow.engine import Workflow
+from nfoforge.enums.automation import JobState
+from nfoforge.server.app import create_app
+from nfoforge.server.settings import ServerSettings
+from tests.test_core.test_draft import NamedProcess
+from tests.test_core.test_workflow_engine import FakeSearch, _row, movie
+from tests.test_server.test_server_runs import _ended, _wait
+
+__all__ = ["movie"]  # fixture
+
+DRAFTS = "/api/profiles/config/drafts"
+
+
+@pytest.fixture(autouse=True)
+def profile(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
+    monkeypatch.setattr(
+        "nfoforge.config.config.FindDependencies.update_dependencies",
+        lambda self, dependencies: None,
+    )
+    beside = tmp_path / "beside_the_executable"
+    beside.mkdir()
+    monkeypatch.setattr("nfoforge.config.layout_apply.CURRENT_DIR", beside)
+    for module in ("steps", "preflight"):
+        for check in ("tracker_profile_problems", "missing_nfo_templates"):
+            monkeypatch.setattr(
+                f"nfoforge.core.workflow.{module}.{check}", lambda *_a: []
+            )
+    assert main(["--no-input", "setup", "--no-import"], io.StringIO()) == 0
+    return default_paths().user_configs / "config.toml"
+
+
+@pytest.fixture
+def process(monkeypatch: pytest.MonkeyPatch) -> NamedProcess:
+    """The upload backend of every draft and run."""
+    fake = NamedProcess()
+
+    def workflow(config: Any, **kwargs: Any) -> Workflow:
+        backends: Any = {
+            "process_backend": fake,
+            "search_backend": FakeSearch({"1": _row("1"), "2": _row("2")}),
+        }
+        return Workflow(config, **backends, **kwargs)
+
+    monkeypatch.setattr("nfoforge.server.drafts.Workflow", workflow)
+    return fake
+
+
+def _client(tmp_path: Path) -> TestClient:
+    settings = ServerSettings(data_dir=tmp_path / "data", frontend_dir=tmp_path / "x")
+    return TestClient(create_app(settings), base_url="http://localhost")
+
+
+@pytest.fixture
+def client(tmp_path: Path) -> TestClient:
+    return _client(tmp_path)
+
+
+def _settled(client: TestClient, draft: str) -> dict[str, Any]:
+    body: dict[str, Any] = {}
+
+    def done() -> bool:
+        nonlocal body
+        body = client.get(f"{DRAFTS}/{draft}").json()
+        return body["state"] != "working"
+
+    _wait(done, 20)
+    return body
+
+
+def _create(client: TestClient, movie: Path, **options: Any) -> str:
+    body = {
+        "path": str(movie),
+        "trackers": ["ATH"],
+        "rename": False,
+        "no_screenshots": True,
+        "prompt_tokens": {"prompt_notes": "x"},
+    }
+    response = client.post(DRAFTS, json=body | options)
+    assert response.status_code == 200, response.text
+    return response.json()["id"]
+
+
+def test_a_draft_from_start_to_upload(
+    client: TestClient, process: NamedProcess, movie: Path
+) -> None:
+    draft = _create(client, movie)
+    body = _settled(client, draft)
+    assert body["state"] == "needs_input"
+    question = body["parts"]["match"]["question"]
+    assert [option["value"] for option in question["options"]] == ["1", "2"]
+    (row,) = client.get(DRAFTS).json()
+    assert (row["id"], row["state"]) == (draft, "needs_input")
+
+    url = f"{DRAFTS}/{draft}"
+    assert client.post(f"{url}/upload", json={}).status_code == 409
+    wrong = client.patch(url, json={"answers": {"search_result": "9"}})
+    assert wrong.status_code == 422
+    assert client.patch(url, json={"dry_run": True}).status_code == 422
+    assert client.patch(url, json={"screenshot_count": 0}).status_code == 422
+    assert (
+        client.patch(url, json={"answers": {"search_result": "2"}}).status_code == 200
+    )
+    assert _settled(client, draft)["ready"]
+
+    assert client.get(f"{url}/nfo/NOPE").status_code == 404
+    edited = client.put(f"{url}/nfo/AITHER", json={"nfo": "mine"})
+    assert edited.json()["edited"]
+
+    run = client.post(f"{url}/upload", json={"trackers": ["ATH"]})
+    assert run.status_code == 200, run.text
+    outcome = _ended(client, run.json()["id"])["outcome"]
+    assert outcome["state"] == "complete", outcome
+    assert outcome["trackers"] == {"Aither": "uploaded"}
+    assert list(process.edits.values()) == ["mine"]
+    assert client.get(DRAFTS).json() == []
+    assert client.patch(url, json={"release_notes": "x"}).status_code == 409
+
+
+def test_a_draft_waits_for_a_run_and_a_run_refuses_its_upload(
+    client: TestClient, process: NamedProcess, movie: Path
+) -> None:
+    draft = _create(client, movie, tmdb_id="2")
+    assert _settled(client, draft)["ready"]
+    go = threading.Event()
+    runs = client.app.state.runs  # type: ignore[attr-defined]
+    run = runs.start("config", "Other", lambda _ask, _sink: go.wait(20))
+    try:
+        url = f"{DRAFTS}/{draft}"
+        assert client.post(f"{url}/upload", json={}).status_code == 409
+        assert client.get(url).json()["ready"]  # as it was
+        client.patch(url, json={"release_notes": "New."})
+        body = client.get(url).json()
+        assert (body["state"], body["blocked_by"]) == ("working", "Other")
+    finally:
+        go.set()
+    _wait(lambda: run.ended)
+    assert _settled(client, draft)["ready"]
+
+
+def test_a_draft_is_found_by_a_new_server(
+    client: TestClient, process: NamedProcess, movie: Path, tmp_path: Path
+) -> None:
+    draft = _create(client, movie, tmdb_id="2")
+    _settled(client, draft)
+    again = _client(tmp_path)
+    (row,) = again.get(DRAFTS).json()
+    assert (row["id"], row["state"]) == (draft, None)
+    assert _settled(again, draft)["ready"]
+    assert again.get("/api/profiles/config/jobs").json()[0]["state"] == "draft"
+
+
+def test_two_drafts_do_not_mix(
+    client: TestClient, process: NamedProcess, movie: Path
+) -> None:
+    other = movie.with_name("The.Movie.2024.2160p.WEB-DL.x265-OTHER.mkv")
+    other.write_bytes(movie.read_bytes())
+    drafts = [_create(client, path, tmdb_id="2") for path in (movie, other)]
+    for _ in range(2):
+        for draft, path in zip(drafts, (movie, other), strict=True):
+            assert _settled(client, draft)["ready"]
+            nfo = client.get(f"{DRAFTS}/{draft}/nfo/AITHER").json()
+            assert nfo["made"].startswith(path.stem)
+            client.patch(f"{DRAFTS}/{draft}", json={"release_notes": "New."})
+
+
+def test_a_changed_profile_works_the_draft_out_again(
+    client: TestClient, process: NamedProcess, movie: Path, profile: Path
+) -> None:
+    draft = _create(client, movie, tmdb_id="2")
+    _settled(client, draft)
+    checks = process.checks
+    with profile.open("a", encoding="utf-8") as file:
+        file.write("\n[presets.other]\nreview = true\n")
+    assert _settled(client, draft)["ready"]
+    assert process.checks == checks + 1
+
+
+def test_the_stream_sends_what_changed_until_the_draft_is_gone(
+    client: TestClient, process: NamedProcess, movie: Path
+) -> None:
+    draft = _create(client, movie, tmdb_id="2")
+    seq = _settled(client, draft)["seq"]
+    url = f"{DRAFTS}/{draft}"
+    client.patch(url, json={"release_notes": "New."})
+    _settled(client, draft)
+    threading.Timer(0.5, lambda: client.delete(url)).start()
+    with client.stream("GET", f"{url}/stream", params={"after": seq}) as response:
+        lines = [line for line in response.iter_lines() if line.startswith("data: ")]
+    views = [json.loads(line.removeprefix("data: ")) for line in lines]
+    assert set(views[0]["parts"]) == {"notes", "review"}
+    assert views[-1]["state"] == "closed"
+
+
+def test_delete_and_what_is_not_a_draft(
+    client: TestClient, process: NamedProcess, movie: Path, tmp_path: Path
+) -> None:
+    missing = client.post(DRAFTS, json={"path": str(tmp_path / "no.mkv")})
+    assert missing.status_code == 422
+    draft = _create(client, movie, tmdb_id="2")
+    _settled(client, draft)
+    config = client.app.state.profiles.load("config")  # type: ignore[attr-defined]
+    path = Path(config.settings.general.working_dir) / "jobs" / draft
+    assert load_job(path).state is JobState.DRAFT
+    assert client.delete(f"{DRAFTS}/{draft}").status_code == 200
+    assert not path.exists()
+    assert movie.exists()
+    assert client.get(f"{DRAFTS}/{draft}").status_code == 404

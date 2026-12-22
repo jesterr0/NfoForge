@@ -133,6 +133,9 @@ class SavedJob:
     error: str | None = None
     """Why a failed job failed."""
 
+    draft: dict[str, Any] | None = None
+    """How far each part of a draft is (`workflow.draft`), as JSON."""
+
     def to_dict(self) -> dict[str, Any]:
         return {
             "schema_version": self.schema_version,
@@ -152,6 +155,7 @@ class SavedJob:
             "pending_decision": self.pending_decision,
             "decision_answers": dict(self.decision_answers),
             "error": self.error,
+            "draft": self.draft,
         }
 
     @classmethod
@@ -186,6 +190,7 @@ class SavedJob:
             pending_decision=_dict_or_none(document.get("pending_decision")),
             decision_answers=_dict_or_none(document.get("decision_answers")) or {},
             error=str(document["error"]) if document.get("error") else None,
+            draft=_dict_or_none(document.get("draft")),
         )
 
 

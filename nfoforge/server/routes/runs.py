@@ -19,12 +19,14 @@ from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel
 
 from nfoforge.backend.jobs import JobStoreError, load_job
+from nfoforge.config.config import ConfigManager
 from nfoforge.core.listings import JobAmbiguous, JobNotFound, find_job, profile_jobs
 from nfoforge.core.workflow.answers import AnswerError, check_answer
 from nfoforge.core.workflow.decisions import Decision
 from nfoforge.core.workflow.engine import Workflow
 from nfoforge.core.workflow.events import FanOutSink, LoggingSink
 from nfoforge.core.workflow.presets import PresetError, build_request, find_preset
+from nfoforge.core.workflow.request import ReleaseRequest
 from nfoforge.enums.automation import AutomationMode
 from nfoforge.server.questions import file_link, files_of, question_payload
 from nfoforge.server.routes.profiles import _config
@@ -105,6 +107,20 @@ def _start(request: Request, profile: str, title: str, job: Any) -> dict[str, An
 def upload(request: Request, name: str, body: UploadBody) -> dict[str, Any]:
     """Start an upload, as `nfoforge upload PATH` at a terminal does."""
     config = _config(request, name)
+    release = release_request(config, body)
+    answers = dict(body.answers or {})
+
+    def job(ask: Any, sink: Any) -> Any:
+        return Workflow(config, sink=FanOutSink(sink, LoggingSink()), ask=ask).start(
+            release, answers
+        )
+
+    return _start(request, name, release.path.name or str(release.path), job)
+
+
+def release_request(config: ConfigManager, body: UploadBody) -> ReleaseRequest:
+    """What the page asked for, filled in from its preset. Refuses (422) a
+    preset that is not there or a path that is not given."""
     path = _path(body.path)
     if path is None:
         raise HTTPException(422, "Give the path of the release")
@@ -124,17 +140,9 @@ def upload(request: Request, name: str, body: UploadBody) -> dict[str, Any]:
         preset = find_preset(config.settings, body.preset) if body.preset else None
         if body.review is None and (preset is None or preset.review is None):
             given["review"] = True
-        release = build_request(given, preset, preset_name=body.preset)
+        return build_request(given, preset, preset_name=body.preset)
     except (PresetError, ValueError) as error:
         raise HTTPException(422, str(error)) from None
-    answers = dict(body.answers or {})
-
-    def job(ask: Any, sink: Any) -> Any:
-        return Workflow(config, sink=FanOutSink(sink, LoggingSink()), ask=ask).start(
-            release, answers
-        )
-
-    return _start(request, name, path.name or str(path), job)
 
 
 class ResumeBody(BaseModel):

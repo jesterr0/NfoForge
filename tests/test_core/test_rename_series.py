@@ -222,7 +222,11 @@ def test_commit_records_overrides_and_the_reason_pattern() -> None:
     context = _context({})
     added: dict[str, str] = {}
     context.jinja_engine = cast(
-        Any, SimpleNamespace(add_global=lambda k, v, _o: added.__setitem__(k, v))
+        Any,
+        SimpleNamespace(
+            add_global=lambda k, v, _o: added.__setitem__(k, v),
+            reset_specific_globals=lambda names: None,
+        ),
     )
 
     commit_series_rename(

@@ -33,6 +33,7 @@ from nfoforge.core.rename.choices import (
     common_value,
     file_user_tokens,
     record_overrides,
+    record_reasons,
 )
 from nfoforge.payloads.series import build_series_release_info
 
@@ -321,13 +322,4 @@ def commit_series_rename(
     repack/proper pattern is recorded instead, for each episode's to match.
     """
     record_overrides(context, choices, override_tokens)
-    for name, reason, pattern in (
-        ("repack", choices.repack_reason, r"(repack\d*)"),
-        ("proper", choices.proper_reason, r"(proper\d*)"),
-    ):
-        if not reason:
-            continue
-        context.jinja_engine.add_global(f"{name}_reason", reason, True)
-        context.jinja_engine.add_global(f"{name}_pattern", pattern, True)
-        # only one of the two applies to a release
-        break
+    record_reasons(context, choices, None)

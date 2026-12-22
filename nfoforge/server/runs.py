@@ -94,6 +94,9 @@ class Runs:
         self._lock = threading.Condition()
         self._runs: dict[str, Run] = {}
         self._current: Run | None = None
+        self.gate = threading.Lock()
+        """Held by whoever is using the process-wide state: a run, or a draft
+        being worked on (`drafts.Drafts`), which a run waits for."""
 
     # -- the page's side ---------------------------------------------------
     def start(self, profile: str, title: str, job: Job) -> Run:
@@ -177,7 +180,10 @@ class Runs:
     # -- the run's side ----------------------------------------------------
     def _run(self, run: Run, job: Job) -> None:
         try:
-            result = job(lambda decision: self._ask(run, decision), _Sink(self, run))
+            with self.gate:
+                result = job(
+                    lambda decision: self._ask(run, decision), _Sink(self, run)
+                )
         except BaseException as error:
             result = None
             error_text = f"{type(error).__name__}: {error}"

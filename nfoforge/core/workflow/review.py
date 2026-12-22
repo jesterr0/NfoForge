@@ -28,6 +28,26 @@ from nfoforge.packages.custom_types import (
 )
 
 
+def dupes_shown(tracker: TrackerSelection, dupes: DupeCheckResult) -> dict[str, Any]:
+    """What `tracker`'s duplicate check found, or why it could not be made."""
+    name, problem = str(tracker), ""
+    if name in dupes.unverified:
+        reason = dupes.errors.get(name, "unknown error")
+        problem = f"Could not be checked for duplicates: {reason}"
+    elif name in dupes.found:
+        problem = "May already have this release"
+    return {
+        "problem": problem,
+        "dupes": [
+            {
+                "name": str(getattr(item, "name", None) or item),
+                "url": str(getattr(item, "url", None) or ""),
+            }
+            for item in dupes.matches.get(name, [])
+        ],
+    }
+
+
 def overview_decision(
     release_data: Mapping[TrackerSelection, Mapping[str, str | None]],
     *,
@@ -44,31 +64,18 @@ def overview_decision(
     """
     trackers: list[dict[str, Any]] = []
     for tracker, data in release_data.items():
-        name = str(tracker)
-        problem = ""
-        if name in dupes.unverified:
-            reason = dupes.errors.get(name, "unknown error")
-            problem = f"Could not be checked for duplicates: {reason}"
-        elif name in dupes.found:
-            problem = "May already have this release"
+        shown = dupes_shown(tracker, dupes)
         host = hosts[tracker].img_to if tracker in hosts else None
         count = len(images.get(tracker) or ())
         trackers.append(
             {
                 "name": tracker.name,
                 "code": tracker.short_name,
-                "label": name,
+                "label": str(tracker),
                 "title": data.get("title") or "",
                 "nfo": data.get("nfo") or "",
-                "problem": problem,
-                "dupes": [
-                    {
-                        "name": str(getattr(item, "name", None) or item),
-                        "url": str(getattr(item, "url", None) or ""),
-                    }
-                    for item in dupes.matches.get(name, [])
-                ],
-                "selected": not problem,
+                **shown,
+                "selected": not shown["problem"],
                 "screenshots": count,
                 "image_host": str(host)
                 if count and isinstance(host, ImageHostRef) and host != DISABLED_HOST
@@ -83,12 +90,12 @@ def overview_decision(
             "trackers": trackers,
             "screenshots": [str(path) for path in screenshots],
             "comparison": comparison,
-            "renames": _renames(rename_plan),
+            "renames": renames_shown(rename_plan),
         },
     )
 
 
-def _renames(plan: RenamePlan | None) -> list[dict[str, str]]:
+def renames_shown(plan: RenamePlan | None) -> list[dict[str, str]]:
     """Each folder and file that gets another name, by name alone."""
     if plan is None:
         return []

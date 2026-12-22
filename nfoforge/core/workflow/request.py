@@ -50,6 +50,10 @@ class ReleaseRequest:
     token_overrides: dict[str, str] = field(default_factory=dict)
     """Forced values for file/title tokens, over what the filenames claim."""
 
+    rename_choices: dict[str, Any] = field(default_factory=dict)
+    """What the new name is built from (`RenameChoices`), over what was
+    detected: edition, source, group and so on."""
+
     prompt_tokens: dict[str, str] = field(default_factory=dict)
     """Answers to the `prompt_*` tokens an NFO template asks for."""
 
@@ -66,7 +70,13 @@ class ReleaseRequest:
     """Where every tracker's screenshots go, by name ("Pixhost", "Disabled").
     None uses each tracker's last-used host, as the desktop app does."""
 
+    tracker_hosts: dict[str, str] = field(default_factory=dict)
+    """One tracker's image host, by `TrackerSelection` name, over `image_host`."""
+
     no_screenshots: bool = False
+
+    picks: tuple[int, ...] = ()
+    """Which of the generated screenshots to use, numbered from 1."""
 
     comparison_source: Path | None = None
     """The source the release was encoded from: screenshots are generated as
@@ -84,6 +94,9 @@ class ReleaseRequest:
 
     review: bool = False
     """Show what each tracker is about to be sent, and wait for a yes."""
+
+    nfo_edits: dict[str, str] = field(default_factory=dict)
+    """NFOs a person changed in a draft's review, by `TrackerSelection` name."""
 
     no_inject: bool = False
     """Upload without handing the torrent to any configured client."""
@@ -124,6 +137,8 @@ class ReleaseRequest:
                 values[name] = Path(values[name])
         if "trackers" in values:
             values["trackers"] = tuple(str(tracker) for tracker in values["trackers"])
+        if "picks" in values:
+            values["picks"] = tuple(int(pick) for pick in values["picks"])
         if "mode" in values:
             values["mode"] = AutomationMode(values["mode"])
         return cls(**values)

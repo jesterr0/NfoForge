@@ -21,6 +21,7 @@ from nfoforge.core.rename.choices import (
     choices_from_claims,
     file_user_tokens,
     record_overrides,
+    record_reasons,
 )
 from nfoforge.payloads.media_inputs import MediaInputPayload
 
@@ -185,15 +186,4 @@ def commit_movie_rename(
     repack/proper number read out of the final name.
     """
     record_overrides(context, choices, override_tokens)
-    for name, reason, pattern in (
-        ("repack", choices.repack_reason, r"(repack\d*)"),
-        ("proper", choices.proper_reason, r"(proper\d*)"),
-    ):
-        if not reason:
-            continue
-        context.jinja_engine.add_global(f"{name}_reason", reason, True)
-        match = re.search(pattern, output_name, flags=re.I)
-        if match:
-            context.jinja_engine.add_global(f"{name}_n", match.group(1), True)
-        # only one of the two applies to a release
-        break
+    record_reasons(context, choices, output_name)

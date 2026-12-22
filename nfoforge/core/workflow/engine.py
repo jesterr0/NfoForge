@@ -171,7 +171,11 @@ class Workflow:
         return self._run(request, context, Stage.INPUT, dict(answers or {}), None)
 
     def resume(
-        self, job_path: Path, answers: Mapping[str, Any] | None = None
+        self,
+        job_path: Path,
+        answers: Mapping[str, Any] | None = None,
+        *,
+        seen_dupes: frozenset[str] | None = None,
     ) -> WorkflowResult:
         """Carry on a saved headless job from the stage it stopped at.
 
@@ -180,6 +184,9 @@ class Workflow:
         The profile is checked again for what is still ahead, since it may
         have changed since the save; a refusal leaves the job as it was, so it
         can be resumed once the profile is fixed.
+
+        `seen_dupes` is for a draft being uploaded: the trackers shown with a
+        possible duplicate when it was approved.
         """
         try:
             job = load_job(job_path)
@@ -195,6 +202,13 @@ class Workflow:
                 job_path,
                 "This job already uploaded to a tracker, so it is kept as an "
                 "archive. Add trackers to it in NfoForge instead.",
+            )
+        if job.state is JobState.DRAFT:
+            return WorkflowResult(
+                JobState.FAILED,
+                Stage.INPUT,
+                job_path,
+                "This is a draft, which is worked on and uploaded from the web UI.",
             )
         if not job.request:
             return WorkflowResult(
@@ -240,7 +254,13 @@ class Workflow:
         context.loaded_job_name = job.name
 
         return self._run(
-            request, context, stage, answers, job_path, earlier_nfos=earlier_nfos
+            request,
+            context,
+            stage,
+            answers,
+            job_path,
+            earlier_nfos=earlier_nfos,
+            seen_dupes=seen_dupes,
         )
 
     def _preflight(
@@ -282,6 +302,7 @@ class Workflow:
         job_path: Path | None,
         *,
         earlier_nfos: Mapping[str, str] | None = None,
+        seen_dupes: frozenset[str] | None = None,
     ) -> WorkflowResult:
         policy = _RecordingPolicy(
             policy_for(request.mode, ask=self.ask, answers=answers), answers
@@ -296,6 +317,7 @@ class Workflow:
             search_backend=self.search_backend,
             images_backend=self.images_backend,
             earlier_nfos=earlier_nfos or {},
+            seen_dupes=seen_dupes,
         )
         routing = routing_for(request, self.config.settings)
         self.sink.emit(JobStateChanged(JobState.RUNNING))
@@ -414,6 +436,7 @@ class Workflow:
                 archive.stage = str(run.stage)
                 archive.request = run.request.to_dict()
                 archive.pending_decision = None
+                archive.draft = None
                 archive.decision_answers = dict(answers)
                 archive.error = error
                 write_job_document(archive, path)
