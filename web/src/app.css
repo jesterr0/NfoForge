@@ -23,13 +23,13 @@
   --muted-foreground: #5f5f66;
   --accent: #ebe9e6;
   --accent-foreground: #1c1917;
-  --destructive: #b91c1c;
+  --destructive: #a81818;
   --border: #d9d6d3;
   --input: #d6d3d1;
   --ring: #b45309;
-  --success: #15803d;
-  --warning: #b45309;
-  --info: #2563eb;
+  --success: #166534;
+  --warning: #92400e;
+  --info: #1d4ed8;
 }
 
 .dark {

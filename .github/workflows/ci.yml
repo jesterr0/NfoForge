@@ -88,3 +88,61 @@ jobs:
 
       - name: Start the command line
         run: uv run --no-sync nfoforge --help
+
+  # The page's own checks, then the main flows in a browser against the real
+  # server, with everything that leaves the machine faked (tests/web_server.py).
+  web:
+    runs-on: ubuntu-latest
+    env:
+      URLLIB3_NO_OVERRIDE: "true"
+      QT_QPA_PLATFORM: offscreen
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install packages
+        run: npm ci
+
+      - name: Run type checks
+        run: npm run check
+
+      - name: Check formatting
+        run: npm run format:check
+
+      - name: Build
+        run: npm run build
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install the server
+        working-directory: .
+        run: |
+          python -m pip install --upgrade uv
+          uv sync --locked --extra dev
+
+      - name: Install the browser
+        run: npx playwright install --with-deps --only-shell chromium
+
+      - name: Run the browser tests
+        run: npm run test:browser
+
+      - name: Keep what a failed test saw
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-tests
+          path: web/test-results
+          retention-days: 7

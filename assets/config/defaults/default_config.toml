@@ -21,6 +21,9 @@ review_uploads = true
 # waits for review whatever the setting above says. Blank watches nothing.
 release_folder = ""
 release_folder_preset = ""
+# The web UI posts here when a release waits for review, needs an answer, was
+# uploaded or failed: a Discord webhook, or any address that takes JSON.
+webhook_url = ""
 check_for_updates = true
 log_level = 20
 log_total = 50

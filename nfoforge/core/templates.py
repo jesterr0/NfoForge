@@ -11,6 +11,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
 import hashlib
+import inspect
 from pathlib import Path
 import re
 from typing import Any
@@ -211,6 +212,47 @@ def tokens() -> list[dict[str, str]]:
             "type": "NfoToken" if isinstance(token, NfoToken) else "FileToken",
         }
     return list(found.values())
+
+
+def plugin_helpers(settings: AppConfig, plugins: PluginManager) -> list[dict[str, str]]:
+    """What the profile's plugins add to a template: their Jinja functions and
+    filters, with how each is written."""
+    enabled = settings.general.enable_plugins
+    found = []
+    for kind, helpers in (
+        ("function", plugins.jinja2_functions(enabled=enabled)),
+        ("filter", plugins.jinja2_filters(enabled=enabled)),
+    ):
+        for name, helper in sorted(helpers.items()):
+            about = (inspect.getdoc(helper) or "").partition("\n")[0].strip()
+            found.append(
+                {
+                    "name": name,
+                    "kind": kind,
+                    "arguments": _arguments(helper, piped=kind == "filter"),
+                    "description": about,
+                }
+            )
+    return found
+
+
+def _arguments(helper: Callable[..., Any], *, piped: bool) -> str:
+    """The parameters as they are written, e.g. "(text, limit=3)". Blank when
+    they cannot be told, as of some compiled plugins, or there are none. A
+    filter's first is what is piped into it."""
+    try:
+        parameters = list(inspect.signature(helper).parameters.values())
+    except (TypeError, ValueError):
+        return ""
+    if piped:
+        parameters = parameters[1:]
+    if not parameters:
+        return "" if piped else "()"
+    shown = [
+        str(parameter.replace(annotation=inspect.Parameter.empty))
+        for parameter in parameters
+    ]
+    return f"({', '.join(shown)})"
 
 
 @dataclass(slots=True)

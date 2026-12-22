@@ -23,7 +23,7 @@ page's side reads `view` and changes the request, under the draft's lock.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Collection, Iterable, Mapping
 from dataclasses import MISSING, dataclass, field, fields, replace
 from datetime import UTC, datetime
 from enum import StrEnum
@@ -366,6 +366,14 @@ def _drop_release_data(shared: dict[str, Any], keep: Iterable[str]) -> None:
             shared[key] = {name: saved[name] for name in saved if name in keep}
 
 
+def cut_off_trackers(job: SavedJob) -> list[str]:
+    """The trackers a job was being sent to when NfoForge closed, by name.
+    Empty for one that is not in the middle of a draft's upload."""
+    if job.state is not JobState.RUNNING or not job.draft:
+        return []
+    return [str(name) for name in job.draft.get("sending") or ()]
+
+
 def _tracker(name: str) -> TrackerSelection:
     try:
         return TrackerSelection[name]
@@ -562,6 +570,52 @@ class ReleaseDraft:
         if job.state is not JobState.DRAFT or not job.request:
             raise DraftError("This release is not a draft")
         return cls(workflow, job, path)
+
+    @classmethod
+    def reopen(
+        cls, workflow: Workflow, path: Path, there: Collection[str]
+    ) -> ReleaseDraft:
+        """Make a draft again of one whose upload was cut off by NfoForge
+        closing. `there` are the trackers, of those it was being sent to, that
+        have it: the draft leaves them out. Nobody else can tell, so a person
+        has to have looked. It is worked out, checked for dupes and reviewed
+        again, and never goes out by itself."""
+        job = load_job(path)
+        sent = cut_off_trackers(job)
+        if job.archived or not sent or not job.request:
+            raise DraftError("This release was not cut off while it was uploading")
+        if job.config_profile and (
+            job.config_profile != workflow.config.program.current_config
+        ):
+            raise DraftError(
+                f"It was started with the profile {job.config_profile!r}; open it there"
+            )
+        unknown = sorted(set(there) - set(sent))
+        if unknown:
+            raise ValueError(f"It was not being sent to {', '.join(unknown)}")
+        left = [name for name in sent if name not in there]
+        if not left:
+            raise DraftError(
+                "It is on every tracker it was going to, so there is nothing left to do"
+            )
+        draft = cls(workflow, job, path)
+        with draft.lock:
+            edits = draft.request.nfo_edits
+            draft.request = replace(
+                draft.request,
+                trackers=tuple(left),
+                nfo_edits={name: edits[name] for name in left if name in edits},
+            )
+            # from here it is an upload that failed
+            draft.uploading = True
+            draft.after_upload(
+                "NfoForge was closed while this was uploading. Check it again."
+            )
+            if draft.closed:
+                raise DraftError(draft.save_error or "This release cannot be reopened")
+            draft._invalidate(Part.INPUT, drop_answers=False)
+            draft._write()
+        return draft
 
     def _read(self, job: SavedJob) -> None:
         saved = job.draft or {}
@@ -1067,6 +1121,29 @@ class ReleaseDraft:
                 LOG.warning(LOG.LOG_SOURCE.BE, f"Not uploaded by itself: {error}")
                 return False
             return True
+
+    @property
+    def goes_by_itself(self) -> bool:
+        """Whether nobody has to look at it: its review is turned off, and no
+        tracker may have it already."""
+        with self.lock:
+            return (
+                self.by_itself
+                and self._review is not None
+                and not any(
+                    item["problem"] for item in self._review.context["trackers"]
+                )
+            )
+
+    def waits_for(self) -> str:
+        """The questions and problems that hold it up, as text."""
+        with self.lock:
+            found = [
+                record.question.prompt if record.question else record.problem
+                for record in self._parts.values()
+                if record.state in (PartState.NEEDS_INPUT, PartState.ERROR)
+            ]
+        return "\n".join(text for text in found if text)
 
     def take_back(self) -> None:
         """Undo `approve`, or have one that goes by itself wait."""

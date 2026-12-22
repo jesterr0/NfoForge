@@ -28,6 +28,19 @@ def extend(request: Request, name: str, job: str) -> dict[str, Any]:
         return _show(request, drafts_of(request).extend(_config(request, name), job))
 
 
+class Reopened(BaseModel):
+    there: list[str]
+    """The trackers that have it already, by name."""
+
+
+@router.post("/{job}/reopen")
+def reopen(request: Request, name: str, job: str, body: Reopened) -> dict[str, Any]:
+    """Make a draft again of one whose upload was cut off."""
+    with refusals():
+        found = drafts_of(request).reopen(_config(request, name), job, body.there)
+        return _show(request, found)
+
+
 class JobName(BaseModel):
     name: str
 

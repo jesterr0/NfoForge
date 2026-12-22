@@ -15,6 +15,7 @@
     type DraftRow,
     type SettingField,
     type Template,
+    type TemplateHelper,
     type TemplateKind,
     type TemplateList,
     type TemplatePreview,
@@ -229,6 +230,15 @@
     }
   }
 
+  let helpers = $state<TemplateHelper[]>([])
+  $effect(() => {
+    // the list does without them when the profile does not load
+    api.templateHelpers(profile).then(
+      (found) => (helpers = found),
+      () => (helpers = []),
+    )
+  })
+
   async function insert(name: string) {
     view = 'write'
     await tick()
@@ -392,7 +402,7 @@
       </div>
       <aside class="relative h-80 border-t bg-background/40 lg:h-auto lg:border-t-0 lg:border-l" aria-label="Tokens">
         <!-- as tall as the editor beside it, however long the list -->
-        <div class="absolute inset-0 flex flex-col"><TokenList {own} onpick={insert} /></div>
+        <div class="absolute inset-0 flex flex-col"><TokenList {own} {helpers} onpick={insert} /></div>
       </aside>
     </div>
   {/if}

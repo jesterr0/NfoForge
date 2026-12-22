@@ -1,0 +1,40 @@
+import { expect, type Page } from '@playwright/test'
+
+export type Record = {
+  media: string
+  uploads: { release: string; trackers: string[]; nfos: { [tracker: string]: string } }[]
+  notices: { event: string; release: string; text: string }[]
+}
+
+/** What the pretend trackers and webhook were sent. */
+export async function record(page: Page): Promise<Record> {
+  return (await page.request.get('/api/tests/record')).json()
+}
+
+export async function sentTo(page: Page, release: string): Promise<string[][]> {
+  return (await record(page)).uploads.filter((u) => u.release.startsWith(release)).map((u) => u.trackers)
+}
+
+export async function fileOf(page: Page, release: string): Promise<string> {
+  const { media } = await record(page)
+  return `${media}${media.includes('\\') ? '\\' : '/'}${release}.2024.1080p.BluRay.x264-GRP.mkv`
+}
+
+/** Starts a release from the Upload page; its own page is open after. */
+export async function start(page: Page, release: string): Promise<void> {
+  await page.goto('/#/upload')
+  await page.getByLabel('Release', { exact: true }).fill(await fileOf(page, release))
+  await page.getByRole('button', { name: 'Start', exact: true }).click()
+  await expect(page).toHaveURL(/#\/releases\/.+/)
+}
+
+export const ready = (page: Page) =>
+  expect(page.locator('#upload-plan')).toContainText('Ready to upload', { timeout: 30_000 })
+
+/** A folded part of a release's page, opened. */
+export async function part(page: Page, title: string) {
+  const card = page.locator('section').filter({ has: page.getByRole('heading', { level: 3, name: title }) })
+  const fold = card.getByRole('heading', { level: 3 }).getByRole('button')
+  if ((await fold.getAttribute('aria-expanded')) !== 'true') await fold.click()
+  return card
+}

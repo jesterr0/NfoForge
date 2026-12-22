@@ -7,6 +7,7 @@ import {
   type DraftParts,
   type DraftRequest,
   type DraftReviewed,
+  type DraftTracker,
   type DraftView,
   type EpisodeClaim,
   type EpisodeEdit,
@@ -18,6 +19,13 @@ import {
 } from './api'
 
 const PARTS: PartName[] = ['input', 'match', 'episodes', 'names', 'trackers', 'notes', 'screenshots', 'review']
+
+/** A tick set by hand, and what the duplicate check said of the tracker then. */
+type Tick = { on: boolean; saw: string }
+
+/** What a tick was set over: once something else is found, it has to be set again. */
+const seen = (tracker: Judged) => JSON.stringify([tracker.problem, tracker.dupes.map((dupe) => dupe.name).sort()])
+type Judged = Pick<DraftTracker, 'name' | 'problem' | 'dupes'>
 
 const words = (err: unknown) => (err instanceof Error ? err.message : String(err))
 
@@ -36,8 +44,9 @@ export class Release {
   saving = $state(0)
   /** Text typed and not sent yet, by field. */
   typing = $state<Record<string, boolean>>({})
-  /** Trackers ticked or unticked by hand, by name; the others follow the duplicate check. */
-  chosen = $state<Record<string, boolean>>({})
+  /** Trackers ticked or unticked by hand, by name; the others follow the duplicate check. Kept in this browser, so
+   * they outlast a reload. */
+  #ticks = $state<Record<string, Tick>>({})
 
   #queue: Promise<unknown> = Promise.resolve()
   #stop: () => void
@@ -49,6 +58,7 @@ export class Release {
     this.view = view
     this.parts = view.parts as DraftParts
     this.events = view.events
+    this.#ticks = this.#savedTicks()
     this.#stop = followDraft(
       profile,
       view.id,
@@ -95,8 +105,41 @@ export class Release {
     )
   })
 
-  selected(tracker: { name: string; problem: string }): boolean {
-    return this.chosen[tracker.name] ?? this.view.approved?.includes(tracker.name) ?? !tracker.problem
+  selected(tracker: Judged): boolean {
+    const tick = this.#ticks[tracker.name]
+    if (tick?.saw === seen(tracker)) return tick.on
+    return this.view.approved?.includes(tracker.name) ?? !tracker.problem
+  }
+
+  /** Ticks or unticks a tracker by hand. */
+  select(tracker: Judged, on: boolean): void {
+    this.#ticks[tracker.name] = { on, saw: seen(tracker) }
+    try {
+      localStorage.setItem(this.#ticksKey, JSON.stringify(this.#ticks))
+    } catch {
+      // no storage: they last as long as the page does
+    }
+  }
+
+  get #ticksKey(): string {
+    return `nfoforge.ticks.${this.profile}.${this.view.id}`
+  }
+
+  #savedTicks(): Record<string, Tick> {
+    try {
+      return JSON.parse(localStorage.getItem(this.#ticksKey) ?? '{}') ?? {}
+    } catch {
+      return {}
+    }
+  }
+
+  /** Once it is uploaded or deleted there is nothing left to tick. */
+  forgetTicks(): void {
+    try {
+      localStorage.removeItem(this.#ticksKey)
+    } catch {
+      // there was none
+    }
   }
 
   async loadOptions(): Promise<void> {
@@ -114,6 +157,7 @@ export class Release {
     const fresh = next.events.filter((event) => event.seq > seen)
     if (fresh.length) this.events = [...this.events, ...fresh]
     this.view = next
+    if (next.state === 'closed') this.forgetTicks()
   }
 
   /** One request at a time, so a change is made on top of the one before it. Resolves to whether it was taken. */

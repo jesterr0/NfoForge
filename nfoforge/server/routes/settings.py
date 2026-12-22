@@ -30,6 +30,7 @@ from nfoforge.core.profile_settings import (
     save_release_note,
 )
 from nfoforge.core.templates import template_names
+from nfoforge.server.notify import Notice, NoticeKind, WebhookProblem, deliver
 from nfoforge.server.profiles import ProfileNotFound, Profiles, ProfileUnavailable
 
 router = APIRouter(prefix="/api")
@@ -114,6 +115,30 @@ def save_note(
 @router.delete("/profiles/{name}/release-notes/{note:path}")
 def delete_note(request: Request, name: str, note: str) -> dict[str, Any]:
     return _keep_note(request, name, note, None)
+
+
+@router.post("/profiles/{name}/webhook/test")
+def test_webhook(request: Request, name: str) -> dict[str, bool]:
+    """Send a test message to the webhook the profile is saved with."""
+    profiles: Profiles = request.app.state.profiles
+    try:
+        url = profiles.load(name).settings.general.webhook_url
+    except ProfileNotFound:
+        raise HTTPException(404, f"No profile named {name!r}") from None
+    except ProfileUnavailable as error:
+        raise HTTPException(409, str(error)) from None
+    if not url:
+        raise HTTPException(409, "There is no webhook to test. Save one first")
+    try:
+        deliver(
+            url,
+            Notice(
+                NoticeKind.TEST, "NfoForge", "Notifications arrive here.", profile=name
+            ),
+        )
+    except WebhookProblem as error:
+        raise HTTPException(502, str(error)) from None
+    return {"sent": True}
 
 
 class PresetValues(BaseModel):

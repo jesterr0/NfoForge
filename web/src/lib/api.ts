@@ -492,6 +492,8 @@ export type JobDetail = JobListing & {
   error: string | null
   uploaded_trackers: string[]
   uncertain_trackers: string[]
+  /** The trackers it was being sent to when NfoForge closed. */
+  cut_off_trackers: { name: string; label: string }[]
   pending: PendingQuestion | null
 }
 
@@ -573,6 +575,9 @@ export type Examples = {
 }
 
 export type Token = { name: string; description: string; type: UserToken['type'] }
+
+/** A Jinja function or filter one of the profile's plugins adds. */
+export type TemplateHelper = { name: string; kind: 'function' | 'filter'; arguments: string; description: string }
 
 export type TemplateList = {
   folder: string
@@ -665,6 +670,8 @@ export const api = {
   examples: (profile: string, changes: Record<string, unknown>, title?: string) =>
     request<Examples>('POST', `${base(profile)}/settings/examples`, { changes, title }),
   tokens: () => request<Token[]>('GET', '/api/tokens'),
+  templateHelpers: (profile: string) => request<TemplateHelper[]>('GET', `${base(profile)}/template-helpers`),
+  testWebhook: (profile: string) => request<{ sent: boolean }>('POST', `${base(profile)}/webhook/test`),
   templates: () => request<TemplateList>('GET', '/api/templates'),
   template: (template: string) => request<Template>('GET', `/api/templates/${encodeURIComponent(template)}`),
   createTemplate: (template: { name: string; kind?: TemplateKind; text?: string }) =>
@@ -705,6 +712,8 @@ export const api = {
     request<DraftView>('POST', `${base(profile)}/drafts`, options),
   extendJob: (profile: string, id: string) =>
     request<DraftView>('POST', `${base(profile)}/jobs/${encodeURIComponent(id)}/extend`),
+  reopenJob: (profile: string, id: string, there: string[]) =>
+    request<DraftView>('POST', `${base(profile)}/jobs/${encodeURIComponent(id)}/reopen`, { there }),
   renameJob: (profile: string, id: string, name: string) =>
     request<{ name: string }>('PUT', `${base(profile)}/jobs/${encodeURIComponent(id)}/name`, { name }),
   settleJob: (profile: string, id: string, trackers: Record<string, boolean>) =>

@@ -157,6 +157,7 @@ CREDENTIAL_FIELD_NAMES = _SECRET_FIELD_NAMES | frozenset(
         "totp",
         "user",
         "username",
+        "webhook_url",
     }
 )
 """Profile keys whose value is a credential, in any table at any depth.

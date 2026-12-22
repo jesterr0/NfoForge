@@ -484,3 +484,40 @@ def test_presets_are_made_changed_renamed_and_deleted(
     assert client.delete(f"{url}/d").status_code == 200
     assert client.get(url).json() == []
     assert profile.read_text(encoding="utf-8").strip() == before.strip()
+
+
+def test_what_plugins_add_to_templates_is_listed_as_it_is_written(
+    tmp_path: Path,
+) -> None:
+    from nfoforge.config.config import ConfigManager
+    from nfoforge.core.templates import plugin_helpers
+    from nfoforge.plugins.api import PluginDefinition
+    from nfoforge.plugins.manager import PluginManager
+    from tests.repo_paths import build_app_paths
+
+    def shout(text: str, times: int = 1) -> str:
+        """Say it louder.
+
+        More about it."""
+        return text.upper() + "!" * times
+
+    plugins = PluginManager()
+    plugins.register(
+        "example.shout",
+        PluginDefinition(
+            display_name="Shout",
+            version="1",
+            jinja2_filters={"shout": shout, "upper_it": str.upper},
+            jinja2_functions={"shouted": shout},
+        ),
+        "test",
+    )
+    settings = ConfigManager("test", build_app_paths(tmp_path / "paths")).settings
+    settings.general.enable_plugins = True
+    rows = {row["name"]: row for row in plugin_helpers(settings, plugins)}
+    assert rows["shouted"]["arguments"] == "(text, times=1)"
+    assert rows["shouted"]["description"] == "Say it louder."
+    assert rows["shout"]["arguments"] == "(times=1)"
+    assert rows["upper_it"]["kind"] == "filter"
+    settings.general.enable_plugins = False
+    assert plugin_helpers(settings, plugins) == []

@@ -30,6 +30,9 @@
 - **Web UI: templates can be renamed,** and every profile and draft that uses one follows.
 - **Web UI: a template's preview can use one of your drafts** instead of an example, and shows the NFO a tracker would get.
 - **Command line and web UI: failures during the upload are asked about.** When a tracker's upload fails after its automatic retries, an interactive run asks whether to try again, skip that tracker or stop. When screenshots do not reach their image host, it offers to send them again, wait longer, or use another host, instead of failing the run. PassThePopcorn's two-factor code is asked for too. A retry that could upload the release twice says so and is never the one selected. Safe and unattended runs behave as before.
+- **Web UI: notifications.** Put a Discord webhook, or any address that takes JSON, in **Webhook for notifications** in Settings, and NfoForge posts there when a release waits for your review, has a question, was uploaded or failed. **Send a test notification** checks it. The address is a credential: it is never shown again or logged.
+- **Web UI: an upload cut off by a restart can be opened again.** Its page lists the trackers it was being sent to. Tick the ones that have it, and it opens again for the others, to be looked over and uploaded as usual. Nothing is sent by itself.
+- **Web UI: what plugins add to templates is in the template editor's token list,** functions and filters both, next to the tokens.
 - **Plugins: `PluginDefinition.input_options`.** An input plugin can list the options its input preparer reads (`PluginOption`, `PluginOptionKind`), and the web UI draws a form from them. The plugin API stays at version 3, and existing plugins need no change.
 - **Docker: the image serves the web UI.** With no command, the container now serves the web UI on port 8766 (it printed the help before); a command still runs the command line. `docker/compose.yaml` starts it with `docker compose up -d`, and the command line runs in the same container with `docker compose exec`.
 
@@ -39,6 +42,9 @@
 - **Web UI: the trackers ticked for a new upload** are the ones ticked for new uploads in Settings, as in the desktop app. With none ticked there, all that are set up.
 - **NFO templates run in Jinja's sandbox.** A template can use its tokens, filters and blocks as before, but can no longer reach into Python's internals, now that templates can be edited from a browser.
 - **Web UI:** the example names in the Movies and Series settings come up in about half the time.
+- **Web UI:** Settings opens faster, and changing between its sections no longer reads everything again.
+- **Web UI:** the trackers ticked or unticked on a release's page stay that way after a reload, until its duplicate check finds something else.
+- **Web UI:** colored badges, warnings and hovered buttons are easier to read in the light theme.
 
 ### Fixed
 

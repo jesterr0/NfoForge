@@ -434,3 +434,35 @@ def test_a_draft_not_opened_yet_follows_a_renamed_template(
     later.post("/api/templates/mine/rename", json={"name": "ours"})
     picked = _settled(later, draft)["request"]["tracker_templates"]
     assert list(picked.values()) == ["ours"]
+
+
+def test_an_upload_cut_off_by_a_restart_is_opened_again(
+    client: TestClient, process: NamedProcess, movie: Path, tmp_path: Path
+) -> None:
+    """Without the trackers that have it, and never on its way by itself."""
+    draft = _create(client, movie, tmdb_id="2", trackers=["ATH", "HUNO"])
+    assert _settled(client, draft)["ready"]
+    state: Any = client.app.state  # type: ignore[attr-defined]
+    open_draft = state.drafts._open[draft]
+    # what is on disk from the moment it is being sent
+    open_draft.prepare_upload(["AITHER", "HUNO"])
+
+    after = _client(tmp_path)
+    jobs = DRAFTS.replace("/drafts", "/jobs")
+    job = after.get(f"{jobs}/{draft}").json()
+    assert job["state"] == "running"
+    assert [row["name"] for row in job["cut_off_trackers"]] == ["AITHER", "HUNO"]
+
+    url = f"{jobs}/{draft}/reopen"
+    assert after.post(url, json={"there": ["LST"]}).status_code == 422
+    everywhere = after.post(url, json={"there": ["AITHER", "HUNO"]})
+    assert everywhere.status_code == 409
+    opened = after.post(url, json={"there": ["AITHER"]})
+    assert opened.status_code == 200, opened.text
+    body = _settled(after, draft)
+    assert body["ready"] and "closed while" in body["error"]
+    assert [row["name"] for row in body["parts"]["review"]["details"]["trackers"]] == [
+        "HUNO"
+    ]
+    assert body["approved"] is None and not process.uploaded
+    assert after.post(url, json={"there": []}).status_code == 409

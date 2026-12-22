@@ -99,6 +99,18 @@ def tokens() -> list[dict[str, str]]:
     return templates.tokens()
 
 
+@router.get("/profiles/{name}/template-helpers")
+def helpers(request: Request, name: str) -> list[dict[str, str]]:
+    """The Jinja functions and filters the profile's plugins add; none when it
+    does not load."""
+    profiles: Profiles = request.app.state.profiles
+    try:
+        config = profiles.load(name)
+    except (ProfileNotFound, ProfileUnavailable):
+        return []
+    return templates.plugin_helpers(config.settings, config.plugin_manager)
+
+
 @router.get("/templates")
 def listing(request: Request) -> dict[str, Any]:
     """Every template, with the profiles and trackers that use it."""

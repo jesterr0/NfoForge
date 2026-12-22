@@ -37,10 +37,12 @@ from nfoforge.core.rename.choices import offered_choices
 from nfoforge.core.templates import template_names
 from nfoforge.core.trackers.image_hosts import available_image_hosts
 from nfoforge.core.workflow.decisions import Decision
+from nfoforge.core.workflow.draft import cut_off_trackers
 from nfoforge.core.workflow.steps import WorkflowError, input_plugin
 from nfoforge.enums.automation import JobState
 from nfoforge.enums.image_host import ImageHost
 from nfoforge.enums.series import EpisodeFormat
+from nfoforge.enums.tracker_selection import TrackerSelection
 from nfoforge.exceptions import MediaSearchError, MediaSearchUnavailableError
 from nfoforge.server.profiles import ProfileNotFound, Profiles, ProfileUnavailable
 from nfoforge.server.questions import question_payload
@@ -273,6 +275,11 @@ def job(request: Request, name: str, job: str) -> dict[str, Any]:
         "error": saved.error,
         "uploaded_trackers": list(saved.uploaded_trackers),
         "uncertain_trackers": list(saved.uncertain_trackers),
+        "cut_off_trackers": [
+            {"name": name, "label": str(TrackerSelection[name])}
+            for name in ([] if saved.archived else cut_off_trackers(saved))
+            if name in TrackerSelection.__members__
+        ],
         "pending": pending,
     }
 

@@ -102,7 +102,7 @@
                 type="checkbox"
                 class="size-4 accent-primary"
                 checked={release.selected(item)}
-                onchange={(e) => (release.chosen[item.name] = e.currentTarget.checked)}
+                onchange={(e) => release.select(item, e.currentTarget.checked)}
               />
               <span>Upload to {item.label}</span>
             </label>

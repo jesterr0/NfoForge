@@ -25,6 +25,7 @@
   import SettingGroup from '../components/SettingGroup.svelte'
   import SettingsCard from '../components/SettingsCard.svelte'
   import UserTokensInput from '../components/UserTokensInput.svelte'
+  import WebhookTest from '../components/WebhookTest.svelte'
   import ImageHostSettings from '../components/settings/ImageHostSettings.svelte'
   import NameSettings from '../components/settings/NameSettings.svelte'
   import NamingRules from '../components/settings/NamingRules.svelte'
@@ -310,6 +311,13 @@
           </SettingsCard>
         {:else}
           {@render fields(open)}
+          {#if section === 'general'}
+            <WebhookTest
+              {name}
+              set={Boolean(open.fields.find((f) => f.path === 'general.webhook_url')?.set)}
+              unsaved={'general.webhook_url' in edits}
+            />
+          {/if}
         {/if}
       </section>
       {#if section === 'plugins' && name}

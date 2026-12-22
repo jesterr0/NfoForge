@@ -64,6 +64,7 @@ LABELS: Mapping[str, str] = {
     "general.review_uploads": "Review each upload before it goes out",
     "general.release_folder": "Folder for new releases",
     "general.release_folder_preset": "Preset for new releases",
+    "general.webhook_url": "Webhook for notifications",
     "dependencies.ffmpeg": "FFmpeg",
     "dependencies.ffprobe": "FFprobe",
     "dependencies.frame_forge": "FrameForge",
@@ -170,6 +171,10 @@ HELP: Mapping[str, str] = {
     "general.release_folder_preset": (
         "What those drafts are filled in from. With none, they go to the trackers "
         "ticked for new uploads."
+    ),
+    "general.webhook_url": (
+        "Told when a release waits for review, needs an answer, was uploaded or "
+        "failed. A Discord webhook, or any address that takes JSON."
     ),
     "general.enable_plugins": "Off keeps the picks, but loads no plugin.",
     "dependencies.enable_mkbrr": "Falls back to the built-in maker if it fails.",

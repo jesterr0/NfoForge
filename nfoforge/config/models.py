@@ -124,6 +124,9 @@ class GeneralSettings:
     # from the preset. They always wait for their review.
     release_folder: Path | None = None
     release_folder_preset: str = ""
+    # Where the web UI says a release needs somebody, or went out. Whoever has
+    # the address can post there, so it is kept like a credential.
+    webhook_url: str = ""
 
 
 @dataclass(slots=True)

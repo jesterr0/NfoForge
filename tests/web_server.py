@@ -1,0 +1,202 @@
+"""The web UI's server for the browser tests (`npm run test:browser` in web/).
+
+The real server and page, on a throwaway data folder, with what reaches outside
+replaced: TMDB, dupe checks, making NFOs, uploading and the webhook. Names not
+of this machine do not resolve either, so nothing can leave it by mistake.
+
+    python tests/web_server.py [--port 8799]
+
+What a release's file name holds decides what happens to it: "Remake" has two
+matches on TMDB, HUNO already has a "Dupe", and a "Broken" one fails to upload.
+"""
+
+from __future__ import annotations
+
+import argparse
+import io
+import json
+import os
+from pathlib import Path
+import socket
+import sys
+import tempfile
+import time
+from typing import Any
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+SANDBOX = Path(tempfile.mkdtemp(prefix="nfoforge-web-tests-"))
+# before anything of NfoForge is imported: its log opens in the data folder
+os.environ["NFOFORGE_DATA_DIR"] = str(SANDBOX / "data")
+os.environ.pop("NFOFORGE_DEV_PLUGINS", None)
+
+RELEASES = (
+    "Start", "Remake", "Dupe.One", "Broken", "Approve.One", "Approve.Two", "Phone",
+    "Cut.Off",
+)  # fmt: skip
+
+_resolve = socket.getaddrinfo
+
+
+def _only_here(host: Any, *args: Any, **kwargs: Any) -> Any:
+    name = host.decode() if isinstance(host, bytes) else host
+    if name not in (None, "", "localhost", "127.0.0.1", "::1"):
+        raise OSError(f"The browser tests do not reach {name}")
+    return _resolve(host, *args, **kwargs)
+
+
+def _media() -> Path:
+    from tests.conftest import write_sample_media
+
+    folder = SANDBOX / "media"
+    folder.mkdir()
+    for name in RELEASES:
+        write_sample_media(folder / f"{name}.2024.1080p.BluRay.x264-GRP.mkv")
+    return folder
+
+
+def _profile() -> None:
+    from nfoforge.cli.main import main
+    from nfoforge.config.paths import default_paths
+    from nfoforge.core import templates
+
+    assert default_paths().state_root.is_relative_to(SANDBOX)
+    assert main(["--no-input", "setup", "--no-import"], io.StringIO()) == 0
+    templates.create("basic", "{{ title }}\n{{ release_notes }}\n")
+    path = default_paths().user_configs / "config.toml"
+
+    from nfoforge.core.profile_settings import read_form, save_changes
+
+    form = read_form("config", path)
+    # the media is a second of sound, which has no video to name it by
+    changes: dict[str, Any] = {
+        "screenshots.screen_shots_enabled": False,
+        "movie_management.mvr_enabled": False,
+    }
+    for tracker in ("aither", "huno"):
+        for field in form.fields().values():
+            if not field.path.startswith(f"tracker.{tracker}."):
+                continue
+            if field.kind == "secret":
+                changes[field.path] = "not-a-real-key"
+            elif field.key == "nfo_template":
+                changes[field.path] = "basic"
+            elif field.key in ("enabled", "upload_enabled"):
+                changes[field.path] = True
+    known = form.fields()
+    save_changes(
+        "config", path, form.version, {k: v for k, v in changes.items() if k in known}
+    )
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--port", type=int, default=8799)
+    port = parser.parse_args().port
+
+    import uvicorn
+
+    socket.getaddrinfo = _only_here
+    media = _media()
+    with patch(
+        "nfoforge.config.config.FindDependencies.update_dependencies",
+        lambda self, dependencies: None,
+    ):
+        _profile()
+        _serve(uvicorn, media, port)
+
+
+def _serve(uvicorn: Any, media: Path, port: int) -> None:
+    from fastapi.routing import APIRoute
+    from pymediainfo import MediaInfo
+
+    from nfoforge.core.workflow.engine import Workflow
+    from nfoforge.enums.tracker_selection import TrackerSelection
+    from nfoforge.payloads.tracker_search_result import TrackerSearchResult
+    from nfoforge.server import notify
+    from nfoforge.server.app import create_app
+    from nfoforge.server.settings import ServerSettings
+    from tests.test_core.test_draft import NamedProcess
+    from tests.test_core.test_workflow_engine import FakeSearch, _row
+
+    uploads: list[dict[str, Any]] = []
+    notices: list[dict[str, Any]] = []
+
+    class Search(FakeSearch):
+        def _parse_tmdb_api(self, query: str, mode: object) -> dict[str, Any]:
+            found = {"1": _row("1") | {"title": query, "original_title": query}}
+            if "Remake" in query:
+                found["2"] = _row("2") | {"title": query, "original_title": query}
+            return found
+
+    class Process(NamedProcess):
+        async def dupe_checks(
+            self, processing_queue: list[TrackerSelection], **kwargs: Any
+        ) -> Any:
+            name = kwargs["media_input_payload"].require_input_path().name
+            dupe = TrackerSearchResult(name="Dupe One 2024 1080p BluRay x264-OLD")
+            return {
+                tracker: (
+                    tracker,
+                    True,
+                    [dupe]
+                    if "Dupe" in name and tracker is TrackerSelection.HUNO
+                    else [],
+                )
+                for tracker in processing_queue
+            }
+
+        def unresolved_prompt_tokens(self, *_args: object) -> list[str]:
+            return []
+
+        def process_trackers(self, **kwargs: Any) -> None:
+            name = kwargs["context"].media_input.require_input_path().name
+            if "Broken" in name:
+                raise RuntimeError("The pretend tracker is down")
+            time.sleep(0.2)
+            self.uploaded = []
+            super().process_trackers(**kwargs)
+            uploads.append(
+                {
+                    "release": name,
+                    "trackers": list(self.uploaded),
+                    "nfos": {str(k.name): v for k, v in self.edits.items()},
+                }
+            )
+
+    class MediaInput:
+        def __init__(self, _signal: object) -> None:
+            pass
+
+        def get_media_info_files(self, files: list[Path]) -> tuple[Any, Any]:
+            return {
+                path: MediaInfo.parse(path, legacy_stream_display=True)
+                for path in files
+            }, {}
+
+    def workflow(config: Any, **kwargs: Any) -> Workflow:
+        fakes: Any = {"process_backend": Process(), "search_backend": Search({})}
+        return Workflow(config, **fakes, **kwargs)
+
+    def take(_url: str, body: dict[str, Any]) -> int:
+        notices.append(body)
+        return 204
+
+    def record() -> dict[str, Any]:
+        return {"media": str(media), "uploads": uploads, "notices": notices}
+
+    with (
+        patch("nfoforge.server.drafts.Workflow", workflow),
+        patch("nfoforge.core.workflow.steps.MediaInputBackEnd", MediaInput),
+        patch.object(notify, "_post", take),
+    ):
+        app = create_app(ServerSettings(data_dir=SANDBOX / "data", port=port))
+        # ahead of the page's own route, which takes every address left
+        app.router.routes.insert(0, APIRoute("/api/tests/record", record))
+        print(json.dumps({"sandbox": str(SANDBOX)}), flush=True)
+        uvicorn.run(app, host="127.0.0.1", port=port, log_level="warning")
+
+
+if __name__ == "__main__":
+    main()

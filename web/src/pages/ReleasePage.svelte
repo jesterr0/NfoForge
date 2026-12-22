@@ -96,6 +96,7 @@
   async function remove() {
     try {
       await api.deleteDraft(name, release.id)
+      release.forgetTicks()
       release.typing = {}
       router.go('releases')
     } catch (err) {

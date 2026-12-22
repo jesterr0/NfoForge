@@ -41,6 +41,14 @@
     router.go('upload', run.id)
   }
 
+  /** Of the trackers it was being sent to when NfoForge closed, those that turned out to have it. */
+  let there = $state<string[]>([])
+  const reopen = () =>
+    act(async () => {
+      await api.reopenJob(name, job.id, there)
+      reload() // the same address is the draft's page now
+    })
+
   const extend = () =>
     act(async () => {
       await api.extendJob(name, job.id)
@@ -135,10 +143,33 @@
       </div>
     {/if}
     {#if cutOff}
-      <p class="rounded-lg border border-warning/60 p-4">
-        NfoForge was closed while this was going{#if job.archived}.{:else}, so it may have reached a tracker. Look there
-          before you upload it again.{/if}
-      </p>
+      <div class="space-y-3 rounded-lg border border-warning/60 p-4">
+        <p>
+          NfoForge was closed while this was going{#if job.archived}.{:else}, so it may have reached a tracker. Look
+            there before you upload it again.{/if}
+        </p>
+        {#if job.cut_off_trackers.length}
+          <fieldset class="space-y-2">
+            <legend class="mb-2 font-medium">Tick the ones that have it</legend>
+            {#each job.cut_off_trackers as tracker (tracker.name)}
+              <label class="flex w-fit items-center gap-2">
+                <input type="checkbox" class="size-4 accent-primary" value={tracker.name} bind:group={there} />
+                <span>{tracker.label}</span>
+              </label>
+            {/each}
+          </fieldset>
+          <div class="flex flex-wrap items-center gap-3">
+            <Button variant="outline" disabled={there.length === job.cut_off_trackers.length} onclick={reopen}>
+              Open it again
+            </Button>
+            <span class="text-sm text-muted-foreground">
+              {there.length === job.cut_off_trackers.length
+                ? 'It is everywhere it was going, so there is nothing left to send.'
+                : 'For the others. It is checked for dupes again, and nothing is sent before you press Upload.'}
+            </span>
+          </div>
+        {/if}
+      </div>
     {/if}
     {#each job.uncertain_trackers as tracker, at (tracker)}
       {const label = $derived(job.summary.uncertain_trackers[at] ?? tracker)}

@@ -251,6 +251,7 @@ class TypedTomlOperations:
             general_data["release_folder_preset"] = (
                 self.settings.general.release_folder_preset
             )
+            general_data["webhook_url"] = self.settings.general.webhook_url
             general_data["check_for_updates"] = self.settings.general.check_for_updates
             general_data["log_level"] = LogLevel(self.settings.general.log_level).value
             general_data["log_total"] = self.settings.general.log_total
@@ -1864,6 +1865,7 @@ class TypedTomlOperations:
                     release_folder_preset=str(
                         general_data.get("release_folder_preset", "")
                     ),
+                    webhook_url=str(general_data.get("webhook_url", "")).strip(),
                     log_level=LogLevel(general_data["log_level"]),
                     log_total=int(general_data["log_total"]),
                     working_dir=Path(general_data["working_dir"])

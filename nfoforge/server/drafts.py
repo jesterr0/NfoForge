@@ -15,21 +15,24 @@ for their review.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from pathlib import Path
 import threading
 from typing import Any
 
 from nfoforge.backend.jobs import JobStoreError, load_job
+from nfoforge.backend.upload_retry import TrackerRunOutcome
 from nfoforge.config.config import ConfigManager
 from nfoforge.core.listings import JobNotFound, find_job, profile_jobs
 from nfoforge.core.templates import Preview
+from nfoforge.core.workflow.decisions import Decision
 from nfoforge.core.workflow.draft import DraftError, ReleaseDraft
 from nfoforge.core.workflow.engine import Workflow, WorkflowResult
 from nfoforge.core.workflow.events import EventSink, FanOutSink, LoggingSink
 from nfoforge.core.workflow.request import ReleaseRequest
 from nfoforge.enums.automation import JobState
 from nfoforge.logger.nfo_forge_logger import LOG
+from nfoforge.server.notify import NoticeKind, Notifier
 from nfoforge.server.runs import Ask, Run, RunBusy, Runs
 
 _LOOK_AGAIN_SECONDS = 0.5
@@ -38,8 +41,12 @@ _PREVIEW_WAIT_SECONDS = 5.0
 
 
 class Drafts:
-    def __init__(self, runs: Runs) -> None:
+    def __init__(self, runs: Runs, notifier: Notifier | None = None) -> None:
         self._runs = runs
+        self._notifier = notifier or Notifier()
+        self._untold: dict[str, str] = {}
+        """The drafts started since the server was, until they are first ready
+        for review: what was last said of each. After that somebody has them."""
         self._lock = threading.Condition()
         self._open: dict[str, ReleaseDraft] = {}
         self._worker: threading.Thread | None = None
@@ -58,6 +65,7 @@ class Drafts:
         draft = ReleaseDraft.create(Workflow(config), request)
         with self._lock:
             self._open[draft.path.name] = draft
+            self._untold[draft.path.name] = ""
         self.wake()
         return draft
 
@@ -70,6 +78,18 @@ class Drafts:
             if draft is None or draft.closed:
                 draft = ReleaseDraft.extend(Workflow(config), path)
                 self._open[path.name] = draft
+        self.wake()
+        return draft
+
+    def reopen(
+        self, config: ConfigManager, name: str, there: Collection[str]
+    ) -> ReleaseDraft:
+        """Make a draft again of one whose upload was cut off, without the
+        trackers that turned out to have it (`there`)."""
+        path = self.idle_job(config, name)
+        with self._lock:
+            draft = ReleaseDraft.reopen(Workflow(config), path, there)
+            self._open[path.name] = draft
         self.wake()
         return draft
 
@@ -247,6 +267,7 @@ class Drafts:
         draft.delete()
         with self._lock:
             self._open.pop(draft.path.name, None)
+            self._untold.pop(draft.path.name, None)
 
     def upload(
         self,
@@ -264,14 +285,23 @@ class Drafts:
 
         def job(ask: Ask, sink: EventSink) -> WorkflowResult:
             error: str | None = "The upload stopped unexpectedly"
+            result: WorkflowResult | None = None
+
+            def ask_and_tell(decision: Decision) -> Any:
+                self._notifier.tell(
+                    config, NoticeKind.QUESTION, draft.name, decision.prompt
+                )
+                return ask(decision)
+
             try:
                 result = Workflow(
-                    config, sink=FanOutSink(sink, LoggingSink()), ask=ask
+                    config, sink=FanOutSink(sink, LoggingSink()), ask=ask_and_tell
                 ).resume(draft.path, answers, seen_dupes=seen)
                 error = result.error
                 return result
             finally:
                 draft.after_upload(error)
+                self._tell_outcome(config, draft, result, error)
                 self.wake()
 
         try:
@@ -281,6 +311,45 @@ class Drafts:
             raise
         draft.uploading_in(run.id)
         return run
+
+    def _tell_outcome(
+        self,
+        config: ConfigManager,
+        draft: ReleaseDraft,
+        result: WorkflowResult | None,
+        error: str | None,
+    ) -> None:
+        """Say how an upload ended: one message, whatever each tracker did."""
+        by_outcome: dict[TrackerRunOutcome, list[str]] = {}
+        for tracker, outcome in (result.outcomes if result else {}).items():
+            by_outcome.setdefault(outcome, []).append(str(tracker.value))
+        lines = [
+            f"{outcome.name.capitalize().replace('_', ' ')}: {', '.join(trackers)}"
+            for outcome, trackers in by_outcome.items()
+        ]
+        if error:
+            lines.append(error)
+        went = TrackerRunOutcome.UPLOADED in by_outcome
+        kind = NoticeKind.UPLOADED if went else NoticeKind.FAILED
+        self._notifier.tell(config, kind, draft.name, "\n".join(lines))
+
+    def _tell_progress(self, draft: ReleaseDraft) -> None:
+        """Say that a new draft waits for somebody, once for each thing it
+        waits for."""
+        said = self._untold.get(draft.path.name)
+        state = draft.state
+        if said is None or state in ("working", "uploading"):
+            return
+        if state in ("needs_input", "error"):
+            text = draft.waits_for()
+            if text != said:
+                self._untold[draft.path.name] = text
+                self._notifier.tell(draft.config, NoticeKind.QUESTION, draft.name, text)
+            return
+        del self._untold[draft.path.name]
+        # one that goes out by itself is said to have been uploaded
+        if state == "ready" and not draft.goes_by_itself:
+            self._notifier.tell(draft.config, NoticeKind.REVIEW, draft.name)
 
     def blocked_by(self) -> str | None:
         """The run that keeps drafts from being worked on, by its title."""
@@ -337,6 +406,7 @@ class Drafts:
                 self._load(draft)
                 try:
                     draft.work()
+                    self._tell_progress(draft)
                 except Exception as error:
                     # `work` reports a part's problem on the part; this is the
                     # draft itself, which must not take the others with it
