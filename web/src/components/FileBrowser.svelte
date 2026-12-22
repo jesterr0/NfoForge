@@ -88,6 +88,7 @@
         class="flex gap-2"
         onsubmit={(e) => {
           e.preventDefault()
+          e.stopPropagation() // it can be inside another form
           open(typed)
         }}
       >

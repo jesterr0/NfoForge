@@ -1,8 +1,7 @@
 """Which image host each tracker's screenshots go to.
 
-The desktop Process page offers these in a combo box per tracker and
-pre-selects the tracker's last-used host. A headless run takes that same
-pre-selection. Nothing here asks anyone.
+A tracker's screenshots go to the host it used last, or, when it has used none
+yet, to the profile's only one. Nothing here asks anyone.
 """
 
 from __future__ import annotations
@@ -104,10 +103,10 @@ def default_image_hosts(
 
     A `preferred` host, named for the run, is every tracker's host; it must be
     available (`find_image_host` raises otherwise). Without one, each tracker
-    gets what the Process page pre-selects: its last-used host where that is
-    still available, and no host otherwise. Returns notes naming every
-    tracker whose last-used host could not be used, so a run that uploads no
-    screenshots says why.
+    gets its last-used host where that is still available. One that has used
+    none gets the only one there is, and no host when there are several to
+    choose from. Returns notes naming every tracker left without a host, so a
+    run that uploads no screenshots says why.
     """
     shared = context.shared_data
     if shared.url_data:
@@ -134,16 +133,19 @@ def default_image_hosts(
 
     hosts: dict[TrackerSelection, ImageUploadFromTo] = {}
     notes: list[str] = []
+    only = next(iter(available)) if len(available) == 1 else None
     for tracker in trackers:
         last_used = settings.trackers.last_used_image_host.get(tracker)
         if isinstance(last_used, ImageHostRef) and last_used in available:
             destination: ImageHostRef = last_used
+        elif only is not None and not isinstance(last_used, ImageHostRef):
+            destination = only
         else:
             destination = DISABLED_HOST
             if has_images:
                 notes.append(
                     f"{tracker}: no image host is set for it"
-                    if last_used is None
+                    if not isinstance(last_used, ImageHostRef)
                     else f"{tracker}: '{last_used}' is not available in this config"
                 )
         hosts[tracker] = ImageUploadFromTo(ImageSource.IMAGES, destination)

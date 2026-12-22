@@ -205,7 +205,7 @@ def prepare_input(request: InputPrepareRequest) -> None:
 | `CONFIRM` | `bool` |  |
 | `CHOICE` | one of `options` | labels in `context["labels"]` |
 | `MULTI` | list of `options` | `context["minimum"]`, `["maximum"]` |
-| `TEXT` | `str`, or `int` with `context["numeric"]`; `None` if `context["optional"]` and empty |  |
+| `TEXT` | `str`, or `int` with `context["numeric"]`; `None` if `context["optional"]` and empty | for a path, `context["path"]`: `"file"`, `"folder"` or `"any"`, which gives the web UI's question a file browser, and `context["start"]`: the folder it opens in |
 | `FIELDS` | `dict` of field name to `str` | `context["fields"]`: a list of `Field(...).to_dict()` (`nfoforge.core.workflow.answers`); a `FieldKind.SECRET` field is never shown or saved |
 | `MAPPING` | `dict` of row to one of `options` (or `None` if `context["optional"]`) | `context["rows"]`, labels in `context["row_labels"]` |
 

@@ -6,6 +6,7 @@
   import { Button } from '$lib/components/ui/button'
   import { Input } from '$lib/components/ui/input'
   import type { Question, ReviewAnswer } from '$lib/api'
+  import PathInput from './PathInput.svelte'
   import ReviewForm from './ReviewForm.svelte'
 
   let {
@@ -171,14 +172,20 @@
           <label for="field-{field.name}" class="text-sm font-medium">
             {field.title}{field.required ? '' : ' (optional)'}
           </label>
-          <Input
-            id="field-{field.name}"
-            type={field.kind === 'secret' ? 'password' : 'text'}
-            autocomplete={field.kind === 'secret' ? 'off' : undefined}
-            class={field.kind === 'path' ? 'font-mono' : ''}
-            placeholder={field.kind === 'path' ? 'a file or folder on the server' : ''}
-            bind:value={fields[field.name]}
-          />
+          {#if field.kind === 'path'}
+            <PathInput
+              id="field-{field.name}"
+              placeholder="a file or folder on the server"
+              bind:value={fields[field.name]}
+            />
+          {:else}
+            <Input
+              id="field-{field.name}"
+              type={field.kind === 'secret' ? 'password' : 'text'}
+              autocomplete={field.kind === 'secret' ? 'off' : undefined}
+              bind:value={fields[field.name]}
+            />
+          {/if}
         </div>
       {/each}
     </div>
@@ -255,6 +262,15 @@
         </li>
       {/each}
     </ol>
+  {:else if question.shape === 'text' && question.path}
+    <PathInput
+      id="answer-path"
+      label="Answer"
+      pick={question.path}
+      start={question.start}
+      placeholder={question.path === 'folder' ? 'a folder on the server' : 'a file on the server'}
+      bind:value={text}
+    />
   {:else}
     <!-- free text; also a screenshot pick whose images are not shown (a saved job) -->
     <Input

@@ -14,7 +14,9 @@ What each shape reads from a decision:
   list, or a comma-separated string.
 - `TEXT`: `context["numeric"]` (a whole number) and `context["optional"]`
   (nothing is an answer too, returned as None). Quotes around the whole
-  answer are dropped, as a pasted path has them.
+  answer are dropped, as a pasted path has them. `context["path"]` says it is
+  the path of a `file`, a `folder` or `any`, and `context["start"]` where to
+  look for it.
 - `FIELDS`: `context["fields"]`, a list of `Field.to_dict()`. Takes a dict of
   field name to value.
 - `MAPPING`: `context["rows"]` and `options`, `context["optional"]` (a row may
@@ -168,6 +170,15 @@ def text_rules(decision: Decision) -> tuple[bool, bool]:
         return True, True
     context = decision.context
     return bool(context.get("numeric")), bool(context.get("optional"))
+
+
+def path_rules(decision: Decision) -> tuple[str, str]:
+    """What a `TEXT` answer that is a path names (`file`, `folder` or `any`; ""
+    when it is no path), and the folder to look for it in, if known."""
+    pick = decision.context.get("path")
+    if pick not in ("file", "folder", "any"):
+        return "", ""
+    return pick, str(decision.context.get("start") or "")
 
 
 def _unquoted(text: str) -> str:

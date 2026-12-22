@@ -23,9 +23,11 @@ from typing import Any
 from nfoforge.backend.jobs import JobStoreError, load_job
 from nfoforge.backend.upload_retry import TrackerRunOutcome
 from nfoforge.config.config import ConfigManager
+from nfoforge.config.paths import default_paths
 from nfoforge.core.listings import JobNotFound, find_job, profile_jobs
+from nfoforge.core.profile_settings import SettingsError, remember_image_hosts
 from nfoforge.core.templates import Preview
-from nfoforge.core.workflow.decisions import Decision
+from nfoforge.core.workflow.decisions import Decision, DecisionKind
 from nfoforge.core.workflow.draft import DraftError, ReleaseDraft
 from nfoforge.core.workflow.engine import Workflow, WorkflowResult
 from nfoforge.core.workflow.events import EventSink, FanOutSink, LoggingSink
@@ -282,6 +284,7 @@ class Drafts:
         RunBusy while another run is going, and the draft stays as it was.
         """
         answers, seen = draft.prepare_upload(trackers, attended=attended)
+        hosts = draft.picked_hosts(answers[str(DecisionKind.OVERVIEW)]["trackers"])
 
         def job(ask: Ask, sink: EventSink) -> WorkflowResult:
             error: str | None = "The upload stopped unexpectedly"
@@ -310,6 +313,14 @@ class Drafts:
             draft.cancel_upload()
             raise
         draft.uploading_in(run.id)
+        if hosts:
+            try:
+                path = default_paths().user_configs / f"{draft.profile}.toml"
+                remember_image_hosts(path, hosts)
+            except SettingsError as error:
+                LOG.warning(
+                    LOG.LOG_SOURCE.BE, f"The image hosts were not remembered: {error}"
+                )
         return run
 
     def _tell_outcome(

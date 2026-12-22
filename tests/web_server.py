@@ -43,7 +43,7 @@ TEMPLATE = b"Only {{ title }}\n"
 
 RELEASES = (
     "Bulk.One", "Bulk.Two", "Start", "Remake", "Dupe.One", "Broken", "Approve.One", "Approve.Two", "Phone",
-    "Cut.Off", "Graph", "Claim",
+    "Cut.Off", "Graph", "Claim", "Listed", "Hostless",
 )  # fmt: skip
 
 _resolve = socket.getaddrinfo
@@ -63,6 +63,8 @@ def _media() -> Path:
     folder.mkdir()
     for name in RELEASES:
         write_sample_media(folder / f"{name}.2024.1080p.BluRay.x264-GRP.mkv")
+    (folder / "shots").mkdir()
+    (folder / "shots" / "1.png").write_bytes(base64.b64decode(PIXEL))
     return folder
 
 

@@ -12,6 +12,7 @@
     placeholder = '',
     required = false,
     pick = 'any',
+    start = '',
     describedby,
     onmore,
   }: {
@@ -23,6 +24,8 @@
     required?: boolean
     /** What may be chosen: a file, a folder, or either (a release is a file, a folder or a disc). */
     pick?: 'any' | 'file' | 'folder'
+    /** The folder to browse from while nothing is filled in. */
+    start?: string
     /** The id of the text that explains it. */
     describedby?: string
     /** Several may be picked at once: this one takes the first, and this is given the others. */
@@ -40,7 +43,7 @@
 </div>
 {#if browsing}
   <FileBrowser
-    start={value}
+    start={value || start}
     {pick}
     many={Boolean(onmore)}
     onchoose={([first, ...others]) => {

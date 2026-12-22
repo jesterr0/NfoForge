@@ -73,6 +73,46 @@ test('an upload cut off by a restart is opened again for the trackers without it
   expect(await sentTo(page, 'Cut.Off')).toEqual([])
 })
 
+test('a release is uploaded from the list once that is confirmed', async ({ page }) => {
+  await start(page, 'Listed')
+  await ready(page)
+  await expect(page.getByText('Listed.2024.1080p.BluRay.x264-GRP', { exact: false }).first()).toBeVisible()
+  // left out on its page, so also here
+  const trackers = await part(page, 'Trackers')
+  await trackers.getByRole('checkbox', { name: 'HUNO' }).uncheck()
+  await expect(page.getByRole('button', { name: 'Upload to 1 tracker' })).toBeEnabled()
+
+  await page.goto('/#/releases')
+  await page.getByRole('button', { name: /^Upload Listed/ }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog).toContainText('Left out: HUNO')
+  expect(await sentTo(page, 'Listed')).toEqual([])
+  const { violations } = await new AxeBuilder({ page }).analyze()
+  expect(violations.map((v) => `${v.id} ${v.nodes.map((n) => n.target).join(' ')}`)).toEqual([])
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/go.png` })
+  await dialog.getByRole('button', { name: 'Upload to 1 tracker' }).click()
+  await expect(page.getByText('Uploaded to 1 tracker')).toBeVisible()
+  expect(await sentTo(page, 'Listed')).toEqual([['Aither']])
+})
+
+test('a tracker without an image host says so', async ({ page }) => {
+  await start(page, 'Hostless')
+  await ready(page)
+  const { media } = await record(page)
+  const id = page.url().split('/').at(-1)!
+  const changed = await page.request.patch(`/api/profiles/config/drafts/${id}`, {
+    data: { screenshot_dir: `${media}/shots`, trackers: ['ATH'] },
+  })
+  expect(changed.ok()).toBe(true)
+  const trackers = await part(page, 'Trackers')
+  await expect(trackers).toContainText('No image host is set up, so it gets no screenshots.')
+  await expect(trackers).toContainText('Look at 1 tracker')
+  await ready(page)
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/hostless.png`, fullPage: true })
+  await trackers.getByLabel('Image host').selectOption('Disabled')
+  await expect(trackers).not.toContainText('No image host is set up')
+})
+
 test('approved releases go out together', async ({ page }) => {
   for (const release of ['Approve.One', 'Approve.Two']) {
     await start(page, release)

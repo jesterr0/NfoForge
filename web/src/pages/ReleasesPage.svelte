@@ -14,6 +14,7 @@
   import BulkBar from '../components/BulkBar.svelte'
   import Loader from '../components/Loader.svelte'
   import SavedRelease from '../components/SavedRelease.svelte'
+  import UploadDraft from '../components/UploadDraft.svelte'
   import StateBadge from '../components/StateBadge.svelte'
   import ReleasePage from './ReleasePage.svelte'
 
@@ -171,6 +172,7 @@
                 <th scope="col" class="px-3 py-2 font-medium">State</th>
                 <th scope="col" class="px-3 py-2 font-medium">Trackers</th>
                 <th scope="col" class="px-3 py-2 font-medium">Saved</th>
+                {#if pickable.size}<td></td>{/if}
               </tr>
             </thead>
             <tbody>
@@ -206,9 +208,14 @@
                     {[...new Set([...job.summary.uploaded_trackers, ...job.summary.trackers])].join(', ') || '–'}
                   </td>
                   <td class="px-3 py-2 whitespace-nowrap text-muted-foreground">{when(job.created_at)}</td>
+                  {#if pickable.size}
+                    <td class="w-0 py-2 pr-3">
+                      {#if pickable.has(job.id)}<UploadDraft profile={name} id={job.id} name={file(job)} />{/if}
+                    </td>
+                  {/if}
                 </tr>
               {:else}
-                <tr><td colspan="5" class="px-3 py-6 text-center text-muted-foreground">None match.</td></tr>
+                <tr><td colspan="6" class="px-3 py-6 text-center text-muted-foreground">None match.</td></tr>
               {/each}
             </tbody>
           </table>

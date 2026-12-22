@@ -58,6 +58,7 @@ from nfoforge.enums.token_replacer import FILENAME_COLON_OPTIONS
 from nfoforge.enums.torrent_client import QBittorrentAuthMode, QBittorrentSavePathMode
 from nfoforge.enums.tracker_selection import TrackerSelection
 from nfoforge.exceptions import ConfigError
+from nfoforge.packages.custom_types import ImageHostRef
 from nfoforge.utils.secret_redaction import CREDENTIAL_FIELD_NAMES
 from nfotokens.tokens import TITLE_CLEAN_REPLACE_DEF, TokenSelection
 
@@ -1025,6 +1026,25 @@ def save_preset(
 
 
 _UNSET = (None, "", [], (), {})
+
+
+def remember_image_hosts(
+    path: Path,
+    hosts: Mapping[TrackerSelection, ImageHostRef],
+    validator: ConfigManager | None = None,
+) -> bool:
+    """Keep the image host each tracker used last in the profile at `path`, for
+    its next release. Returns whether that changed anything."""
+    data, document = _read(path)
+    settings = document.get("tracker", {}).get("settings", {})
+    before = _plain(settings.get("last_used_img_host") or {})
+    after = before | {str(tracker): host.key() for tracker, host in hosts.items()}
+    if after == before:
+        return False
+    validator = validator or ConfigManager.validator()
+    _place(document, _defaults(validator), _LAST_IMAGE_HOSTS, after)
+    _write(path, data, document, validator)
+    return True
 
 
 def save_release_note(

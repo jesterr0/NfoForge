@@ -187,6 +187,28 @@
           </a> on Releases, or now with Upload. A change here takes the approval back.
         {:else if release.ready}Upload {plan.join(', then ')}.{:else}Nothing has been sent.{/if}
       </p>
+      <dl class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-0.5 text-sm" aria-label="What goes out">
+        {#if release.parts.names.state === 'ready' && release.outputNames.length}
+          <dt class="text-muted-foreground">Output name</dt>
+          <dd class="font-mono wrap-anywhere">
+            {release.outputNames[0]}{release.outputNames.length > 1
+              ? ` and ${release.outputNames.length - 1} more`
+              : ''}
+          </dd>
+        {/if}
+        <dt class="text-muted-foreground">Trackers</dt>
+        <dd class="wrap-anywhere">
+          {(view.ready ? going.map((tracker) => tracker.label) : release.asked.map((tracker) => tracker.name)).join(
+            ', ',
+          ) || 'none'}
+        </dd>
+      </dl>
+      {#if release.homeless.length}
+        <p class="text-sm text-warning">
+          No screenshots go to {release.homeless.map((tracker) => tracker.label).join(', ')}: pick an image host under
+          Trackers.
+        </p>
+      {/if}
       {#if kept}<p class="text-sm text-success" role="status">Saved as the preset {kept}.</p>{/if}
       {#if release.lost}<p class="text-sm text-warning">Reconnecting to the server…</p>{/if}
       {#if release.error}<p class="wrap-anywhere text-destructive" role="alert">{release.error}</p>{/if}

@@ -21,6 +21,7 @@ from urllib.parse import quote
 from nfoforge.core.workflow.answers import (
     fields_of,
     label_of,
+    path_rules,
     rows_of,
     text_rules,
 )
@@ -70,6 +71,7 @@ def question_payload(
         numeric, optional = text_rules(decision)
         payload["numeric"] = numeric
         payload["optional"] = optional
+        payload["path"], payload["start"] = path_rules(decision)
     elif shape is DecisionShape.FIELDS:
         tokens = decision.kind is DecisionKind.PROMPT_TOKENS
         payload["fields"] = [

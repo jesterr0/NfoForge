@@ -16,7 +16,9 @@ from nfoforge.cli.main import main
 from nfoforge.config.paths import default_paths
 from nfoforge.core.workflow.engine import Workflow
 from nfoforge.enums.automation import JobState
+from nfoforge.enums.image_host import ImageHost
 from nfoforge.enums.tracker_selection import TrackerSelection
+from nfoforge.packages.custom_types import ImageHostRef
 from nfoforge.server.app import create_app
 from nfoforge.server.settings import ServerSettings
 from tests.enc0re_site import WRITES, Enc0reSite
@@ -519,3 +521,40 @@ def test_a_draft_says_who_claimed_it_and_claims_it(
         assert WRITES not in client.get(path).text
     finally:
         site.close()
+
+
+def test_the_image_host_picked_is_remembered_for_the_next_release(
+    client: TestClient,
+    process: NamedProcess,
+    movie: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    hosts = {ImageHostRef(ImageHost.PIXHOST), ImageHostRef(ImageHost.IMAGE_BOX)}
+    for module in ("core.trackers.image_hosts", "core.workflow.steps"):
+        monkeypatch.setattr(
+            f"nfoforge.{module}.available_image_hosts", lambda *_a: hosts
+        )
+    shots = tmp_path / "shots"
+    shots.mkdir()
+    (shots / "1.png").write_bytes(b"png")
+    draft = _create(client, movie, tmdb_id="2")
+    own = {"no_screenshots": False, "screenshot_dir": str(shots)}
+    client.patch(f"{DRAFTS}/{draft}", json=own)
+    review = _settled(client, draft)["parts"]["review"]
+    assert review["details"]["hosts"] == {"AITHER": "Disabled"}, review
+
+    picked = {"tracker_hosts": {"AITHER": "Pixhost"}}
+    changed = client.patch(f"{DRAFTS}/{draft}", json=picked)
+    assert changed.status_code == 200, changed.text
+    review = _settled(client, draft)["parts"]["review"]
+    pixhost = str(ImageHostRef(ImageHost.PIXHOST))
+    assert review["details"]["hosts"] == {"AITHER": pixhost}, review["problem"]
+    load = client.app.state.profiles.load  # type: ignore[attr-defined]
+    assert load("config").settings.trackers.last_used_image_host == {}
+    run = client.post(f"{DRAFTS}/{draft}/upload", json={"trackers": ["AITHER"]})
+    assert run.status_code == 200, run.text
+    _ended(client, run.json()["id"])
+    assert load("config").settings.trackers.last_used_image_host == {
+        TrackerSelection.AITHER: ImageHostRef(ImageHost.PIXHOST)
+    }

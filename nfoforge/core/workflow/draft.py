@@ -146,6 +146,7 @@ from nfoforge.enums.torrent_client import TorrentClientSelection
 from nfoforge.enums.tracker_selection import TrackerSelection
 from nfoforge.exceptions import TrackerClientError
 from nfoforge.logger.nfo_forge_logger import LOG
+from nfoforge.packages.custom_types import DISABLED_HOST, ImageHostRef
 from nfoforge.utils.secret_redaction import scrub_secrets
 from nfotokens.link_files import unlink_release
 from nfotokens.rename_files import RenameExecutor, RenamePlan
@@ -904,12 +905,22 @@ class ReleaseDraft:
             if before is after or self.uploading:
                 return
             self._workflow = workflow
-            if after.settings == replace(
+            # what is kept for reuse, which no draft reads
+            same = replace(
                 before.settings,
                 release_notes=after.settings.release_notes,
                 presets=after.settings.presets,
+            )
+            if after.settings == same:
+                return
+            hosts = after.settings.trackers.last_used_image_host
+            if after.settings == replace(
+                same, trackers=replace(same.trackers, last_used_image_host=hosts)
             ):
-                return  # only what is kept for reuse, which no draft reads
+                # another release was uploaded: only where screenshots go
+                self._invalidate(Part.REVIEW, drop_answers=False)
+                self._write()
+                return
             remade = (Part.MATCH, Part.SCREENSHOTS)
             for part in (Part.TRACKERS,) if self.archive else remade:
                 self._invalidate(part, drop_answers=False)
@@ -1264,6 +1275,24 @@ class ReleaseDraft:
             self.uploading = True
             self._touch()
             return {str(DecisionKind.OVERVIEW): overview}, seen
+
+    def picked_hosts(
+        self, trackers: Collection[str]
+    ) -> dict[TrackerSelection, ImageHostRef]:
+        """The image host picked here for each of `trackers` (by name). One
+        sent no screenshots is left out: that is for this release alone."""
+        with self.lock:
+            if self._context is None:
+                return {}
+            hosts = self._context.shared_data.tracker_image_hosts
+            return {
+                tracker: chosen.img_to
+                for tracker, chosen in hosts.items()
+                if tracker.name in trackers
+                and tracker.name in self.request.tracker_hosts
+                and isinstance(chosen.img_to, ImageHostRef)
+                and chosen.img_to != DISABLED_HOST
+            }
 
     def uploading_in(self, run_id: str) -> None:
         """Say which run the upload is, for a page that did not start it."""
@@ -1900,13 +1929,19 @@ def _save_location(run: Run) -> dict[str, Any] | None:
 def _review(draft: ReleaseDraft, run: Run) -> dict[str, Any]:
     shared, trackers = run.context.shared_data, _selected(run)
     choose_image_hosts(run, trackers)
+    hosts = {
+        tracker.name: str(chosen.img_to)
+        for tracker, chosen in shared.tracker_image_hosts.items()
+    }
+    # also when an NFO cannot be made, which may be for want of a host
+    draft._shown = {"hosts": hosts}
     _save_paths(run).pop(TorrentClientSelection.QBITTORRENT, None)
     if given := draft._baseline.get("save_path"):
         _save_paths(run)[TorrentClientSelection.QBITTORRENT] = given
     apply_overrides(run)
     location = _save_location(run)
     if location and location["problem"] and not location["path"]:
-        draft._shown = {"save_path": location}
+        draft._shown |= {"save_path": location}
         if not run.request.no_inject:
             raise WorkflowError(location["problem"])
     release_data, images = render_review(run, trackers)
@@ -1926,6 +1961,7 @@ def _review(draft: ReleaseDraft, run: Run) -> dict[str, Any]:
             item["name"]: item["nfo"] for item in decision.context["trackers"]
         }
         return {
+            "hosts": hosts,
             # the NFOs are asked for one at a time (`ReleaseDraft.nfo`)
             "trackers": [
                 {key: value for key, value in item.items() if key != "nfo"}

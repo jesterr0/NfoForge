@@ -4,6 +4,9 @@
 
 ### Added
 
+- **Web UI: Upload on each draft in the list.** It shows what goes out, to which trackers and with which image host, and uploads that one release once you confirm.
+- **Web UI: the output name and trackers up front.** They stand at the top of a release's page, and its Names and Trackers cards are open from the start. Names shows the file name and the title on each tracker, and each tracker has a tick of its own under Trackers.
+- **Web UI: a file browser for a plugin's questions.** A plugin can say that its question is for a file or folder (`context["path"]`), which is then picked from the server's folders.
 - **Logs and a report in the web UI.** **Settings → Logs** shows and downloads the logs, and **Copy a report** puts together what is needed to look into a problem. Every credential in your profiles is taken out.
 - **Clearing the working folder.** **Settings → Backup and storage** and `nfoforge clear` show what old screenshots, torrents and NFOs take up and delete them, and finished releases if you ask. What an unfinished release needs is kept.
 - **Backup and restore.** **Settings → Backup and storage**, `nfoforge config backup` and `nfoforge config restore` keep every profile and NFO template in a ZIP, with or without credentials.
@@ -86,6 +89,9 @@
 
 ### Fixed
 
+- **Screenshots left out because no image host was remembered.** Only the desktop app remembered the host a tracker used last, so a release from the web UI or the command line went without screenshots, or failed when a plugin needs them. A tracker now gets the profile's image host when there is just one, the web UI remembers the one you pick, and a release's page says when a tracker has none, also when its NFO could not be made.
+- **An announce URL is no longer needed where the tracker puts in its own:** the UNIT3D trackers, HDBits and SpeedApp, whose torrent is downloaded again after the upload. Without one they counted as not set up and were hidden.
+- **Go in the file browser** no longer sends the form behind it.
 - **Blu-ray DDP with a Dolby Digital core** (1280 kb/s) is E-AC-3 in the media summary instead of AC-3, and `DDP Atmos` instead of `DD` when it has Atmos ([#214](https://github.com/jesterr0/NfoForge/issues/214)).
 - **Compiled plugins install on Linux and in the Docker image.** A plugin built as a `.so` is loaded there, but the installer looked only for `.py` and `.pyd`, so it refused it before the first start. It now goes by the running machine's own module endings.
 - **Audio language tokens** name the languages in the order of the tracks. Before, `{audio_language_all_iso_639_1}` and the like could say `JA+EN` one time and `EN+JA` the next.

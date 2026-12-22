@@ -24,7 +24,7 @@
   const others = $derived(free.filter((t) => all || t.credentials === 'set'))
   const hidden = $derived(free.filter((t) => t.credentials !== 'set').length)
 
-  const warned = $derived(rows.filter((row) => row.problem))
+  const warned = $derived(rows.filter((row) => row.problem || hostless(row.name)))
   const warning = $derived(
     !warned.length ? '' : warned.length === 1 ? 'Look at 1 tracker' : `Look at ${warned.length} trackers`,
   )
@@ -32,19 +32,20 @@
   const setTrackers = (codes: string[]) => void release.change({ trackers: codes })
   const codes = $derived(asked.map((t) => t.code))
   const hosts = $derived(release.options?.image_hosts ?? [])
-  const hostNow = (name: string) => release.reviewed.find((t) => t.name === name)?.image_host
+  const noHosts = $derived(hosts.every((host) => host === 'Disabled'))
+  const hostless = (name: string) => release.homeless.some((t) => t.name === name)
+  /** The host it gets when none is picked here, as far as that is known. */
+  function automatic(name: string): string {
+    const now = release.parts.review.details.hosts?.[name]
+    if (release.request.tracker_hosts[name] || !now) return 'Automatic'
+    return now === 'Disabled' ? 'None yet: pick one' : `${now} (automatic)`
+  }
   const shown = $derived(release.parts.screenshots.details.enabled !== false)
   const clients = $derived(release.options?.clients ?? [])
   const location = $derived(release.parts.review.details.save_path)
 </script>
 
-<PartCard
-  title="Trackers"
-  states={[at.state]}
-  summary={asked.map((t) => t.name).join(', ')}
-  {warning}
-  attention={warned.length > 0}
->
+<PartCard title="Trackers" states={[at.state]} summary={asked.map((t) => t.name).join(', ')} {warning} attention>
   {#if release.view.archive && !asked.length}
     <p>Pick the trackers to send it to.</p>
   {:else}
@@ -57,8 +58,18 @@
         {const own = $derived(named(row.code)?.nfo_template)}
         <li class="space-y-2 p-3">
           <div class="flex items-center gap-2">
-            <span class="min-w-0 flex-1 font-medium">{row.label}</span>
-            {#if !row.problem}
+            {#if row.problem}
+              <span class="min-w-0 flex-1 font-medium">{row.label}</span>
+            {:else}
+              <label class="flex min-w-0 flex-1 items-center gap-2 font-medium">
+                <input
+                  type="checkbox"
+                  class="size-4 accent-primary"
+                  checked={release.selected(row)}
+                  onchange={(e) => release.select(row, e.currentTarget.checked)}
+                />
+                <span>{row.label}</span>
+              </label>
               <span class="text-xs text-muted-foreground">
                 {at.details.checked ? 'No dupes found' : 'Not checked for dupes'}
               </span>
@@ -94,19 +105,28 @@
                 <label for="host-{row.name}" class="mb-1 block text-sm text-muted-foreground">Image host</label>
                 <select
                   id="host-{row.name}"
-                  class={selectClass}
+                  class={[selectClass, hostless(row.name) && 'border-warning']}
+                  aria-describedby={hostless(row.name) ? `host-${row.name}-help` : undefined}
                   value={release.request.tracker_hosts[row.name] ?? ''}
                   onchange={(e) => release.forTracker('tracker_hosts', row.name, e.currentTarget.value)}
                 >
-                  <option value="">
-                    {release.request.tracker_hosts[row.name] || hostNow(row.name) === undefined
-                      ? 'The one used last'
-                      : `${hostNow(row.name) || 'None'} (used last)`}
-                  </option>
+                  <option value="">{automatic(row.name)}</option>
                   {#each hosts as host (host)}
                     <option value={host}>{host === 'Disabled' ? 'None: send no screenshots' : host}</option>
                   {/each}
                 </select>
+                {#if hostless(row.name)}
+                  <p id="host-{row.name}-help" class="mt-1 text-sm text-warning">
+                    {#if noHosts}
+                      No image host is set up, so it gets no screenshots.
+                      <a class="text-primary hover:underline" href={router.href('settings', 'image_hosts')}>
+                        Set one up in Settings
+                      </a>
+                    {:else}
+                      It gets no screenshots until you pick a host. The one you pick is remembered for the next release.
+                    {/if}
+                  </p>
+                {/if}
               </div>
             {/if}
             <div>

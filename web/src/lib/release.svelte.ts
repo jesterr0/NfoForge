@@ -7,7 +7,6 @@ import {
   type DraftParts,
   type DraftRequest,
   type DraftReviewed,
-  type DraftTracker,
   type DraftView,
   type EpisodeClaim,
   type EpisodeEdit,
@@ -17,15 +16,9 @@ import {
   type RunEvent,
   type Tracker,
 } from './api'
+import { forgetTicks, isTicked, savedTicks, saveTicks, tick, type Judged, type Ticks } from './ticks'
 
 const PARTS: PartName[] = ['input', 'match', 'episodes', 'names', 'trackers', 'notes', 'screenshots', 'review']
-
-/** A tick set by hand, and what the duplicate check said of the tracker then. */
-type Tick = { on: boolean; saw: string }
-
-/** What a tick was set over: once something else is found, it has to be set again. */
-const seen = (tracker: Judged) => JSON.stringify([tracker.problem, tracker.dupes.map((dupe) => dupe.name).sort()])
-type Judged = Pick<DraftTracker, 'name' | 'problem' | 'dupes'>
 
 const words = (err: unknown) => (err instanceof Error ? err.message : String(err))
 
@@ -44,9 +37,7 @@ export class Release {
   saving = $state(0)
   /** Text typed and not sent yet, by field. */
   typing = $state<Record<string, boolean>>({})
-  /** Trackers ticked or unticked by hand, by name; the others follow the duplicate check. Kept in this browser, so
-   * they outlast a reload. */
-  #ticks = $state<Record<string, Tick>>({})
+  #ticks = $state<Ticks>({})
 
   #queue: Promise<unknown> = Promise.resolve()
   #stop: () => void
@@ -58,7 +49,7 @@ export class Release {
     this.view = view
     this.parts = view.parts as DraftParts
     this.events = view.events
-    this.#ticks = this.#savedTicks()
+    this.#ticks = savedTicks(profile, view.id)
     this.#stop = followDraft(
       profile,
       view.id,
@@ -92,6 +83,22 @@ export class Release {
   /** The trackers it goes to when Upload is pressed. */
   going = $derived(this.reviewed.filter((tracker) => this.selected(tracker)))
   ready = $derived(Boolean(this.view?.ready) && !this.saving && this.going.length > 0)
+  /** What the files are called once it is uploaded, one per episode of a pack. */
+  outputNames = $derived.by(() => {
+    const names = this.parts?.names.details.names ?? []
+    if (names.length) return names
+    // not renamed: as they are
+    return (this.parts?.input.details.files ?? []).map((file) => file.split(/[\\/]/).at(-1)!)
+  })
+  /** The trackers that would go without screenshots though there are some, and nobody chose that. */
+  homeless = $derived.by(() => {
+    const shots = this.parts?.screenshots.details
+    if (!shots?.enabled || !this.parts.screenshots.details.images?.length) return []
+    const hosts = this.parts.review.details.hosts ?? {}
+    return (this.parts.trackers.details.trackers ?? []).filter(
+      (tracker) => hosts[tracker.name] === 'Disabled' && !this.request.tracker_hosts[tracker.name],
+    )
+  })
   series = $derived(Boolean(this.parts?.episodes.details.series))
 
   /** The trackers it is to go to. The request names them by code, label or name, as whoever started it did. */
@@ -106,40 +113,18 @@ export class Release {
   })
 
   selected(tracker: Judged): boolean {
-    const tick = this.#ticks[tracker.name]
-    if (tick?.saw === seen(tracker)) return tick.on
-    return this.view.approved?.includes(tracker.name) ?? !tracker.problem
+    return isTicked(this.#ticks, tracker, this.view.approved)
   }
 
   /** Ticks or unticks a tracker by hand. */
   select(tracker: Judged, on: boolean): void {
-    this.#ticks[tracker.name] = { on, saw: seen(tracker) }
-    try {
-      localStorage.setItem(this.#ticksKey, JSON.stringify(this.#ticks))
-    } catch {
-      // no storage: they last as long as the page does
-    }
-  }
-
-  get #ticksKey(): string {
-    return `nfoforge.ticks.${this.profile}.${this.view.id}`
-  }
-
-  #savedTicks(): Record<string, Tick> {
-    try {
-      return JSON.parse(localStorage.getItem(this.#ticksKey) ?? '{}') ?? {}
-    } catch {
-      return {}
-    }
+    this.#ticks[tracker.name] = tick(tracker, on)
+    saveTicks(this.profile, this.id, this.#ticks)
   }
 
   /** Once it is uploaded or deleted there is nothing left to tick. */
   forgetTicks(): void {
-    try {
-      localStorage.removeItem(this.#ticksKey)
-    } catch {
-      // there was none
-    }
+    forgetTicks(this.profile, this.id)
   }
 
   async loadOptions(): Promise<void> {

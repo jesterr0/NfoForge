@@ -90,10 +90,29 @@
   states={[at.state]}
   {summary}
   warning={notes.length ? `${notes.length} to check` : ''}
-  attention={notes.length > 0}
+  attention
 >
   <PartProblem {release} part="names" />
   <PartNotes {notes} />
+
+  {#if release.outputNames.length && at.state === 'ready'}
+    <dl class="space-y-3">
+      <div>
+        <dt class="text-sm font-medium">
+          {release.outputNames.length > 1 ? `File names (${release.outputNames.length})` : 'File name'}
+        </dt>
+        <dd class="max-h-40 overflow-y-auto font-mono text-sm wrap-anywhere">
+          {#each release.outputNames as name, index (index)}<div>{name}</div>{/each}
+        </dd>
+      </div>
+      {#each release.reviewed as tracker (tracker.name)}
+        <div>
+          <dt class="text-sm font-medium">Title on {tracker.label}</dt>
+          <dd class="font-mono text-sm wrap-anywhere">{tracker.title || 'Made by the tracker'}</dd>
+        </div>
+      {/each}
+    </dl>
+  {/if}
 
   <label class="flex w-fit items-center gap-2">
     <input

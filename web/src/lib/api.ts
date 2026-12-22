@@ -255,6 +255,9 @@ export type Question = {
   maximum?: number
   numeric?: boolean
   optional?: boolean
+  /** The answer is a path on the server, to browse for from `start`. */
+  path?: '' | 'any' | 'file' | 'folder'
+  start?: string
   fields?: QuestionField[]
   rows?: Choice[]
   episodes?: boolean
@@ -449,6 +452,8 @@ export type PartDetails = {
   }
   review: {
     trackers: DraftReviewed[]
+    /** Each tracker's image host, by name ("Disabled" for none); known also when no NFO could be made. */
+    hosts: Record<string, string>
     screenshots: string[]
     /** The audio and HDR pictures some tracker's template asks for, and why any was left out. */
     graphs: { file: string; label: string }[]

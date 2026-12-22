@@ -20,7 +20,9 @@ from nfoforge.core.workflow.engine import Workflow, WorkflowResult
 from nfoforge.core.workflow.events import CollectingSink, TrackerStatus
 from nfoforge.core.workflow.steps import Run, ScreenshotChoice, WorkflowError
 from nfoforge.enums.automation import AutomationMode, JobState
+from nfoforge.enums.image_host import ImageHost
 from nfoforge.enums.tracker_selection import TrackerSelection
+from nfoforge.packages.custom_types import ImageHostRef
 from tests.test_core.test_upload_review import ReviewedProcess
 from tests.test_core.test_workflow_engine import (
     FakeSearch,
@@ -603,6 +605,43 @@ def test_a_note_kept_for_reuse_redoes_nothing(
     draft.rebase(_workflow(changed, NamedProcess()))
     assert not draft.outdated_by(changed)
     assert _work(draft) == []
+    assert draft.ready
+
+
+def test_the_hosts_are_shown_when_an_nfo_cannot_be_made(
+    config: ConfigManager, movie: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    process = NamedProcess()
+
+    def refuse(*_args: object, **_kwargs: object) -> Any:
+        raise RuntimeError("No images are available")
+
+    monkeypatch.setattr(process, "render_release_data", refuse)
+    draft = ReleaseDraft.create(_workflow(config, process), _request(movie))
+    _work(draft)
+    review = _part(draft, "review")
+    assert review["state"] == "error"
+    assert review["details"]["hosts"] == {"AITHER": "Disabled"}
+
+
+def test_another_releases_image_host_only_redoes_the_review(
+    config: ConfigManager, movie: Path
+) -> None:
+    draft = ReleaseDraft.create(_workflow(config, NamedProcess()), _request(movie))
+    _work(draft)
+    trackers = replace(
+        config.settings.trackers,
+        last_used_image_host={AITHER: ImageHostRef(ImageHost.PIXHOST)},
+    )
+    changed = cast(
+        ConfigManager,
+        SimpleNamespace(
+            settings=replace(config.settings, trackers=trackers),
+            plugin_manager=config.plugin_manager,
+        ),
+    )
+    draft.rebase(_workflow(changed, NamedProcess()))
+    assert _work(draft) == ["review"]
     assert draft.ready
 
 
