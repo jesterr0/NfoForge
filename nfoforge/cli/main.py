@@ -14,17 +14,14 @@ from __future__ import annotations
 
 import argparse
 from collections.abc import Callable, Sequence
-from dataclasses import fields
 import json
 import os
 from pathlib import Path
 import sys
 from typing import Any, TextIO, cast
 
-from nfoforge.backend.jobs import JobListing, list_jobs, load_job
-from nfoforge.backend.media_search import MediaSearchBackEnd
+from nfoforge.backend.jobs import JobListing, load_job
 from nfoforge.backend.upload_retry import TrackerRunOutcome
-from nfoforge.backend.utils.title_inference import MediaTitleInferer
 from nfoforge.cli import serve, tui
 from nfoforge.cli.app import (
     PROGRAM,
@@ -40,16 +37,20 @@ from nfoforge.cli.review_server import DEFAULT_PORT
 from nfoforge.cli.setup import SetupOptions, run_setup
 from nfoforge.config.config import ConfigManager
 from nfoforge.config.paths import DATA_DIR_OPTION, data_location_problems, default_paths
-from nfoforge.config.presets import RunPreset
 from nfoforge.core.config_check import (
-    OPTIONAL_CREDENTIALS,
     Severity,
     check_profile,
-    tracker_credentials,
     trackers_to_check,
 )
-from nfoforge.core.metadata.resolve import run_media_search
-from nfoforge.core.trackers.validate import resolve_tracker_names
+from nfoforge.core.listings import (
+    JobAmbiguous,
+    JobNotFound,
+    find_job as find_listed_job,
+    preset_settings,
+    profile_jobs,
+    search_release,
+    tracker_rows,
+)
 from nfoforge.core.workflow.answers import (
     AnswerError,
     check_answer,
@@ -61,7 +62,7 @@ from nfoforge.core.workflow.decisions import DECLINED, Decision, DecisionShape
 from nfoforge.core.workflow.engine import Workflow, WorkflowResult
 from nfoforge.core.workflow.events import EventSink, LogLevel
 from nfoforge.core.workflow.presets import PresetError, build_request, find_preset
-from nfoforge.core.workflow.steps import WorkflowError, collect_media_files
+from nfoforge.core.workflow.steps import WorkflowError
 from nfoforge.enums.automation import AutomationMode, JobState
 from nfoforge.exceptions import ConfigError, ProfileMigrationRequired
 from nfoforge.version import __version__
@@ -559,23 +560,11 @@ def cmd_upload(
 def cmd_search(
     args: argparse.Namespace, config: ConfigManager, out: TextIO, _err: TextIO
 ) -> ExitCode:
-    path = args.path.expanduser()
     try:
-        files = collect_media_files(path, settle_playlist=False)
+        result = search_release(config, args.path.expanduser(), args.query)
     except WorkflowError as error:
         raise CliError(str(error)) from error
-    query = (
-        args.query or MediaTitleInferer().infer(path, video_files=tuple(files)).title
-    )
-    settings = config.settings
-    backend = MediaSearchBackEnd(
-        language=settings.general.tmdb_language,
-        timeout=settings.general.timeout,
-        api_key=settings.api_keys.tmdb_api_key,
-    )
-    result = run_media_search(
-        backend, query, path, tuple(files), settings.general.media_search_mode
-    )
+    query = result.query
     out.write(f"TMDB results for {query!r}:\n")
     if not result.results:
         out.write("  none\n")
@@ -591,26 +580,16 @@ def cmd_search(
     return ExitCode.OK
 
 
-def _jobs(config: ConfigManager) -> list[JobListing]:
-    return list_jobs([Path(config.settings.general.working_dir)])
-
-
 def find_job(config: ConfigManager, reference: str) -> JobListing:
     """A job by its id, or an unambiguous start of one."""
-    listings = _jobs(config)
-    exact = [job for job in listings if reference in {job.job_id, job.path.name}]
-    matches = exact or [
-        job
-        for job in listings
-        if job.job_id.startswith(reference) or job.path.name.startswith(reference)
-    ]
-    if len(matches) == 1:
-        return matches[0]
-    if not matches:
+    try:
+        return find_listed_job(profile_jobs(config), reference)
+    except JobNotFound:
         raise CliError(
             f"No job {reference!r} in this profile. See: {PROGRAM} jobs list"
-        )
-    raise CliError(f"{reference!r} matches {len(matches)} jobs; give more of the id")
+        ) from None
+    except JobAmbiguous as error:
+        raise CliError(str(error)) from None
 
 
 def cmd_jobs(
@@ -620,7 +599,7 @@ def cmd_jobs(
     if action == "list":
         listings = [
             job
-            for job in _jobs(config)
+            for job in profile_jobs(config)
             if not args.waiting or job.state is JobState.WAITING_FOR_INPUT
         ]
         if not listings:
@@ -862,44 +841,26 @@ def _table(rows: Sequence[Sequence[str]], out: TextIO) -> None:
         out.write("  ".join(cells).rstrip() + "\n")
 
 
-def _credentials_state(info: object) -> str:
-    """How many of a tracker's required credentials are filled in."""
-    values = [
-        value
-        for name, value in tracker_credentials(info).items()
-        if name not in OPTIONAL_CREDENTIALS
-    ]
-    filled = sum(bool(value) for value in values)
-    if not values or filled == len(values):
-        return "set"
-    return "none" if not filled else f"{filled} of {len(values)}"
-
-
 def cmd_trackers(
     _args: argparse.Namespace, config: ConfigManager, out: TextIO, _err: TextIO
 ) -> ExitCode:
     """The profile's trackers, in its order, with the code that names each."""
-    settings = config.settings
-    tracker_map = settings.trackers.by_selection()
-    trackers, _ = resolve_tracker_names(
-        [tracker.name for tracker in tracker_map], tracker_map, settings.trackers.order
-    )
+    trackers = tracker_rows(config)
     rows = [("Code", "Tracker", "Uploads", "Credentials", "NFO template")]
-    for tracker in trackers:
-        info = tracker_map[tracker]
-        rows.append(
-            (
-                tracker.short_name,
-                str(tracker),
-                "on" if info.upload_enabled else "off",
-                _credentials_state(info),
-                info.nfo_template or "-",
-            )
+    rows += [
+        (
+            row.code,
+            row.name,
+            "on" if row.uploads else "off",
+            row.credentials,
+            row.nfo_template or "-",
         )
+        for row in trackers
+    ]
     out.write(f"Profile: {config.program.current_config}\n\n")
     _table(rows, out)
-    ready = [t for t in trackers if _credentials_state(tracker_map[t]) == "set"]
-    example = ",".join(t.short_name for t in (ready or trackers)[:2])
+    ready = [row for row in trackers if row.credentials == "set"]
+    example = ",".join(row.code for row in (ready or trackers)[:2])
     out.write(
         f"\nName them by code: --trackers {example}"
         f". Check one is ready with: {PROGRAM} config check --trackers CODE\n"
@@ -907,29 +868,11 @@ def cmd_trackers(
     return ExitCode.OK
 
 
-def _preset_value(name: str, value: object, settings: Any) -> str:
-    """A preset's setting as it reads in the profile."""
-    if name == "trackers":
-        tracker_map = settings.trackers.by_selection()
-        named = cast("tuple[str, ...]", value)
-        known, unknown = resolve_tracker_names(named, tracker_map)
-        return ", ".join(
-            [t.short_name for t in known] + [f"{n} (unknown)" for n in unknown]
-        )
-    if isinstance(value, bool):
-        return "true" if value else "false"
-    if isinstance(value, dict):
-        pairs = cast("dict[str, object]", value)
-        return ", ".join(f"{key}={item}" for key, item in pairs.items())
-    return str(value)
-
-
 def cmd_presets(
     _args: argparse.Namespace, config: ConfigManager, out: TextIO, _err: TextIO
 ) -> ExitCode:
     """Each preset, and the settings it gives (the rest come from the profile)."""
-    settings = config.settings
-    presets: dict[str, RunPreset] = settings.presets
+    presets = preset_settings(config)
     out.write(f"Profile: {config.program.current_config}\n")
     if not presets:
         out.write(
@@ -937,16 +880,11 @@ def cmd_presets(
             f"(see: {PROGRAM} config path).\n"
         )
         return ExitCode.OK
-    for name, preset in presets.items():
-        given = {
-            item.name: getattr(preset, item.name)
-            for item in fields(preset)
-            if getattr(preset, item.name) not in (None, (), {})
-        }
+    for name, given in presets.items():
         out.write(f"\n{name}\n")
         width = max(map(len, given), default=0) + 1
         for key, value in given.items():
-            out.write(f"  {key + ':':<{width}} {_preset_value(key, value, settings)}\n")
+            out.write(f"  {key + ':':<{width}} {value}\n")
         if not given:
             out.write("  (sets nothing)\n")
     out.write(f"\nUse one with: {PROGRAM} upload PATH --preset NAME\n")
