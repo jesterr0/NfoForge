@@ -1,6 +1,6 @@
 <script lang="ts">
-  // The Radarrs, Sonarrs and Scryers that are asked what a release is, as many of each as there are. Each is tested with
-  // what is on the form, saved or not.
+  // The Radarrs, Sonarrs and Scryers that are asked what a release is, or the group's Enc0re sites, as many of each as
+  // there are. Each is tested with what is on the form, saved or not.
   import PlusIcon from '@lucide/svelte/icons/plus'
   import TrashIcon from '@lucide/svelte/icons/trash-2'
   import { tick } from 'svelte'
@@ -10,13 +10,19 @@
   import { profile } from '$lib/profile.svelte'
   import SecretInput from './SecretInput.svelte'
 
-  let { value, onchange }: { value: Site[]; onchange: (value: Site[]) => void } = $props()
+  let {
+    value,
+    onchange,
+    enc0re = false,
+  }: { value: Site[]; onchange: (value: Site[]) => void; enc0re?: boolean } = $props()
 
-  const APPS = [
+  const LIBRARIES = [
     { id: 'radarr', title: 'Radarr', address: 'http://localhost:7878' },
     { id: 'sonarr', title: 'Sonarr', address: 'http://localhost:8989' },
     { id: 'scryer', title: 'Scryer', address: 'http://address:port' },
   ]
+  const APPS = $derived(enc0re ? [{ id: 'enc0re', title: 'Enc0re', address: 'https://claims.example.org' }] : LIBRARIES)
+  const keyName = $derived(enc0re ? 'API token' : 'API key')
   const appOf = (site: Site) => APPS.find((app) => app.id === site.app) ?? APPS[0]
 
   const id = $props.id()
@@ -39,7 +45,8 @@
     const taken = new Set(value.map((site) => site.label))
     let label = app.title
     for (let n = 2; taken.has(label); n++) label = `${app.title} ${n}`
-    onchange([...value, { app: app.id, label, base_url: '', enabled: true }])
+    const site = { label, base_url: '', enabled: true }
+    onchange([...value, enc0re ? { ...site, claim: false } : { ...site, app: app.id }])
     await tick()
     list?.lastElementChild?.querySelector<HTMLInputElement>('input[type=url]')?.focus()
   }
@@ -56,14 +63,12 @@
     busy = key
     delete said[key]
     try {
-      const { found } = await api.testLibrary(profile.current, {
-        app: appOf(site).id,
-        url: site.base_url,
-        // the saved one is never sent to the page, and is used when this is blank
-        api_key: site.api_key ?? '',
-        id: site.id ?? '',
-      })
-      said[key] = { text: `${found} answers.`, failed: false }
+      // the saved key is never sent to the page, and is used when this is blank
+      const asked = { url: site.base_url, api_key: site.api_key ?? '', id: site.id ?? '' }
+      const { found } = enc0re
+        ? await api.testEnc0re(profile.current, asked)
+        : await api.testLibrary(profile.current, { app: appOf(site).id, ...asked })
+      said[key] = { text: enc0re ? `You are ${found}.` : `${found} answers.`, failed: false }
     } catch (err) {
       said[key] = { text: err instanceof Error ? err.message : String(err), failed: true }
     } finally {
@@ -126,7 +131,7 @@
               />
             </div>
             <div class="space-y-1.5">
-              <label for="{id}-key-{index}" class="text-sm text-muted-foreground">API key</label>
+              <label for="{id}-key-{index}" class="text-sm text-muted-foreground">{keyName}</label>
               <SecretInput
                 id="{id}-key-{index}"
                 set={Boolean(site.set?.includes('api_key'))}
@@ -135,6 +140,20 @@
               />
             </div>
           </div>
+          {#if enc0re}
+            <label class="flex items-start gap-2">
+              <input
+                type="checkbox"
+                class="mt-0.5 size-4 accent-primary"
+                checked={Boolean(site.claim)}
+                onchange={(e) => put(index, { claim: e.currentTarget.checked })}
+              />
+              <span>
+                Claim what I upload, or renew my claim on it
+                <span class="block text-xs text-muted-foreground">Takes a token with read and write access.</span>
+              </span>
+            </label>
+          {/if}
           <p class={['text-sm', result?.failed ? 'text-destructive' : 'text-success']} role="status">
             {result?.text ?? ''}
           </p>

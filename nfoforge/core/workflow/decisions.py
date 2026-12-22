@@ -61,6 +61,8 @@ class DecisionKind(StrEnum):
     BANNED_GROUP = "banned_group"
     """The release's group is on the profile's list of those a tracker does
     not take."""
+    CLAIMED = "claimed"
+    """Somebody else in the group has claimed this release."""
     DUPES_FOUND = "dupes_found"
     """A tracker may already have this release. Without a subject: every
     tracker may, asked before a reviewed run makes screenshots."""
@@ -115,6 +117,7 @@ _DEFAULT_SHAPES: Final = {
     DecisionKind.SCREENSHOT_PICK: DecisionShape.IMAGES,
     DecisionKind.PROMPT_TOKENS: DecisionShape.FIELDS,
     DecisionKind.BANNED_GROUP: DecisionShape.CONFIRM,
+    DecisionKind.CLAIMED: DecisionShape.CONFIRM,
     DecisionKind.DUPES_FOUND: DecisionShape.CONFIRM,
     DecisionKind.DUPE_CHECK_FAILED: DecisionShape.CONFIRM,
     DecisionKind.TORRENT_OVERWRITE: DecisionShape.CONFIRM,

@@ -285,6 +285,19 @@ def test_a_sites_credentials_are_kept_but_never_sent(profile: Path) -> None:
     assert hosts.chevereto_v4[0].api_key == ""
 
 
+def test_an_enc0re_keeps_its_token_and_what_is_turned_on(profile: Path) -> None:
+    path = "enc0re.instances"
+    row = _site(label="Group", api_key="pt_secret", claim=True)
+    form = _save(profile, {path: [row]}).form
+    (shown,) = form.fields()[path].value
+    assert shown["claim"] is True and shown["set"] == ["api_key"]
+    assert "pt_secret" not in json.dumps(form.as_dict()) + repr(form)
+    _save(profile, {path: [{**shown, "label": "Ours"}]})
+    ConfigManager("config").save()
+    (kept,) = ConfigManager("config", read_only=True).settings.enc0re
+    assert (kept.label, kept.api_key, kept.claim) == ("Ours", "pt_secret", True)
+
+
 def test_there_can_be_several_radarrs(profile: Path) -> None:
     rows = [
         _site(label="Radarr", app="radarr", api_key="first-key"),

@@ -45,7 +45,7 @@
       title: 'Names and NFOs',
       sections: ['movie_management', 'series_management', 'global_management', 'template_settings', 'user_tokens'],
     },
-    { title: 'NfoForge', sections: ['general', 'libraries', 'dependencies', 'plugins'] },
+    { title: 'NfoForge', sections: ['general', 'libraries', 'enc0re', 'dependencies', 'plugins'] },
   ]
 
   let form = $state<SettingsForm | null>(null)
@@ -178,6 +178,7 @@
     form?.sections.find((s) => s.path === 'user_tokens')?.fields.find((f) => f.kind === 'tokens'),
   )
   const libraries = $derived(form?.sections.find((s) => s.path === 'libraries')?.fields[0])
+  const enc0re = $derived(form?.sections.find((s) => s.path === 'enc0re')?.fields[0])
   const own = $derived((valueOf(ownTokens, edits) ?? []) as UserToken[])
   const assigned = $derived(
     Object.fromEntries(
@@ -330,6 +331,20 @@
               onchange={(value) => {
                 if (JSON.stringify(value) === JSON.stringify(libraries.value)) delete edits[libraries.path]
                 else edits[libraries.path] = value
+              }}
+            />
+          </SettingsCard>
+        {:else if section === 'enc0re' && enc0re}
+          <SettingsCard
+            title="Your group's claims"
+            note="Before an upload, NfoForge asks each site whether somebody else has claimed the release. Make the token on the site, under Account > API tokens."
+          >
+            <LibrariesInput
+              enc0re
+              value={(valueOf(enc0re, edits) ?? []) as Site[]}
+              onchange={(value) => {
+                if (JSON.stringify(value) === JSON.stringify(enc0re.value)) delete edits[enc0re.path]
+                else edits[enc0re.path] = value
               }}
             />
           </SettingsCard>

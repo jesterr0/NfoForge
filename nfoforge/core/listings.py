@@ -7,12 +7,14 @@ both read them here so the two never disagree.
 from __future__ import annotations
 
 from collections.abc import Mapping
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, fields
 from pathlib import Path
 from typing import Any, cast
 
 from nfoforge.backend.jobs import JobListing, list_jobs
 from nfoforge.backend.media_search import MediaSearchBackEnd
+from nfoforge.backend.utils.enc0re_client import Enc0re, Enc0reError, sites_of
 from nfoforge.backend.utils.title_inference import MediaTitleInferer
 from nfoforge.config.config import ConfigManager
 from nfoforge.config.presets import RunPreset
@@ -290,3 +292,33 @@ def search_release(
     return run_media_search(
         backend, query, path, tuple(files), settings.general.media_search_mode
     )
+
+
+def group_work(config: ConfigManager) -> list[dict[str, Any]]:
+    """What there is to do on each Enc0re site: the member's active claims and
+    the open requests nobody has claimed. One that does not answer has its
+    `error` instead."""
+    timeout = config.settings.general.timeout
+
+    def ask(site: Enc0re) -> dict[str, Any]:
+        row: dict[str, Any] = {
+            "site": site.site_id,
+            "name": site.name,
+            "url": site.address,
+            "claims": [],
+            "requests": [],
+            "error": "",
+        }
+        try:
+            return row | {
+                "claims": site.claims(timeout),
+                "requests": site.requests(timeout),
+            }
+        except Enc0reError as error:
+            return row | {"error": str(error)}
+
+    sites = sites_of(config.settings)
+    if not sites:
+        return []
+    with ThreadPoolExecutor(max_workers=min(8, len(sites))) as pool:
+        return list(pool.map(ask, sites))

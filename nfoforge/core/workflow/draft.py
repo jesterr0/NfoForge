@@ -114,6 +114,7 @@ from nfoforge.core.workflow.request import ReleaseRequest
 from nfoforge.core.workflow.review import dupes_shown, overview_decision, renames_shown
 from nfoforge.core.workflow.stages import Stage
 from nfoforge.core.workflow.steps import (
+    ClaimQuery,
     EpisodeMatching,
     Run,
     ScreenshotChoice,
@@ -123,6 +124,7 @@ from nfoforge.core.workflow.steps import (
     check_templates,
     check_trackers,
     choose_image_hosts,
+    claim_query,
     comparison_crop,
     comparison_pair,
     find_objections,
@@ -461,6 +463,8 @@ class ReleaseDraft:
         self._job = job
         self._context: ProcessingContext | None = None
         self._dupes: DupeCheckResult | None = None
+        self.claim_query: ClaimQuery | None = None
+        """What the Enc0re sites are asked about it, once it is known."""
         self._review: Decision | None = None
         self._made: dict[str, str] = {}
         """Each reviewed tracker's NFO as it was made, before any edit."""
@@ -1778,6 +1782,9 @@ def _names(draft: ReleaseDraft, run: Run) -> dict[str, Any]:
 
 
 def _trackers(draft: ReleaseDraft, run: Run) -> dict[str, Any]:
+    query = claim_query(run)
+    with draft.lock:
+        draft.claim_query = query
     trackers = check_trackers(run)
     checked = not run.request.skip_dupe_check
     dupes = find_objections(run, trackers, dupes=checked)

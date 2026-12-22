@@ -635,6 +635,34 @@ export type Site = {
   password?: string
   api_key?: string
   app?: string
+  /** For an Enc0re: claim what is uploaded. */
+  claim?: boolean
+}
+
+/** What there is to do on one Enc0re site, or the `error` it gave. */
+export type GroupWork = {
+  site: string
+  name: string
+  url: string
+  error: string
+  claims: { id: number; title: string; season: number | null; variant: string; expires: string; url: string }[]
+  requests: { title: string; season: number | null; variant: string; source: string; reward: string; url: string }[]
+}
+
+/** Who has claimed a release on one Enc0re site. With an `error` there is no more than that. */
+export type ReleaseClaim = {
+  site: string
+  name: string
+  error: string
+  work?: string
+  /** Why it is nothing the group claims. */
+  problem?: string
+  /** Why it can't be claimed now. */
+  blocked?: string
+  warnings: string[]
+  free?: boolean
+  automatic?: boolean
+  claim?: { member: string; mine: boolean; expires: string } | null
 }
 
 // A profile's settings as a form (nfoforge/core/profile_settings.py). A secret's value is never sent: `set` says whether
@@ -781,6 +809,15 @@ export const api = {
     request<{ deleted: string }>('DELETE', `${base(profile)}/presets/${encodeURIComponent(name)}`),
   testLibrary: (profile: string, library: { app: string; url: string; api_key: string; id: string }) =>
     request<{ found: string }>('POST', `${base(profile)}/libraries/test`, library),
+  testEnc0re: (profile: string, site: { url: string; api_key: string; id: string }) =>
+    request<{ found: string }>('POST', `${base(profile)}/enc0re/test`, site),
+  hasClaims: (profile: string) => request<{ sites: number }>('GET', `${base(profile)}/enc0re`),
+  claims: (profile: string) => request<GroupWork[]>('GET', `${base(profile)}/claims`),
+  renewClaim: (profile: string, site: string, claim: number) =>
+    request<{ renewed: true }>('POST', `${base(profile)}/claims/${encodeURIComponent(site)}/${claim}/renew`),
+  draftClaims: (profile: string, id: string) => request<ReleaseClaim[]>('GET', `${draftBase(profile, id)}/claims`),
+  claimDraft: (profile: string, id: string, site: string) =>
+    request<ReleaseClaim>('POST', `${draftBase(profile, id)}/claims/${encodeURIComponent(site)}`),
   plugins: (profile: string) => request<Plugins>('GET', `${base(profile)}/plugins`),
   installedPlugins: () => request<InstalledPlugins>('GET', '/api/plugins'),
   pluginCatalog: (fresh = false) => request<Catalog>('GET', `/api/plugins/catalog${fresh ? '?fresh=true' : ''}`),

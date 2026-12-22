@@ -16,6 +16,7 @@ from nfoforge.config.models import (
     DependencySettings,
     DiscSettings,
     DynamicRangeSettings,
+    Enc0reSettings,
     GeneralSettings,
     GlobalManagementSettings,
     HdrType,
@@ -247,6 +248,38 @@ class TypedTomlOperations:
             if isinstance(values, Mapping) and values.get("app") in LIBRARIES
         ]
 
+    @staticmethod
+    def _enc0re_table(sites: Sequence[Enc0reSettings]) -> AbstractTable:
+        container = tomlkit.table()
+        for site in sites:
+            if not site.instance_id:
+                continue
+            table = tomlkit.table()
+            table["label"] = site.label
+            table["enabled"] = site.enabled
+            table["base_url"] = site.base_url
+            table["api_key"] = site.api_key
+            table["claim"] = site.claim
+            container[site.instance_id] = table
+        return cast(AbstractTable, container)
+
+    @staticmethod
+    def _decode_enc0re(table: Any) -> list[Enc0reSettings]:
+        if not isinstance(table, Mapping):
+            return []
+        return [
+            Enc0reSettings(
+                label=str(values.get("label", "")).strip(),
+                enabled=bool(values.get("enabled", False)),
+                base_url=str(values.get("base_url", "")).strip(),
+                api_key=str(values.get("api_key", "")).strip(),
+                claim=bool(values.get("claim", False)),
+                instance_id=str(instance_id),
+            )
+            for instance_id, values in table.items()
+            if isinstance(values, Mapping)
+        ]
+
     @classmethod
     def _toml_mapping(
         cls,
@@ -329,6 +362,10 @@ class TypedTomlOperations:
             # Radarr, Sonarr and Scryer
             libraries_data = self._ensure_toml_table(self._toml_data, "libraries")
             libraries_data["instances"] = self._libraries_table(self.settings.libraries)
+
+            # Enc0re
+            enc0re_data = self._ensure_toml_table(self._toml_data, "enc0re")
+            enc0re_data["instances"] = self._enc0re_table(self.settings.enc0re)
 
             # trackers
             tracker_data = self._toml_table(self._toml_data, "tracker")
@@ -1943,6 +1980,9 @@ class TypedTomlOperations:
                 ),
                 libraries=self._decode_libraries(
                     toml_data.get("libraries", {}).get("instances")
+                ),
+                enc0re=self._decode_enc0re(
+                    toml_data.get("enc0re", {}).get("instances")
                 ),
                 dependencies=DependencySettings(
                     ffmpeg=ffmpeg,

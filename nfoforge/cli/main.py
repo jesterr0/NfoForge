@@ -46,6 +46,7 @@ from nfoforge.core.listings import (
     JobAmbiguous,
     JobNotFound,
     find_job as find_listed_job,
+    group_work,
     preset_settings,
     profile_jobs,
     search_release,
@@ -409,6 +410,11 @@ def build_parser() -> argparse.ArgumentParser:
         "is set up.",
     )
     commands.add_parser("presets", help="The profile's presets and what each sets.")
+
+    commands.add_parser(
+        "claims",
+        help="Your claims and the open requests on the group's Enc0re sites.",
+    )
 
     search = commands.add_parser("search", help="Show what TMDB matches a release.")
     search.add_argument("path", type=Path, metavar="PATH")
@@ -971,10 +977,50 @@ def cmd_presets(
     return ExitCode.OK
 
 
+def cmd_claims(
+    _args: argparse.Namespace, config: ConfigManager, out: TextIO, _err: TextIO
+) -> ExitCode:
+    """What the member has claimed, and what is asked for, on each site."""
+    sites = group_work(config)
+    if not sites:
+        raise CliError(
+            "No Enc0re site is set up. Add one in the web UI under Settings > Enc0re."
+        )
+    for site in sites:
+        out.write(f"{site['name']}\n")
+        if site["error"]:
+            out.write(f"  {site['error']}\n\n")
+            continue
+        for title, last, rows in (
+            ("Your claims", "Until", site["claims"]),
+            ("Open requests", "Reward", site["requests"]),
+        ):
+            out.write(f"\n{title}: {len(rows) or 'none'}\n")
+            if rows:
+                _table(
+                    [("Title", "Season", "Variant", last)]
+                    + [
+                        (
+                            row["title"],
+                            "-" if row["season"] is None else str(row["season"]),
+                            row["variant"] or "-",
+                            (row["expires"][:10] if last == "Until" else row["reward"])
+                            or "-",
+                        )
+                        for row in rows
+                    ],
+                    out,
+                )
+        out.write("\n")
+    failed = any(site["error"] for site in sites)
+    return ExitCode.FAILED if failed else ExitCode.OK
+
+
 COMMANDS = {
     "upload": cmd_upload,
     "trackers": cmd_trackers,
     "presets": cmd_presets,
+    "claims": cmd_claims,
     "search": cmd_search,
     "jobs": cmd_jobs,
     "config": cmd_config,

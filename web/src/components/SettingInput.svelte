@@ -66,6 +66,8 @@
       <UserTokensInput value={current as UserToken[]} onchange={put} />
     {:else if field.path === 'libraries.instances'}
       <LibrariesInput value={current as Site[]} onchange={put} />
+    {:else if field.path === 'enc0re.instances'}
+      <LibrariesInput enc0re value={current as Site[]} onchange={put} />
     {:else if field.kind === 'sites'}
       <SitesInput version={field.path.endsWith('v3') ? 'V3' : 'V4'} value={current as Site[]} onchange={put} />
     {:else if field.kind === 'choice'}

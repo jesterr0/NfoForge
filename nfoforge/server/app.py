@@ -19,6 +19,7 @@ from nfoforge.server.profiles import Profiles
 from nfoforge.server.routes import (
     auth as auth_routes,
     browse,
+    claims,
     drafts,
     jobs as jobs_routes,
     plugins,
@@ -93,6 +94,7 @@ def create_app(settings: ServerSettings) -> FastAPI:
         plugins,
         runs,
         drafts,
+        claims,
         browse,
     ):
         app.include_router(module.router)

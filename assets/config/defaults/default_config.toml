@@ -456,6 +456,16 @@ path = ""
 #   app = "radarr"
 #   api_key = ""
 
+[enc0re.instances]
+# Asked who has claimed a release before it is uploaded. Each group's site is
+# added here as its own sub-table, keyed by a generated id, e.g.
+#   [enc0re.instances.5f2c9a1e]
+#   label = "My Group"
+#   enabled = true
+#   base_url = "https://claims.example.org"
+#   api_key = ""
+#   claim = false
+
 [movie_management]
 mvr_enabled = true
 mvr_colon_replace_filename = 3

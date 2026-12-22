@@ -1,8 +1,8 @@
-// Hash routes: #/upload, #/upload/<run id>, #/releases, #/releases/<job id>, #/presets, #/settings,
+// Hash routes: #/upload, #/upload/<run id>, #/releases, #/releases/<job id>, #/claims, #/presets, #/settings,
 // #/settings/<section>.
-export type Page = 'upload' | 'releases' | 'presets' | 'settings'
+export type Page = 'upload' | 'releases' | 'claims' | 'presets' | 'settings'
 
-export const PAGES: Page[] = ['upload', 'releases', 'presets', 'settings']
+export const PAGES: Page[] = ['upload', 'releases', 'claims', 'presets', 'settings']
 
 // pages that moved, so an old bookmark still lands somewhere sensible
 const MOVED: Record<string, [Page, string | null]> = {

@@ -99,6 +99,21 @@ class LibrarySettings:
 
 
 @dataclass(slots=True)
+class Enc0reSettings:
+    """A group's Enc0re site, asked who has claimed what is uploaded. There
+    can be several. Not asked without an address and a token."""
+
+    label: str = ""
+    enabled: bool = False
+    base_url: str = ""
+    api_key: str = ""
+    """A member's API token."""
+    claim: bool = False
+    """Claim what is uploaded, or renew the claim on it."""
+    instance_id: str = ""
+
+
+@dataclass(slots=True)
 class GeneralSettings:
     ui_suffix: str
     ui_scale_factor: float
@@ -432,3 +447,4 @@ class AppConfig:
     presets: dict[str, RunPreset] = field(default_factory=dict)
     """Named answers for headless runs; see `nfoforge.config.presets`."""
     disc: DiscSettings = field(default_factory=DiscSettings)
+    enc0re: list[Enc0reSettings] = field(default_factory=list)

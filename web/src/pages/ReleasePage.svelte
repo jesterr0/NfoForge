@@ -19,6 +19,7 @@
   import MatchCard from '../components/release/MatchCard.svelte'
   import AudioCheck from '../components/release/AudioCheck.svelte'
   import NamesCard from '../components/release/NamesCard.svelte'
+  import ClaimsNotice from '../components/release/ClaimsNotice.svelte'
   import NotesCard from '../components/release/NotesCard.svelte'
   import ReviewCard from '../components/release/ReviewCard.svelte'
   import ScreenshotsCard from '../components/release/ScreenshotsCard.svelte'
@@ -229,6 +230,7 @@
         Its files, names and screenshots stay as they were uploaded.
       </p>
     {:else}
+      <ClaimsNotice {release} />
       <MatchCard {release} />
       {#if release.series}<EpisodesCard {release} />{/if}
       <NamesCard {release} />

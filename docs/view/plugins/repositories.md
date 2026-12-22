@@ -12,6 +12,17 @@ A plugin repository is a web address with a list of plugins. Add one, and NfoFor
 3. Turn on **Enable plugins** under **Settings → General**, if it is off.
 4. Press **Restart now**.
 
+The address depends on where the repository is kept:
+
+| Where | Address | Token, if it is private |
+| --- | --- | --- |
+| [Enc0re](#on-an-enc0re-site) | `https://SITE/api/v1/plugins.json` | A read-only one, from **Account → API tokens** on the site. It always takes one |
+| GitHub | `https://raw.githubusercontent.com/OWNER/REPOSITORY/main/plugins/plugins.json` | A fine-grained one for that repository, with **Contents: Read-only** |
+| Gitea | `https://HOST/OWNER/REPOSITORY/raw/branch/main/plugins/plugins.json` | One with **repository: Read**. It reads every repository you can |
+| GitHub Pages or a web server | Where `plugins.json` is | None |
+
+The repository's maker may use another branch or folder; go by the address they give you.
+
 To make a repository of your own, see [Publishing Your Own](#publishing-your-own).
 
 ## In the Web UI
@@ -67,7 +78,15 @@ Installing, updating and removing ask first; `--yes` answers for you. If the web
 
 ## Publishing Your Own
 
-A repository is one JSON file and the plugins' ZIPs, on any web server.
+A repository is one JSON file and the plugins' ZIPs. Pick where to keep them:
+
+| Where | Good for | Who can read it |
+| --- | --- | --- |
+| [Enc0re](#on-an-enc0re-site) | A group that has a site | Its members. Access is taken away for one member at a time |
+| [A git repository](#in-a-git-repository) on GitHub or Gitea | Plugins you keep in git anyway | Anyone, or with a private one whoever has an account there and may read it |
+| [GitHub Pages](#with-github-pages) | Plugins for everyone, with the JSON file written for you | Anyone |
+
+On an Enc0re site only steps 1 and 2 are needed, and the text beside the ZIP is not: the site writes the JSON file. Anywhere else, do all three.
 
 1. Say what your plugin is in its `nfoforge-plugin.toml`. `version` and `api_version` are needed here; the rest is optional:
 
@@ -96,6 +115,27 @@ A repository is one JSON file and the plugins' ZIPs, on any web server.
 For a compiled plugin, make one ZIP per system. The Python version and system are read from names like `module.cp313-win_amd64.pyd`; if yours do not have them, put them at the end of the ZIP's name: `my-plugin-1.2.0-cp313-win_amd64.zip`.
 
 NFO templates go into a folder named `templates` beside the ZIPs, one `.txt` file each. The file's name is the template's name. To say what a template is, put a text with the same name beside it: `My NFO.md`. A folder with templates and no ZIPs works too.
+
+### On an Enc0re Site
+
+[Enc0re](https://github.com/jesterr0/enc0re) is a site for a group's claims. From version 0.5.0 it is also a plugin repository for the group's members, who need no account anywhere else.
+
+To publish, as a manager of the site:
+
+1. On its **Tools** page, add a tool for the plugin, once. If there is no Tools page, an admin turns the module on under **Settings → Modules**.
+2. Choose **New release** and pick the plugin's ZIP. The version is filled in from it. For a compiled plugin, pick the ZIP of every system.
+3. Write what changed, and publish. NfoForge shows that text with the update.
+
+To install, as a member:
+
+1. On the site, make a **read-only** token under **Account → API tokens**.
+2. In NfoForge, add the address the **Tools** page shows, `https://SITE/api/v1/plugins.json`, with that token.
+
+To take a member's access away, revoke their token on the site under **Members**, or deactivate them. NfoForge then says that the repository refuses the token. What they already installed stays with them and keeps working.
+
+A member who resets their password or changes their two-factor login there needs a new token. The site does not keep NFO templates; put those in a git repository.
+
+NfoForge can also [ask the site who has claimed a release](../web-ui/web-ui.md#your-groups-claims) before you upload it.
 
 ### With GitHub Pages
 
@@ -151,7 +191,14 @@ This works on any git host that serves raw files over HTTPS, for a public or a p
     | GitHub | `https://raw.githubusercontent.com/OWNER/REPOSITORY/main/plugins/plugins.json` |
     | Gitea | `https://HOST/OWNER/REPOSITORY/raw/branch/main/plugins/plugins.json` |
 
-For a **private** repository, each user makes an access token of their own on the host, allowed only to read, and enters it with the address. Where the host can limit a token to one repository, do that. Gitea cannot: a token with **repository: Read** and nothing else is the least that works there, and it reads every repository its user can. On the command line, `nfoforge plugins repo add URL --token` asks for it. Adding the same address again replaces the token.
+For a **private** repository, each user needs an account on the host that may read it, and an access token of their own, which they enter with the address:
+
+- **GitHub:** **Settings → Developer settings → Personal access tokens → Fine-grained tokens**. Pick the repository's owner as the resource owner, only that repository, and the permission **Contents: Read-only**. An organization may have to approve it first. For a repository of another person's own account, a fine-grained token cannot be made; it takes a classic one with the `repo` scope, which can do much more, so an organization or another host is the better place.
+- **Gitea:** **Settings → Applications → Manage Access Tokens**, with **repository: Read** and nothing else. It cannot be limited to one repository: it reads every one its user can.
+
+To take somebody's access away, remove them from the repository.
+
+On the command line, `nfoforge plugins repo add URL --token` asks for it. Adding the same address again replaces the token.
 
 ### Publishing an Update
 
@@ -227,8 +274,8 @@ Templates are listed beside the plugins:
 
 | What it says | What to do |
 | --- | --- |
-| It asks for a token, or refuses the one given | The repository is private, or the token has run out or may not read it. Add the address again with a new token |
-| There is nothing at its address (HTTP 404) | Check the address. Many hosts also say this of a private repository when there is no token, and Gitea when the address is that of the page that shows the file instead of the raw one |
+| It asks for a token, or refuses the one given | The repository is private, or the token has run out, was revoked, or may not read it. Add the address again with a new token |
+| There is nothing at its address (HTTP 404) | Check the address. Many hosts also say this of a private repository when there is no token, and Gitea when the address is that of the page that shows the file instead of the raw one. An Enc0re site says it while its Tools module is off, or before version 0.5.0 |
 | This is not a plugin repository (no JSON) | The address is that of a web page. Use the raw file's |
 | What was downloaded is not the file the repository describes | The ZIP or template was changed after the JSON file was written: run `plugins index` again. For a template, see `.gitattributes` [above](#in-a-git-repository) |
 | Does not fit | It is made for another plugin API, NfoForge version, Python or system. The line below the plugin says which |

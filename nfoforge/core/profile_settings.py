@@ -112,6 +112,7 @@ _TITLE_RULES_MODIFIED = "global_management.title_clean_rules_modified"
 _USER_TOKENS = "user_tokens.tokens"
 _BANNED_GROUPS = ".banned_groups"
 _LIBRARIES = "libraries.instances"
+_ENC0RE = "enc0re.instances"
 _NEWLINE = "template_settings.newline_sequence"
 # what Jinja takes
 _LINE_ENDINGS = {"\n": "LF (Linux, macOS)", "\r\n": "CRLF (Windows)", "\r": "CR"}
@@ -121,7 +122,10 @@ _SITES: Mapping[str, tuple[str, ...]] = {
     "image_hosts.chevereto_v3": ("user", "password"),
     "image_hosts.chevereto_v4": ("api_key",),
     _LIBRARIES: ("app", "api_key"),
+    _ENC0RE: ("api_key",),
 }
+# and what is on or off for each
+_SITE_SWITCHES: Mapping[str, tuple[str, ...]] = {_ENC0RE: ("claim",)}
 _SITE_LABELS = {
     "user": "user name",
     "password": "password",
@@ -145,6 +149,7 @@ SECTION_TITLES: Mapping[str, str] = {
     "api_keys": "API keys",
     "tracker": "Trackers",
     "libraries": "Radarr, Sonarr and Scryer",
+    "enc0re": "Enc0re",
     "torrent_client": "Torrent clients",
     "watch_folder": "Watch folder",
     "movie_management": "Movies",
@@ -438,6 +443,8 @@ def _sites(path: str, value: Any) -> list[dict[str, Any]]:
         for key in _SITES[path]:
             if key not in secrets:
                 site[key] = str(table.get(key, ""))
+        for key in _SITE_SWITCHES.get(path, ()):
+            site[key] = bool(table.get(key, False))
         site["set"] = [key for key in secrets if table.get(key)]
         found.append(site)
     return found
@@ -712,6 +719,8 @@ def _convert_sites(found: Field, value: Any) -> dict[str, dict[str, Any]]:
         }
         for key in _SITES[found.path]:
             site[key] = str(row[key] if key in row else before.get(key, ""))
+        for key in _SITE_SWITCHES.get(found.path, ()):
+            site[key] = bool(row.get(key, False))
         shown = site["label"] or site["base_url"] or "the new site"
         if site["base_url"] and not re.match(r"(?i)https?://[^/\s]+", site["base_url"]):
             raise SettingsError(

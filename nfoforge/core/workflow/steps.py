@@ -28,6 +28,7 @@ from nfoforge.backend.rename_encode_series import RenameEncodeSeriesBackEnd
 from nfoforge.backend.template_selector import TemplateSelectorBackEnd
 from nfoforge.backend.trackers.media_support import disc_refusal
 from nfoforge.backend.upload_retry import TrackerRunOutcome
+from nfoforge.backend.utils import enc0re_client
 from nfoforge.backend.utils.arr_client import (
     Library,
     LibraryError,
@@ -1073,6 +1074,15 @@ def _check_held_rename(run: Run) -> None:
         raise WorkflowError(f"The files could not be renamed: {problem}")
 
 
+def release_name(context: ProcessingContext) -> str:
+    """The name a release goes by: a pack's folder or a movie's file."""
+    media_input = context.media_input
+    if len(media_input.file_list) == 1 and not media_input.is_disc():
+        return media_input.file_list[0].stem
+    path = media_input.require_input_path()
+    return path.name if media_input.input_is_directory() else path.stem
+
+
 def note_release(run: Run, edition: str, *, renamed: bool) -> None:
     """Look at the release's length and whether the scene made it."""
     context = run.context
@@ -1081,15 +1091,8 @@ def note_release(run: Run, edition: str, *, renamed: bool) -> None:
             run.note(note)
     if not run.settings.general.check_scene:
         return
-    media_input = context.media_input
-    # a pack's folder or a movie's file: the names a release goes by
-    if len(media_input.file_list) == 1 and not media_input.is_disc():
-        name = media_input.file_list[0].stem
-    else:
-        path = media_input.require_input_path()
-        name = path.name if path.is_dir() else path.stem
     try:
-        scene = find_scene_release(name)
+        scene = find_scene_release(release_name(context))
     except SrrdbError as error:
         run.log(f"{error}, so it is not known if this is a scene release")
         return
@@ -1770,6 +1773,90 @@ def find_objections(
     return replace(result, banned=banned)
 
 
+@dataclass(frozen=True, slots=True)
+class ClaimQuery:
+    """What an Enc0re site is asked about."""
+
+    name: str
+    media_type: MediaType
+    tmdb_id: str
+
+
+def claim_query(run: Run) -> ClaimQuery | None:
+    """What to ask the Enc0re sites; None when it is not known on TMDB."""
+    search = run.context.media_search
+    tmdb_id = str(search.tmdb_id or "").strip()
+    if search.media_type is None or not tmdb_id.isdecimal():
+        return None
+    with planned_names(run.context.media_input):
+        name = release_name(run.context)
+    return ClaimQuery(name, search.media_type, tmdb_id)
+
+
+def check_claims(
+    run: Run,
+) -> list[tuple[enc0re_client.Enc0re, enc0re_client.Standing]]:
+    """Ask each Enc0re site who has claimed the release, and whoever runs this
+    whether to go on when it is somebody else. A site that does not answer
+    stops nothing. Returns what is to be claimed or renewed."""
+    sites = enc0re_client.sites_of(run.settings)
+    query = claim_query(run) if sites else None
+    if query is None:
+        return []
+    wanted = []
+    for site in sites:
+        try:
+            standing = site.standing(
+                query.name,
+                query.media_type,
+                query.tmdb_id,
+                run.settings.general.timeout,
+            )
+        except enc0re_client.Enc0reError as error:
+            run.log(f"{error}, so its claims were not looked at", LogLevel.WARNING)
+            continue
+        held = standing.claim
+        if standing.problem:
+            run.log(f"Nothing to claim on {site.name}: {standing.problem}")
+        elif held is not None and not held.mine:
+            until = enc0re_client.day(held.expires)
+            asked = Decision(
+                DecisionKind.CLAIMED,
+                f"{held.member} has claimed {standing.name} on {site.name}"
+                f"{f' until {until}' if until else ''}. Upload anyway?",
+                subject=site.name,
+            )
+            if not run.decide(asked):
+                raise WorkflowError(
+                    f"Stopped: {held.member} has claimed it on {site.name}"
+                )
+        elif site.claims_uploads:
+            wanted.append((site, standing))
+    return wanted
+
+
+def claim_release(
+    run: Run, wanted: list[tuple[enc0re_client.Enc0re, enc0re_client.Standing]]
+) -> None:
+    """Claim the release for the member, or renew the claim they have. What
+    the site will not do, or wants to be asked about, is only said."""
+    timeout = run.settings.general.timeout
+    for site, standing in wanted:
+        try:
+            if standing.claim is not None:
+                if standing.claim.expires:
+                    site.renew(standing.claim.claim_id, timeout)
+                    run.log(f"Renewed your claim on {site.name}")
+            elif standing.blocked or standing.warnings:
+                why = standing.blocked or " ".join(standing.warnings)
+                run.log(f"Not claimed on {site.name}: {why}", LogLevel.WARNING)
+            else:
+                site.claim(standing, timeout)
+                run.log(f"Claimed {standing.name} on {site.name}")
+        except enc0re_client.Enc0reError as error:
+            run.log(f"Not claimed: {error}", LogLevel.WARNING)
+
+
 def _settled(run: Run, tracker: TrackerSelection, result: DupeCheckResult) -> bool:
     """Whether `tracker` goes ahead, asking about anything against it."""
     asked = (banned_decision(tracker, result), dupe_decision(tracker, result))
@@ -1933,6 +2020,7 @@ def upload(run: Run) -> None:
         run.log("Dry run: stopping before anything is uploaded")
         return
 
+    claims = check_claims(run)
     dupes = find_objections(run, trackers, dupes=not request.skip_dupe_check)
     if not request.review:  # a review shows them instead
         trackers = _settle_dupes(run, trackers, dupes)
@@ -1953,6 +2041,7 @@ def upload(run: Run) -> None:
             run.log("Nothing left to upload", LogLevel.WARNING)
             return
 
+    claim_release(run, claims)
     _publish(run, trackers, nfo_edits)
 
 

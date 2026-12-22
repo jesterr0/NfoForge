@@ -1,5 +1,6 @@
 <script lang="ts">
   // The shell: asks for the login when the server wants one, then the side menu with the run going on, and the pages.
+  import FlagIcon from '@lucide/svelte/icons/flag'
   import LayersIcon from '@lucide/svelte/icons/layers'
   import LibraryIcon from '@lucide/svelte/icons/library'
   import LogOutIcon from '@lucide/svelte/icons/log-out'
@@ -27,6 +28,7 @@
   import ThemeToggle from './components/ThemeToggle.svelte'
   import Tip from './components/Tip.svelte'
   import UpdateNotice from './components/UpdateNotice.svelte'
+  import ClaimsPage from './pages/ClaimsPage.svelte'
   import PresetsPage from './pages/PresetsPage.svelte'
   import ReleasesPage from './pages/ReleasesPage.svelte'
   import SettingsPage from './pages/SettingsPage.svelte'
@@ -41,10 +43,22 @@
   const NAV: { page: Page; label: string; icon: Component }[] = [
     { page: 'upload', label: 'Upload', icon: UploadIcon },
     { page: 'releases', label: 'Releases', icon: LibraryIcon },
+    { page: 'claims', label: 'Claims', icon: FlagIcon },
     { page: 'presets', label: 'Presets', icon: LayersIcon },
     { page: 'settings', label: 'Settings', icon: SettingsIcon },
   ]
   const heading = $derived(NAV.find((item) => item.page === router.page)?.label ?? '')
+  // only for who has a site to claim on; looked at again on another page, as it is set up in Settings
+  let claims = $state(false)
+  const menu = $derived(NAV.filter((item) => item.page !== 'claims' || claims || router.page === 'claims'))
+  $effect(() => {
+    const { current } = profile
+    if (!current || !router.page) return
+    api.hasClaims(current).then(
+      ({ sites }) => (claims = sites > 0),
+      () => (claims = false),
+    )
+  })
   const unsaved = $derived(drafts.count(profile.current))
 
   onMount(async () => {
@@ -155,7 +169,7 @@
 
         <nav aria-label="Pages">
           <ul class="flex flex-col gap-0.5 px-2">
-            {#each NAV as item (item.page)}
+            {#each menu as item (item.page)}
               {const active = $derived(router.page === item.page)}
               {const dot = $derived(item.page === 'settings' && unsaved > 0)}
               <li>
@@ -252,6 +266,8 @@
                 <UploadPage name={profile.current} />
               {:else if router.page === 'releases'}
                 <ReleasesPage name={profile.current} />
+              {:else if router.page === 'claims'}
+                <ClaimsPage name={profile.current} />
               {:else if router.page === 'presets'}
                 <PresetsPage name={profile.current} />
               {/if}

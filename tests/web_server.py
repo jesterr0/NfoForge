@@ -43,7 +43,7 @@ TEMPLATE = b"Only {{ title }}\n"
 
 RELEASES = (
     "Bulk.One", "Bulk.Two", "Start", "Remake", "Dupe.One", "Broken", "Approve.One", "Approve.Two", "Phone",
-    "Cut.Off", "Graph",
+    "Cut.Off", "Graph", "Claim",
 )  # fmt: skip
 
 _resolve = socket.getaddrinfo
@@ -134,6 +134,7 @@ def _serve(uvicorn: Any, media: Path, port: int) -> None:
     from nfoforge.server import notify
     from nfoforge.server.app import create_app
     from nfoforge.server.settings import ServerSettings
+    from tests.enc0re_site import Enc0reSite
     from tests.test_core.test_draft import NamedProcess
     from tests.test_core.test_workflow_engine import FakeSearch, _row
     from tests.test_plugins.test_repositories import plugin_zip
@@ -259,6 +260,13 @@ def _serve(uvicorn: Any, media: Path, port: int) -> None:
     def radarr() -> dict[str, str]:
         return {"appName": "Radarr", "version": "5.1"}
 
+    enc0re = Enc0reSite()
+
+    def enc0re_owner(owner: str = "") -> dict[str, str]:
+        """Have the release be this member's on the pretend Enc0re, or free."""
+        enc0re.owner = owner
+        return {"url": enc0re.url}
+
     def new_version(version: str) -> None:
         """Have GitHub's latest release be this one."""
         app.state.updates.release = Release(
@@ -278,6 +286,7 @@ def _serve(uvicorn: Any, media: Path, port: int) -> None:
             APIRoute("/api/tests/plugin.zip", repository_file),
             APIRoute("/api/tests/plain.txt", template_file),
             APIRoute("/api/tests/radarr/api/v3/system/status", radarr),
+            APIRoute("/api/tests/enc0re", enc0re_owner, methods=["POST"]),
             APIRoute("/api/tests/new-version/{version}", new_version, methods=["POST"]),
             APIRoute("/api/tests/cut-off/{draft}", cut_off, methods=["POST"]),
         ]

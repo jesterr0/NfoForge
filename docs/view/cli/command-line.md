@@ -323,6 +323,10 @@ An option given on the command line wins over the preset, and the preset wins ov
 
 `nfoforge plugins` installs, updates and removes plugins, from a ZIP or a [plugin repository](../plugins/repositories.md#on-the-command-line).
 
+## Claims
+
+`nfoforge claims` lists your active claims and the open requests on your group's [Enc0re sites](../web-ui/web-ui.md#your-groups-claims), which are set up in the web UI. When somebody else has claimed a release, `nfoforge upload` asks before it uploads; answer in advance with `--answer claimed:NAME=yes`, where `NAME` is the site's name in Settings.
+
 ## Searching
 
 ```bash

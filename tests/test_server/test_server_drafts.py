@@ -19,6 +19,7 @@ from nfoforge.enums.automation import JobState
 from nfoforge.enums.tracker_selection import TrackerSelection
 from nfoforge.server.app import create_app
 from nfoforge.server.settings import ServerSettings
+from tests.enc0re_site import WRITES, Enc0reSite
 from tests.test_core.test_draft import NamedProcess
 from tests.test_core.test_workflow_engine import FakeSearch, _row, movie
 from tests.test_server.test_server_runs import _ended, _wait
@@ -466,3 +467,55 @@ def test_an_upload_cut_off_by_a_restart_is_opened_again(
     ]
     assert body["approved"] is None and not process.uploaded
     assert after.post(url, json={"there": []}).status_code == 409
+
+
+def test_a_draft_says_who_claimed_it_and_claims_it(
+    client: TestClient, movie: Path
+) -> None:
+    site = Enc0reSite()
+    try:
+        path = "/api/profiles/config/settings"
+        row = {
+            "label": "Group",
+            "enabled": True,
+            "base_url": site.url,
+            "api_key": WRITES,
+            "claim": False,
+        }
+        saved = client.put(
+            path,
+            json={
+                "version": client.get(path).json()["version"],
+                "changes": {"enc0re.instances": [row]},
+            },
+        )
+        assert saved.status_code == 200, saved.text
+        assert client.get("/api/profiles/config/enc0re").json() == {"sites": 1}
+        draft = _create(client, movie)
+        _settled(client, draft)
+        claims = f"/api/profiles/config/drafts/{draft}/claims"
+        (free,) = client.get(claims).json()
+        assert free["free"] and free["claim"] is None and free["error"] == ""
+        assert site.checked[0]["name"] == movie.stem
+        now = client.post(f"{claims}/{free['site']}").json()
+        assert now["claim"]["mine"] and len(site.claimed) == 1
+        client.post(f"{claims}/{free['site']}")
+        assert ("POST", "v1/claims/4/renew") in site.asked
+        (group,) = client.get("/api/profiles/config/claims").json()
+        renew = f"/api/profiles/config/claims/{group['site']}"
+        assert client.post(f"{renew}/{group['claims'][0]['id']}/renew").is_success
+        assert client.post(f"{renew}/99/renew").status_code == 502
+        site.owner = "bob"
+        assert client.post(f"{claims}/{free['site']}").status_code == 409
+        assert client.post(f"{claims}/other").status_code == 404
+
+        # a saved token goes nowhere but its own address
+        test = "/api/profiles/config/enc0re/test"
+        known = {"id": free["site"]}
+        found = client.post(test, json={**known, "url": site.url}).json()
+        assert found == {"found": "ann of My Group"}
+        elsewhere = client.post(test, json={**known, "url": f"{site.url}/x"})
+        assert elsewhere.status_code == 409
+        assert WRITES not in client.get(path).text
+    finally:
+        site.close()

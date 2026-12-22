@@ -56,6 +56,7 @@ GROUP_TITLES: Mapping[str, str] = {
 LABELS: Mapping[str, str] = {
     "api_keys.tmdb_api_key": "TMDB API key",
     "libraries.instances": "Radarr, Sonarr and Scryer",
+    "enc0re.instances": "Enc0re",
     "general.releasers_name": "Releaser's name",
     "general.release_group": "Release group",
     "general.media_search_mode": "Search for",
@@ -211,6 +212,7 @@ HELP: Mapping[str, str] = {
     "dependencies.enable_mkbrr": "Falls back to the built-in maker if it fails.",
     "watch_folder.enabled": "For a torrent client that adds what appears there by itself.",
     "libraries.instances": "Asked what a release is before TMDB is searched.",
+    "enc0re.instances": "Asked who has claimed a release before it is uploaded.",
     "api_keys.tmdb_api_key": "Optional. Blank uses the key that comes with NfoForge.",
     "image_hosts.chevereto_v3": "Chevereto V3 logs in with a user name and password.",
     "image_hosts.chevereto_v4": "Chevereto V4 uploads with an API key.",

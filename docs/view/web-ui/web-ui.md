@@ -157,6 +157,20 @@ If you use Radarr, Sonarr or [Scryer](https://github.com/scryer-media/scryer), t
 - They are asked from top to bottom: Sonarrs first for a name with a season or episode, Radarrs first for any other. The first one that knows the release settles it.
 - Untick one to keep it without asking it.
 
+## Your Group's Claims
+
+If your group uses [Enc0re](https://github.com/jesterr0/enc0re) (0.5.0 or newer), NfoForge can ask it who has claimed a release before you upload it. Add the site under **Settings > Enc0re** with its address and a token from the site's **Account > API tokens**, and press **Test**. There can be several sites.
+
+- A release's page says whether it is claimed, by whom and until when, and has a button to claim it or renew your claim.
+- When somebody else has claimed it, the upload asks before it goes on (`claimed`). An upload that nobody follows stops there.
+- **Claim what I upload, or renew my claim on it** does that by itself, just before the upload. It leaves alone what the site warns about, such as a release the group already has; the log says so.
+- The **Claims** page lists your active claims, the one that runs out first on top, and the open requests nobody has claimed. `nfoforge claims` prints the same.
+- Checking takes a read-only token. Claiming and renewing take one with read and write access.
+- The site reads the release's file or folder name by your group's own rules, so a release of another group, or a single episode, is nothing to claim.
+- A site that does not answer never stops an upload.
+
+To install the group's plugins from the same site, see [Plugin Repositories](../plugins/repositories.md#on-an-enc0re-site).
+
 ## Is It Seeding?
 
 After an upload to qBittorrent, NfoForge waits until the files are checked, at most two minutes, and says for each tracker whether the torrent seeds. When it does not, the reason is usually that qBittorrent looks for the files in another folder. **Check that it seeds**, in qBittorrent's settings, turns this off.
