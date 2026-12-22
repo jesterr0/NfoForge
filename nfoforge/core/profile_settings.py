@@ -1,0 +1,528 @@
+"""A profile's settings as a form, and saving a form's changes back.
+
+What the web UI's Settings page edits, without the desktop app's dialogs. The
+form follows the packaged default profile: every table there is a group, every
+value a field typed by the default's value. A table the default leaves empty
+(release notes, user tokens, Chevereto instances) and any array is one field
+of JSON text: their contents are the user's own keys, which no form knows.
+
+Credentials are write-only: a form says whether one is filled in, never what
+it is, and a save leaves it alone unless it sends a new one. The same way the
+read-only pages never show one.
+
+Saving works on the file's own text (`tomlkit`), so comments and order stay
+as they were. A change is refused unless the whole profile would still load
+(the check `config edit` runs after the editor closes), and unless the file is
+unchanged since the form was read: the desktop app or `config edit` may have
+written it meanwhile. The original is copied into ``old_configs`` first.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping, MutableMapping, Sequence
+from dataclasses import dataclass, field
+from enum import Enum, StrEnum
+import hashlib
+import json
+from pathlib import Path
+import re
+from typing import Any
+
+import tomlkit
+from tomlkit.exceptions import ParseError
+from tomlkit.items import InlineTable
+
+from nfoforge.config.choices import FLAG_SETTINGS, choice_for, find_choice
+from nfoforge.config.codec import TomlConfigCodec
+from nfoforge.config.config import ConfigManager
+from nfoforge.config.migrations import document_version
+from nfoforge.config.persistence import atomic_write_text
+from nfoforge.enums.media_search_mode import MediaSearchMode
+from nfoforge.enums.torrent_client import QBittorrentAuthMode, QBittorrentSavePathMode
+from nfoforge.utils.secret_redaction import CREDENTIAL_FIELD_NAMES
+
+
+class SettingsError(Exception):
+    """A change that cannot be saved; the message says why."""
+
+
+class SettingsConflict(SettingsError):
+    """The file changed on disk since the form was read."""
+
+
+# settings held as the enum's own text rather than a name (`choices.py` covers
+# the named ones)
+TEXT_CHOICES: Mapping[str, type[StrEnum]] = {
+    "general.media_search_mode": MediaSearchMode,
+    "torrent_client.qbittorrent.specific_params.auth_mode": QBittorrentAuthMode,
+    "torrent_client.qbittorrent.specific_params.save_path_mode": QBittorrentSavePathMode,
+}
+
+# credentials a form never shows; a user name is not one here (the export
+# blanks it because a bundle is shared, a form is not)
+SECRET_KEYS = CREDENTIAL_FIELD_NAMES - {"user", "username", "api_user"}
+
+# the app's own bookkeeping, not settings
+HIDDEN = frozenset(
+    {
+        "schema_version",
+        "tracker.settings.last_used_img_host",
+        "release_notes.last_used_release_note",
+    }
+)
+
+# rTorrent and Transmission carry their login in the URL: `scheme://user:pass@`
+_URL_LOGIN = re.compile(r"(?i)^[a-z][a-z0-9+.-]*://(?P<login>[^/?#@]*)@")
+_URL_LOGIN_FIELDS = frozenset({"host", "base_url"})
+_URL_LOGIN_PLACEHOLDER = "<user>:<password>"
+
+SECTION_TITLES: Mapping[str, str] = {
+    "general": "General",
+    "dependencies": "Tools",
+    "api_keys": "API keys",
+    "tracker": "Trackers",
+    "torrent_client": "Torrent clients",
+    "watch_folder": "Watch folder",
+    "movie_management": "Movies",
+    "disc_management": "Discs",
+    "series_management": "Series",
+    "global_management": "Naming",
+    "user_tokens": "User tokens",
+    "screenshots": "Screenshots",
+    "image_hosts": "Image hosts",
+    "urls": "Image URLs",
+    "plugins": "Plugins",
+    "template_settings": "Templates",
+    "release_notes": "Release notes",
+    "widget_settings": "Editor",
+}
+
+# kept in capitals when a key becomes a label
+_UPPER = frozenset(
+    {
+        "api",
+        "bhd",
+        "cx",
+        "dv",
+        "fa",
+        "hdr",
+        "id",
+        "imdb",
+        "mvr",
+        "nfo",
+        "ptp",
+        "rss",
+        "ss",
+        "tl",
+        "tmdb",
+        "tvdb",
+        "tvr",
+        "ui",
+        "url",
+        "urls",
+        "utp",
+    }
+)
+
+
+def label(key: str) -> str:
+    """``upload_enabled`` -> "Upload enabled"; ``tmdb_api_key`` -> "TMDB API key"."""
+    words = [
+        word.upper() if word in _UPPER else word for word in key.split("_") if word
+    ]
+    if not words:
+        return key
+    first = words[0]
+    return " ".join([first[:1].upper() + first[1:], *words[1:]])
+
+
+@dataclass(slots=True)
+class Field:
+    path: str
+    key: str
+    label: str
+    kind: str
+    """bool, integer, float, text, choice, secret or json."""
+    value: Any = None
+    choices: list[dict[str, str]] | None = None
+    set: bool | None = None
+    """For a secret: whether it is filled in."""
+
+    def as_dict(self) -> dict[str, Any]:
+        out: dict[str, Any] = {
+            "path": self.path,
+            "key": self.key,
+            "label": self.label,
+            "kind": self.kind,
+            "value": self.value,
+        }
+        if self.choices is not None:
+            out["choices"] = self.choices
+        if self.set is not None:
+            out["set"] = self.set
+        return out
+
+
+@dataclass(slots=True)
+class Group:
+    path: str
+    title: str
+    fields: list[Field] = field(default_factory=list)
+    groups: list[Group] = field(default_factory=list)
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "path": self.path,
+            "title": self.title,
+            "fields": [f.as_dict() for f in self.fields],
+            "groups": [g.as_dict() for g in self.groups],
+        }
+
+    def walk(self) -> list[Field]:
+        found = list(self.fields)
+        for group in self.groups:
+            found.extend(group.walk())
+        return found
+
+
+@dataclass(slots=True)
+class SettingsForm:
+    profile: str
+    path: Path
+    version: str
+    """Names the file's contents; a save must send it back."""
+    sections: list[Group]
+    problem: str | None
+    """Why the profile does not load as it is, or None."""
+
+    def fields(self) -> dict[str, Field]:
+        return {f.path: f for section in self.sections for f in section.walk()}
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "profile": self.profile,
+            "path": str(self.path),
+            "version": self.version,
+            "problem": self.problem,
+            "sections": [s.as_dict() for s in self.sections],
+        }
+
+
+def version_of(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()[:16]
+
+
+def _plain(value: Any) -> Any:
+    if hasattr(value, "unwrap"):
+        return value.unwrap()
+    return value
+
+
+def _choice_list(path: str) -> tuple[list[dict[str, str]], Sequence[Enum]] | None:
+    if (named := choice_for(path)) is not None:
+        return [{"value": m.name, "label": str(m)} for m in named], named
+    if (text := TEXT_CHOICES.get(path)) is not None:
+        return [{"value": m.value, "label": m.value} for m in text], tuple(text)
+    return None
+
+
+def _choice_value(path: str, raw: Any) -> str | None:
+    """The form's value for a choice: its name, or a text choice's text."""
+    if choice_for(path) is not None:
+        member = find_choice(choice_for(path) or (), raw)
+        return member.name if member else None
+    enum = TEXT_CHOICES[path]
+    try:
+        return enum(_plain(raw)).value
+    except ValueError:
+        return None
+
+
+def _is_secret(key: str, value: Any) -> bool:
+    """A credential by its name, or a URL with a real login in it."""
+    if key.casefold() in SECRET_KEYS:
+        return True
+    if key.casefold() in _URL_LOGIN_FIELDS and isinstance(value, str):
+        match = _URL_LOGIN.match(value)
+        return bool(match) and match.group("login") != _URL_LOGIN_PLACEHOLDER
+    return False
+
+
+def _field(path: str, key: str, default: Any, value: Any) -> Field:
+    default = _plain(default)
+    value = _plain(value)
+    found = Field(path=path, key=key, label=label(key), kind="text")
+    if (listed := _choice_list(path)) is not None:
+        found.kind = "choice"
+        found.choices = listed[0]
+        found.value = _choice_value(path, value)
+    elif path in FLAG_SETTINGS or isinstance(default, bool):
+        found.kind = "bool"
+        found.value = bool(value) if isinstance(value, (bool, int)) else value
+    elif isinstance(default, int):
+        found.kind = "integer"
+        found.value = value
+    elif isinstance(default, float):
+        found.kind = "float"
+        found.value = value
+    elif isinstance(default, str) and _is_secret(key, value):
+        # a URL that holds a login is shown as no more than "set", like a key
+        found.kind = "secret"
+        found.value = ""
+        found.set = bool(value)
+    elif isinstance(default, str):
+        found.value = value
+    else:
+        found.kind = "json"
+        found.value = json.dumps(value, indent=2, ensure_ascii=False, default=str)
+    return found
+
+
+def _group(
+    path: str, title: str, defaults: Mapping[str, Any], current: Mapping[str, Any]
+) -> Group:
+    group = Group(path=path, title=title)
+    for key, default in defaults.items():
+        child = f"{path}.{key}" if path else key
+        if child in HIDDEN:
+            continue
+        value = current.get(key, default) if isinstance(current, Mapping) else default
+        if isinstance(default, Mapping) and default:
+            group.groups.append(
+                _group(
+                    child,
+                    label(key),
+                    default,
+                    value if isinstance(value, Mapping) else default,
+                )
+            )
+        elif isinstance(default, Mapping):
+            # the user's own keys: JSON text
+            found = Field(path=child, key=key, label=label(key), kind="json")
+            plain = _plain(value) if isinstance(value, Mapping) else {}
+            found.value = json.dumps(plain, indent=2, ensure_ascii=False, default=str)
+            group.fields.append(found)
+        else:
+            group.fields.append(_field(child, key, default, value))
+    return group
+
+
+def _defaults(validator: ConfigManager) -> MutableMapping[str, Any]:
+    return tomlkit.parse(validator.paths.default_config.read_text(encoding="utf-8"))
+
+
+def _load_problem(
+    validator: ConfigManager, document: MutableMapping[str, Any]
+) -> str | None:
+    try:
+        validator.validate_profile_document(
+            tomlkit.parse(TomlConfigCodec.dumps(document))
+        )
+    except Exception as error:
+        return str(error) or type(error).__name__
+    return None
+
+
+def _read(path: Path) -> tuple[bytes, MutableMapping[str, Any]]:
+    try:
+        data = path.read_bytes()
+    except OSError as error:
+        raise SettingsError(f"Could not read {path}: {error}") from error
+    try:
+        return data, tomlkit.parse(data.decode("utf-8"))
+    except (UnicodeError, ParseError) as error:
+        raise SettingsError(
+            f"{path.name} is not valid TOML ({error}). Fix it with: nfoforge config edit"
+        ) from error
+
+
+def read_form(
+    profile: str, path: Path, validator: ConfigManager | None = None
+) -> SettingsForm:
+    """The profile at `path` as a form. Raises `SettingsError` when the file
+    is not TOML at all: there is nothing to fill a form from."""
+    validator = validator or ConfigManager.validator()
+    data, document = _read(path)
+    try:
+        written_by = document_version(document)
+    except (TypeError, ValueError):
+        written_by = None  # reported as the load problem
+    if written_by is not None and written_by < TomlConfigCodec.SCHEMA_VERSION:
+        raise SettingsError(
+            f"Profile '{profile}' was written by an older NfoForge and needs "
+            "upgrading first. Run: nfoforge setup"
+        )
+    defaults = _defaults(validator)
+    problem = _load_problem(validator, document)
+    merged = TomlConfigCodec.merge_defaults(
+        tomlkit.parse(tomlkit.dumps(document)), defaults
+    )
+    sections = []
+    for key, default in _defaults(validator).items():
+        if key in HIDDEN or not isinstance(default, Mapping):
+            continue
+        current = merged.get(key, default)
+        sections.append(
+            _group(key, SECTION_TITLES.get(key, label(key)), default, current)
+        )
+    return SettingsForm(
+        profile=profile,
+        path=path,
+        version=version_of(data),
+        sections=sections,
+        problem=problem,
+    )
+
+
+def _convert(found: Field, value: Any) -> Any:
+    """`value` as the form sent it, as the profile holds it; or why not."""
+    name = found.label
+    if found.kind == "bool":
+        if not isinstance(value, bool):
+            raise SettingsError(f"{name}: expected true or false")
+        return value
+    if found.kind == "integer":
+        if isinstance(value, bool) or not isinstance(value, int):
+            raise SettingsError(f"{name}: expected a whole number")
+        return value
+    if found.kind == "float":
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            raise SettingsError(f"{name}: expected a number")
+        return float(value)
+    if found.kind in ("text", "secret"):
+        if not isinstance(value, str):
+            raise SettingsError(f"{name}: expected text")
+        return value
+    if found.kind == "choice":
+        allowed = [c["value"] for c in found.choices or ()]
+        if value not in allowed:
+            raise SettingsError(
+                f"{name}: {value!r} is not one of " + ", ".join(allowed)
+            )
+        return value
+    # json
+    if not isinstance(value, str):
+        raise SettingsError(f"{name}: expected JSON text")
+    try:
+        parsed = json.loads(value) if value.strip() else None
+    except json.JSONDecodeError as error:
+        raise SettingsError(
+            f"{name}: not valid JSON ({error.msg}, line {error.lineno})"
+        ) from None
+    if not isinstance(parsed, (dict, list)):
+        raise SettingsError(f"{name}: expected a JSON object or array")
+    return parsed
+
+
+def _place(
+    document: MutableMapping[str, Any],
+    defaults: Mapping[str, Any],
+    path: str,
+    value: Any,
+) -> None:
+    """Put `value` at `path`, making the tables on the way in the default's
+    shape (a table, or an inline table like ``specific_params``)."""
+    *tables, key = path.split(".")
+    table: MutableMapping[str, Any] = document
+    default: Any = defaults
+    for name in tables:
+        default = default.get(name) if isinstance(default, Mapping) else None
+        current = table.get(name)
+        if not isinstance(current, MutableMapping):
+            table[name] = (
+                tomlkit.inline_table()
+                if isinstance(default, InlineTable)
+                else tomlkit.table()
+            )
+        table = table[name]
+    default = default.get(key) if isinstance(default, Mapping) else None
+    existing = table.get(key)
+    if isinstance(value, dict):
+        item = (
+            tomlkit.inline_table()
+            if isinstance(existing, InlineTable)
+            else tomlkit.table()
+        )
+        item.update(value)
+        table[key] = item
+    else:
+        table[key] = value
+
+
+@dataclass(slots=True)
+class SaveOutcome:
+    form: SettingsForm
+    backup: Path | None
+    changed: list[str]
+
+
+def save_changes(
+    profile: str,
+    path: Path,
+    version: str,
+    changes: Mapping[str, Any],
+    validator: ConfigManager | None = None,
+) -> SaveOutcome:
+    """Write `changes` (dotted path -> value, as the form holds it) to the
+    profile at `path`.
+
+    Raises:
+        SettingsConflict: the file is not the one `version` names.
+        SettingsError: a path no form field has, a value of the wrong kind,
+            or a profile that would not load afterwards (with the reason).
+    """
+    validator = validator or ConfigManager.validator()
+    form = read_form(profile, path, validator)
+    if form.version != version:
+        raise SettingsConflict(
+            "The profile changed on disk since this page read it (the desktop "
+            "app or config edit may have saved it). Reload to see it, then "
+            "make your changes again."
+        )
+    fields = form.fields()
+    unknown = sorted(set(changes) - set(fields))
+    if unknown:
+        raise SettingsError("Unknown settings: " + ", ".join(unknown))
+
+    data, document = _read(path)
+    defaults = _defaults(validator)
+    changed = []
+    for dotted, value in changes.items():
+        found = fields[dotted]
+        converted = _convert(found, value)
+        if found.kind != "secret" and converted == _sent_value(found):
+            continue
+        _place(document, defaults, dotted, converted)
+        changed.append(dotted)
+    if not changed:
+        return SaveOutcome(form=form, backup=None, changed=[])
+
+    text = TomlConfigCodec.dumps(document)
+    if (problem := _load_problem(validator, tomlkit.parse(text))) is not None:
+        raise SettingsError(f"Not saved: the profile would not load: {problem}")
+
+    backup = ConfigManager.backup_path(path)
+    try:
+        backup.write_bytes(data)
+        atomic_write_text(path, text)
+    except OSError as error:
+        raise SettingsError(f"Could not save {path}: {error}") from error
+    return SaveOutcome(
+        form=read_form(profile, path, validator), backup=backup, changed=changed
+    )
+
+
+def _sent_value(found: Field) -> Any:
+    """The field's value as `_convert` would return it, to skip a no-op."""
+    if found.kind == "json":
+        try:
+            return json.loads(found.value)
+        except (TypeError, json.JSONDecodeError):
+            return None
+    if (
+        found.kind == "float"
+        and isinstance(found.value, int)
+        and not isinstance(found.value, bool)
+    ):
+        return float(found.value)
+    return found.value

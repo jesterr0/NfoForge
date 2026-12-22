@@ -76,6 +76,32 @@ class ConfigManager(TypedTomlOperations):
         if not self.read_only:
             self.save()
 
+    @classmethod
+    def validator(cls, paths: ConfigPaths | None = None) -> "ConfigManager":
+        """A manager that loads no profile, only to answer "would this
+        document load?" with `validate_profile_document`.
+
+        For a profile that does not load now, so has no manager of its own:
+        fixing one is what an editor is for. Reads the packaged default only;
+        never writes, and `save` raises.
+        """
+        manager = cls.__new__(cls)
+        manager.read_only = True
+        manager.paths = paths or default_paths()
+        manager.codec = TomlConfigCodec()
+        manager._program_snapshot = None
+        manager._config_snapshot = None
+        manager._active_profile_path = None
+        manager._migration_error = None
+        manager.plugin_manager = PluginManager()
+        manager.program = ProgramConfig()
+        _, manager._default_document = cls._read_toml(
+            manager.paths.default_config, "default configuration"
+        )
+        manager.codec.validate_schema(manager._default_document)
+        manager.decode(manager._default_document, build_defaults=True)
+        return manager
+
     def load_program(self, config_file: str | None) -> None:
         """
         Loads program config, this will be small and only control very

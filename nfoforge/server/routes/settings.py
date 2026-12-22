@@ -1,0 +1,79 @@
+"""Editing a profile from the browser: its settings as a form, and saving
+changes (`nfoforge.core.profile_settings`). Credentials are write-only.
+
+Unlike the read-only routes, these do not load the profile first: fixing one
+that will not load is part of what an editor is for.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from fastapi import APIRouter, HTTPException, Request
+from pydantic import BaseModel
+
+from nfoforge.cli.app import CliError, require_data_folder_ready
+from nfoforge.config.config import ConfigManager
+from nfoforge.config.paths import default_paths
+from nfoforge.core.profile_settings import (
+    SettingsConflict,
+    SettingsError,
+    read_form,
+    save_changes,
+)
+from nfoforge.server.profiles import Profiles
+
+router = APIRouter(prefix="/api")
+
+
+class SettingsChanges(BaseModel):
+    version: str
+    """The `version` the form was read at."""
+    changes: dict[str, Any]
+    """Dotted setting path -> new value; settings left out stay as they are."""
+
+
+def _profile_path(request: Request, name: str):
+    profiles: Profiles = request.app.state.profiles
+    try:
+        require_data_folder_ready()
+    except CliError as error:
+        raise HTTPException(409, str(error)) from None
+    if name not in profiles.names():
+        raise HTTPException(404, f"No profile named {name!r}")
+    return default_paths().user_configs / f"{name}.toml"
+
+
+def _validator(request: Request) -> ConfigManager:
+    # built from the packaged default, which does not change while serving
+    state = request.app.state
+    if getattr(state, "settings_validator", None) is None:
+        state.settings_validator = ConfigManager.validator()
+    return state.settings_validator
+
+
+@router.get("/profiles/{name}/settings")
+def settings(request: Request, name: str) -> dict[str, Any]:
+    path = _profile_path(request, name)
+    try:
+        return read_form(name, path, _validator(request)).as_dict()
+    except SettingsError as error:
+        raise HTTPException(409, str(error)) from None
+
+
+@router.put("/profiles/{name}/settings")
+def save(request: Request, name: str, body: SettingsChanges) -> dict[str, Any]:
+    path = _profile_path(request, name)
+    try:
+        outcome = save_changes(
+            name, path, body.version, body.changes, _validator(request)
+        )
+    except SettingsConflict as error:
+        raise HTTPException(409, str(error)) from None
+    except SettingsError as error:
+        raise HTTPException(422, str(error)) from None
+    return {
+        **outcome.form.as_dict(),
+        "changed": outcome.changed,
+        "backup": str(outcome.backup) if outcome.backup else None,
+    }

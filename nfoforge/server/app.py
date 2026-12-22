@@ -14,6 +14,7 @@ from nfoforge.server.routes import (
     browse,
     profiles,
     runs,
+    settings as settings_routes,
     system,
 )
 from nfoforge.server.runs import Runs
@@ -49,7 +50,7 @@ def create_app(settings: ServerSettings) -> FastAPI:
     app.state.settings = settings
     app.state.profiles = Profiles()
     app.state.runs = Runs()
-    for module in (system, auth_routes, profiles, runs, browse):
+    for module in (system, auth_routes, profiles, settings_routes, runs, browse):
         app.include_router(module.router)
     _mount_frontend(app, settings)
     return app

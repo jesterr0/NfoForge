@@ -178,3 +178,56 @@ def test_search_a_path_with_no_media(client: TestClient, tmp_path: Path) -> None
         "/api/profiles/config/search", params={"path": str(tmp_path / "nothing")}
     )
     assert response.status_code == 422
+
+
+def test_settings_form_hides_credentials(client: TestClient, profile: Path) -> None:
+    _edit(profile, {"tracker.aither.api_key": "very-secret"})
+    response = client.get("/api/profiles/config/settings")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["problem"] is None and body["version"]
+    assert body["sections"][0]["title"] == "General"
+    assert "very-secret" not in response.text
+
+
+def test_settings_save_and_conflict(client: TestClient, profile: Path) -> None:
+    version = client.get("/api/profiles/config/settings").json()["version"]
+    response = client.put(
+        "/api/profiles/config/settings",
+        json={"version": version, "changes": {"general.timeout": 75}},
+    )
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["changed"] == ["general.timeout"] and body["backup"]
+    assert "timeout = 75" in profile.read_text(encoding="utf-8")
+    # the old version is stale now
+    stale = client.put(
+        "/api/profiles/config/settings",
+        json={"version": version, "changes": {"general.timeout": 80}},
+    )
+    assert stale.status_code == 409
+    # the read-only pages see the change
+    assert client.get("/api/profiles/config/check").status_code == 200
+
+
+def test_settings_wrong_value_is_422(client: TestClient) -> None:
+    version = client.get("/api/profiles/config/settings").json()["version"]
+    response = client.put(
+        "/api/profiles/config/settings",
+        json={"version": version, "changes": {"general.timeout": "soon"}},
+    )
+    assert response.status_code == 422
+    assert "whole number" in response.json()["detail"]
+
+
+def test_settings_for_an_unknown_profile_is_404(client: TestClient) -> None:
+    assert client.get("/api/profiles/nope/settings").status_code == 404
+
+
+def test_settings_of_a_broken_profile_still_open(
+    client: TestClient, profile: Path
+) -> None:
+    _edit(profile, {"general.timeout": "soon"})
+    assert client.get("/api/profiles/config/trackers").status_code == 409
+    body = client.get("/api/profiles/config/settings").json()
+    assert body["problem"]
