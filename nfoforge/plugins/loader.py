@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Collection, Iterable, Sequence
 from dataclasses import dataclass
 from importlib import machinery, metadata, util
 from pathlib import Path
@@ -42,6 +42,11 @@ class LocalCandidate:
     root: Path
     module: str
     object_name: str
+    name: str = ""
+    version: str = ""
+    api_version: int | None = None
+    """These three are optional in a manifest, and only for showing the plugin
+    and refusing one that does not fit before it is loaded."""
 
 
 def declared_identity(directory: Path) -> tuple[str, str] | None:
@@ -150,11 +155,26 @@ def read_local_manifest(root: Path, manifest: Path) -> LocalCandidate:
         )
     if not object_name.isidentifier():
         raise PluginError("Manifest object must be a valid Python identifier")
+    api_version = document.get("api_version")
+    if api_version is not None and (
+        not isinstance(api_version, int) or isinstance(api_version, bool)
+    ):
+        raise PluginError("Manifest api_version must be a whole number")
+    texts: dict[str, str] = {}
+    for key in ("name", "version"):
+        value = document.get(key, "")
+        if not isinstance(value, str):
+            raise PluginError(f"Manifest {key} must be text")
+        texts[key] = value.strip()
     return LocalCandidate(
         plugin_id=raw_id.strip(),
         root=root,
         module=module,
         object_name=object_name,
+        name=texts["name"],
+        version=texts["version"],
+        # a plain number, not tomlkit's
+        api_version=None if api_version is None else int(api_version),
     )
 
 
@@ -168,11 +188,14 @@ class PluginLoader:
         plugin_dir: Path | None = None,
         shipped_dir: Path | None = None,
         dev_dirs: Sequence[Path] | None = None,
+        disabled: Collection[str] = (),
     ) -> None:
         self.manager = manager
         self.update_status = update_status
         self.plugin_dir = plugin_dir or default_paths().plugins
         self.shipped_dir = shipped_dir
+        self.disabled = frozenset(disabled)
+        """Plugins that were turned off, by id: they are not imported."""
         # `is None` rather than falsy: an explicitly empty sequence means "no
         # development folders", which is not the same request as "work out
         # whether there are any", and anything constructing a loader for one
@@ -229,6 +252,8 @@ class PluginLoader:
                 continue
             try:
                 candidate = read_local_manifest(root, manifest)
+                if candidate.plugin_id in self.disabled:
+                    continue
                 self._notify(f"Loading plugin: {candidate.plugin_id}")
                 definition = self._load_local_definition(candidate)
                 self.manager.register(
@@ -242,6 +267,8 @@ class PluginLoader:
                 self._record_failure(str(root), error)
 
         for entry_point in self._entry_points():
+            if entry_point.name in self.disabled:
+                continue
             try:
                 self._notify(f"Loading plugin: {entry_point.name}")
                 definition = entry_point.load()

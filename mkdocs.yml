@@ -25,6 +25,7 @@ nav:
       - Without NfoForge: view/token-replacer/standalone.md
   - Plugins:
       - Plugin System: view/plugins/plugin-system.md
+      - Plugin Repositories: view/plugins/repositories.md
       - Metadata Transformers: view/plugins/metadata-transformers.md
 
 not_in_nav: |

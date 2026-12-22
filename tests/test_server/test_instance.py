@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import argparse
 import io
 from pathlib import Path
 import socket
@@ -188,3 +189,31 @@ def test_the_page_sets_nfoforge_up(data: Path) -> None:
     )
     assert client.get("/api/profiles").json()["setup"] == "upgrade"
     assert client.post("/api/setup", json={}).json()["needed"] == ""
+
+
+@pytest.mark.parametrize("platform", ["linux", "win32"])
+def test_a_restart_runs_the_same_command_without_opening_the_page(
+    monkeypatch: pytest.MonkeyPatch, platform: str
+) -> None:
+    ran: list[list[str]] = []
+
+    class Replaced(Exception):
+        """What `execv` is to the code after it: there is none."""
+
+    def execv(_path: str, command: list[str]) -> None:
+        ran.append(command)
+        raise Replaced
+
+    monkeypatch.setattr(sys, "platform", platform)
+    monkeypatch.setattr(
+        sys, "orig_argv", ["python", "-m", "nfoforge.cli", "serve", "--open"]
+    )
+    monkeypatch.setattr("os.execv", execv)
+    monkeypatch.setattr("subprocess.call", lambda command: ran.append(command) or 0)
+    args = argparse.Namespace(tray=False)
+    if platform == "win32":
+        assert serve._start_again(args) == 0
+    else:
+        with pytest.raises(Replaced):
+            serve._start_again(args)
+    assert ran == [[sys.executable, "-m", "nfoforge.cli", "serve"]]

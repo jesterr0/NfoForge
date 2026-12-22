@@ -1,6 +1,12 @@
 // Thin typed client for /api. Errors carry the server's `detail` message.
 
-export type Health = { status: string; name: string; version: string }
+export type Health = {
+  status: string
+  name: string
+  version: string
+  /** Another one after each start. */
+  started: string
+}
 
 export type AuthStatus = {
   enabled: boolean
@@ -91,6 +97,71 @@ export type Plugins = {
   plugins: PluginInfo[]
   /** The plugin that reads the release; null for the built-in input. */
   input: { name: string | null; problem: string | null; options: PluginOption[] } | null
+}
+
+/** One in the plugins folder, or on its way there. */
+export type InstalledPlugin = {
+  plugin_id: string
+  name: string
+  version: string
+  /** Blank for one that is only going to be installed. */
+  folder: string
+  enabled: boolean
+  shipped: boolean
+  /** The repository it came from, or blank. */
+  source: string
+  change: { kind: 'install' | 'remove'; version: string } | null
+  problem: string
+}
+
+export type InstalledPlugins = {
+  plugins: InstalledPlugin[]
+  /** Changes that failed as the server started. */
+  problems: string[]
+  /** Not from another device while no login is set. */
+  may_change: boolean
+  dev_folders: string[]
+  can_restart: boolean
+  restart_needed: boolean
+}
+
+export type CatalogPlugin = {
+  id: string
+  name: string
+  summary: string
+  author: string
+  homepage: string
+  repository: string
+  repository_name: string
+  /** The newest that fits here, or null. */
+  version: string | null
+  date: string
+  changes: string
+  /** A newer one that does not fit, and why. */
+  newer: string
+  installed: string | null
+  state: 'new' | 'current' | 'update' | 'replace' | 'elsewhere' | 'unfit'
+}
+
+export type Catalog = {
+  repositories: {
+    url: string
+    name: string
+    token_set: boolean
+    problem: string
+    left_out: string[]
+    plugins: number
+  }[]
+  plugins: CatalogPlugin[]
+}
+
+export type ZipDetails = {
+  plugin_id: string
+  name: string
+  version: string
+  sha256: string
+  /** The version it replaces, "" when that does not say. */
+  replaces: string | null
 }
 
 export type JobSummary = {
@@ -616,10 +687,11 @@ export class ApiError extends Error {
 }
 
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const file = body instanceof Blob
   const response = await fetch(path, {
     method,
-    headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
-    body: body === undefined ? undefined : JSON.stringify(body),
+    headers: body === undefined ? undefined : { 'Content-Type': file ? 'application/zip' : 'application/json' },
+    body: body === undefined ? undefined : file ? body : JSON.stringify(body),
   })
   if (!response.ok) {
     let detail = response.statusText
@@ -662,6 +734,21 @@ export const api = {
   deletePreset: (profile: string, name: string) =>
     request<{ deleted: string }>('DELETE', `${base(profile)}/presets/${encodeURIComponent(name)}`),
   plugins: (profile: string) => request<Plugins>('GET', `${base(profile)}/plugins`),
+  installedPlugins: () => request<InstalledPlugins>('GET', '/api/plugins'),
+  pluginCatalog: (fresh = false) => request<Catalog>('GET', `/api/plugins/catalog${fresh ? '?fresh=true' : ''}`),
+  installPlugin: (repository: string, id: string, version: string) =>
+    request<InstalledPlugins>('POST', '/api/plugins/install', { repository, id, version }),
+  inspectPlugin: (zip: File) => request<ZipDetails>('POST', '/api/plugins/zip', zip),
+  installPluginZip: (zip: File, sha256: string) =>
+    request<InstalledPlugins>('POST', `/api/plugins/zip${query({ sha256 })}`, zip),
+  enablePlugin: (id: string, enabled: boolean) =>
+    request<InstalledPlugins>('PUT', `/api/plugins/installed/${encodeURIComponent(id)}`, { enabled }),
+  removePlugin: (id: string) => request<InstalledPlugins>('DELETE', `/api/plugins/installed/${encodeURIComponent(id)}`),
+  takeBackPlugin: (id: string) => request<InstalledPlugins>('DELETE', `/api/plugins/changes/${encodeURIComponent(id)}`),
+  addPluginRepository: (url: string, token: string) =>
+    request<Catalog>('POST', '/api/plugins/repositories', { url, token }),
+  removePluginRepository: (url: string) => request<Catalog>('DELETE', `/api/plugins/repositories${query({ url })}`),
+  restart: () => request<{ restarting: true }>('POST', '/api/restart'),
   watching: (profile: string) => request<Watching | null>('GET', `${base(profile)}/watching`),
   jobs: (profile: string, waiting = false) =>
     request<JobListing[]>('GET', `${base(profile)}/jobs${waiting ? '?waiting=true' : ''}`),

@@ -92,6 +92,9 @@ def find_free_port(host: str, start: int, attempts: int = 10) -> int:
     family = socket.AF_INET6 if ":" in host else socket.AF_INET
     for port in range(start, min(start + attempts, 65536)):
         with socket.socket(family, socket.SOCK_STREAM) as probe:
+            if sys.platform != "win32":
+                # one that was just given up, by a restart, is free
+                probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
             try:
                 probe.bind((host, port))
             except OSError:

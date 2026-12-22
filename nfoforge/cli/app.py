@@ -17,6 +17,7 @@ from nfoforge.config.paths import default_paths
 from nfoforge.exceptions import ConfigError, ProfileMigrationRequired
 from nfoforge.launcher import CLI_EXECUTABLE
 from nfoforge.plugins.loader import PluginLoader
+from nfoforge.plugins.repositories import disabled_plugins
 
 PROGRAM = CLI_EXECUTABLE if IS_FROZEN else "nfoforge"
 """What the user typed to run this, for usage and the hints printed."""
@@ -99,6 +100,7 @@ def load_config(
             lambda _message: None,
             plugin_dir=config.paths.plugins,
             shipped_dir=config.paths.plugin_examples,
+            disabled=disabled_plugins(config.paths),
         ).load_plugins()
         for failure in report.failures:
             warn(f"plugin not loaded: {failure}")

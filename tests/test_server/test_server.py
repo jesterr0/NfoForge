@@ -50,7 +50,9 @@ def _set_login(client: TestClient, required: str = "enabled") -> None:
 def test_health_names_the_version(tmp_path: Path) -> None:
     response = _client(tmp_path).get("/api/health")
     assert response.status_code == 200
-    assert response.json() == {
+    body = response.json()
+    assert body.pop("started")
+    assert body == {
         "status": "ok",
         "name": "NfoForge",
         "version": str(__version__),

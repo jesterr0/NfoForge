@@ -24,7 +24,7 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from pathlib import Path
 import shutil
@@ -85,6 +85,9 @@ class PluginCandidate:
     like the repository it came from and a user who later edits it in place
     recognises it.
     """
+    name: str = ""
+    version: str = ""
+    api_version: int | None = None
 
 
 def inspect_folder(folder: Path) -> PluginCandidate:
@@ -122,6 +125,9 @@ def inspect_folder(folder: Path) -> PluginCandidate:
         module=candidate.module,
         object_name=candidate.object_name,
         directory_name=root.name,
+        name=candidate.name,
+        version=candidate.version,
+        api_version=candidate.api_version,
     )
 
 
@@ -205,13 +211,7 @@ def extracted_archive(archive: Path) -> Iterator[PluginCandidate]:
             # The manifest sat at the archive root, so there is no repository
             # name to keep. The ID is the plugin's permanent identity and is
             # already constrained to characters a directory may use.
-            candidate = PluginCandidate(
-                root=candidate.root,
-                plugin_id=candidate.plugin_id,
-                module=candidate.module,
-                object_name=candidate.object_name,
-                directory_name=candidate.plugin_id,
-            )
+            candidate = replace(candidate, directory_name=candidate.plugin_id)
         yield candidate
 
 
@@ -324,7 +324,7 @@ def install(candidate: PluginCandidate, paths: AppPaths) -> InstallOutcome:
                 )
 
             try:
-                replaced = _archive(replaces) if replaces is not None else None
+                replaced = archive_plugin(replaces) if replaces is not None else None
                 destination = _free_destination(paths.plugins, candidate.directory_name)
                 staged.replace(destination)
             except OSError:
@@ -361,7 +361,7 @@ def _is_below(path: Path, root: Path) -> bool:
     return True
 
 
-def _archive(existing: Path) -> Path:
+def archive_plugin(existing: Path) -> Path:
     """Move an installed plugin aside, keeping it findable.
 
     Under `old_plugins` beside it, timestamped, which is the shape

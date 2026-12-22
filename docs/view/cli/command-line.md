@@ -317,6 +317,10 @@ nfoforge upload PATH --preset bhd-encode
 
 An option given on the command line wins over the preset, and the preset wins over the profile. Token tables and `plugin_options` merge. A preset can set `trackers`, `image_host`, `screenshot_count`, `no_screenshots`, `review_screenshots`, `rename`, `filename_token`, `mode`, `skip_dupe_check`, `review`, `no_inject`, `token_overrides`, `prompt_tokens` and `plugin_options`. A misspelled key stops the profile from loading, naming it.
 
+## Plugins
+
+`nfoforge plugins` installs, updates and removes plugins, from a ZIP or a [plugin repository](../plugins/repositories.md#on-the-command-line).
+
 ## Searching
 
 ```bash

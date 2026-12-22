@@ -14,6 +14,7 @@ With --fresh there is no profile yet.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import io
 import json
 import os
@@ -112,17 +113,20 @@ def main() -> None:
 
 
 def _serve(uvicorn: Any, media: Path, port: int) -> None:
+    from fastapi import Response
     from fastapi.routing import APIRoute
     from pymediainfo import MediaInfo
 
     from nfoforge.core.workflow.engine import Workflow
     from nfoforge.enums.tracker_selection import TrackerSelection
     from nfoforge.payloads.tracker_search_result import TrackerSearchResult
+    from nfoforge.plugins.api import PLUGIN_API_VERSION
     from nfoforge.server import notify
     from nfoforge.server.app import create_app
     from nfoforge.server.settings import ServerSettings
     from tests.test_core.test_draft import NamedProcess
     from tests.test_core.test_workflow_engine import FakeSearch, _row
+    from tests.test_plugins.test_repositories import plugin_zip
 
     uploads: list[dict[str, Any]] = []
     notices: list[dict[str, Any]] = []
@@ -190,6 +194,27 @@ def _serve(uvicorn: Any, media: Path, port: int) -> None:
     def record() -> dict[str, Any]:
         return {"media": str(media), "uploads": uploads, "notices": notices}
 
+    def repository() -> dict[str, Any]:
+        """A plugin repository with one plugin, read over HTTP like any other."""
+        data = plugin_zip()
+        file = {
+            "url": "plugin.zip",
+            "sha256": hashlib.sha256(data).hexdigest(),
+            "size": len(data),
+        }
+        version = {"version": "1.0", "api": PLUGIN_API_VERSION, "files": [file]}
+        plugin = {
+            "app": "nfoforge",
+            "id": "example.one",
+            "name": "Example One",
+            "summary": "Does nothing",
+            "versions": [version | {"changes": "The first one"}],
+        }
+        return {"schema": 1, "name": "Test plugins", "plugins": [plugin]}
+
+    def repository_file() -> Response:
+        return Response(plugin_zip(), media_type="application/zip")
+
     def cut_off(draft: str) -> None:
         """Leave the draft as a restart in the middle of its upload would."""
         drafts = app.state.drafts
@@ -205,6 +230,8 @@ def _serve(uvicorn: Any, media: Path, port: int) -> None:
         # ahead of the page's own route, which takes every address left
         app.router.routes[:0] = [
             APIRoute("/api/tests/record", record),
+            APIRoute("/api/tests/plugins.json", repository),
+            APIRoute("/api/tests/plugin.zip", repository_file),
             APIRoute("/api/tests/cut-off/{draft}", cut_off, methods=["POST"]),
         ]
         print(json.dumps({"sandbox": str(SANDBOX)}), flush=True)

@@ -37,6 +37,8 @@ from nfoforge.backend.utils.working_dir import asset_root
 from nfoforge.config.config import ConfigManager
 from nfoforge.frontend.custom_widgets.combo_box import CustomComboBox
 from nfoforge.plugins.loader import PluginLoader
+from nfoforge.plugins.repositories import disabled_plugins
+from nfoforge.plugins.store import PluginStore
 from nfoforge.version import __version__
 
 message_box_frame_style = """\
@@ -160,11 +162,15 @@ class SplashScreenLoader(QThread):
             self.update_splash_msg.emit("External plugins disabled")
             return None
 
+        # before anything of a plugin is imported
+        for problem in PluginStore(self.config.paths).apply_changes():
+            self.config.plugin_manager.record_load_issue("Plugin change", problem)
         plugin_loader = PluginLoader(
             self.config.plugin_manager,
             self.update_splash_msg.emit,
             plugin_dir=self.config.paths.plugins,
             shipped_dir=self.config.paths.plugin_examples,
+            disabled=disabled_plugins(self.config.paths),
         )
         report = plugin_loader.load_plugins()
 

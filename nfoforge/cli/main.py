@@ -22,7 +22,7 @@ from typing import Any, TextIO, cast
 
 from nfoforge.backend.jobs import JobListing, load_job
 from nfoforge.backend.upload_retry import TrackerRunOutcome
-from nfoforge.cli import serve, tui
+from nfoforge.cli import plugins, serve, tui
 from nfoforge.cli.app import (
     PROGRAM,
     CliError,
@@ -391,6 +391,7 @@ def build_parser() -> argparse.ArgumentParser:
     job_resume.add_argument("job", metavar="JOB")
     job_resume.add_argument("--answer", action="append", metavar="ID=VALUE")
 
+    plugins.add_parser(commands)
     serve.add_parser(commands)
     return parser
 
@@ -953,6 +954,8 @@ def main(
             return int(cmd_setup(args, stdout))
         if args.command == "serve":
             return int(serve.cmd_serve(args, stdout))
+        if args.command == "plugins":
+            return int(plugins.cmd_plugins(args, stdout, stderr))
         if args.command == "config" and args.config_command == "path":
             return int(cmd_config_path(args, stdout))
         if args.command == "config" and args.config_command == "edit":

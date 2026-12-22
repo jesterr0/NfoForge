@@ -4,6 +4,8 @@ NfoForge plugins are trusted Python code loaded into the application process. In
 
 ## Installing a plugin
 
+The web UI and the command line install plugins from a ZIP or a [plugin repository](repositories.md), update them and remove them. What follows is the desktop app.
+
 **Settings → Plugins** names your `plugins` folder, opens it, and offers **Install** with two entries: **From folder...** and **From archive...**. Both do the same thing a manual copy does, with the manifest read first, so a plugin that could never load is refused now rather than reported as a load failure on the next launch.
 
 Before copying anything, NfoForge checks that the folder or archive holds one `nfoforge-plugin.toml`, that the manifest is valid, and that the module it names is actually there. It then shows what it found -- the ID, the module and where it came from -- and asks. **The plugin is never imported during any of this**: a plugin is trusted code that runs inside NfoForge, and nothing runs it before you have said yes.
@@ -34,7 +36,12 @@ schema_version = 1
 id = "example.my-plugin"
 module = "plugin_my_plugin"
 object = "plugin" # optional; this is the default
+name = "My Plugin" # these three are optional too
+version = "1.0.0"
+api_version = 3
 ```
+
+`name`, `version` and `api_version` are shown before the plugin is installed, when nothing of it has run yet, and are needed to [publish it](repositories.md#publishing-your-own).
 
 Directories without this manifest are not considered plugin candidates.
 

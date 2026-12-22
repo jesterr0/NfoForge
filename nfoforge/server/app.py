@@ -9,6 +9,9 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
 
+from nfoforge.config.paths import default_paths
+from nfoforge.plugins.repositories import disabled_plugins
+from nfoforge.plugins.store import PluginStore
 from nfoforge.server.auth import Auth, AuthGate
 from nfoforge.server.boundary import BrowserBoundary
 from nfoforge.server.drafts import Drafts
@@ -18,6 +21,7 @@ from nfoforge.server.routes import (
     browse,
     drafts,
     jobs as jobs_routes,
+    plugins,
     profiles,
     runs,
     settings as settings_routes,
@@ -68,6 +72,13 @@ def create_app(settings: ServerSettings) -> FastAPI:
     app.state.runs = Runs()
     app.state.drafts = Drafts(app.state.runs)
     app.state.watcher = Watcher(app.state.profiles, app.state.drafts, app.state.runs)
+    app.state.plugins = PluginStore(default_paths())
+    app.state.plugins_off = disabled_plugins(app.state.plugins.paths)
+    """Those turned off as this server started: what it goes by until the next."""
+    app.state.plugin_problems = []
+    """Changes to plugins that failed as this server started."""
+    app.state.restart = None
+    """Starts NfoForge again; None where nothing can."""
     for module in (
         system,
         setup,
@@ -76,6 +87,7 @@ def create_app(settings: ServerSettings) -> FastAPI:
         profiles,
         settings_routes,
         templates,
+        plugins,
         runs,
         drafts,
         browse,

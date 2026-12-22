@@ -1,0 +1,77 @@
+import AxeBuilder from '@axe-core/playwright'
+import { expect, test } from '@playwright/test'
+
+test('a repository is added, and its plugin installed, taken back and turned off', async ({ page, baseURL }) => {
+  await page.goto('/#/settings/plugins')
+  const row = page.getByRole('listitem').filter({ hasText: 'Example One' })
+
+  await page.getByRole('tab', { name: 'Available' }).click()
+  await page.getByRole('button', { name: 'Add a repository' }).click()
+  const url = page.getByLabel('Address of its JSON file')
+  await url.fill('http://example.com/plugins.json')
+  await page.getByRole('button', { name: 'Add repository' }).click()
+  await expect(page.getByRole('alert')).toContainText('https://')
+  await url.fill(`${baseURL}/api/tests/plugins.json`)
+  await page.getByRole('button', { name: 'Add repository' }).click()
+  await expect(page.getByText('1 plugin', { exact: true })).toBeVisible()
+
+  await page.getByRole('tab', { name: 'Available' }).click()
+  await page.getByRole('button', { name: 'Install Example One' }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog).toContainText('The first one')
+  await dialog.getByRole('button', { name: 'Cancel' }).click()
+  await expect(row).not.toContainText('At the next start')
+  await page.getByRole('button', { name: 'Install Example One' }).click()
+  await dialog.getByRole('button', { name: 'Install' }).click()
+  await expect(row).toContainText('At the next start')
+  await expect(page.getByText('happen when NfoForge is started again')).toBeVisible()
+
+  await page.getByRole('tab', { name: 'Installed' }).click()
+  await expect(row).toContainText('1.0 at the next start')
+  await page.getByRole('button', { name: 'Take back the change to Example One' }).click()
+  await expect(row).toHaveCount(0)
+  await expect(page.getByText('happen when NfoForge is started again')).toHaveCount(0)
+
+  await page.getByRole('tab', { name: 'Repositories' }).click()
+  await page.getByRole('button', { name: 'Remove Test plugins' }).click()
+  await expect(page.getByText('Its plugins stay installed.')).toBeVisible()
+})
+
+test('a ZIP says what is in it before it is installed', async ({ page, request }) => {
+  await page.goto('/#/settings/plugins')
+  const picker = page.getByLabel('Plugin ZIP')
+  await expect(page.getByRole('button', { name: 'Install from a ZIP…' })).toBeEnabled()
+  await picker.setInputFiles({ name: 'bad.zip', mimeType: 'application/zip', buffer: Buffer.from('no') })
+  await expect(page.getByRole('alert')).toContainText('not a readable zip')
+
+  const zip = await (await request.get('/api/tests/plugin.zip')).body()
+  await picker.setInputFiles({ name: 'one.zip', mimeType: 'application/zip', buffer: zip })
+  const dialog = page.getByRole('dialog')
+  await expect(dialog).toContainText('example.one')
+  await dialog.getByRole('button', { name: 'Install' }).click()
+  const change = page.getByRole('button', { name: /^Take back the change/ })
+  await expect(change).toBeVisible()
+  await change.click()
+  await expect(change).toHaveCount(0)
+})
+
+for (const colorScheme of ['light', 'dark'] as const) {
+  test(`the plugin pages are accessible and fit a phone, ${colorScheme}`, async ({ page, baseURL }) => {
+    await page.emulateMedia({ colorScheme })
+    await page.setViewportSize({ width: 420, height: 860 })
+    await page.request.post('/api/plugins/repositories', { data: { url: `${baseURL}/api/tests/plugins.json` } })
+    await page.goto('/#/settings/plugins')
+    await page.addStyleTag({ content: '*, ::before, ::after { transition: none !important }' })
+    for (const tab of ['Installed', 'Available', 'Repositories']) {
+      await page.getByRole('tab', { name: tab }).click()
+      await expect(page.getByText('Loading…')).toHaveCount(0)
+      const wide = await page.evaluate(
+        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      )
+      expect(wide, `${tab} scrolls sideways`).toBeLessThanOrEqual(0)
+      const { violations } = await new AxeBuilder({ page }).analyze()
+      expect(violations.map((v) => `${tab}: ${v.id} ${v.nodes.map((n) => n.target).join(' ')}`)).toEqual([])
+      if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/plugins-${tab}-${colorScheme}.png` })
+    }
+  })
+}

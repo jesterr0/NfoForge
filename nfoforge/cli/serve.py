@@ -11,14 +11,17 @@ import os
 from pathlib import Path
 import re
 import socket
+import subprocess
 import sys
 import time
 from typing import TYPE_CHECKING, Any, TextIO
 import webbrowser
 
+from nfoforge.backend.utils.working_dir import IS_FROZEN
 from nfoforge.cli.app import CliError
 from nfoforge.cli.exit_codes import ExitCode
 from nfoforge.config.paths import default_paths
+from nfoforge.plugins.store import PluginStore
 
 if TYPE_CHECKING:
     from nfoforge.server.instance import Instance
@@ -203,7 +206,10 @@ def cmd_serve(args: argparse.Namespace, out: TextIO) -> ExitCode:
         # only when it answers: some network folders cannot be locked at all
         if url := instance.running_at():
             raise CliError(f"NfoForge is already serving this data folder, on {url}")
+    restarting = False
     try:
+        # before anything loads a plugin
+        problems = PluginStore(default_paths()).apply_changes()
         network_url = None
         if args.tray:
             settings.port = find_free_port(settings.host, settings.port)
@@ -224,6 +230,14 @@ def cmd_serve(args: argparse.Namespace, out: TextIO) -> ExitCode:
         out.flush()
         instance.serve_at(url)
         server = _uvicorn(app, settings)
+
+        def restart() -> None:
+            nonlocal restarting
+            restarting = True
+            server.should_exit = True
+
+        app.state.plugin_problems = problems
+        app.state.restart = restart
         try:
             if args.tray:
                 from nfoforge.server.tray import run_tray
@@ -247,4 +261,27 @@ def cmd_serve(args: argparse.Namespace, out: TextIO) -> ExitCode:
             pass
     finally:
         instance.release()
-    return ExitCode.OK
+    return _start_again(args) if restarting else ExitCode.OK
+
+
+def _start_again(args: argparse.Namespace) -> ExitCode:
+    """Run the same command anew, without opening the page once more: it is
+    open, and waits for this."""
+    if IS_FROZEN:
+        command = [sys.executable, *sys.argv[1:]]
+    else:
+        command = [sys.executable, *sys.orig_argv[1:]]
+    if args.tray and "--no-open" not in command:
+        command.append("--no-open")
+    command = [part for part in command if part != "--open"]
+    if sys.stdout is not None:  # there is none behind the tray icon on Windows
+        sys.stdout.flush()
+    if sys.platform != "win32":
+        # the same process: what started it (systemd, Docker) still has it
+        os.execv(command[0], command)  # noqa: S606
+    if args.tray:
+        subprocess.Popen(command)  # noqa: S603
+        return ExitCode.OK
+    # kept in this console, which would otherwise be taken back
+    failed = subprocess.call(command)  # noqa: S603
+    return ExitCode.FAILED if failed else ExitCode.OK
