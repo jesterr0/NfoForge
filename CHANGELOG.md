@@ -5,6 +5,7 @@
 ### Added
 
 - **Web UI, first step: `nfoforge serve`.** Serves NfoForge's new web UI, on `http://127.0.0.1:8766` by default (`--host`, `--port`, `--allow-host`, `--allow-origin`, `--open`; `NFOFORGE_HOST`, `NFOFORGE_PORT`, `NFOFORGE_ALLOW_HOST`). For now the page holds an optional login (off until set; "only away from home" skips it for this machine and the local network), and uploads stay on the command line. The web UI will replace the desktop app over time. Source installs need the new `server` extra and a build of `web/` (`npm ci`, `npm run build`).
+- **Web UI: profiles, trackers, presets, jobs and search.** The web UI shows what the read-only commands do: a profile's check and where NfoForge keeps its files, its trackers (never a credential), its presets, its saved jobs with the question a waiting job stopped at, and a TMDB search for a path on the server. With several profiles, a picker chooses which; a profile edited on disk is read again on the next page.
 - **Docker: the image serves the web UI.** With no command, the container now serves the web UI on port 8766 (it printed the help before); a command still runs the command line. `docker/compose.yaml` starts it with `docker compose up -d`, and the command line runs in the same container with `docker compose exec`.
 
 ## [2.0.1] - 2026-12-21

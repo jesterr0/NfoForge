@@ -37,7 +37,7 @@ docker run -d --name nfoforge \
   ghcr.io/jesterr0/nfoforge:latest
 ```
 
-Open `http://SERVER:8766`, with SERVER being your server's address. The web UI is new and does not do uploads yet: for now it holds the login settings, and the command line does the work.
+Open `http://SERVER:8766`, with SERVER being your server's address. The web UI is new and does not do uploads yet: it shows each profile's check, trackers, presets and saved jobs, searches TMDB, and holds the login settings. The command line does the rest.
 
 Open it by address, or name the host in `NFOFORGE_ALLOW_HOST` (e.g. `tower.local`): a host name the server does not know is refused, which keeps other web pages from reaching it through your browser.
 
