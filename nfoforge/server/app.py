@@ -12,7 +12,7 @@ from fastapi.staticfiles import StaticFiles
 from nfoforge.config.paths import default_paths
 from nfoforge.plugins.repositories import disabled_plugins
 from nfoforge.plugins.store import PluginStore
-from nfoforge.server.auth import Auth, AuthGate
+from nfoforge.server.auth import ApiKey, Auth, AuthGate
 from nfoforge.server.boundary import BrowserBoundary
 from nfoforge.server.drafts import Drafts
 from nfoforge.server.profiles import Profiles
@@ -22,13 +22,16 @@ from nfoforge.server.routes import (
     claims,
     drafts,
     jobs as jobs_routes,
+    logs,
     plugins,
     profiles,
     runs,
     settings as settings_routes,
     setup,
+    storage,
     system,
     templates,
+    transfer,
 )
 from nfoforge.server.runs import Runs
 from nfoforge.server.settings import ServerSettings
@@ -66,9 +69,11 @@ def create_app(settings: ServerSettings) -> FastAPI:
         hosts.append(settings.host)
     auth = Auth(settings.data_dir, settings.port)
     # added first, so it runs after the host and origin checks
-    app.add_middleware(AuthGate, auth=auth)
+    api_key = ApiKey(settings.data_dir)
+    app.add_middleware(AuthGate, auth=auth, api_key=api_key)
     app.add_middleware(BrowserBoundary, hosts=hosts, origins=settings.allowed_origins)
     app.state.auth = auth
+    app.state.api_key = api_key
     app.state.settings = settings
     app.state.profiles = Profiles()
     app.state.runs = Runs()
@@ -96,6 +101,9 @@ def create_app(settings: ServerSettings) -> FastAPI:
         drafts,
         claims,
         browse,
+        logs,
+        storage,
+        transfer,
     ):
         app.include_router(module.router)
     _mount_frontend(app, settings)

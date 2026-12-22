@@ -788,7 +788,52 @@ function query(params: Record<string, string | undefined>): string {
   return text ? `?${text}` : ''
 }
 
+export type LogFile = { name: string; size: number; changed: number; current: boolean }
+export type Pile = { count: number; size: number }
+/** What the working folder takes up. */
+export type Storage = {
+  folder: string
+  generated: Pile
+  /** Those old enough to clear. */
+  old_generated: Pile
+  /** Old ones a release that is not finished still needs. */
+  in_use: number
+  finished: Pile
+  old_finished: Pile
+}
+export type Cleared = { items: number; size: number; problems: string[] }
+
+/** What to do with a name that is taken. */
+export type NameConflict = 'keep_both' | 'skip' | 'replace'
+export type BackupContents = {
+  made_by: string
+  created: string
+  credentials: boolean
+  entries: {
+    kind: string
+    name: string
+    becomes: string
+    what: 'new' | 'renamed' | 'skipped' | 'replaced' | 'unchanged'
+  }[]
+}
+
 export const api = {
+  logs: () => request<{ folder: string; files: LogFile[] }>('GET', '/api/logs'),
+  log: async (name: string) => (await answer('GET', `/api/logs/${encodeURIComponent(name)}`)).text(),
+  logFile: (name: string) => `/api/logs/${encodeURIComponent(name)}?whole=true`,
+  report: (profile: string) => request<{ text: string }>('GET', `${base(profile)}/report`),
+  storage: (profile: string, days: number) =>
+    request<Storage>('GET', `${base(profile)}/storage${query({ days: String(days) })}`),
+  clearStorage: (profile: string, days: number, finished: boolean) =>
+    request<Cleared>('POST', `${base(profile)}/storage/clear`, { days, finished }),
+  backup: async (credentials: boolean) => (await answer('POST', '/api/backup', { credentials })).blob(),
+  readBackup: (zip: File, conflict: NameConflict) =>
+    request<BackupContents>('POST', `/api/backup/restore${query({ conflict })}`, zip),
+  restoreBackup: (zip: File, conflict: NameConflict) =>
+    request<{ said: string }>('POST', `/api/backup/restore${query({ conflict, apply: 'true' })}`, zip),
+  apiKey: () => request<{ set: boolean }>('GET', '/api/auth/key'),
+  makeApiKey: () => request<{ key: string }>('POST', '/api/auth/key'),
+  removeApiKey: () => request<{ set: boolean }>('DELETE', '/api/auth/key'),
   health: () => request<Health>('GET', '/api/health'),
   update: (profile: string) => request<Update>('GET', `/api/update${query({ profile })}`),
   installUpdate: (version: string) => request<Update>('POST', '/api/update/install', { version }),

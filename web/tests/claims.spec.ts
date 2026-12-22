@@ -29,7 +29,7 @@ test("a group's site is set up, a release claimed on it, and the claims listed",
   await accessible(page)
   await shot(page, 'enc0re-settings')
   await page.getByRole('button', { name: 'Save 1 change' }).click()
-  await expect(page.getByRole('button', { name: /^Save \d/ })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /^Sav(e \d|ing)/ })).toHaveCount(0)
 
   // somebody else has it, then nobody, then you
   await owner(page, 'bob')
@@ -64,5 +64,5 @@ test("a group's site is set up, a release claimed on it, and the claims listed",
   await page.goto('/#/settings/enc0re')
   await page.getByRole('button', { name: 'Remove My Group' }).click()
   await page.getByRole('button', { name: 'Save 1 change' }).click()
-  await expect(page.getByRole('button', { name: /^Save \d/ })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /^Sav(e \d|ing)/ })).toHaveCount(0)
 })

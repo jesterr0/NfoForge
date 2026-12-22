@@ -80,6 +80,27 @@ error: Invalid value at screenshots.crop_mode: 'AUTOO' is not one of DISABLED, A
 
 Yes/no settings are `true` or `false`. Run `nfoforge config check` after editing to see that the profile loads and is ready to upload.
 
+### Changing One Setting
+
+```sh
+nfoforge config get tracker.aither          # every setting under a name
+nfoforge config set general.timeout 90
+nfoforge config set tracker.aither.api_key  # asks for it, unseen
+```
+
+`config get` never shows a credential, only whether it is set. Leave a credential's value out of `config set`, so it stays out of your shell's history: it is asked for, or read from standard input. A change that would stop the profile loading is refused, and the old file is kept in `old_configs`.
+
+### Backing Up
+
+```sh
+nfoforge config backup nfoforge.zip
+nfoforge config restore nfoforge.zip
+```
+
+A backup has every profile and NFO template. `--with-credentials` keeps the keys and passwords in it, and the plugins' settings; the file is not encrypted, so treat it like the passwords themselves. Saved jobs, plugins, login cookies and the web UI's login are not in it.
+
+`restore` keeps both when a name is taken. `--conflict skip` leaves yours, and `--conflict replace` takes the backup's and keeps yours in `old_configs`. The working folder and the paths of programs are left empty, as they may be others on this machine.
+
 ### Listing Trackers and Presets
 
 ```bash
@@ -299,6 +320,12 @@ An unattended run that stops at a question is kept too, as a failed job holding 
 
 A job is named by its id, or any unambiguous start of it. `jobs resume JOB --answer ID=VALUE` resumes a waiting or failed job with any answers. The profile is checked again first, since it may have changed since the job was saved; if it can no longer do what is left, the job is left as it was, to resume once the profile is fixed. A finished run is archived like a desktop run, so trackers can be added to it later from the Jobs dialog. So is a run that failed after a tracker had the release: it cannot be resumed from the command line, since that could upload the release twice, but the remaining trackers can be added from the Jobs dialog.
 
+`nfoforge jobs delete JOB` deletes a saved job, after asking (`--yes` does not ask). The release's own files stay. While the web UI runs, a draft is deleted there.
+
+### Clearing the Working Folder
+
+`nfoforge clear` shows what screenshots, torrents and NFOs older than 30 days take up, and `nfoforge clear --apply` deletes them. `--older-than DAYS` changes the age, and `--finished` takes finished releases too, which can then not be sent to more trackers. What a release that is not finished needs is always kept.
+
 ## Presets
 
 A preset is a named set of options, kept in the config profile. Make one on the [web UI](#the-web-ui)'s Presets page, or add it to the profile's `.toml` file by hand:
@@ -355,6 +382,19 @@ Serves the [web UI](../web-ui/web-ui.md), on `http://127.0.0.1:8766` unless told
 One server runs per data folder: a second one says where the first is, and with `--tray` opens its page.
 
 From a source checkout this needs the `server` extra (`uv sync --extra server`, and `--extra tray` for the icon) and a build of the page (`npm ci` and `npm run build` in `web/`).
+
+## Completing Commands with Tab
+
+`nfoforge completion SHELL` prints a script for `bash`, `zsh`, `fish` or `powershell`:
+
+```sh
+nfoforge completion bash > ~/.local/share/bash-completion/completions/nfoforge
+nfoforge completion zsh >> ~/.zshrc
+nfoforge completion fish > ~/.config/fish/completions/nfoforge.fish
+nfoforge completion powershell >> $PROFILE
+```
+
+Do it again after an update that adds commands.
 
 ## Environment Variables
 

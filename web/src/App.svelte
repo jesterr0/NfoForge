@@ -23,6 +23,7 @@
   import Bubbles from './components/Bubbles.svelte'
   import KeyboardShortcuts from './components/KeyboardShortcuts.svelte'
   import LoginForm from './components/LoginForm.svelte'
+  import LoginWarning from './components/LoginWarning.svelte'
   import PluginUpdateNotice from './components/PluginUpdateNotice.svelte'
   import RunStatus from './components/RunStatus.svelte'
   import ThemeToggle from './components/ThemeToggle.svelte'
@@ -250,6 +251,7 @@
               </div>
             {/if}
           </div>
+          <LoginWarning {auth} />
           {#if router.page === 'settings'}
             {#key profile.current}
               <SettingsPage name={profile.current} info={profile.info} bind:auth />

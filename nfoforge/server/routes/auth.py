@@ -15,6 +15,7 @@ from nfoforge.server.auth import (
     hash_password,
     headers_secure,
 )
+from nfoforge.server.routes.plugins import Changing
 
 router = APIRouter(prefix="/api/auth")
 
@@ -139,3 +140,21 @@ async def save_settings(
     )
     _set_session(request, response, auth)
     return _status(request, just_logged_in=True)
+
+
+@router.get("/key")
+def api_key(request: Request) -> dict[str, bool]:
+    """Whether there is an API key. Never the key: only its hash is kept."""
+    return {"set": request.app.state.api_key.set}
+
+
+@router.post("/key", dependencies=[Changing])
+def make_api_key(request: Request) -> dict[str, str]:
+    """A new API key, shown this once. The one before stops working."""
+    return {"key": request.app.state.api_key.make()}
+
+
+@router.delete("/key", dependencies=[Changing])
+def remove_api_key(request: Request) -> dict[str, bool]:
+    request.app.state.api_key.remove()
+    return {"set": False}

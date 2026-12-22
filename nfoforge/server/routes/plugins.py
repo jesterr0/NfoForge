@@ -29,8 +29,7 @@ from nfoforge.server.profiles import ProfileNotFound, ProfileUnavailable
 router = APIRouter(prefix="/api")
 
 NOT_FROM_HERE = (
-    "Plugins are code that runs as NfoForge. To change them from another device, "
-    "set a login first (Settings > Login)"
+    "From another device this needs a login. Set one first (Settings > Login)"
 )
 
 

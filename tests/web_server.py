@@ -285,7 +285,7 @@ def _serve(uvicorn: Any, media: Path, port: int) -> None:
             APIRoute("/api/tests/plugins.json", repository),
             APIRoute("/api/tests/plugin.zip", repository_file),
             APIRoute("/api/tests/plain.txt", template_file),
-            APIRoute("/api/tests/radarr/api/v3/system/status", radarr),
+            APIRoute("/tests/radarr/api/v3/system/status", radarr),
             APIRoute("/api/tests/enc0re", enc0re_owner, methods=["POST"]),
             APIRoute("/api/tests/new-version/{version}", new_version, methods=["POST"]),
             APIRoute("/api/tests/cut-off/{draft}", cut_off, methods=["POST"]),

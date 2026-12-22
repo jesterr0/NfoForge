@@ -1,6 +1,6 @@
 """Exporting a configuration, and importing one, from Settings.
 
-A thin layer over `nfoforge_desktop.transfer`, which holds every rule about what may
+A thin layer over `nfoforge.config.transfer`, which holds every rule about what may
 leave the machine, what is refused on the way in and what is never overwritten.
 Nothing is decided here; these windows choose what to ask and how to report it.
 
@@ -39,9 +39,7 @@ from nfoforge.backend.template_selector import TEMPLATE_SUFFIX
 from nfoforge.backend.utils.file_utilities import open_explorer
 from nfoforge.config.config import ConfigManager
 from nfoforge.config.paths import AppPaths
-from nfoforge_desktop.custom_widgets.combo_box import CustomComboBox
-from nfoforge_desktop.profiles import PROFILE_SUFFIX
-from nfoforge_desktop.transfer import (
+from nfoforge.config.transfer import (
     BundleContents,
     Disposition,
     ImportOutcome,
@@ -57,6 +55,8 @@ from nfoforge_desktop.transfer import (
     render_export_summary,
     render_import_summary,
 )
+from nfoforge_desktop.custom_widgets.combo_box import CustomComboBox
+from nfoforge_desktop.profiles import PROFILE_SUFFIX
 from nfoforge_desktop.utils import build_h_line
 
 IMPORT_FILTER = "NfoForge configuration (*.zip *.toml)"
@@ -341,7 +341,7 @@ class ConfigImportDialog(QDialog):
 class TransferSummaryDialog(QDialog):
     """What an export or an import actually did.
 
-    The text comes from `nfoforge_desktop.transfer` so that this window and anything
+    The text comes from `nfoforge.config.transfer` so that this window and anything
     else reporting the same run cannot describe it differently.
     """
 

@@ -248,3 +248,27 @@ There is none until you set one under **Settings → Login**. **Only away from h
 Plain HTTP sends the password as it is. To reach NfoForge from outside your network, put it behind a proxy with HTTPS rather than opening its port on your router.
 
 Forgot the password? Quit NfoForge, delete `auth.json` from the data folder, and start it again.
+
+While other devices can reach the page and no login is set, a warning says so on every page. **Don't show again** hides it in that browser.
+
+## API Key
+
+**Settings → Login** also makes a key for scripts. It can list and start drafts, nothing else, and a draft it starts always waits for you, also with the review turned off. The key is shown once; a new one takes its place.
+
+```sh
+curl -H "X-Api-Key: KEY" --json '{"path": "/data/Movie.2024.1080p.mkv"}' http://my-pc:8766/api/profiles/config/drafts
+```
+
+`config` is the profile's name. Next to `path`, which is the server's, it takes `preset` and `trackers`. In qBittorrent, **Run external program on torrent finished** can send this with `%F` as the path.
+
+## Logs and Reports
+
+**Settings → Logs** shows the logs and downloads them. **Copy a report** puts together the version, your plugins, the profile's check and the end of the log, for asking for help. Keys, passwords and your home folder are taken out; names of releases and trackers are not, so read it before you post it.
+
+## Storage
+
+**Settings → Backup and storage** shows what the profile's working folder takes up, and clears screenshots, torrents and NFOs that have not changed for a number of days. Finished releases can go too; they can then not be sent to more trackers. What a release that is not finished needs is always kept.
+
+## Backup
+
+**Settings → Backup and storage** also saves every profile and NFO template to a ZIP, and brings one back, here or on another machine. With keys and passwords in it the file is not encrypted, so keep it somewhere safe. From another device this needs a login. See [Backing Up](../cli/command-line.md#backing-up) for what is not in it.

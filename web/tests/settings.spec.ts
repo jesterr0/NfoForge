@@ -108,14 +108,14 @@ test('the groups a tracker does not take are typed or pasted', async ({ page }) 
   await expect(groups).toHaveValue('ABC, ') // not tidied while it is typed
   await groups.fill('ABC XY*\nGRPS')
   await page.getByRole('button', { name: 'Save 1 change' }).click()
-  await expect(page.getByRole('button', { name: /^Save \d/ })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /^Sav(e \d|ing)/ })).toHaveCount(0)
   await page.reload()
   await expect(page.getByText('Loading…')).toHaveCount(0)
   if (!(await groups.isVisible())) await page.locator('summary', { hasText: 'HUNO' }).click()
   await expect(groups).toHaveValue('ABC, XY*, GRPS')
   await groups.fill('')
   await page.getByRole('button', { name: 'Save 1 change' }).click()
-  await expect(page.getByRole('button', { name: /^Save \d/ })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /^Sav(e \d|ing)/ })).toHaveCount(0)
 })
 
 test('Radarr is tried with what is typed, before it is saved', async ({ page, baseURL }) => {
@@ -123,7 +123,7 @@ test('Radarr is tried with what is typed, before it is saved', async ({ page, ba
   await page.getByRole('button', { name: 'Radarr', exact: true }).click()
   const radarr = page.getByRole('listitem').filter({ has: page.getByLabel('Address') })
   await expect(radarr.getByLabel('Address')).toBeFocused()
-  await radarr.getByLabel('Address').fill(`${baseURL}/api/tests/radarr`)
+  await radarr.getByLabel('Address').fill(`${baseURL}/tests/radarr`)
   const test = page.getByRole('button', { name: 'Test Radarr', exact: true })
   await test.click()
   await expect(page.getByText('Enter its address and API key first')).toBeVisible()
@@ -140,7 +140,7 @@ test('Radarr is tried with what is typed, before it is saved', async ({ page, ba
   await radarr.nth(1).getByLabel('API key').fill('another-key')
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/libraries.png` })
   await page.getByRole('button', { name: 'Save 1 change' }).click()
-  await expect(page.getByRole('button', { name: /^Save \d/ })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /^Sav(e \d|ing)/ })).toHaveCount(0)
   await page.reload()
   await expect(page.getByRole('checkbox', { name: 'Radarr 4K' })).toBeChecked()
   expect(await page.content()).not.toContain('another-key')
@@ -150,7 +150,7 @@ test('Radarr is tried with what is typed, before it is saved', async ({ page, ba
   await page.getByRole('button', { name: 'Remove Radarr 4K' }).click()
   await page.getByRole('button', { name: 'Remove Radarr', exact: true }).click()
   await page.getByRole('button', { name: 'Save 1 change' }).click()
-  await expect(page.getByRole('button', { name: /^Save \d/ })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /^Sav(e \d|ing)/ })).toHaveCount(0)
 })
 
 test('a template is written over the whole window, and Esc brings the page back', async ({ page }) => {

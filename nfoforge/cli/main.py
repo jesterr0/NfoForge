@@ -22,7 +22,7 @@ from typing import Any, TextIO, cast
 
 from nfoforge.backend.jobs import JobListing, load_job
 from nfoforge.backend.upload_retry import TrackerRunOutcome
-from nfoforge.cli import plugins, serve, tui
+from nfoforge.cli import completion, manage, plugins, serve, tui
 from nfoforge.cli.app import (
     PROGRAM,
     CliError,
@@ -394,6 +394,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="Open the profile in your editor ($VISUAL or $EDITOR), and check "
         "it still loads when you close it.",
     )
+    manage.add_config_parsers(config_commands)
     config_check = config_commands.add_parser(
         "check", help="Check the profile is ready to upload, reporting every problem."
     )
@@ -447,8 +448,16 @@ def build_parser() -> argparse.ArgumentParser:
     job_resume.add_argument("job", metavar="JOB")
     job_resume.add_argument("--answer", action="append", metavar="ID=VALUE")
 
+    manage.add_job_parser(job_commands)
+    manage.add_clear_parser(commands)
+
     plugins.add_parser(commands)
     serve.add_parser(commands)
+
+    shell = commands.add_parser(
+        "completion", help="Print a script that completes commands with Tab."
+    )
+    shell.add_argument("shell", choices=completion.SHELLS)
     return parser
 
 
@@ -693,6 +702,20 @@ def cmd_jobs(
                 f"{job.path.name}  {job.state:<17}  {job.created_at[:16]}  {job.name}\n"
             )
         return ExitCode.OK
+
+    if action == "delete":
+
+        def ask(prompt: str) -> str:
+            out.write(prompt)
+            out.flush()
+            return sys.stdin.readline()
+
+        return manage.delete_jobs(
+            [find_job(config, name) for name in args.job],
+            out,
+            yes=args.yes,
+            ask=ask if is_interactive(no_input=args.no_input) else None,
+        )
 
     job = find_job(config, args.job)
     saved = load_job(job.path)
@@ -1021,6 +1044,7 @@ COMMANDS = {
     "trackers": cmd_trackers,
     "presets": cmd_presets,
     "claims": cmd_claims,
+    "clear": manage.cmd_clear,
     "search": cmd_search,
     "jobs": cmd_jobs,
     "config": cmd_config,
@@ -1034,7 +1058,12 @@ def main(
 ) -> int:
     stdout: TextIO = out or sys.stdout
     stderr: TextIO = err or sys.stderr
-    args = build_parser().parse_args(argv)
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    if args.command == "completion":
+        # needs no data folder, and is read by the shell as it starts
+        stdout.write(completion.script(parser, args.shell))
+        return int(ExitCode.OK)
 
     def warn(text: str) -> None:
         stderr.write(f"warning: {text}\n")
@@ -1057,6 +1086,15 @@ def main(
             return int(cmd_config_path(args, stdout))
         if args.command == "config" and args.config_command == "edit":
             return int(cmd_config_edit(args, stdout, stderr))
+        if args.command == "config" and args.config_command == "get":
+            return int(manage.cmd_get(args, stdout))
+        if args.command == "config" and args.config_command == "set":
+            interactive = is_interactive(no_input=args.no_input)
+            return int(manage.cmd_set(args, stdout, interactive=interactive))
+        if args.command == "config" and args.config_command == "backup":
+            return int(manage.cmd_backup(args, stdout))
+        if args.command == "config" and args.config_command == "restore":
+            return int(manage.cmd_restore(args, stdout))
         config = load_config(args.config, warn=warn)
         return int(COMMANDS[args.command](args, config, stdout, stderr))
     except (CliError, PresetError) as error:

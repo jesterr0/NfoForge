@@ -8,8 +8,8 @@ is). The settings live in `auth.json` in the data folder, beside the profiles
 but outside them, so sharing a profile never carries them; deleting that file
 while NfoForge is closed turns the login off again.
 
-Taken from VideoForge's server, without its API key: NfoForge has no route an
-outside app needs yet.
+A script has no browser to log in with: it sends the API key instead
+(`ApiKey`), which reaches only what a script needs.
 """
 
 from __future__ import annotations
@@ -23,6 +23,7 @@ import logging
 import math
 import os
 from pathlib import Path
+import re
 import secrets
 import time
 from typing import Literal
@@ -68,6 +69,13 @@ CGNAT = ipaddress.ip_network("100.64.0.0/10")
 # until the oldest leaves it.
 MAX_FAILURES = 10
 FAILURE_WINDOW = 15 * 60
+
+
+API_KEY_FILE = "api-key.json"
+API_KEY_HEADER = "x-api-key"
+API_KEY_ROUTES = re.compile(r"/api/profiles(?:/[^/]+/drafts)?")
+"""What the key opens: the profiles' names, and listing and starting drafts.
+Nothing with a credential in it, and nothing that uploads."""
 
 
 def hash_password(password: str, *, iterations: int | None = None) -> str:
@@ -258,17 +266,69 @@ class Auth:
         return when > time.time() and hmac.compare_digest(signature, expected)
 
 
+class ApiKey:
+    """The key scripts send as `X-Api-Key`. Kept as its hash, so it is shown once;
+    a plain one will do, as the key is random and too long to guess."""
+
+    def __init__(self, data_dir: Path) -> None:
+        self.path = data_dir / API_KEY_FILE
+        self._hash = self._load()
+
+    def _load(self) -> str:
+        try:
+            return str(json.loads(self.path.read_text(encoding="utf-8"))["sha256"])
+        except FileNotFoundError:
+            return ""
+        except (OSError, ValueError, KeyError, TypeError) as error:
+            logger.error("Can't read %s (%s); make a new API key", self.path, error)
+            return ""
+
+    @property
+    def set(self) -> bool:
+        return bool(self._hash)
+
+    @staticmethod
+    def _digest(key: str) -> str:
+        return hashlib.sha256(key.encode()).hexdigest()
+
+    def make(self) -> str:
+        """A new key, in place of the one before."""
+        key = secrets.token_urlsafe(32)
+        digest = self._digest(key)
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = self.path.with_suffix(".tmp")
+        tmp.write_text(json.dumps({"sha256": digest}), encoding="utf-8")
+        if os.name != "nt":
+            tmp.chmod(0o600)
+        tmp.replace(self.path)
+        self._hash = digest
+        return key
+
+    def remove(self) -> None:
+        self.path.unlink(missing_ok=True)
+        self._hash = ""
+
+    def matches(self, key: str) -> bool:
+        return self.set and hmac.compare_digest(self._digest(key), self._hash)
+
+
 class AuthGate:
     """Every /api route (and later WebSocket) needs a login when one is set and
     this browser needs it. The page itself (its HTML and assets) loads either
     way, to show the login form."""
 
-    def __init__(self, app: ASGIApp, *, auth: Auth) -> None:
+    def __init__(self, app: ASGIApp, *, auth: Auth, api_key: ApiKey) -> None:
         self.app = app
         self.auth = auth
+        self.api_key = api_key
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         path = scope.get("path", "")
+        if scope["type"] == "http" and path.startswith("/api/"):
+            key = Headers(scope=scope).get(API_KEY_HEADER)
+            if key is not None:
+                await self._with_key(key, path, scope, receive, send)
+                return
         if (
             scope["type"] not in {"http", "websocket"}
             or not self.auth.enabled
@@ -285,6 +345,24 @@ class AuthGate:
         else:
             response = JSONResponse({"detail": "Login required"}, status_code=401)
             await response(scope, receive, send)
+
+    async def _with_key(
+        self, key: str, path: str, scope: Scope, receive: Receive, send: Send
+    ) -> None:
+        """A request with a key gets what the key opens, whether or not a login
+        is set, so a script is not changed when one is."""
+        if not self.api_key.matches(key):
+            refusal = JSONResponse({"detail": "Wrong API key"}, status_code=401)
+        elif not API_KEY_ROUTES.fullmatch(path):
+            refusal = JSONResponse(
+                {"detail": "The API key can only list and start drafts"},
+                status_code=403,
+            )
+        else:
+            scope.setdefault("state", {})["api_key"] = True
+            await self.app(scope, receive, send)
+            return
+        await refusal(scope, receive, send)
 
 
 def headers_secure(scope: Scope) -> bool:

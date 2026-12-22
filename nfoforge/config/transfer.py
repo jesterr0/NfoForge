@@ -21,7 +21,7 @@ import and what is never overwritten is testable without a running application.
 from __future__ import annotations
 
 from collections.abc import Iterable, Mapping, MutableMapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from enum import Enum
 from pathlib import Path, PurePosixPath
@@ -43,20 +43,27 @@ from nfoforge.plugins.loader import declared_plugins
 from nfoforge.utils.safe_archive import UnsafeArchiveError, read_member, safe_members
 from nfoforge.utils.secret_redaction import blank_credentials
 from nfoforge.version import __version__
-from nfoforge_desktop.profiles import PROFILE_SUFFIX
 
 EXPORT_MANIFEST_NAME = "nfoforge-export.toml"
 
-EXPORT_VERSION = 1
-"""The bundle format, versioned independently of the profile schema.
+EXPORT_VERSION = 2
+"""The newest bundle format, versioned independently of the profile schema.
 
 Two things can change here and they change for unrelated reasons: what a bundle
 contains, and what a profile contains. A bundle made by a newer NfoForge is
 refused on the first; a profile from a newer schema is refused on the second.
+
+Version 2 can hold the plugins' own settings. A bundle without them is written
+as version 1, which an older NfoForge reads.
 """
+
+PROFILE_SUFFIX = ".toml"
 
 PROFILES_DIR_NAME = "profiles"
 TEMPLATES_DIR_NAME = "templates"
+PLUGIN_SETTINGS_DIR_NAME = "plugins"
+"""What plugins keep in `AppPaths.plugin_configs`: a file each, by a name only
+the plugin knows, with credentials nothing here can tell from the rest."""
 
 PLUGINS_TABLE = "plugins"
 """The profile table holding one selected plugin id per capability."""
@@ -127,6 +134,7 @@ class NameConflict(Enum):
 class EntryKind(Enum):
     PROFILE = "Profile"
     TEMPLATE = "Template"
+    PLUGIN_SETTINGS = "Plugin setting"
 
 
 class Disposition(Enum):
@@ -176,6 +184,8 @@ class BundleContents:
     profiles: dict[str, str]
     templates: dict[str, str]
     source: Path
+    plugin_settings: dict[str, str] = field(default_factory=dict)
+    """By file name."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -200,6 +210,7 @@ class ExportOutcome:
     A profile with nothing configured yet blanks nothing, and reading that as
     "credentials were kept" would warn someone about a bundle that holds none.
     """
+    plugin_settings: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -247,6 +258,10 @@ def render_export_summary(outcome: ExportOutcome) -> str:
         lines.append("")
         lines.append(f"Templates ({len(outcome.templates)}):")
         lines.extend(f"  {name}" for name in outcome.templates)
+    if outcome.plugin_settings:
+        lines.append("")
+        lines.append(f"Plugin settings ({len(outcome.plugin_settings)}):")
+        lines.extend(f"  {name}" for name in outcome.plugin_settings)
     if outcome.missing_templates:
         lines.append("")
         lines.append("Templates named by a profile but not on disk, so not included:")
@@ -274,7 +289,7 @@ def render_export_summary(outcome: ExportOutcome) -> str:
 def render_import_summary(outcome: ImportOutcome) -> str:
     """What an import did, and what it left for the user to do."""
     lines: list[str] = []
-    for kind in (EntryKind.PROFILE, EntryKind.TEMPLATE):
+    for kind in EntryKind:
         entries = outcome.plan.for_kind(kind)
         if not entries:
             continue
@@ -394,8 +409,13 @@ def export_bundle(
     profile_names: Sequence[str],
     destination: Path,
     include_credentials: bool = False,
+    *,
+    everything: bool = False,
 ) -> ExportOutcome:
     """Write the named profiles, and the templates they use, to one archive.
+
+    `everything` makes it a backup: every template goes in, used or not, and,
+    with the credentials, the plugins' own settings.
 
     Not threaded. A bundle is text measured in kilobytes, unlike the legacy
     import, which is threaded because it copies a hand-assembled toolchain.
@@ -425,6 +445,11 @@ def export_bundle(
     wanted: set[str] = set()
     for document in documents.values():
         wanted |= referenced_templates(document)
+    if everything:
+        wanted |= {path.stem for path in _existing(paths.templates, TEMPLATE_SUFFIX)}
+    plugin_settings = (
+        _read_plugin_settings(paths) if everything and include_credentials else {}
+    )
 
     templates: dict[str, str] = {}
     missing: list[str] = []
@@ -440,7 +465,7 @@ def export_bundle(
             missing.append(stem)
 
     manifest = BundleManifest(
-        export_version=EXPORT_VERSION,
+        export_version=EXPORT_VERSION if plugin_settings else 1,
         app_version=str(__version__),
         schema_version=TomlConfigCodec.SCHEMA_VERSION,
         created=datetime.now(UTC).isoformat(timespec="seconds").replace("+00:00", "Z"),
@@ -465,6 +490,8 @@ def export_bundle(
                 )
             for stem, text in templates.items():
                 archive.writestr(f"{TEMPLATES_DIR_NAME}/{stem}{TEMPLATE_SUFFIX}", text)
+            for name, text in plugin_settings.items():
+                archive.writestr(f"{PLUGIN_SETTINGS_DIR_NAME}/{name}", text)
     except OSError as error:
         raise TransferError(f"The bundle could not be written: {error}") from error
 
@@ -480,7 +507,20 @@ def export_bundle(
         missing_templates=tuple(missing),
         blanked=tuple(blanked),
         credentials_included=include_credentials,
+        plugin_settings=tuple(plugin_settings),
     )
+
+
+def _read_plugin_settings(paths: AppPaths) -> dict[str, str]:
+    """The text files in the plugins' settings folder, by name. Anything else a
+    plugin keeps there (a cache, a folder of its own) is not a setting."""
+    found: dict[str, str] = {}
+    for path in sorted(_existing(paths.plugin_configs, "")):
+        try:
+            found[path.name] = path.read_text(encoding="utf-8")
+        except (OSError, UnicodeError) as error:
+            LOG.warning(LOG.LOG_SOURCE.BE, f"Left out of the export: {error}")
+    return found
 
 
 def _render_manifest(manifest: BundleManifest) -> str:
@@ -565,6 +605,7 @@ def _read_archive(source: Path) -> BundleContents:
 
     profiles: dict[str, str] = {}
     templates: dict[str, str] = {}
+    plugin_settings: dict[str, str] = {}
     for name, payload in payloads.items():
         parts = PurePosixPath(name).parts
         if len(parts) != 2:
@@ -580,6 +621,9 @@ def _read_archive(source: Path) -> BundleContents:
             profiles[_checked_stem(PurePosixPath(filename).stem, "profile")] = text
         elif folder == TEMPLATES_DIR_NAME and folded.endswith(TEMPLATE_SUFFIX):
             templates[_checked_stem(PurePosixPath(filename).stem, "template")] = text
+        elif folder == PLUGIN_SETTINGS_DIR_NAME:
+            _checked_stem(PurePosixPath(filename).stem, "plugin setting")
+            plugin_settings[_checked_stem(filename, "plugin setting")] = text
         else:
             raise TransferError(_not_part_of_a_bundle(source.name, name))
 
@@ -590,7 +634,11 @@ def _read_archive(source: Path) -> BundleContents:
         _declared_schema_version(name, text)
 
     return BundleContents(
-        manifest=manifest, profiles=profiles, templates=templates, source=source
+        manifest=manifest,
+        profiles=profiles,
+        templates=templates,
+        source=source,
+        plugin_settings=plugin_settings,
     )
 
 
@@ -736,6 +784,15 @@ def plan_import(
                 taken[destination.casefold()] = destination
             entries.append(PlannedEntry(kind, name, destination, disposition))
 
+    taken = {path.name.casefold() for path in _existing(paths.plugin_configs, "")}
+    for name in sorted(contents.plugin_settings):
+        disposition = Disposition.NEW
+        if name.casefold() in taken:
+            # a plugin finds its file by its name, so there is no keeping both
+            replace = policy is NameConflict.REPLACE
+            disposition = Disposition.REPLACED if replace else Disposition.SKIPPED
+        entries.append(PlannedEntry(EntryKind.PLUGIN_SETTINGS, name, name, disposition))
+
     return ImportPlan(
         entries=tuple(entries),
         credentials_missing=not contents.manifest.credentials_included,
@@ -844,6 +901,9 @@ def apply_import(
                     paths.user_configs / f"{entry.destination_name}{PROFILE_SUFFIX}"
                 )
                 payload = prepared[entry.destination_name]
+            elif entry.kind is EntryKind.PLUGIN_SETTINGS:
+                target = paths.plugin_configs / entry.destination_name
+                payload = contents.plugin_settings[entry.source_name]
             else:
                 target = paths.templates / f"{entry.destination_name}{TEMPLATE_SUFFIX}"
                 payload = contents.templates[entry.source_name]

@@ -13,7 +13,7 @@ import pytest
 import tomlkit
 
 from nfoforge.config.config import ConfigManager
-from nfoforge_desktop.transfer import (
+from nfoforge.config.transfer import (
     Disposition,
     EntryKind,
     NameConflict,

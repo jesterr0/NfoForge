@@ -21,13 +21,17 @@
   import { layout } from '$lib/layout.svelte'
   import { fieldsOf, valueOf } from '$lib/form'
   import { router } from '$lib/router.svelte'
+  import ApiKeySettings from '../components/ApiKeySettings.svelte'
   import AppearanceSettings from '../components/AppearanceSettings.svelte'
+  import BackupSettings from '../components/BackupSettings.svelte'
   import LibrariesInput from '../components/LibrariesInput.svelte'
   import LoginSettings from '../components/LoginSettings.svelte'
+  import LogSettings from '../components/LogSettings.svelte'
   import PluginList from '../components/PluginList.svelte'
   import ProfileCheck from '../components/ProfileCheck.svelte'
   import SettingGroup from '../components/SettingGroup.svelte'
   import SettingsCard from '../components/SettingsCard.svelte'
+  import StorageSettings from '../components/StorageSettings.svelte'
   import UserTokensInput from '../components/UserTokensInput.svelte'
   import WebhookTest from '../components/WebhookTest.svelte'
   import ImageHostSettings from '../components/settings/ImageHostSettings.svelte'
@@ -79,7 +83,14 @@
       ...(name ? [{ title: 'Profile', entries: [{ id: 'check', title: 'Check' }] }] : []),
       ...placed,
       { title: 'Other', entries: other },
-      { title: 'Server', entries: [{ id: 'access', title: 'Login' }] },
+      {
+        title: 'Server',
+        entries: [
+          { id: 'access', title: 'Login' },
+          { id: 'backup', title: 'Backup and storage' },
+          { id: 'logs', title: 'Logs' },
+        ],
+      },
       { title: 'This browser', entries: [{ id: 'appearance', title: 'Appearance' }] },
     ].filter((area) => area.entries.length)
   })
@@ -240,7 +251,7 @@
                 <a
                   href={router.href('settings', entry.id)}
                   class={[
-                    'flex items-center rounded-md px-2.5 py-1 hover:bg-accent',
+                    'flex items-center rounded-md px-2.5 py-1 hover:bg-accent [@media(height<50rem)]:py-0.5',
                     current ? 'bg-primary/15 font-semibold' : 'text-muted-foreground hover:text-foreground',
                   ]}
                   aria-current={current ? 'page' : undefined}
@@ -262,7 +273,7 @@
   </div>
 
   <div class="min-w-0 space-y-4">
-    {#if loadError && section !== 'access' && section !== 'appearance'}
+    {#if loadError && !['access', 'backup', 'logs', 'appearance'].includes(section)}
       <p class="rounded-md border border-destructive/40 bg-destructive/5 p-3 text-destructive" role="alert">
         {loadError}
       </p>
@@ -285,6 +296,12 @@
       {/each}
     {:else if section === 'access'}
       <LoginSettings bind:status={auth} />
+      <ApiKeySettings profile={name} />
+    {:else if section === 'backup'}
+      <BackupSettings />
+      {#if name}<StorageSettings profile={name} />{/if}
+    {:else if section === 'logs'}
+      <LogSettings profile={name} />
     {:else if section === 'appearance'}
       <AppearanceSettings />
     {:else if section === 'check' && name && info}

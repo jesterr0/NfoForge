@@ -8,6 +8,7 @@
   import { Button } from '$lib/components/ui/button'
   import { Input } from '$lib/components/ui/input'
   import { api, type Listing } from '$lib/api'
+  import { size as sizeOf } from '$lib/size'
 
   let {
     start = '',
@@ -49,17 +50,7 @@
     open(start.trim().replace(/^["']|["']$/g, ''))
   })
 
-  const size = (bytes: number | null) => {
-    if (bytes === null) return ''
-    const units = ['B', 'KB', 'MB', 'GB', 'TB']
-    let value = bytes
-    let unit = 0
-    while (value >= 1024 && unit < units.length - 1) {
-      value /= 1024
-      unit++
-    }
-    return `${value.toFixed(unit ? 1 : 0)} ${units[unit]}`
-  }
+  const size = (bytes: number | null) => (bytes === null ? '' : sizeOf(bytes))
 
   // what "Choose" takes: the picked entry, or the open folder itself
   let chosen = $derived.by(() => {

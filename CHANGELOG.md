@@ -4,6 +4,12 @@
 
 ### Added
 
+- **Logs and a report in the web UI.** **Settings → Logs** shows and downloads the logs, and **Copy a report** puts together what is needed to look into a problem. Every credential in your profiles is taken out.
+- **Clearing the working folder.** **Settings → Backup and storage** and `nfoforge clear` show what old screenshots, torrents and NFOs take up and delete them, and finished releases if you ask. What an unfinished release needs is kept.
+- **Backup and restore.** **Settings → Backup and storage**, `nfoforge config backup` and `nfoforge config restore` keep every profile and NFO template in a ZIP, with or without credentials.
+- **API key.** A script or torrent client can start a draft over HTTP with a key from **Settings → Login**. It can do nothing else, and the draft waits for you.
+- **A warning when no login is set** and other devices can reach the web UI.
+- **Command line: `config get`, `config set` and `jobs delete`,** and `nfoforge completion` for completing commands with Tab in bash, zsh, fish and PowerShell.
 - **Your group's claims.** With your group's Enc0re site under **Settings → Enc0re**, a release's page says who has claimed it and has a button to claim it. An upload asks first when somebody else has (`claimed`), and can claim what you upload by itself. The new **Claims** page and `nfoforge claims` list your claims and the open requests. Takes Enc0re 0.5.0.
 - **Plugins from an Enc0re site.** A group's site can be a plugin repository for its members, each with a token of their own that can be revoked. See [Plugin Repositories](docs/view/plugins/repositories.md#on-an-enc0re-site).
 - **Plugin updates are pointed out.** The side menu says when a plugin has a newer version in its repository, looked up once a day while the page is open. **Refresh**, now at the top of **Available**, looks right away. Nothing is installed by itself.
@@ -80,6 +86,7 @@
 
 ### Fixed
 
+- **Blu-ray DDP with a Dolby Digital core** (1280 kb/s) is E-AC-3 in the media summary instead of AC-3, and `DDP Atmos` instead of `DD` when it has Atmos ([#214](https://github.com/jesterr0/NfoForge/issues/214)).
 - **Compiled plugins install on Linux and in the Docker image.** A plugin built as a `.so` is loaded there, but the installer looked only for `.py` and `.pyd`, so it refused it before the first start. It now goes by the running machine's own module endings.
 - **Audio language tokens** name the languages in the order of the tracks. Before, `{audio_language_all_iso_639_1}` and the like could say `JA+EN` one time and `EN+JA` the next.
 - **`{audio_format_info}` gave the number of channels** instead of the format's full name, such as "Audio Coding 3". `{audio_channel_s}` has the channels.

@@ -49,7 +49,6 @@ MOVED_TO_DESKTOP = {
     "nfoforge.backend.job_queue": "nfoforge_desktop.job_queue",
     "nfoforge.config.data_location": "nfoforge_desktop.data_location",
     "nfoforge.config.profiles": "nfoforge_desktop.profiles",
-    "nfoforge.config.transfer": "nfoforge_desktop.transfer",
     "nfoforge.enums.settings_window": "nfoforge_desktop.enums.settings_window",
     "nfoforge.enums.tmdb_languages": "nfoforge_desktop.enums.tmdb_languages",
     "nfoforge.enums.wizard": "nfoforge_desktop.enums.wizard",

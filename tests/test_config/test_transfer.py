@@ -15,7 +15,7 @@ from nfoforge.config.codec import TomlConfigCodec
 from nfoforge.config.config import ConfigManager
 from nfoforge.config.layout_apply import SUMMARY_LOG_NAME
 from nfoforge.config.paths import ConfigPaths
-from nfoforge_desktop.transfer import (
+from nfoforge.config.transfer import (
     EXPORT_MANIFEST_NAME,
     EXPORT_VERSION,
     Disposition,
@@ -415,7 +415,7 @@ def test_a_later_write_failure_rolls_back_every_completed_write(
     original_profile = profile.read_text(encoding="utf-8")
     original_template = template.read_text(encoding="utf-8")
 
-    from nfoforge_desktop import transfer
+    from nfoforge.config import transfer
 
     real_write = transfer.atomic_write_text
     writes = 0

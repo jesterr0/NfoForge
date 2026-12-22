@@ -93,6 +93,9 @@ def listing(request: Request, name: str) -> list[dict[str, Any]]:
 def create(request: Request, name: str, body: UploadBody) -> dict[str, Any]:
     """Start a draft from a path, a preset and any of an upload's options."""
     config = _config(request, name)
+    if getattr(request.state, "api_key", False):
+        # a script puts a release there; sending it is for a person
+        body = body.model_copy(update={"review": True})
     release = release_request(config, body)
     with refusals():
         return _show(request, drafts_of(request).create(config, release))
