@@ -17,7 +17,7 @@ duplicates) is not kept: it is looked up again when the draft is opened, and
 the review with it.
 
 Two threads use a draft. One at a time, whoever holds the process-wide state
-(MediaInfo's cache), calls `work`; only it touches the processing context. The
+(MediaInfo's cache), calls `work` or `preview_nfo`; only those touch the processing context. The
 page's side reads `view` and changes the request, under the draft's lock.
 """
 
@@ -92,6 +92,7 @@ from nfoforge.core.series.match import (
     file_labels,
     find_ordering,
 )
+from nfoforge.core.templates import Preview, fill
 from nfoforge.core.workflow.answers import AnswerError, check_answer, secret_fields
 from nfoforge.core.workflow.decisions import (
     Answered,
@@ -125,6 +126,7 @@ from nfoforge.core.workflow.steps import (
     read_input,
     rename,
     render_review,
+    render_template,
     screenshots,
     settle_notes,
 )
@@ -1396,6 +1398,41 @@ class ReleaseDraft:
                 "edited": edit is not None,
                 "outdated": self._outdated(tracker),
             }
+
+    def preview_nfo(
+        self, text: str, template: str, prompts: Mapping[str, str] | None = None
+    ) -> tuple[str, Preview]:
+        """What the template `template` makes of this release if its text is
+        `text`, and the tracker it is made for: one that uses it, if any does.
+
+        Reads the processing context, so it is only for whoever may call
+        `work`. DraftError unless the draft is `ready`."""
+        with self.lock:
+            self._editable()
+            if not self.ready:
+                raise DraftError("This release needs something first: open it to see")
+            request = self.request
+        run = self._run(Part.REVIEW, self._context_for(Part.REVIEW), request)
+        trackers = _selected(run)
+        if not trackers:
+            raise DraftError("This release goes to no tracker")
+        tracker = next(
+            (t for t in trackers if run.process_backend._nfo_template(t) == template),
+            trackers[0],
+        )
+        apply_overrides(run)
+        given = dict(run.context.shared_data.prompt_token_answers) | {
+            name: value for name, value in (prompts or {}).items() if value
+        }
+        tokens = run.config.settings.user_tokens.tokens
+        return str(tracker), fill(
+            text,
+            run.context.jinja_engine.environment,
+            {name: value for name, (value, _) in tokens.items()},
+            lambda names: render_template(
+                run, tracker, text, {name: f"[{name}]" for name in names} | given
+            ),
+        )
 
     def file(self, kind: str, name: str) -> Path | None:
         """A screenshot the page may show: one of the `candidates`, one

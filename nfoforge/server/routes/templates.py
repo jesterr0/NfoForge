@@ -7,6 +7,7 @@ rest; only the files are written here.
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any, Literal
 
 from fastapi import APIRouter, HTTPException, Request
@@ -14,6 +15,7 @@ from pydantic import BaseModel, Field
 
 from nfoforge.config.models import AppConfig
 from nfoforge.config.paths import default_paths
+from nfoforge.config.persistence import atomic_write_text
 from nfoforge.core import templates
 from nfoforge.core.name_examples import (
     EXAMPLE_FILES,
@@ -22,6 +24,7 @@ from nfoforge.core.name_examples import (
     name_examples,
 )
 from nfoforge.core.profile_settings import (
+    SettingsConflict,
     SettingsError,
     draft_settings,
     read_form,
@@ -29,7 +32,9 @@ from nfoforge.core.profile_settings import (
 )
 from nfoforge.enums.media_type import MediaType
 from nfoforge.plugins.manager import PluginManager
+from nfoforge.server.drafts import Drafts
 from nfoforge.server.profiles import ProfileNotFound, Profiles, ProfileUnavailable
+from nfoforge.server.routes.drafts import _draft as _release, drafts_of, refusals
 from nfoforge.server.routes.settings import _profile_path
 
 router = APIRouter(prefix="/api")
@@ -188,21 +193,95 @@ def delete(request: Request, name: str, template: str) -> dict[str, Any]:
     return {"kept": str(kept), "cleared": len(clear)}
 
 
+class NewName(BaseModel):
+    name: str
+
+
+@router.post("/templates/{template}/rename")
+def rename(request: Request, template: str, body: NewName) -> dict[str, Any]:
+    """Rename a template, and name it so in every profile and draft that uses
+    it. Nothing is renamed when one of the profiles can't be changed."""
+    drafts: Drafts = request.app.state.drafts
+    if (going := drafts.blocked_by()) is not None:
+        raise HTTPException(409, f"{going} is being uploaded. Rename it after that")
+    old = template
+    before: dict[Path, bytes] = {}
+    try:
+        forms = [
+            read_form(profile, _profile_path(request, profile))
+            for profile in {profile for profile, _ in _users(request).get(old, [])}
+        ]
+        new = templates.rename(old, body.name)
+        try:
+            for form in forms:
+                kept = form.path.read_bytes()
+                save_changes(
+                    form.profile,
+                    form.path,
+                    form.version,
+                    {
+                        field.path: new
+                        for field in form.fields().values()
+                        if field.path.endswith(".nfo_template") and field.value == old
+                    },
+                )
+                before[form.path] = kept
+        except (SettingsError, SettingsConflict, OSError):
+            for path, data in before.items():
+                atomic_write_text(path, data.decode("utf-8"))
+            templates.rename(new, old)
+            raise
+    except templates.TemplateProblem as error:
+        raise _failed(error) from None
+    except (SettingsError, SettingsConflict, OSError) as error:
+        raise HTTPException(422, f"Not renamed: {error}") from None
+    profiles: Profiles = request.app.state.profiles
+    for profile in profiles.names():
+        try:
+            drafts.rename_template(profiles.load(profile), old, new)
+        except (ProfileNotFound, ProfileUnavailable):
+            continue  # its drafts can't be opened either
+    return {"name": new, "profiles": sorted(form.profile for form in forms)}
+
+
 class PreviewBody(BaseModel):
     text: str = Field(max_length=_LONGEST)
     kind: Literal["movie", "series"] = "movie"
     prompts: dict[str, str] = Field(default_factory=dict)
     changes: dict[str, Any] = Field(default_factory=dict)
+    draft: str | None = None
+    """The draft to fill it in from in place of an example. It goes by the
+    profile as it is saved, not by `changes`."""
+    template: str = ""
+    """The template's name, to pick a tracker of the draft that uses it."""
 
 
 @router.post("/profiles/{name}/templates/preview")
 def preview(request: Request, name: str, body: PreviewBody) -> dict[str, Any]:
-    """A template's text filled in from an example release."""
-    settings = _draft(request, name, body.changes)
-    found = templates.preview(
-        body.text, _KINDS[body.kind], settings, _plugins(request, name), body.prompts
-    )
+    """A template's text filled in from an example release, or from a draft."""
+    tracker, waiting = None, False
+    if body.draft is None:
+        settings = _draft(request, name, body.changes)
+        found = templates.preview(
+            body.text,
+            _KINDS[body.kind],
+            settings,
+            _plugins(request, name),
+            body.prompts,
+        )
+    else:
+        release = _release(request, name, body.draft)
+        waiting = release.state == "working"
+        if waiting:
+            found = templates.Preview()
+        else:
+            with refusals():
+                tracker, found = drafts_of(request).preview_nfo(
+                    release, body.text, body.template, body.prompts
+                )
     return {
+        "tracker": tracker,
+        "waiting": waiting,
         "output": found.output,
         "error": found.error,
         "line": found.line,

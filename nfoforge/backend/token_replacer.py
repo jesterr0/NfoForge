@@ -7,7 +7,6 @@ from typing import Any, cast
 from auto_qpf import ChapterGenerator
 from auto_qpf.enums import ChapterType
 from babelfish.language import Language as BabelLanguage
-from guessit import guessit
 from iso639 import Lang
 from iso639.exceptions import InvalidLanguageValue
 from jinja2 import meta
@@ -19,7 +18,7 @@ from nfoforge.backend.utils.anime import is_anime_release
 from nfoforge.backend.utils.audio_channels import ParseAudioChannels
 from nfoforge.backend.utils.audio_codecs import AudioCodecs
 from nfoforge.backend.utils.episode_matching import shared_span_title
-from nfoforge.backend.utils.guessit_helpers import get_guessit_title
+from nfoforge.backend.utils.guessit_helpers import get_guessit_title, guessit
 from nfoforge.backend.utils.language import (
     get_full_language_str,
     get_language_mi,

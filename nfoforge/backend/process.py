@@ -1142,8 +1142,12 @@ class ProcessBackEnd:
         trackers: Iterable[TrackerSelection],
         images: Mapping[TrackerSelection, dict[int, ImageUploadData]],
         prompt_answers: Mapping[str, str],
+        template_text: str | None = None,
     ) -> dict[TrackerSelection, dict[str, str | None]]:
         """Each tracker's title and NFO, with its `images` in the NFO.
+
+        `template_text` is used in place of the trackers' own templates, to see
+        what one that is being edited makes of the release.
 
         Changes nothing and sends nothing, so it can be run for a review and
         again for the upload. A tracker whose NFO is already on the context (a
@@ -1172,16 +1176,16 @@ class ProcessBackEnd:
             # already has. Its stored body is kept verbatim and only the
             # freshly built title replaces what was saved.
             reused = context.shared_data.tracker_release_data.get(cur_tracker)
-            if reused is not None:
+            if reused is not None and template_text is None:
                 rendered[cur_tracker] = {**reused, "title": tracker_title}
                 continue
 
             template_name = self._nfo_template(cur_tracker)
-            nfo_template = (
-                self.template_selector_be.read_template(name=template_name)
-                if template_name
-                else None
-            )
+            nfo_template = template_text
+            if nfo_template is None and template_name:
+                nfo_template = self.template_selector_be.read_template(
+                    name=template_name
+                )
             user_tokens = dict(prompt_answers) | {
                 k: v for k, (v, _) in self.config.settings.user_tokens.tokens.items()
             }

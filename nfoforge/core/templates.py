@@ -7,7 +7,7 @@ which is a setting of each profile (`tracker.*.nfo_template`).
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
 import hashlib
@@ -15,6 +15,7 @@ from pathlib import Path
 import re
 from typing import Any
 
+from jinja2 import Environment
 from jinja2.exceptions import TemplateError, TemplateSyntaxError
 import tomlkit
 from tomlkit.exceptions import ParseError
@@ -159,6 +160,21 @@ def delete(name: str) -> Path:
     return target
 
 
+def rename(name: str, new: str) -> str:
+    """Give a template's file another name; returns it as it was written.
+    Whatever names the template is for the caller to change."""
+    path, new = _path(name), _checked(new)
+    target = path.with_name(f"{new}{TEMPLATE_SUFFIX}")
+    # only its case may change, where that is the same file
+    if target.exists() and not target.samefile(path):
+        raise TemplateConflict(f"There is already a template named {new!r}")
+    try:
+        path.rename(target)
+    except OSError as error:
+        raise TemplateProblem(f"Could not rename {path}: {error}") from error
+    return new
+
+
 def used_by(profiles: Mapping[str, Path]) -> dict[str, list[tuple[str, str]]]:
     """Each template's users in `profiles` (name -> file), as (profile,
     tracker). Read from the files, so a profile that does not load counts."""
@@ -209,6 +225,34 @@ class Preview:
     """The `prompt_*` tokens it asks for at upload."""
 
 
+def fill(
+    text: str,
+    environment: Environment,
+    user_tokens: Mapping[str, str],
+    make: Callable[[Sequence[str]], str | None],
+) -> Preview:
+    """What `make` renders of `text`, given the prompt tokens it asks for, with
+    what is wrong with it said rather than raised."""
+    names = list(get_prompt_tokens(text))
+    found = Preview(
+        prompts=names,
+        unknown=sorted(find_unknown_tokens(text, environment, user_tokens)),
+    )
+    # an empty template is no error, but the replacer has nothing to work on
+    if not text.strip():
+        return found
+    try:
+        found.output = make(names) or ""
+    except TemplateSyntaxError as error:
+        found.error, found.line = error.message or "Syntax error", error.lineno
+    except TemplateError as error:
+        found.error = str(error) or type(error).__name__
+    except Exception as error:
+        # a filter given something it cannot take, and the like
+        found.error = f"{type(error).__name__}: {error}"
+    return found
+
+
 def preview(
     text: str,
     media_type: MediaType,
@@ -220,19 +264,9 @@ def preview(
     are stand-ins, and a token replacer plugin is not run: it works on a real
     release."""
     context = create_processing_context(settings, plugins)
-    names = list(get_prompt_tokens(text))
     user_tokens = {
         name: value for name, (value, _) in settings.user_tokens.tokens.items()
     }
-    found = Preview(
-        prompts=names,
-        unknown=sorted(
-            find_unknown_tokens(text, context.jinja_engine.environment, user_tokens)
-        ),
-    )
-    # an empty template is no error, but the replacer has nothing to work on
-    if not text.strip():
-        return found
     if media_type is MediaType.SERIES:
         data: Any = series_data
         stem, claims = series_data.EXAMPLE_FILE_NAME_1.stem, settings.series.claims
@@ -259,7 +293,8 @@ def preview(
     engine.add_global("nf_media_input_payload", data.EXAMPLE_MEDIA_INPUT_PAYLOAD, True)
     engine.add_global("nf_media_search_payload", data.EXAMPLE_SEARCH_PAYLOAD, True)
     given = prompts or {}
-    try:
+
+    def make(names: Sequence[str]) -> str | None:
         output = TokenReplacer(
             media_input_obj=data.EXAMPLE_MEDIA_INPUT_PAYLOAD,
             media_search_obj=data.EXAMPLE_SEARCH_PAYLOAD,
@@ -277,12 +312,6 @@ def preview(
             | {name: given.get(name) or f"[{name}]" for name in names},
             **more,
         ).get_output()
-        found.output = output if isinstance(output, str) else ""
-    except TemplateSyntaxError as error:
-        found.error, found.line = error.message or "Syntax error", error.lineno
-    except TemplateError as error:
-        found.error = str(error) or type(error).__name__
-    except Exception as error:
-        # a filter given something it cannot take, and the like
-        found.error = f"{type(error).__name__}: {error}"
-    return found
+        return output if isinstance(output, str) else None
+
+    return fill(text, engine.environment, user_tokens, make)

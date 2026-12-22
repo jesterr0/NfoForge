@@ -1,5 +1,16 @@
 from collections.abc import Mapping, Sequence
+from functools import lru_cache
+from types import MappingProxyType
 from typing import Any
+
+import guessit as _guessit
+
+
+@lru_cache(maxsize=64)
+def guessit(name: str) -> Mapping[str, Any]:
+    """What GuessIt makes of a file name, to read only. Kept: one release's
+    names, titles and NFOs are rendered from the same few names many times."""
+    return MappingProxyType(_guessit.guessit(name))
 
 
 def _first_non_empty_string(value: object) -> str:

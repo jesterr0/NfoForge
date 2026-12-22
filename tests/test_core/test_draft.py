@@ -1,5 +1,6 @@
 """A draft: its parts, what a change makes stale, saving, and its upload."""
 
+from collections.abc import Mapping
 from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
@@ -42,15 +43,25 @@ class NamedProcess(ReviewedProcess):
     """Makes NFOs of what they depend on, and counts the duplicate checks."""
 
     checks = 0
+    nfo_templates: Mapping[TrackerSelection, str] = {}
+
+    def _nfo_template(self, tracker: TrackerSelection) -> str | None:
+        return self.nfo_templates.get(tracker)
 
     async def dupe_checks(self, *args: Any, **kwargs: Any) -> Any:
         self.checks += 1
         return await super().dupe_checks(*args, **kwargs)
 
     def render_release_data(
-        self, context: Any, trackers: list[TrackerSelection], *_args: object
+        self,
+        context: Any,
+        trackers: list[TrackerSelection],
+        *_args: object,
+        template_text: str | None = None,
     ) -> dict[TrackerSelection, dict[str, str | None]]:
         name = context.media_input.require_input_path().stem
+        if template_text is not None:
+            name = f"{template_text}: {name}"
         notes = context.shared_data.release_notes or ""
         return {
             tracker: {"title": name, "nfo": f"{name} {notes}".strip()}

@@ -27,6 +27,8 @@
 - **Web UI: presets are made and changed on their page,** instead of by hand in the profile. **Save as a preset** on a release's page starts one from what was set there.
 - **Web UI: start several releases at once.** Tick them in the file browser or add their paths; each opens as its own release.
 - **Web UI: a folder for new releases.** Set **Folder for new releases** in Settings, and each release that appears there becomes a draft once it is copied in full, filled in from a preset if you pick one. They always wait for you and never upload by themselves.
+- **Web UI: templates can be renamed,** and every profile and draft that uses one follows.
+- **Web UI: a template's preview can use one of your drafts** instead of an example, and shows the NFO a tracker would get.
 - **Command line and web UI: failures during the upload are asked about.** When a tracker's upload fails after its automatic retries, an interactive run asks whether to try again, skip that tracker or stop. When screenshots do not reach their image host, it offers to send them again, wait longer, or use another host, instead of failing the run. PassThePopcorn's two-factor code is asked for too. A retry that could upload the release twice says so and is never the one selected. Safe and unattended runs behave as before.
 - **Plugins: `PluginDefinition.input_options`.** An input plugin can list the options its input preparer reads (`PluginOption`, `PluginOptionKind`), and the web UI draws a form from them. The plugin API stays at version 3, and existing plugins need no change.
 - **Docker: the image serves the web UI.** With no command, the container now serves the web UI on port 8766 (it printed the help before); a command still runs the command line. `docker/compose.yaml` starts it with `docker compose up -d`, and the command line runs in the same container with `docker compose exec`.
@@ -36,6 +38,7 @@
 - **Profiles move to schema 15** for the two above. A profile is upgraded when it is opened, after a copy is put in `old_configs`; an older NfoForge refuses an upgraded one.
 - **Web UI: the trackers ticked for a new upload** are the ones ticked for new uploads in Settings, as in the desktop app. With none ticked there, all that are set up.
 - **NFO templates run in Jinja's sandbox.** A template can use its tokens, filters and blocks as before, but can no longer reach into Python's internals, now that templates can be edited from a browser.
+- **Web UI:** the example names in the Movies and Series settings come up in about half the time.
 
 ### Fixed
 

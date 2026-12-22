@@ -1675,6 +1675,20 @@ def render_review(
     return release_data, images
 
 
+def render_template(
+    run: Run, tracker: TrackerSelection, text: str, answers: Mapping[str, str]
+) -> str:
+    """The NFO `tracker` would get if its template were `text`. Sends nothing."""
+    context, backend = run.context, run.process_backend
+    images = backend.stand_in_images(context, [tracker])
+    with planned_names(context.media_input):
+        backend._seed_claim_overrides(context)
+        rendered = backend.render_release_data(
+            context, [tracker], images, answers, template_text=text
+        )
+    return rendered[tracker]["nfo"] or ""
+
+
 def _review(
     run: Run, trackers: list[TrackerSelection], dupes: DupeCheckResult
 ) -> tuple[list[TrackerSelection], dict[TrackerSelection, str]]:

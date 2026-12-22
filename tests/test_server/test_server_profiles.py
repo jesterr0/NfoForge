@@ -405,6 +405,47 @@ def test_a_deleted_template_leaves_no_tracker_with_it(
     assert client.delete(url).status_code == 404
 
 
+def test_a_renamed_template_is_followed_by_every_profile(
+    client: TestClient, profile: Path
+) -> None:
+    for name in ("mine", "taken"):
+        client.post("/api/templates", json={"name": name})
+    _edit(profile, {"tracker.aither.nfo_template": "mine"})
+    other = profile.with_name("other.toml")
+    other.write_bytes(profile.read_bytes())
+
+    def rename(old: str, new: str) -> tuple[int, dict[str, Any]]:
+        done = client.post(f"/api/templates/{old}/rename", json={"name": new})
+        return done.status_code, done.json()
+
+    def users() -> dict[str, list[str]]:
+        listed = client.get("/api/templates").json()["templates"]
+        return {t["name"]: [use["profile"] for use in t["used_by"]] for t in listed}
+
+    assert rename("mine", "taken")[0] == 409
+    assert rename("mine", "a/b")[0] == 422
+    assert rename("nope", "x")[0] == 404
+    assert rename("mine", "ours") == (
+        200,
+        {"name": "ours", "profiles": ["config", "other"]},
+    )
+    assert users() == {"ours": ["config", "other"], "taken": []}
+    # only its case
+    assert rename("ours", "Ours")[0] == 200
+    assert users() == {"Ours": ["config", "other"], "taken": []}
+
+    # one that can't be saved keeps all of it as it was
+    text = other.read_text(encoding="utf-8")
+    broken = text.replace("\ntimeout = 60", '\ntimeout = "soon"')
+    assert broken != text
+    other.write_text(broken, "utf-8")
+    before = profile.read_bytes()
+    code, said = rename("Ours", "theirs")
+    assert code == 422 and said["detail"].startswith("Not renamed: ")
+    assert users() == {"Ours": ["config", "other"], "taken": []}
+    assert profile.read_bytes() == before
+
+
 def test_presets_are_made_changed_renamed_and_deleted(
     client: TestClient, profile: Path
 ) -> None:

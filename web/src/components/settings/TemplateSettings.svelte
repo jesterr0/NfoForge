@@ -2,6 +2,7 @@
   // The NFO templates: pick one, write it, see it filled in, and say which trackers use it. The files belong to every
   // profile and are saved here, on their own; which tracker uses which is a setting, saved with the others.
   import CopyIcon from '@lucide/svelte/icons/copy'
+  import PencilIcon from '@lucide/svelte/icons/pencil'
   import PlusIcon from '@lucide/svelte/icons/plus'
   import TrashIcon from '@lucide/svelte/icons/trash-2'
   import { onMount, tick, untrack } from 'svelte'
@@ -11,6 +12,7 @@
   import {
     api,
     ApiError,
+    type DraftRow,
     type SettingField,
     type Template,
     type TemplateKind,
@@ -20,6 +22,7 @@
     type UserToken,
   } from '$lib/api'
   import { templateDrafts } from '$lib/drafts.svelte'
+  import { title } from '$lib/jobs'
   import { byKey, valueOf, type SectionProps } from '$lib/form'
   import Modal from '../Modal.svelte'
   import SettingInput from '../SettingInput.svelte'
@@ -100,25 +103,46 @@
   }
 
   // -- the preview, which also says what is wrong while writing
-  let kind = $state<TemplateKind>('movie')
+  // an example, or the id of a draft
+  let source = $state<string>('movie')
+  const fromDraft = $derived(source !== 'movie' && source !== 'series')
+  let releases = $state<DraftRow[]>([])
+  async function look() {
+    // without them there are still the examples
+    releases = (await api.drafts(profile).catch(() => [])).filter((row) => row.state !== 'uploading')
+    if (fromDraft && !releases.some((row) => row.id === source)) source = 'movie'
+  }
+  onMount(() => void look())
+  let again = $state(0)
   let prompts = $state<Record<string, string>>({})
   let preview = $state<TemplatePreview | null>(null)
   let previewError = $state('')
   let asked = 0
   $effect(() => {
     if (!open) return
-    const body = { text, kind, prompts: $state.snapshot(prompts), changes: $state.snapshot(edits) }
+    const about = fromDraft
+      ? { draft: source, template: open.name }
+      : { kind: source as TemplateKind, changes: $state.snapshot(edits) }
+    const body = { text, prompts: $state.snapshot(prompts), ...about }
+    void again
     return untrack(() => {
       const turn = ++asked
+      let later: ReturnType<typeof setTimeout>
       const timer = setTimeout(async () => {
         try {
           const found = await api.previewTemplate(profile, body)
-          if (turn === asked) [preview, previewError] = [found, '']
+          if (turn !== asked) return
+          ;[preview, previewError] = [found, '']
+          if (found.waiting) later = setTimeout(() => again++, 2000)
         } catch (err) {
-          if (turn === asked) previewError = message(err)
+          // what is shown may be another release's
+          if (turn === asked) [preview, previewError] = [null, message(err)]
         }
       }, 300)
-      return () => clearTimeout(timer)
+      return () => {
+        clearTimeout(timer)
+        clearTimeout(later)
+      }
     })
   })
 
@@ -144,14 +168,14 @@
     ),
   ])
 
-  // -- a new one, a copy, and taking one away
-  let making = $state<'new' | 'copy' | null>(null)
+  // -- a new one, a copy, another name, and taking one away
+  let making = $state<'new' | 'copy' | 'rename' | null>(null)
   let newName = $state('')
   let newKind = $state<TemplateKind>('movie')
   let makeError = $state('')
-  function begin(what: 'new' | 'copy') {
+  function begin(what: 'new' | 'copy' | 'rename') {
     making = what
-    newName = what === 'copy' && open ? `${open.name} copy` : ''
+    newName = what === 'new' || !open ? '' : what === 'copy' ? `${open.name} copy` : open.name
     makeError = ''
   }
   async function make(e: SubmitEvent) {
@@ -159,6 +183,16 @@
     busy = true
     makeError = ''
     try {
+      if (making === 'rename' && open) {
+        const was = open.name
+        const { name } = await api.renameTemplate(was, newName)
+        making = null
+        templateDrafts.rename(was, name)
+        for (const field of Object.values(assigned)) if (edits[field.path] === was) edits[field.path] = name
+        await refresh(name)
+        await onchanged()
+        return
+      }
       const made = await api.createTemplate(
         making === 'copy' ? { name: newName, text } : { name: newName, kind: newKind },
       )
@@ -243,6 +277,7 @@
         {/each}
       </select>
       <Button variant="ghost" size="sm" disabled={!open} onclick={() => begin('copy')}><CopyIcon />Copy</Button>
+      <Button variant="ghost" size="sm" disabled={!open} onclick={() => begin('rename')}><PencilIcon />Rename</Button>
       <Button variant="ghost" size="sm" disabled={!open} onclick={() => (deleting = true)}><TrashIcon />Delete</Button>
       <div class="ml-auto flex items-center gap-2">
         {#if dirty}
@@ -266,21 +301,29 @@
                 type="button"
                 class="rounded px-3 py-1 text-sm text-muted-foreground aria-pressed:bg-primary/15 aria-pressed:font-medium aria-pressed:text-foreground"
                 aria-pressed={view === item.id}
-                onclick={() => (view = item.id)}
+                onclick={() => {
+                  view = item.id
+                  if (view === 'preview') void look()
+                }}
               >
                 {item.title}
               </button>
             {/each}
           </div>
           {#if view === 'preview'}
-            <label for="preview-kind" class="text-sm text-muted-foreground">Filled in from an example</label>
+            <label for="preview-kind" class="text-sm text-muted-foreground">Filled in from</label>
             <select
               id="preview-kind"
-              class="rounded-md border border-input bg-transparent dark:bg-input/30 px-2 py-1"
-              bind:value={kind}
+              class="min-w-0 max-w-full rounded-md border border-input bg-transparent dark:bg-input/30 px-2 py-1"
+              bind:value={source}
             >
-              <option value="movie">movie</option>
-              <option value="series">series episode</option>
+              <option value="movie">an example movie</option>
+              <option value="series">an example episode</option>
+              {#if releases.length}
+                <optgroup label="Your drafts">
+                  {#each releases as row (row.id)}<option value={row.id}>{title(row)}</option>{/each}
+                </optgroup>
+              {/if}
             </select>
           {/if}
         </div>
@@ -323,7 +366,12 @@
             tabindex="0"
             aria-label="Preview of {open.name}">{preview?.output ?? ''}</pre>
           <p class="text-xs text-muted-foreground">
-            Screenshots are stand-ins, and changes a plugin makes to the NFO are not shown.
+            {#if !fromDraft}Screenshots are stand-ins, and changes a plugin makes to the NFO are not shown.
+            {:else if preview?.waiting}This release is still being worked out…
+            {:else if preview?.tracker}
+              As {preview.tracker} would get it. Links to screenshots not uploaded yet are stand-ins, and unsaved settings
+              are left out.
+            {/if}
           </p>
         {/if}
 
@@ -394,7 +442,10 @@
 </details>
 
 {#if making}
-  <Modal title={making === 'copy' ? `Copy ${open?.name}` : 'New template'} onclose={() => (making = null)}>
+  <Modal
+    title={making === 'new' ? 'New template' : `${making === 'copy' ? 'Copy' : 'Rename'} ${open?.name}`}
+    onclose={() => (making = null)}
+  >
     <form class="space-y-4 p-4" onsubmit={make}>
       <div class="space-y-1.5">
         <label for="new-template" class="text-sm font-medium">Name</label>
@@ -407,7 +458,9 @@
           bind:value={newName}
         />
       </div>
-      {#if making === 'new'}
+      {#if making === 'rename'}
+        <p class="text-sm text-muted-foreground">Every profile and draft that uses it follows.</p>
+      {:else if making === 'new'}
         <fieldset class="space-y-2">
           <legend class="text-sm font-medium">Start from the template for</legend>
           <label class="flex items-center gap-2">
@@ -421,7 +474,7 @@
       {#if makeError}<p id="new-template-error" class="text-destructive" role="alert">{makeError}</p>{/if}
       <div class="flex justify-end gap-2">
         <Button variant="ghost" onclick={() => (making = null)}>Cancel</Button>
-        <Button type="submit" disabled={busy}>Create</Button>
+        <Button type="submit" disabled={busy}>{making === 'rename' ? 'Rename' : 'Create'}</Button>
       </div>
     </form>
   </Modal>

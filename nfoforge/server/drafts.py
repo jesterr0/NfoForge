@@ -15,6 +15,7 @@ for their review.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from pathlib import Path
 import threading
 from typing import Any
@@ -22,6 +23,7 @@ from typing import Any
 from nfoforge.backend.jobs import JobStoreError, load_job
 from nfoforge.config.config import ConfigManager
 from nfoforge.core.listings import JobNotFound, find_job, profile_jobs
+from nfoforge.core.templates import Preview
 from nfoforge.core.workflow.draft import DraftError, ReleaseDraft
 from nfoforge.core.workflow.engine import Workflow, WorkflowResult
 from nfoforge.core.workflow.events import EventSink, FanOutSink, LoggingSink
@@ -32,6 +34,7 @@ from nfoforge.server.runs import Ask, Run, RunBusy, Runs
 
 _LOOK_AGAIN_SECONDS = 0.5
 """How often a waiting upload looks whether the run before it is over."""
+_PREVIEW_WAIT_SECONDS = 5.0
 
 
 class Drafts:
@@ -42,6 +45,8 @@ class Drafts:
         self._worker: threading.Thread | None = None
         self._last: ReleaseDraft | None = None
         """The draft whose context, and cached MediaInfo, is loaded."""
+        self._runs_seen = 0
+        """How many runs there were then; each clears what is cached."""
         self._queue: list[tuple[ConfigManager, ReleaseDraft]] = []
         """The approved drafts on their way out, in order."""
         self._approved: dict[str, str | None] = {}
@@ -138,6 +143,48 @@ class Drafts:
                 return None
             self._approved[path.name] = (saved.get("approval") or {}).get("at")
         return self._approved[path.name]
+
+    def preview_nfo(
+        self, draft: ReleaseDraft, text: str, template: str, prompts: Mapping[str, str]
+    ) -> tuple[str, Preview]:
+        """`ReleaseDraft.preview_nfo`, between what else is being worked on.
+        DraftError when that takes too long to wait for."""
+        if not self._runs.gate.acquire(timeout=_PREVIEW_WAIT_SECONDS):
+            raise DraftError("Another release is being worked on. Try again shortly")
+        try:
+            self._load(draft)
+            return draft.preview_nfo(text, template, prompts)
+        finally:
+            self._runs.gate.release()
+
+    def rename_template(self, config: ConfigManager, name: str, new: str) -> None:
+        """Have the profile's drafts that picked the template `name` for a
+        tracker use it by its `new` name."""
+        for job in profile_jobs(config):
+            with self._lock:
+                draft = self._open.get(job.path.name)
+            if draft is not None:
+                picked = {} if draft.closed else draft.request.tracker_templates
+            elif job.state is JobState.DRAFT:
+                try:
+                    saved = load_job(job.path).request or {}
+                except JobStoreError:
+                    continue
+                picked = saved.get("tracker_templates") or {}
+            else:
+                continue
+            if name not in picked.values():
+                continue
+            renamed = {
+                tracker: new if template == name else template
+                for tracker, template in picked.items()
+            }
+            try:
+                self.get(config, job.path.name).change({"tracker_templates": renamed})
+            except (DraftError, JobStoreError, JobNotFound, ValueError) as error:
+                # it says itself that its template is gone
+                LOG.warning(LOG.LOG_SOURCE.BE, f"{job.name} keeps {name}: {error}")
+        self.wake()
 
     # -- the approved ones -------------------------------------------------
     def upload_approved(self, config: ConfigManager) -> int:
@@ -259,8 +306,17 @@ class Drafts:
             drafts.insert(0, self._last)  # pyright: ignore[reportArgumentType]
         return next((draft for draft in drafts if draft.has_work), None)
 
+    def _load(self, draft: ReleaseDraft) -> None:
+        """Make `draft` the one whose context is loaded. The gate is held."""
+        runs = len(self._runs.all())
+        if draft is not self._last or runs != self._runs_seen:
+            # another release's MediaInfo is in the cache
+            if self._last is not None:
+                self._last.park()
+            draft.park()
+            self._last, self._runs_seen = draft, runs
+
     def _work(self) -> None:
-        runs_seen = 0
         while True:
             with self._lock:
                 while True:
@@ -278,13 +334,7 @@ class Drafts:
             if draft is None:
                 continue
             with self._runs.gate:
-                runs = len(self._runs.all())
-                if draft is not self._last or runs != runs_seen:
-                    # another release's MediaInfo is in the cache
-                    if self._last is not None:
-                        self._last.park()
-                    draft.park()
-                    self._last, runs_seen = draft, runs
+                self._load(draft)
                 try:
                     draft.work()
                 except Exception as error:

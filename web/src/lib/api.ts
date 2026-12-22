@@ -454,6 +454,7 @@ export type Watching = {
 export type DraftRow = {
   id: string
   name: string
+  summary: JobListing['summary']
   /** null when it was not opened since the server started. */
   state: DraftView['state'] | null
   approved_at: string | null
@@ -583,6 +584,10 @@ export type Template = { name: string; text: string; version: string }
 export type TemplateKind = 'movie' | 'series'
 
 export type TemplatePreview = {
+  /** The tracker a draft's preview is made for. */
+  tracker: string | null
+  /** The draft is still being worked out: ask again. */
+  waiting: boolean
   output: string
   error: string | null
   line: number | null
@@ -666,11 +671,25 @@ export const api = {
     request<Template>('POST', '/api/templates', template),
   saveTemplate: (template: string, text: string, version: string) =>
     request<Template>('PUT', `/api/templates/${encodeURIComponent(template)}`, { text, version }),
+  /** In every profile and draft that uses it. */
+  renameTemplate: (template: string, name: string) =>
+    request<{ name: string; profiles: string[] }>('POST', `/api/templates/${encodeURIComponent(template)}/rename`, {
+      name,
+    }),
   deleteTemplate: (profile: string, template: string) =>
     request<{ kept: string; cleared: number }>('DELETE', `${base(profile)}/templates/${encodeURIComponent(template)}`),
   previewTemplate: (
     profile: string,
-    body: { text: string; kind: TemplateKind; prompts?: Record<string, string>; changes?: Record<string, unknown> },
+    body: {
+      text: string
+      kind?: TemplateKind
+      prompts?: Record<string, string>
+      changes?: Record<string, unknown>
+      /** Fill it in from this draft in place of an example. */
+      draft?: string
+      /** The template's name, to pick one of the draft's trackers that uses it. */
+      template?: string
+    },
   ) => request<TemplatePreview>('POST', `${base(profile)}/templates/preview`, body),
   saveLogin: (settings: LoginSettings) => request<AuthStatus>('PUT', '/api/auth/settings', settings),
   resume: (profile: string, job: string, answers: Record<string, unknown> = {}) =>

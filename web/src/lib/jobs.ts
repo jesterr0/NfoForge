@@ -1,7 +1,7 @@
 // How a saved release reads.
 import type { JobListing } from './api'
 
-export function title(job: JobListing): string {
+export function title(job: Pick<JobListing, 'name' | 'summary'>): string {
   const { title, year } = job.summary
   return title ? `${title}${year ? ` (${year})` : ''}` : job.name
 }

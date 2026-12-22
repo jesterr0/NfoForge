@@ -16,6 +16,7 @@ from nfoforge.cli.main import main
 from nfoforge.config.paths import default_paths
 from nfoforge.core.workflow.engine import Workflow
 from nfoforge.enums.automation import JobState
+from nfoforge.enums.tracker_selection import TrackerSelection
 from nfoforge.server.app import create_app
 from nfoforge.server.settings import ServerSettings
 from tests.test_core.test_draft import NamedProcess
@@ -387,3 +388,49 @@ def test_an_uploaded_release_is_extended_settled_renamed_and_deleted(
     assert client.delete(f"{jobs}/{draft}").status_code == 200
     assert client.get(jobs).json() == []
     assert client.delete(f"{jobs}/{draft}").status_code == 404
+
+
+def test_a_template_is_previewed_with_a_draft_and_renamed_in_it(
+    client: TestClient, process: NamedProcess, movie: Path
+) -> None:
+    """The text being written, filled in from the release; changes nothing."""
+    for name in ("mine", "other"):
+        client.post("/api/templates", json={"name": name})
+    preview = "/api/profiles/config/templates/preview"
+    draft = _create(client, movie, trackers=["ATH", "HUNO"])
+    body = {"text": "{{ nope }}", "template": "mine", "draft": draft}
+    _settled(client, draft)  # it asks which movie it is
+    refused = client.post(preview, json=body)
+    assert refused.status_code == 409 and "open it" in refused.json()["detail"]
+    client.patch(f"{DRAFTS}/{draft}", json={"answers": {"search_result": "2"}})
+    client.patch(
+        f"{DRAFTS}/{draft}",
+        json={"tracker_templates": {"HUNO": "mine", "AITHER": "other"}},
+    )
+    before = _settled(client, draft)
+    assert before["ready"], before
+    shown = client.post(preview, json=body).json()
+    assert shown["tracker"] == str(TrackerSelection.HUNO) and not shown["waiting"]
+    assert shown["output"] == f"{{{{ nope }}}}: {movie.stem}"
+    assert shown["unknown"] == ["nope"]
+    after = _settled(client, draft)
+    assert after["seq"] == before["seq"]
+
+    renamed = client.post("/api/templates/mine/rename", json={"name": "ours"})
+    assert renamed.status_code == 200, renamed.text
+    picked = _settled(client, draft)["request"]["tracker_templates"]
+    assert sorted(picked.values()) == ["other", "ours"]
+
+
+def test_a_draft_not_opened_yet_follows_a_renamed_template(
+    client: TestClient, process: NamedProcess, movie: Path, tmp_path: Path
+) -> None:
+    client.post("/api/templates", json={"name": "mine"})
+    draft = _create(client, movie, tmdb_id="2")
+    client.patch(f"{DRAFTS}/{draft}", json={"tracker_templates": {"AITHER": "mine"}})
+    _settled(client, draft)
+    later = _client(tmp_path)
+    assert later.get(DRAFTS).json()[0]["state"] is None
+    later.post("/api/templates/mine/rename", json={"name": "ours"})
+    picked = _settled(later, draft)["request"]["tracker_templates"]
+    assert list(picked.values()) == ["ours"]

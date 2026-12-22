@@ -35,6 +35,12 @@ class TemplateDrafts {
     this.#texts[name] = text
   }
 
+  rename(name: string, to: string): void {
+    const text = this.#texts[name]
+    this.drop(name)
+    if (text !== undefined) this.set(to, text)
+  }
+
   drop(name: string): void {
     delete this.#texts[name]
   }

@@ -347,7 +347,7 @@ Some sections do more than list settings:
 - **Trackers** are split into yours and those not set up. Their upload order is dragged into place, or moved with the arrow buttons.
 - **Movies** and **Series** show what each name comes out as while you change it, made from an example release. **Naming rules** does the same for the title clean-up rules, on a title you type.
 - **Image hosts** also holds your Chevereto sites: V4 sites take an API key, V3 sites a login.
-- **Templates** edits the NFO templates themselves: their text with its tokens and blocks in color, a list of tokens to insert, a preview filled in from an example, and which trackers use each. A template is saved with its own button, as every profile shares it. A deleted one is moved to `deleted` inside the templates folder.
+- **Templates** edits the NFO templates themselves: their text with its tokens and blocks in color, a list of tokens to insert, a preview filled in from an example or from one of your drafts, and which trackers use each. A draft's preview is the NFO its tracker would get, with stand-ins for screenshots not uploaded yet; it goes by the saved settings. **Rename** changes the name in every profile and draft that uses the template. A template is saved with its own button, as every profile shares it. A deleted one is moved to `deleted` inside the templates folder.
 - **User tokens** are your own `usr_` tokens, for names or for NFOs. Each can say what it is for, which is shown wherever tokens are listed, in the desktop app too.
 
 Templates run in Jinja's sandbox: a template can use its tokens, filters and blocks, but cannot reach into Python.

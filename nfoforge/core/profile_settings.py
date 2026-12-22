@@ -839,13 +839,25 @@ def _apply(
     return changed
 
 
+_DRAFTED: dict[tuple[str, Path, Path, str], SettingsForm] = {}
+"""The form `draft_settings` read last. It is asked again at each pause in the
+typing, and making the form of a file that did not change is most of the work."""
+
+
 def draft_settings(profile: str, path: Path, changes: Mapping[str, Any]) -> AppConfig:
     """The settings the profile would have with `changes` saved, for showing
     what they do. Nothing is written. Raises `SettingsError` as a save would."""
     validator = ConfigManager.validator()
-    form = read_form(profile, path, validator)
-    _, document = _read(path)
-    _apply(form, document, _defaults(validator), changes)
+    data, document = _read(path)
+    key = (profile, path, validator.paths.default_config, version_of(data))
+    form = _DRAFTED.get(key)
+    if form is None:
+        form = read_form(profile, path, validator)
+        if form.version == key[-1]:
+            _DRAFTED.clear()
+            _DRAFTED[key] = form
+    if changes:
+        _apply(form, document, _defaults(validator), changes)
     try:
         validator.validate_profile_document(
             tomlkit.parse(TomlConfigCodec.dumps(document)), dry_run=False
