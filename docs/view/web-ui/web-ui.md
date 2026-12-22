@@ -91,7 +91,9 @@ The Windows release with the tray icon installs it for you: press **Install and 
 
 Docker and source installs show the new version only. Update those with `docker pull` or `git pull`.
 
-NfoForge asks GitHub at most twice a day. **Look for new versions** in Settings turns that off.
+The side menu also says when a plugin has an update; see [Plugin Repositories](../plugins/repositories.md).
+
+NfoForge asks GitHub at most twice a day, and your plugin repositories once a day. **Look for new versions** in Settings turns both off.
 
 ## Keeping Your Files as They Are
 

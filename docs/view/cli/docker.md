@@ -63,7 +63,7 @@ The tool paths are filled in for you: setup finds the image's FFmpeg, FFprobe, F
 | `/config` | The data folder: profiles, credentials, templates, plugins, saved jobs, logs. Mount it, or everything is lost when the container is removed |
 | `/data` | Your media. It is also the working directory, so relative paths start here |
 
-Plugins go in `/config/plugins`, the same as the data folder's `plugins` folder on a desktop. To use your own build of a tool, put it under `/config` and set its path in the profile's `[dependencies]`.
+Plugins go in `/config/plugins`, the same as the data folder's `plugins` folder on a desktop. The page installs them from a [plugin repository](../plugins/repositories.md) or a ZIP once a login is set. To use your own build of a tool, put it under `/config` and set its path in the profile's `[dependencies]`.
 
 If NfoForge hands torrents to a client running in another container, mount the media at the same path in both, so the save path NfoForge sends is one the client can find.
 

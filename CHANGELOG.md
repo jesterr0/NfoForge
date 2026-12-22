@@ -4,6 +4,7 @@
 
 ### Added
 
+- **Plugin updates are pointed out.** The side menu says when a plugin has a newer version in its repository, looked up once a day while the page is open. **Refresh**, now at the top of **Available**, looks right away. Nothing is installed by itself.
 - **More options as environment variables.** `NFOFORGE_ALLOW_ORIGIN` for `nfoforge serve`, and `NFOFORGE_CONFIG`, `NFOFORGE_REVIEW_PORT`, `NFOFORGE_NO_INPUT`, `NFOFORGE_PLAIN` and `NFOFORGE_QUIET` for every command. An option on the command line wins.
 - **Groups a tracker does not take.** Each tracker in Settings has a list of them, empty until you fill it in. A release by one is left out for that tracker until you tick it, and a run without a review asks (`banned_group`). `*` stands for any text.
 - **Look twice: a pack's files and a movie's length.** The release page and the log point out a special or another season's file in a pack, episodes missing from the middle of a season, and a movie that is much longer or shorter than TMDB lists it, which is how a longer cut without its edition shows. None of these stops anything.

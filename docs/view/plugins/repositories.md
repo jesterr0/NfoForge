@@ -5,6 +5,14 @@ A plugin repository is a web address with a list of plugins. Add one, and NfoFor
 !!! warning "A plugin can do whatever NfoForge can"
     Plugins run inside NfoForge, with your files and your trackers' logins. NfoForge checks that a file is the one the repository describes, not that it is harmless. Add only a repository whose maker you trust. NfoForge comes with none.
 
+## Adding One
+
+1. Open **Settings → Plugins → Repositories**, paste the address of its JSON file, and a token if it is private.
+2. Under **Available**, press **Install** beside a plugin.
+3. Press **Restart now**.
+
+To make a repository of your own, see [Publishing Your Own](#publishing-your-own).
+
 ## In the Web UI
 
 **Settings → Plugins** has three tabs:
@@ -12,6 +20,8 @@ A plugin repository is a web address with a list of plugins. Add one, and NfoFor
 - **Installed** lists the plugins you have. Each can be turned off, or removed. **Install from a ZIP** takes a file from your own device and shows what is in it first.
 - **Available** lists what your repositories have. **Install** and **Update** show what changed before anything is downloaded.
 - **Repositories** is where you add and remove them. A private one can have a token.
+
+When a plugin you have gets a newer version, the side menu says so. NfoForge reads your repositories for that once a day while its page is open; **Refresh** under **Available** reads them right away. **Look for new versions** in Settings turns the daily look off.
 
 Nothing is installed or updated by itself. A change happens when NfoForge is started again, because a plugin that is in use cannot be replaced; **Restart now** does that, and **Take back** forgets the change.
 
@@ -52,7 +62,7 @@ Installing, updating and removing ask first; `--yes` answers for you. If the web
 - A download must have the size and SHA-256 the repository lists. Otherwise it is not opened.
 - A plugin is only updated by the repository it came from. To switch, remove it first.
 - A version made for another plugin API, a newer NfoForge, or another system is not offered.
-- A token is sent only to the repository's own host, not to a host it redirects to. It is kept in `plugin-repositories.json` in the data folder and never shown again.
+- A token is sent only to the repository's own host, not to a host it redirects to. It is kept in `plugin-repositories.json` in the data folder, as plain text, and never shown again. Do not share that file.
 
 ## Publishing Your Own
 
@@ -113,7 +123,52 @@ jobs:
       - uses: actions/deploy-pages@v4
 ```
 
-Its address is then `https://USER.github.io/REPOSITORY/plugins.json`. On Gitea, run the same command and commit the folder: the file's raw address works as the repository's, with a token if it is private.
+Its address is then `https://USER.github.io/REPOSITORY/plugins.json`. GitHub Pages can be read by anyone, so use [a git repository](#in-a-git-repository) for plugins that are private.
+
+### In a Git Repository
+
+This works on any git host that serves raw files over HTTPS, for a public or a private repository. Commit the ZIPs as they are: NfoForge does not install from a folder of unpacked files.
+
+1. Make a repository with this in it:
+
+    ```text
+    .gitattributes
+    plugins/
+      my-plugin-1.2.0.zip
+      my-plugin-1.2.0.md        what changed, optional
+      templates/                optional
+        My NFO.txt
+    ```
+
+2. Put the line `* -text` in `.gitattributes` before you commit anything else. Without it git may change the line ends of a template, which then no longer has the SHA-256 the JSON file lists.
+3. Run `nfoforge plugins index plugins --name "My plugins"`, which writes `plugins/plugins.json`.
+4. Commit and push it all together.
+5. Give out the **raw** address of `plugins.json`, not that of the page that shows it:
+
+    | Host | Address |
+    | --- | --- |
+    | GitHub | `https://raw.githubusercontent.com/OWNER/REPOSITORY/main/plugins/plugins.json` |
+    | Gitea | `https://HOST/OWNER/REPOSITORY/raw/branch/main/plugins/plugins.json` |
+
+For a **private** repository, each user makes an access token of their own on the host, allowed only to read that repository, and enters it with the address. On the command line, `nfoforge plugins repo add URL --token` asks for it. Adding the same address again replaces the token.
+
+### Publishing an Update
+
+1. Raise `version` in `nfoforge-plugin.toml`, and in the plugin's `PluginDefinition`.
+2. Add the new ZIP beside the old ones. Do not replace a ZIP: a new version is only seen by its number.
+3. Run `nfoforge plugins index` again and publish the ZIP and the JSON file together.
+
+Keep a few older versions, for those whose NfoForge is too old for the newest. An `api_version` other than the one NfoForge has is not offered to it.
+
+### Large Plugins
+
+Git keeps every ZIP for good. For large ones in a public repository, put the ZIPs in one release and the JSON file in git:
+
+```
+nfoforge plugins index FOLDER --name "My plugins" --base-url https://github.com/OWNER/REPOSITORY/releases/download/plugins
+```
+
+All the ZIPs in the folder have to be in that one release. `--base-url` is put before the templates too, and a release has no folders, so give templates a repository of their own. ZIPs in a release of a private GitHub repository cannot be read this way; commit those instead.
 
 ### The File
 
@@ -166,3 +221,18 @@ Templates are listed beside the plugins:
 ```
 
 `url` may be relative to the file itself. `python` and `platform` are left out for a plugin that runs anywhere. Entries with another `app` are passed over, so one file can serve several programs.
+
+## When Something Does Not Work
+
+| What it says | What to do |
+| --- | --- |
+| It asks for a token, or refuses the one given | The repository is private, or the token has run out or may not read it. Add the address again with a new token |
+| There is nothing at its address (HTTP 404) | Check the address. Many hosts also say this of a private repository when there is no token |
+| This is not a plugin repository (no JSON) | The address is that of a web page. Use the raw file's |
+| What was downloaded is not the file the repository describes | The ZIP or template was changed after the JSON file was written: run `plugins index` again. For a template, see `.gitattributes` [above](#in-a-git-repository) |
+| Does not fit | It is made for another plugin API, NfoForge version, Python or system. The line below the plugin says which |
+| Installed from elsewhere | Another repository installed it. Remove it first to switch |
+| A new version does not show | Press **Refresh**. Some hosts keep a raw file for a few minutes. Then check that its version number is higher, and that the JSON file was written again |
+| It was installed but does nothing | Restart NfoForge, see that **Enable plugins** is on under **Settings → General**, and pick the plugin at the top of **Settings → Plugins** if it does one of the jobs listed there |
+
+To go back to the version before, take its copy from `old_plugins`, inside the plugins folder, and put it in place of the newer one while NfoForge is closed.

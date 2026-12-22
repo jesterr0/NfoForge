@@ -11,6 +11,7 @@ import json
 from pathlib import Path
 import sys
 import threading
+import time
 from typing import Any
 import zipfile
 
@@ -354,6 +355,41 @@ def test_install_update_and_remove(store: PluginStore, site: Site) -> None:
     assert all(row.plugin_id != ID for row in store.installed())
     assert len(list((store.paths.plugins / "old_plugins").iterdir())) == 2
     assert store.file.read().sources == {}
+
+
+def test_updates_are_looked_for_once_a_day(
+    store: PluginStore, site: Site, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    url = publish(site, "1.0")
+    store.repositories.add(url)
+    store.install_from_catalog(url, ID, "1.0")
+    store.apply_changes()
+    publish(site, "1.0", "1.1")
+    now = time.monotonic()
+
+    monkeypatch.setattr(time, "monotonic", lambda: now + 23 * 3600)
+    assert store.updates() == []
+    monkeypatch.setattr(time, "monotonic", lambda: now + 25 * 3600)
+    assert [row.version and row.version.version for row in store.updates()] == ["1.1"]
+
+    # one that only waits for the next start is not told of again
+    store.install_from_catalog(url, ID, "1.1")
+    assert store.updates() == []
+
+
+def test_a_repository_that_is_down_is_not_asked_each_time(
+    store: PluginStore, site: Site, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store.repositories.add(publish(site, "1.0"))
+    del site.pages["/plugins.json"]
+    store.catalog(fresh=True)
+    asked = len(site.asked)
+    assert store.updates() == []
+    assert len(site.asked) == asked
+    now = time.monotonic()
+    monkeypatch.setattr(time, "monotonic", lambda: now + 3601)
+    store.updates()
+    assert len(site.asked) == asked + 1
 
 
 def test_only_the_repository_it_came_from_updates_a_plugin(

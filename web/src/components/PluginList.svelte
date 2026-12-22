@@ -1,6 +1,7 @@
 <script lang="ts">
   // The plugins: what each adds to this profile, what the repositories have, and the repositories. A change waits for
   // the next start, which this page can ask for.
+  import RefreshCwIcon from '@lucide/svelte/icons/refresh-cw'
   import { onMount } from 'svelte'
   import { Badge } from '$lib/components/ui/badge'
   import { Button } from '$lib/components/ui/button'
@@ -14,6 +15,7 @@
     type Plugins,
     type ZipDetails,
   } from '$lib/api'
+  import { pluginUpdates } from '$lib/plugin-updates.svelte'
   import { comesBack } from '$lib/restart'
   import { router } from '$lib/router.svelte'
   import Modal from './Modal.svelte'
@@ -80,6 +82,16 @@
     act('look', async () => {
       catalog = await api.pluginCatalog(fresh)
     })
+
+  $effect(() => {
+    if (!pluginUpdates.wanted) return
+    pluginUpdates.wanted = false
+    shown = 'catalog'
+  })
+  // the side menu's notice keeps up with what was read or changed here
+  $effect(() => {
+    if (catalog && store) void pluginUpdates.look(name)
+  })
 
   onMount(() => {
     void act('load', async () => {
@@ -285,6 +297,18 @@
           <Button variant="outline" size="sm" onclick={() => (shown = 'repositories')}>Add a repository</Button>
         </div>
       {:else if catalog}
+        <div class="flex flex-wrap items-center gap-3 border-b p-4">
+          <p class="min-w-0 flex-1 basis-60 text-sm text-muted-foreground" role="status">
+            {busy === 'look'
+              ? 'Reading the repositories…'
+              : updates.length
+                ? `${updates.length} update${updates.length === 1 ? '' : 's'} available.`
+                : 'No updates for your plugins.'}
+          </p>
+          <Button variant="outline" size="sm" disabled={Boolean(busy)} onclick={() => look(true)}>
+            <RefreshCwIcon class={busy === 'look' ? 'motion-safe:animate-spin' : ''} />Refresh
+          </Button>
+        </div>
         {#each catalog.repositories.filter((r) => r.problem) as repository (repository.url)}
           <p class="border-b p-4 text-destructive" role="alert">{repository.name}: {repository.problem}</p>
         {/each}
@@ -327,11 +351,6 @@
             <li class="p-4 text-muted-foreground">The repositories have no plugins for NfoForge.</li>
           {/each}
         </ul>
-        <div class="border-t p-4">
-          <Button variant="outline" size="sm" disabled={Boolean(busy)} onclick={() => look(true)}>
-            {busy === 'look' ? 'Looking…' : 'Look for updates'}
-          </Button>
-        </div>
       {:else}
         <p class="p-4 text-muted-foreground" role="status">{error ? '' : 'Loading…'}</p>
       {/if}

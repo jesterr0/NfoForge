@@ -22,6 +22,7 @@
   import Bubbles from './components/Bubbles.svelte'
   import KeyboardShortcuts from './components/KeyboardShortcuts.svelte'
   import LoginForm from './components/LoginForm.svelte'
+  import PluginUpdateNotice from './components/PluginUpdateNotice.svelte'
   import RunStatus from './components/RunStatus.svelte'
   import ThemeToggle from './components/ThemeToggle.svelte'
   import Tip from './components/Tip.svelte'
@@ -147,7 +148,10 @@
           </div>
         {/if}
 
-        {#if profile.current}<UpdateNotice profile={profile.current} compact={layout.collapsed} />{/if}
+        {#if profile.current}
+          <UpdateNotice profile={profile.current} compact={layout.collapsed} />
+          <PluginUpdateNotice profile={profile.current} compact={layout.collapsed} />
+        {/if}
 
         <nav aria-label="Pages">
           <ul class="flex flex-col gap-0.5 px-2">

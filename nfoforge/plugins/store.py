@@ -183,9 +183,23 @@ class PluginStore:
         )
         return sorted(rows, key=lambda row: (row.shipped, row.name.casefold()))
 
-    def catalog(self, *, fresh: bool = False) -> tuple[list[Read], list[CatalogRow]]:
+    def updates(self) -> list[CatalogRow]:
+        """The updates there are, but for those that only wait for the next
+        start. Reads each repository at most once a day."""
+        if dev_plugin_dirs():
+            return []
+        waiting = {change.plugin_id for change in self.changes()}
+        return [
+            row
+            for row in self.catalog(background=True)[1]
+            if row.state == "update" and row.plugin.plugin_id not in waiting
+        ]
+
+    def catalog(
+        self, *, fresh: bool = False, background: bool = False
+    ) -> tuple[list[Read], list[CatalogRow]]:
         """What the repositories have, and what each would do here."""
-        reads = self.repositories.read_all(fresh=fresh)
+        reads = self.repositories.read_all(fresh=fresh, background=background)
         sources = self.file.read().sources
         installed = {row.plugin_id: row for row in self.installed()}
         system = this_system()

@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Iterator
 from pathlib import Path
 import sys
+from types import SimpleNamespace
 from typing import Any
 
 from fastapi import FastAPI
@@ -66,6 +67,31 @@ def test_a_repository_is_added_and_its_plugin_installed(
     assert _row(back) is None and back["restart_needed"] is False
     gone = client.delete("/api/plugins/repositories", params={"url": url}).json()
     assert gone == {"repositories": [], "plugins": []}
+
+
+@pytest.mark.parametrize("wanted", [True, False])
+def test_updates_are_told_when_the_profile_looks_for_them(
+    app: FastAPI, site: Site, wanted: bool
+) -> None:
+    store = app.state.plugins
+    url = publish(site, "1.0")
+    store.repositories.add(url)
+    store.install_from_catalog(url, ID, "1.0")
+    store.apply_changes()
+    publish(site, "1.0", "1.1")
+    store.catalog(fresh=True)
+    general = SimpleNamespace(check_for_updates=wanted)
+    loaded = SimpleNamespace(settings=SimpleNamespace(general=general))
+    app.state.profiles = SimpleNamespace(load=lambda _name: loaded)
+
+    found = _client(app).get("/api/plugins/updates", params={"profile": "main"}).json()
+    assert [(row["id"], row["version"]) for row in found] == (
+        [(ID, "1.1")] if wanted else []
+    )
+
+
+def test_no_updates_are_told_without_a_profile(app: FastAPI) -> None:
+    assert _client(app).get("/api/plugins/updates?profile=none").json() == []
 
 
 def test_a_zip_is_looked_at_then_installed(app: FastAPI) -> None:

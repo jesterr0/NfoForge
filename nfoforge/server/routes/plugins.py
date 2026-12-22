@@ -24,6 +24,7 @@ from nfoforge.plugins.install import MAX_PLUGIN_BYTES, PluginInstallError
 from nfoforge.plugins.repositories import as_public
 from nfoforge.plugins.store import CatalogRow, PluginStore
 from nfoforge.server.auth import FORWARDED, client_ip
+from nfoforge.server.profiles import ProfileNotFound, ProfileUnavailable
 
 router = APIRouter(prefix="/api")
 
@@ -117,6 +118,21 @@ def catalog(store: Store, fresh: bool = False) -> dict[str, Any]:
         "repositories": [as_public(read) for read in reads],
         "plugins": [_catalog_row(row) for row in rows],
     }
+
+
+@router.get("/plugins/updates")
+def updates(request: Request, store: Store, profile: str = "") -> list[dict[str, Any]]:
+    """The plugins with a newer version, for the page's notice. Reads the
+    repositories at most once a day, and only when `profile` looks for new
+    versions."""
+    try:
+        loaded = request.app.state.profiles.load(profile)
+    except (ProfileNotFound, ProfileUnavailable):
+        return []
+    if not loaded.settings.general.check_for_updates:
+        return []
+    with _refusals():
+        return [_catalog_row(row) for row in store.updates()]
 
 
 class Wanted(BaseModel):

@@ -784,6 +784,7 @@ export const api = {
   plugins: (profile: string) => request<Plugins>('GET', `${base(profile)}/plugins`),
   installedPlugins: () => request<InstalledPlugins>('GET', '/api/plugins'),
   pluginCatalog: (fresh = false) => request<Catalog>('GET', `/api/plugins/catalog${fresh ? '?fresh=true' : ''}`),
+  pluginUpdates: (profile: string) => request<CatalogPlugin[]>('GET', `/api/plugins/updates${query({ profile })}`),
   installPlugin: (repository: string, id: string, version: string) =>
     request<InstalledPlugins>('POST', '/api/plugins/install', { repository, id, version }),
   inspectPlugin: (zip: File) => request<ZipDetails>('POST', '/api/plugins/zip', zip),

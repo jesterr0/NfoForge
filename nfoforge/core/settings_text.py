@@ -194,7 +194,7 @@ HELP: Mapping[str, str] = {
         "names from hard links here, which take no space. The folder has to be on "
         "the same drive or share. Blank renames the files themselves."
     ),
-    "general.check_for_updates": "Asks GitHub, at most twice a day.",
+    "general.check_for_updates": "Asks GitHub at most twice a day, and your plugin repositories once a day.",
     "general.check_scene": (
         "Says on the release page when a file has a scene release's name. "
         "Sends that name to srrdb.com."

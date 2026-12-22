@@ -40,6 +40,8 @@ APP = "nfoforge"
 """What an index calls this program."""
 FILE = "plugin-repositories.json"
 FRESH_SECONDS = 60 * 60
+BACKGROUND_SECONDS = 24 * 60 * 60
+"""Between two looks for updates that nobody asked for."""
 _TIMEOUT = 20
 MAX_TEMPLATE_BYTES = 1024 * 1024
 _MAX_REDIRECTS = 5
@@ -173,16 +175,22 @@ class Repositories:
                 raise IndexProblem("There is no such repository")
             settings.repositories = kept
 
-    def read_all(self, *, fresh: bool = False) -> list[Read]:
+    def read_all(self, *, fresh: bool = False, background: bool = False) -> list[Read]:
         """Every repository's index, in the order they were added. One read in
-        the last hour is not read again unless `fresh`."""
+        the last hour is not read again unless `fresh`. In the `background` it is
+        once a day, and once an hour for one that could not be read."""
         repositories = self.file.read().repositories
         now = time.monotonic()
 
         def current(repository: Repository) -> Read:
             known = self._cache.get(repository)
-            if known and known.index and not fresh and now - known.at < FRESH_SECONDS:
-                return known
+            if known and not fresh:
+                if known.index:
+                    lasts = BACKGROUND_SECONDS if background else FRESH_SECONDS
+                else:
+                    lasts = FRESH_SECONDS if background else 0
+                if now - known.at < lasts:
+                    return known
             read = self._fetch_index(repository)
             self._cache[repository] = read
             return read

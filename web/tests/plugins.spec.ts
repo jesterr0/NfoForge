@@ -37,6 +37,27 @@ test('a repository is added, and its plugin installed, taken back and turned off
   await expect(page.getByText('Its plugins stay installed.')).toBeVisible()
 })
 
+test('an update is told of in the menu, and the repositories can be read again', async ({ page, baseURL }) => {
+  const url = `${baseURL}/api/tests/plugins.json`
+  await page.request.post('/api/plugins/repositories', { data: { url } })
+  let found = [{ id: 'example.one', name: 'Example One' }]
+  await page.route('**/api/plugins/updates?*', (route) => route.fulfill({ json: found }))
+  await page.goto('/')
+  await page.getByRole('link', { name: '1 plugin update' }).click()
+  await expect(page.getByRole('tab', { name: 'Available' })).toHaveAttribute('aria-selected', 'true')
+  await expect(page.getByText('No updates for your plugins.')).toBeVisible()
+  const { violations } = await new AxeBuilder({ page }).analyze()
+  expect(violations.map((v) => `${v.id} ${v.nodes.map((n) => n.target).join(' ')}`)).toEqual([])
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/plugin-updates.png` })
+
+  found = []
+  const read = page.waitForRequest('**/api/plugins/catalog?fresh=true')
+  await page.getByRole('button', { name: 'Refresh' }).click()
+  await read
+  await expect(page.getByRole('link', { name: '1 plugin update' })).toHaveCount(0)
+  await page.request.delete(`/api/plugins/repositories?url=${encodeURIComponent(url)}`)
+})
+
 test('a ZIP says what is in it before it is installed', async ({ page, request }) => {
   await page.goto('/#/settings/plugins')
   const picker = page.getByLabel('Plugin ZIP')
