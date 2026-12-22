@@ -152,6 +152,63 @@ def _ffmpeg_timestamp(offset_seconds: float) -> str:
     return f"{hours:02d}:{minutes:02d}:{seconds:06.3f}"
 
 
+def _frame_written(path: str | Path) -> bool:
+    """Whether FFmpeg wrote the frame. A seek past the end of the video exits
+    0 having written nothing, so the exit code alone does not say."""
+    try:
+        return Path(path).stat().st_size > 0
+    except OSError:
+        return False
+
+
+_MAX_JITTER_SECONDS = 10.0
+
+
+def _last_frame(duration: float, frame_rate: float) -> float:
+    """Seconds from a window's start to its last frame."""
+    return max(0.0, duration - 1 / frame_rate) if frame_rate > 0 else 0.0
+
+
+def random_frame_shift(
+    *,
+    duration: float,
+    frame_rate: float,
+    total_images: int,
+    fraction: float | None = None,
+) -> float:
+    """A random shift, in seconds, for `frame_seconds`, so a run does not take
+    the same frames every time: up to 10 seconds, and at most half the gap
+    between two screenshots, so they never meet. `fraction` (0-1) picks it
+    instead of chance."""
+    last = _last_frame(duration, frame_rate)
+    gap = last / (total_images - 1) if total_images > 1 else last
+    if fraction is None:
+        fraction = random.random()  # noqa: S311 - varies which frames are taken, not security sensitive
+    return min(_MAX_JITTER_SECONDS, gap / 2) * min(max(fraction, 0.0), 1.0)
+
+
+def frame_seconds(
+    *, start: float, duration: float, frame_rate: float, total_images: int, shift: float
+) -> list[float]:
+    """Where each screenshot is taken, in seconds: spread evenly over the
+    `duration` after `start`, from `shift` in to its last frame.
+
+    Every timestamp stays inside the window. The shift used to be added on
+    top of the spread, so the last screenshot always fell past the window's
+    end, and on a clip shorter than the shift every one fell past the end of
+    the file, where FFmpeg writes nothing and still exits 0.
+
+    A comparison passes the same `shift` for its source and encode, so a pair
+    stays in step.
+    """
+    if total_images <= 0:
+        return []
+    if total_images == 1:
+        return [start + shift]
+    span = max(0.0, _last_frame(duration, frame_rate) - shift)
+    return [start + shift + span * i / (total_images - 1) for i in range(total_images)]
+
+
 class BasicImageGeneration(ImageGeneration):
     def generate_images(self, **kwargs: Any) -> int:
         return self.basic_image_generation(**kwargs)
@@ -177,28 +234,22 @@ class BasicImageGeneration(ImageGeneration):
             trim=trim, total_frames=total_frames, frame_rate=frame_rate
         )
 
-        # convert start time to seconds (start_time_str is already in seconds as a string)
-        start_seconds = float(start_time_str)
-
-        # calculate the duration we're working with
-        duration_seconds = available_frames / frame_rate
-
-        # add random offset
-        rand_offset = random.randint(0, int(frame_rate) * 10)  # noqa: S311 - jitters a comparison screenshot timestamp, not security sensitive
-        random_time_offset = rand_offset / frame_rate
-
-        # calculate timestamps for each frame we want
-        targets: list[tuple[Path, float]] = []
-        for i in range(total_images):
-            # distribute frames evenly across the available duration
-            progress = i / max(1, total_images - 1) if total_images > 1 else 0
-            offset_seconds = (
-                start_seconds + (progress * duration_seconds) + random_time_offset
-            )
-            targets.append((media_input, offset_seconds))
-
+        duration = available_frames / frame_rate
+        seconds = frame_seconds(
+            start=float(start_time_str),
+            duration=duration,
+            frame_rate=frame_rate,
+            total_images=total_images,
+            shift=random_frame_shift(
+                duration=duration, frame_rate=frame_rate, total_images=total_images
+            ),
+        )
         return self.extract_frames(
-            targets, img_comparison, mi_object, ffmpeg_path, signal
+            [(media_input, offset) for offset in seconds],
+            img_comparison,
+            mi_object,
+            ffmpeg_path,
+            signal,
         )
 
     def extract_frames(
@@ -273,11 +324,16 @@ class BasicImageGeneration(ImageGeneration):
                     creationflags=get_subprocess_creation_flags(),
                 )
 
-                if result.returncode == 0:
+                if result.returncode == 0 and _frame_written(output_file):
                     success_count += 1
                     # emit progress
                     progress = (i + 1) / total_images * 100
                     signal.emit(f"Extracted frame {i + 1}/{total_images}", progress)
+                elif result.returncode == 0:
+                    LOG.error(
+                        LOG.LOG_SOURCE.BE,
+                        f"No frame at {timestamp}: it is past the end of the video",
+                    )
                 else:
                     LOG.error(
                         LOG.LOG_SOURCE.BE,
@@ -393,7 +449,17 @@ class ComparisonImageGeneration(ImageGeneration):
         signal.emit(generate_enc_img_msg, 0)
 
         frame_rate = get_frame_rate(media_file_mi_obj)
-        random_offset = random.randint(0, (int(frame_rate) * 10))  # noqa: S311 - jitters a comparison screenshot timestamp, not security sensitive
+        # one shift for the encode, the source and the sync frames, so they stay in step
+        encode_frames, _start = determine_ffmpeg_trimmed_frames(
+            trim=trim,
+            total_frames=get_total_frames(media_file_mi_obj),
+            frame_rate=frame_rate,
+        )
+        shift = random_frame_shift(
+            duration=encode_frames / frame_rate,
+            frame_rate=frame_rate,
+            total_images=total_images,
+        )
 
         # convert re_sync frames to seconds (positive value means source is ahead, so we delay source)
         # this matches FrameForge behavior where positive re_sync delays the source
@@ -415,7 +481,7 @@ class ComparisonImageGeneration(ImageGeneration):
             mi_object=media_file_mi_obj,
             total_images=total_images,
             trim=trim,
-            random_offset=random_offset,
+            shift=shift,
             frame_rate=frame_rate,
             subtitle_color=subtitle_color,
             subtitle_outline_color=subtitle_outline_color,
@@ -434,7 +500,7 @@ class ComparisonImageGeneration(ImageGeneration):
             mi_object=source_file_mi_obj,
             total_images=total_images,
             trim=trim,
-            random_offset=random_offset,
+            shift=shift,
             frame_rate=frame_rate,
             subtitle_color=subtitle_color,
             subtitle_outline_color=subtitle_outline_color,
@@ -458,7 +524,7 @@ class ComparisonImageGeneration(ImageGeneration):
                 img_sync=img_sync,
                 total_images=total_images,
                 trim=trim,
-                random_offset=random_offset,
+                shift=shift,
                 frame_rate=frame_rate,
                 subtitle_color=subtitle_color,
                 subtitle_outline_color=subtitle_outline_color,
@@ -482,7 +548,7 @@ class ComparisonImageGeneration(ImageGeneration):
         mi_object: MediaInfo,
         total_images: int,
         trim: tuple[int, int],
-        random_offset: int,
+        shift: float,
         frame_rate: float,
         subtitle_color: str,
         subtitle_outline_color: str,
@@ -508,15 +574,13 @@ class ComparisonImageGeneration(ImageGeneration):
 
         # calculate timestamps for each frame we want
         timestamps = []
-        for i in range(total_images):
-            # distribute frames evenly across the available duration
-            progress = i / max(1, total_images - 1) if total_images > 1 else 0
-            offset_seconds = start_seconds + (progress * duration_seconds)
-
-            # add random offset (convert from frame offset to time offset)
-            random_time_offset = random_offset / frame_rate
-            offset_seconds += random_time_offset
-
+        for offset_seconds in frame_seconds(
+            start=start_seconds,
+            duration=duration_seconds,
+            frame_rate=frame_rate,
+            total_images=total_images,
+            shift=shift,
+        ):
             # apply re-sync offset
             offset_seconds += re_sync_offset_seconds
 
@@ -620,11 +684,16 @@ class ComparisonImageGeneration(ImageGeneration):
                     creationflags=get_subprocess_creation_flags(),
                 )
 
-                if result.returncode == 0:
+                if result.returncode == 0 and _frame_written(output_file):
                     success_count += 1
                     # emit progress
                     progress = (i + 1) / total_images * 100
                     signal.emit(f"Extracted frame {i + 1}/{total_images}", progress)
+                elif result.returncode == 0:
+                    LOG.error(
+                        LOG.LOG_SOURCE.BE,
+                        f"No frame at {timestamp}: it is past the end of the video",
+                    )
                 else:
                     LOG.error(
                         LOG.LOG_SOURCE.BE,
@@ -669,7 +738,7 @@ class ComparisonImageGeneration(ImageGeneration):
         img_sync: Path,
         total_images: int,
         trim: tuple[int, int],
-        random_offset: int,
+        shift: float,
         frame_rate: float,
         subtitle_color: str,
         subtitle_outline_color: str,
@@ -704,16 +773,17 @@ class ComparisonImageGeneration(ImageGeneration):
         duration_seconds = available_frames / frame_rate
 
         # generate frame list similar to main comparison
-        comparison_frames = []
-        for i in range(total_images):
-            progress = i / max(1, total_images - 1) if total_images > 1 else 0
-            offset_seconds = start_seconds + (progress * duration_seconds)
-            random_time_offset = random_offset / frame_rate
-            offset_seconds += random_time_offset
-
-            # convert back to frame number for easier manipulation
-            frame_number = int(offset_seconds * frame_rate)
-            comparison_frames.append(frame_number)
+        # convert to frame numbers for easier manipulation
+        comparison_frames = [
+            int(offset_seconds * frame_rate)
+            for offset_seconds in frame_seconds(
+                start=start_seconds,
+                duration=duration_seconds,
+                frame_rate=frame_rate,
+                total_images=total_images,
+                shift=shift,
+            )
+        ]
 
         # select 2 random frames from the comparison frames (similar to FrameForge)
         sync_frame_1 = random.choice(comparison_frames)  # noqa: S311 - selects a preview frame to display, not security sensitive

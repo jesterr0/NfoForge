@@ -82,6 +82,7 @@ from nfoforge.core.rename.series import (
     episode_token,
 )
 from nfoforge.core.screenshots.plan import (
+    COMPARISON_DIR_NAME,
     SYNC_DIR_NAME,
     CropSource,
     ScreenshotPlan,
@@ -978,6 +979,11 @@ def screenshots(run: Run) -> None:
 
     comparison = plan.is_comparison
     groups = screenshot_groups(plan.output_directory, comparison=comparison)
+    if not groups:
+        # nothing to pick from or upload; asking would be a question with no answer
+        raise WorkflowError(
+            f"No screenshots were produced in {plan.output_directory / COMPARISON_DIR_NAME}"
+        )
     automatic = auto_picks(
         len(groups), comparison=comparison, maximum=shots.max_required_selected
     )

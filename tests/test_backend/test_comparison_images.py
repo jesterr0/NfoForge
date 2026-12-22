@@ -151,6 +151,7 @@ def test_incomplete_main_comparison_skips_sync_generation(
     )
     monkeypatch.setattr(generator, "_validate_drawtext_support", lambda _path: None)
     monkeypatch.setattr(images_module, "get_frame_rate", lambda _mi: 24.0)
+    monkeypatch.setattr(images_module, "get_total_frames", lambda _mi: 1000)
     monkeypatch.setattr(
         generator, "generate_comp_frames", lambda **_kwargs: next(results)
     )
@@ -213,7 +214,7 @@ def test_sync_failure_does_not_emit_false_completion(
             img_sync=img_sync,
             total_images=6,
             trim=(12, 12),
-            random_offset=0,
+            shift=0.0,
             frame_rate=24.0,
             subtitle_color="#ffffff",
             subtitle_outline_color="#000000",

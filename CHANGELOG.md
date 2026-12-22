@@ -9,6 +9,10 @@
 - **Web UI: uploads.** The new Upload page starts an upload from a path on the server, picked with a file browser, with a preset, trackers and the command line's options. The run's stages, progress and log show live, and its questions are answered on the page, the screenshot pick with the screenshots shown. The run lives in the server, so a closed tab finds it again, still waiting. Stopping at a question saves the job, and the Jobs page answers a saved job's question and carries it on.
 - **Docker: the image serves the web UI.** With no command, the container now serves the web UI on port 8766 (it printed the help before); a command still runs the command line. `docker/compose.yaml` starts it with `docker compose up -d`, and the command line runs in the same container with `docker compose exec`.
 
+### Fixed
+
+- **Screenshots of a short video, and the last screenshot of any video.** Each screenshot's time had up to 10 seconds of random offset added after the frames were spread out, so the last one always fell past the end of the trimmed range, and on a clip shorter than the offset every one fell past the end of the file. FFmpeg writes nothing there and still reports success, so NfoForge counted screenshots it never had: a 3-second clip gave none, and a headless run then asked to pick from zero screenshots, a question nothing could answer. The offset now stays inside the range (at most half the gap between two screenshots), a frame counts only once its image is on disk, and a run with no screenshots stops with an error naming the folder. Comparisons keep the source and encode on the same frames.
+
 ## [2.0.1] - 2026-12-21
 
 ### Added
