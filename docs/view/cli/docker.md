@@ -8,6 +8,7 @@ NfoForge's [command line](command-line.md) comes as a container image for server
 | FrameForge 3 | Advanced comparisons |
 | bdinfo-rs | BDInfo reports for full Blu-ray discs |
 | mkbrr | Building torrents |
+| dovi_tool, hdr10plus_tool | [HDR graphs](../web-ui/web-ui.md#audio-and-hdr-graphs-in-the-nfo) in NFOs |
 | Textual | The [full-screen interface](command-line.md#the-full-screen-interface) |
 
 The desktop app is not in the image. The image is built for `linux/amd64`.
@@ -53,7 +54,7 @@ docker run --rm -it -v /mnt/user/appdata/nfoforge:/config ghcr.io/jesterr0/nfofo
 
 `setup` creates the profile, `config edit` opens it in nano, and `config check` reports what is still missing. To bring over a profile from the desktop app instead, copy your data folder into `/config` and run `setup`, which upgrades it.
 
-The tool paths are filled in for you: setup finds the image's FFmpeg, FFprobe, FrameForge, bdinfo-rs and mkbrr in `/usr/local/bin`. A profile copied from Windows still points at `.exe` paths. Clear those (`ffmpeg = ""`) and the next run finds the image's tools.
+The tool paths are filled in for you: setup finds the image's FFmpeg, FFprobe, FrameForge, bdinfo-rs, mkbrr, dovi_tool and hdr10plus_tool in `/usr/local/bin`. A profile copied from Windows still points at `.exe` paths. Clear those (`ffmpeg = ""`) and the next run finds the image's tools.
 
 ## Folders
 
@@ -102,4 +103,4 @@ cd NfoForge
 docker build -t nfoforge .
 ```
 
-The tools' versions are build arguments at the top of the `Dockerfile` (`FRAMEFORGE_VERSION`, `BDINFO_VERSION`, `MKBRR_VERSION`, `FFMPEG_IMAGE`), each with the SHA-256 its download is checked against.
+The tools' versions are build arguments at the top of the `Dockerfile` (`FRAMEFORGE_VERSION`, `BDINFO_VERSION`, `MKBRR_VERSION`, `DOVI_TOOL_VERSION`, `HDR10PLUS_TOOL_VERSION`, `FFMPEG_IMAGE`), each with the SHA-256 its download is checked against.

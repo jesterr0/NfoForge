@@ -6,9 +6,10 @@
     nfoforge.cmd    the command line, in a terminal
     app/            the nfoforge package, assets/ and the built page (web/dist)
     runtime/        a Python of its own with the locked dependencies
-    tools/          FFmpeg, FrameForge, bdinfo-rs and mkbrr (portable_tools.toml)
+    tools/          FrameForge, bdinfo-rs, mkbrr, dovi_tool and hdr10plus_tool
+                    (portable_tools.toml)
 
-The desktop app is not in it: build.py makes that one. What was built is started
+FFmpeg is not in it: the user has it or gets it. The desktop app is not in it: build.py makes that one. What was built is started
 and asked for its page before a zip is made of it.
 """
 
@@ -169,6 +170,8 @@ def add_tools(work: Path, tools: Path) -> list[dict[str, Any]]:
                     (folder / Path(wanted).name).open("wb") as out,
                 ):
                     shutil.copyfileobj(source, out)
+        if text := tool.get("license_file"):
+            shutil.copy2(ROOT / "scripts" / text, folder / "LICENSE")
         notes.append(
             f"- **{tool['name']} {tool['version']}** (`{tool['folder']}`), "
             f"{tool['license']}: {tool['source']}"

@@ -207,6 +207,9 @@ HELP: Mapping[str, str] = {
         "* stands for any text."
     ),
     "general.enable_plugins": "Off keeps the picks, but loads no plugin.",
+    "dependencies.ffmpeg": "Makes the screenshots. Found by itself when it is on the "
+    "PATH.",
+    "dependencies.ffprobe": "Found by itself when it is beside FFmpeg.",
     "dependencies.enable_mkbrr": "Falls back to the built-in maker if it fails.",
     "libraries.*.url": "For example http://localhost:7878. Blank does not ask it.",
     "libraries.*.api_key": "In its own settings, under General.",

@@ -1,16 +1,6 @@
 # The programs that come with the web UI's Windows release (scripts/build_portable.py), each in a folder of its
-# own under tools/. The Dockerfile pins the same FrameForge, bdinfo-rs and mkbrr for Linux: change both together.
-
-[[tool]]
-name = "FFmpeg"
-version = "9.0.2"
-folder = "ffmpeg"
-license = "GPL-3.0-or-later"
-source = "https://github.com/GyanD/codexffmpeg/releases/tag/9.0.2"
-url = "https://github.com/GyanD/codexffmpeg/releases/download/9.0.2/ffmpeg-9.0.2-essentials_build.zip"
-sha256 = "60f467265b1e312373dbcd92200c2618a74850f98d3d078e94296bb3fa2047ba"
-files = ["bin/ffmpeg.exe", "bin/ffprobe.exe", "LICENSE", "README.txt"]
-check = [["ffmpeg", "-version"], ["ffprobe", "-version"]]
+# own under tools/. The Dockerfile pins the same ones for Linux: change both together. FFmpeg is not among them: it is
+# larger than all of the rest, and many already have it.
 
 [[tool]]
 name = "FrameForge"
@@ -44,3 +34,27 @@ url = "https://github.com/autobrr/mkbrr/releases/download/v1.30.0/mkbrr_1.30.0_w
 sha256 = "dd2b88338b7d1b73bd76cddb9c3a391bf9f07b991d43666d3098a73fd48fd29b"
 files = ["mkbrr.exe", "LICENSE", "README.md"]
 check = [["mkbrr", "version"]]
+
+[[tool]]
+name = "dovi_tool"
+version = "2.3.4"
+folder = "dovi_tool"
+license = "MIT"
+source = "https://github.com/quietvoid/dovi_tool/releases/tag/2.3.4"
+url = "https://github.com/quietvoid/dovi_tool/releases/download/2.3.4/dovi_tool-2.3.4-x86_64-pc-windows-msvc.zip"
+sha256 = "0d9733d311dfe49f9dca0c350f7e6d978182673d333c6f07f7365daf9e6c81eb"
+files = ["dovi_tool.exe"]
+license_file = "licenses/dovi_tool.txt"  # its zip has none
+check = [["dovi_tool", "--version"]]
+
+[[tool]]
+name = "hdr10plus_tool"
+version = "1.7.2"
+folder = "hdr10plus_tool"
+license = "MIT"
+source = "https://github.com/quietvoid/hdr10plus_tool/releases/tag/1.7.2"
+url = "https://github.com/quietvoid/hdr10plus_tool/releases/download/1.7.2/hdr10plus_tool-1.7.2-x86_64-pc-windows-msvc.zip"
+sha256 = "82b2d560073941b14c6511a431f429e33e134e5caefb60d7e8f6f6e6da8e16ba"
+files = ["hdr10plus_tool.exe"]
+license_file = "licenses/hdr10plus_tool.txt"  # its zip has none
+check = [["hdr10plus_tool", "--version"]]

@@ -2,7 +2,7 @@
 # NfoForge in a container, for a server with no desktop (Unraid, a seedbox, a NAS). With no command
 # it serves the web UI on 8766; given one, it runs the command line. Carries the command line, its
 # full-screen interface (Textual), the web UI and the tools it runs: FFmpeg and FFprobe, FrameForge,
-# bdinfo-rs and mkbrr. No Qt: the desktop app is not in this image. See docs/view/cli/docker.md.
+# bdinfo-rs, mkbrr, dovi_tool and hdr10plus_tool. No Qt: the desktop app is not in this image. See docs/view/cli/docker.md.
 #   docker build -t nfoforge .
 #   docker run -d -p 8766:8766 -v /mnt/user/appdata/nfoforge:/config -v /mnt/user/data:/data nfoforge
 #   docker run --rm -it -v /mnt/user/appdata/nfoforge:/config -v /mnt/user/data:/data nfoforge upload PATH ...
@@ -24,6 +24,10 @@ ARG BDINFO_VERSION=5.0.0
 ARG BDINFO_SHA256=1533c1abdc88fc557b50a6cee6255d1769b7d5998581a64a2417f3f1a8a0c184
 ARG MKBRR_VERSION=1.30.0
 ARG MKBRR_SHA256=d64d3783b1cd3c7a493aef33b26fa9ee623217cad373c084b6916909a3d5bf09
+ARG DOVI_TOOL_VERSION=2.3.4
+ARG DOVI_TOOL_SHA256=1844258e13c26607b32224bf1fa82b595d3b35949f5467405fda560daad32b3f
+ARG HDR10PLUS_TOOL_VERSION=1.7.2
+ARG HDR10PLUS_TOOL_SHA256=06385f37a639d61ba21d4be3150c863846933bc3b58110e094d8fc8f1c2249f2
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /dl
@@ -32,10 +36,14 @@ RUN set -eux; \
     fetch ff.tar.gz "https://github.com/jessielw/FrameForge/releases/download/${FRAMEFORGE_VERSION}/FrameForge-${FRAMEFORGE_VERSION}-linux-x64.tar.gz" "${FRAMEFORGE_SHA256}"; \
     fetch bd.tar.gz "https://github.com/agentjp/bdinfo-rs/releases/download/v${BDINFO_VERSION}/bdinfo-rs-x86_64-unknown-linux-musl.tar.gz" "${BDINFO_SHA256}"; \
     fetch mk.tar.gz "https://github.com/autobrr/mkbrr/releases/download/v${MKBRR_VERSION}/mkbrr_${MKBRR_VERSION}_linux_x86_64.tar.gz" "${MKBRR_SHA256}"; \
+    fetch dv.tar.gz "https://github.com/quietvoid/dovi_tool/releases/download/${DOVI_TOOL_VERSION}/dovi_tool-${DOVI_TOOL_VERSION}-x86_64-unknown-linux-musl.tar.gz" "${DOVI_TOOL_SHA256}"; \
+    fetch hp.tar.gz "https://github.com/quietvoid/hdr10plus_tool/releases/download/${HDR10PLUS_TOOL_VERSION}/hdr10plus_tool-${HDR10PLUS_TOOL_VERSION}-x86_64-unknown-linux-musl.tar.gz" "${HDR10PLUS_TOOL_SHA256}"; \
     mkdir -p /out; \
     tar xzf ff.tar.gz --strip-components=1 -C /out "FrameForge-${FRAMEFORGE_VERSION}-linux-x64/frameforge"; \
     tar xzf bd.tar.gz --strip-components=1 -C /out bdinfo-rs-x86_64-unknown-linux-musl/bdinfo-rs; \
     tar xzf mk.tar.gz -C /out mkbrr; \
+    tar xzf dv.tar.gz -C /out ./dovi_tool; \
+    tar xzf hp.tar.gz -C /out ./hdr10plus_tool; \
     chmod 0755 /out/*
 
 # --- the web UI, built to static files the server serves ---
@@ -49,7 +57,7 @@ RUN npm run build
 # --- NfoForge ---
 FROM ${PYTHON_IMAGE}
 LABEL org.opencontainers.image.title="NfoForge" \
-      org.opencontainers.image.description="NfoForge's web UI and command line, with FFmpeg, FrameForge, bdinfo-rs and mkbrr" \
+      org.opencontainers.image.description="NfoForge's web UI and command line, with FFmpeg, FrameForge, bdinfo-rs, mkbrr, dovi_tool and hdr10plus_tool" \
       org.opencontainers.image.source="https://github.com/jesterr0/NfoForge" \
       org.opencontainers.image.licenses="GPL-3.0-or-later"
 

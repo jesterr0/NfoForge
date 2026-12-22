@@ -13,9 +13,10 @@ NfoForge in a browser: start releases, look over exactly what each tracker will 
 ### Windows
 
 1. Download `NfoForge-Web-<version>-windows.zip` from the [releases](https://github.com/jesterr0/NfoForge/releases) and extract it to a folder of your own.
-2. Run **NfoForge.exe**. It adds an icon to the tray and opens the page in your browser.
+2. Get FFmpeg if you do not have it: run `winget install Gyan.FFmpeg` in a terminal. It makes the screenshots.
+3. Run **NfoForge.exe**. It adds an icon to the tray and opens the page in your browser.
 
-Python, FFmpeg, FrameForge, bdinfo-rs and mkbrr are in the folder, so nothing else has to be installed. Your settings are kept in [the same place](../getting-started/install.md#where-your-settings-are-kept) as the desktop app's; a folder named `data` beside **NfoForge.exe** keeps them there instead.
+NfoForge finds FFmpeg by itself when it is on the `PATH`. Otherwise give the path of `ffmpeg.exe` under **Settings > Tools**; `ffprobe.exe` is found beside it. Everything else is in the folder: Python, FrameForge, bdinfo-rs, mkbrr, dovi_tool and hdr10plus_tool. Your settings are kept in [the same place](../getting-started/install.md#where-your-settings-are-kept) as the desktop app's; a folder named `data` beside **NfoForge.exe** keeps them there instead.
 
 To update, quit NfoForge, extract the new version into a new folder and move your `data` folder over if you made one.
 
@@ -137,7 +138,7 @@ Dolby Vision
 - The pictures go to the image host each tracker's screenshots go to. A tracker whose screenshots go nowhere gets none.
 - The review shows them before anything is sent, and says why one was left out.
 - The HDR graphs work for HEVC video. The whole file is read once for them, which can take several minutes over a network. For a season it is the first episode.
-- dovi_tool and hdr10plus_tool do not come with NfoForge. Give their paths under **Settings > Tools**, put them on the `PATH`, or put them in `tools/dovi_tool` and `tools/hdr10plus_tool` in NfoForge's folder.
+- dovi_tool and hdr10plus_tool are in the Windows release and the Docker image. With a source checkout, put them on the `PATH` or give their paths under **Settings > Tools**.
 
 ## Comparing NFOs
 

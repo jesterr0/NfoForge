@@ -68,6 +68,13 @@ class FindDependencies:
             if find_dep:
                 setattr(dependencies, dep_map["cfg_var"], find_dep)
 
+        # the two come together, so choosing FFmpeg is enough
+        ffmpeg, ffprobe = dependencies.ffmpeg, dependencies.ffprobe
+        if ffmpeg and not (ffprobe and Path(ffprobe).is_file()):
+            beside = Path(ffmpeg).with_name(f"ffprobe{OS_EXE}")
+            if beside.is_file():
+                dependencies.ffprobe = beside
+
     def _find_dependency(
         self, app_folder_name: str, executable: str, user_defined: PathLike[str] | None
     ) -> Path | None:
