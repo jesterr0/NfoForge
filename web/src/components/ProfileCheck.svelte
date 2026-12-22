@@ -84,7 +84,7 @@
   <Card.Root>
     <Card.Header>
       <Card.Title>Where NfoForge keeps its files</Card.Title>
-      <Card.Description>On the server. Edit a profile with <code>nfoforge config edit</code> for now.</Card.Description>
+      <Card.Description>On the server.</Card.Description>
     </Card.Header>
     <Card.Content>
       {#if info.problems.length}

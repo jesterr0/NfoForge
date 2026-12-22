@@ -211,10 +211,13 @@ export type SettingField = {
   path: string
   key: string
   label: string
-  kind: 'bool' | 'integer' | 'float' | 'text' | 'choice' | 'secret' | 'json'
+  kind: 'bool' | 'integer' | 'float' | 'text' | 'choice' | 'secret' | 'order' | 'json'
   value: unknown
   choices?: Choice[]
   set?: boolean
+  help?: string
+  /** A path on the server, and what it is. */
+  browse?: 'file' | 'folder'
 }
 
 export type SettingGroup = { path: string; title: string; fields: SettingField[]; groups: SettingGroup[] }

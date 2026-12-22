@@ -22,8 +22,8 @@
   {#snippet children(data)}
     {#if !data.enabled}
       <p>
-        Plugins are off in this profile. Turn on <strong>Enable plugins</strong> under General in
-        <a class="underline" href={router.href('settings')}>Settings</a>.
+        Plugins are off in this profile. Turn on <strong>Enable plugins</strong> under
+        <a class="underline" href={router.href('settings', 'general')}>General</a>.
       </p>
     {:else}
       {#if data.input?.problem}
@@ -53,9 +53,6 @@
           <li class="text-muted-foreground">No plugins found.</li>
         {/each}
       </ul>
-      <p class="mt-3 text-muted-foreground">
-        Pick which plugin does what under Plugins in <a class="underline" href={router.href('settings')}>Settings</a>.
-      </p>
     {/if}
     <p class="mt-3 text-muted-foreground">
       Plugins are loaded from <span class="font-mono break-all">{data.folders.join(', ')}</span>. Restart the server

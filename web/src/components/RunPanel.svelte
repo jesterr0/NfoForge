@@ -206,7 +206,9 @@
         {#if outcome.job}
           <p>
             {outcome.decision ? 'Saved, stopped at its question:' : 'Saved as job'}
-            <a class="font-mono text-primary hover:underline" href={router.href('jobs', outcome.job)}>{outcome.job}</a>
+            <a class="font-mono text-primary hover:underline" href={router.href('releases', outcome.job)}>
+              {outcome.job}
+            </a>
             {#if outcome.decision}<span class="text-muted-foreground">(answer it there to carry on)</span>{/if}
           </p>
         {/if}

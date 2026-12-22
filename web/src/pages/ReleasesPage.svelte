@@ -1,22 +1,30 @@
 <script lang="ts">
-  // `jobs list`, `jobs show`, `jobs answer` and `jobs resume`: saved jobs, newest first; the question one is waiting
-  // on, answered here, carries the job on as a run on the Upload page.
+  // Every release worked on so far (`jobs list`, `jobs show`, `jobs answer`, `jobs resume`): the run going on, then the
+  // saved jobs, newest first. The question one is waiting on, answered here, carries it on as a run on the Upload page.
   import ArrowLeftIcon from '@lucide/svelte/icons/arrow-left'
   import * as Card from '$lib/components/ui/card'
   import { Button } from '$lib/components/ui/button'
+  import { Input } from '$lib/components/ui/input'
   import { api, type JobDetail, type JobListing } from '$lib/api'
   import { router } from '$lib/router.svelte'
+  import { runs } from '$lib/runs.svelte'
   import Loader from '../components/Loader.svelte'
   import QuestionForm from '../components/QuestionForm.svelte'
+  import StateBadge from '../components/StateBadge.svelte'
 
   let { name }: { name: string } = $props()
-  let waitingOnly = $state(false)
 
-  const stateClass: Record<string, string> = {
-    waiting_for_input: 'text-warning',
-    failed: 'text-destructive',
-    complete: 'text-success',
-  }
+  const FILTERS = [
+    { state: '', label: 'All' },
+    { state: 'waiting_for_input', label: 'Has a question' },
+    { state: 'failed', label: 'Failed' },
+    { state: 'complete', label: 'Finished' },
+  ]
+  let filter = $state('')
+  let find = $state('')
+
+  const matches = (job: JobListing) =>
+    !find.trim() || `${title(job)} ${job.name}`.toLowerCase().includes(find.trim().toLowerCase())
 
   function title(job: JobListing): string {
     const { title, year } = job.summary
@@ -28,8 +36,6 @@
     return isNaN(date.getTime()) ? iso : date.toLocaleString()
   }
 
-  const label = (state: string) => state.replaceAll('_', ' ')
-
   let resumeError = $state('')
 
   // a job the command line started can carry on; an archive or a desktop job is opened in NfoForge instead
@@ -37,7 +43,8 @@
 
   async function resume(job: JobDetail, answers: Record<string, unknown> = {}) {
     const run = await api.resume(name, job.id, answers)
-    location.hash = router.href('upload', run.id)
+    void runs.refresh()
+    router.go('upload', run.id)
   }
 
   async function resumeOnly(job: JobDetail) {
@@ -51,8 +58,11 @@
 </script>
 
 {#if router.jobId}
-  <a href={router.href('jobs')} class="mb-4 inline-flex items-center gap-1 text-muted-foreground hover:text-foreground">
-    <ArrowLeftIcon class="size-4" /> All jobs
+  <a
+    href={router.href('releases')}
+    class="mb-4 inline-flex items-center gap-1 text-muted-foreground hover:text-foreground"
+  >
+    <ArrowLeftIcon class="size-4" /> All releases
   </a>
   <Loader load={() => api.job(name, router.jobId!)}>
     {#snippet children(job)}
@@ -64,7 +74,7 @@
         <Card.Content class="space-y-4">
           <dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5">
             <dt class="text-muted-foreground">State</dt>
-            <dd class={stateClass[job.state] ?? ''}>{label(job.state)}</dd>
+            <dd><StateBadge state={job.state} /></dd>
             {#if job.stage}<dt class="text-muted-foreground">Stage</dt>
               <dd>{job.stage}</dd>{/if}
             <dt class="text-muted-foreground">Saved</dt>
@@ -113,36 +123,73 @@
     {/snippet}
   </Loader>
 {:else}
-  <label class="mb-4 flex items-center gap-2">
-    <input type="checkbox" bind:checked={waitingOnly} class="size-4 accent-primary" />
-    <span>Only jobs waiting for an answer</span>
-  </label>
-  <Loader load={() => api.jobs(name, waitingOnly)}>
+  {#if runs.current}
+    <a
+      href={router.href('upload', runs.current.id)}
+      class="mb-4 flex flex-wrap items-center gap-3 rounded-lg border border-primary/50 bg-card p-4 hover:bg-accent"
+    >
+      <span class="min-w-0 flex-1 truncate font-medium">{runs.current.title}</span>
+      <StateBadge state={runs.current.state} />
+    </a>
+  {/if}
+  <Loader load={() => api.jobs(name)}>
     {#snippet children(jobs)}
+      {const found = $derived(jobs.filter(matches))}
+      {const shown = $derived(found.filter((job) => !filter || job.state === filter))}
       {#if jobs.length === 0}
-        <p class="text-muted-foreground">No saved jobs.</p>
+        <div class="rounded-lg border border-dashed p-8 text-center text-muted-foreground">
+          <p>Nothing yet. A release is kept here once it is uploaded, or when it stops at a question.</p>
+          <Button class="mt-4" onclick={() => router.go('upload')}>Upload a release</Button>
+        </div>
       {:else}
+        <div class="mb-3 flex flex-wrap items-center gap-2">
+          <Input
+            data-find
+            class="max-w-xs"
+            aria-label="Find a release"
+            placeholder="Find a release"
+            bind:value={find}
+          />
+          <div class="flex flex-wrap gap-1" role="group" aria-label="Show">
+            {#each FILTERS as f (f.state)}
+              {const count = $derived(f.state ? found.filter((job) => job.state === f.state).length : found.length)}
+              <Button
+                size="sm"
+                variant={filter === f.state ? 'secondary' : 'ghost'}
+                aria-pressed={filter === f.state}
+                onclick={() => (filter = f.state)}
+              >
+                {f.label} <span class="text-muted-foreground tabular-nums">{count}</span>
+              </Button>
+            {/each}
+          </div>
+        </div>
         <div class="overflow-x-auto rounded-lg border bg-card">
           <table class="w-full text-left">
             <thead class="border-b text-muted-foreground">
               <tr>
-                <th class="px-3 py-2 font-medium">Release</th>
-                <th class="px-3 py-2 font-medium">State</th>
-                <th class="px-3 py-2 font-medium">Trackers</th>
-                <th class="px-3 py-2 font-medium">Saved</th>
+                <th scope="col" class="px-3 py-2 font-medium">Release</th>
+                <th scope="col" class="px-3 py-2 font-medium">State</th>
+                <th scope="col" class="px-3 py-2 font-medium">Trackers</th>
+                <th scope="col" class="px-3 py-2 font-medium">Saved</th>
               </tr>
             </thead>
             <tbody>
-              {#each jobs as job (job.id)}
+              {#each shown as job (job.id)}
                 <tr class="border-b last:border-0 hover:bg-accent/50">
                   <td class="px-3 py-2">
-                    <a href={router.href('jobs', job.id)} class="font-medium hover:underline">{title(job)}</a>
+                    <a href={router.href('releases', job.id)} class="font-medium hover:underline">{title(job)}</a>
                     {#if !job.media_available}<span class="text-destructive"> (media missing)</span>{/if}
+                    {#if job.name !== title(job)}
+                      <div class="text-xs break-all text-muted-foreground">{job.name}</div>
+                    {/if}
                   </td>
-                  <td class="px-3 py-2 {stateClass[job.state] ?? ''}">{label(job.state)}</td>
+                  <td class="px-3 py-2 whitespace-nowrap"><StateBadge state={job.state} /></td>
                   <td class="px-3 py-2">{job.summary.trackers.join(', ') || '–'}</td>
                   <td class="px-3 py-2 whitespace-nowrap text-muted-foreground">{when(job.created_at)}</td>
                 </tr>
+              {:else}
+                <tr><td colspan="4" class="px-3 py-6 text-center text-muted-foreground">None match.</td></tr>
               {/each}
             </tbody>
           </table>

@@ -8,6 +8,8 @@
   import { Input } from '$lib/components/ui/input'
   import { api, type Plugins, type Preset, type Tracker, type UploadOptions } from '$lib/api'
   import { router } from '$lib/router.svelte'
+  import { runs } from '$lib/runs.svelte'
+  import MatchCheck from '../components/MatchCheck.svelte'
   import PathInput from '../components/PathInput.svelte'
   import PluginOptionInput from '../components/PluginOptionInput.svelte'
   import RunPanel from '../components/RunPanel.svelte'
@@ -71,6 +73,13 @@
 
   let presetTrackers = $derived(presets.find((p) => p.name === preset)?.settings.trackers ?? '')
 
+  // the ones not set up are out of the way until asked for, or ticked
+  let allTrackers = $state(false)
+  const shownTrackers = $derived(
+    trackers.filter((t) => allTrackers || t.credentials === 'set' || picked.includes(t.code)),
+  )
+  const hiddenTrackers = $derived(trackers.length - shownTrackers.length)
+
   const text = (value: string) => value.trim() || null
   const number = (value: string) => (value.trim() ? Number(value) : null)
 
@@ -104,7 +113,8 @@
     }
     try {
       const run = await api.upload(name, options)
-      location.hash = router.href('upload', run.id)
+      void runs.refresh()
+      router.go('upload', run.id)
     } catch (err) {
       error = err instanceof Error ? err.message : String(err)
     } finally {
@@ -114,7 +124,7 @@
 
   function startAnother() {
     runId = null
-    location.hash = router.href('upload')
+    router.go('upload')
   }
 </script>
 
@@ -141,6 +151,8 @@
             placeholder="/data/The.Movie.2024.1080p.BluRay.x264-GRP.mkv"
             bind:value={path}
           />
+          <!-- an input plugin finds the release its own way, so its path may not name one -->
+          {#if !pluginInput}<div class="pt-1"><MatchCheck {name} {path} bind:tmdb /></div>{/if}
         </div>
 
         {#if presets.length}
@@ -161,16 +173,29 @@
             </p>
           {/if}
           <div class="flex flex-wrap gap-x-5 gap-y-2">
-            {#each trackers as tracker (tracker.code)}
+            {#each shownTrackers as tracker (tracker.code)}
               <label class="flex items-center gap-2" title={tracker.name}>
                 <input type="checkbox" class="size-4 accent-primary" value={tracker.code} bind:group={picked} />
                 <span>{tracker.name}</span>
                 {#if tracker.credentials !== 'set'}<span class="text-xs text-warning">not set up</span>{/if}
               </label>
             {:else}
-              <p class="text-muted-foreground">This profile has no trackers.</p>
+              <p class="text-muted-foreground">No tracker is set up in this profile yet.</p>
             {/each}
           </div>
+          {#if hiddenTrackers || allTrackers}
+            <div class="flex flex-wrap gap-x-4 text-sm">
+              <button
+                type="button"
+                class="text-primary hover:underline"
+                aria-expanded={allTrackers}
+                onclick={() => (allTrackers = !allTrackers)}
+              >
+                {allTrackers ? 'Hide the ones not set up' : `Show ${hiddenTrackers} not set up`}
+              </button>
+              <a class="text-primary hover:underline" href={router.href('settings', 'tracker')}>Set up trackers</a>
+            </div>
+          {/if}
         </fieldset>
 
         <label class="flex items-center gap-2">
