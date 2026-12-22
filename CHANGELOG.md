@@ -79,6 +79,7 @@
 
 ### Fixed
 
+- **Compiled plugins install on Linux and in the Docker image.** A plugin built as a `.so` is loaded there, but the installer looked only for `.py` and `.pyd`, so it refused it before the first start. It now goes by the running machine's own module endings.
 - **Audio language tokens** name the languages in the order of the tracks. Before, `{audio_language_all_iso_639_1}` and the like could say `JA+EN` one time and `EN+JA` the next.
 - **`{audio_format_info}` gave the number of channels** instead of the format's full name, such as "Audio Coding 3". `{audio_channel_s}` has the channels.
 - **`{shared_with_html}` left its link open,** without the last `>`.

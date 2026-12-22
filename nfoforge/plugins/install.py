@@ -26,6 +26,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from datetime import datetime
+from importlib import machinery
 from pathlib import Path
 import shutil
 import sys
@@ -162,6 +163,19 @@ def _nested_root(folder: Path) -> Path:
     return candidates[0]
 
 
+def _module_suffixes() -> tuple[str, ...]:
+    """Module-file endings the loader resolves on this machine.
+
+    Source (`.py`), then the platform's compiled-extension suffixes:
+    `.pyd` on Windows, and `.so` with its versioned forms on Linux and macOS.
+    Read from `importlib` at call time so the check matches wherever NfoForge
+    runs; hardcoding only `.pyd` refused a Linux-compiled plugin (`.so`) that
+    the loader, which uses the same machinery, would in fact import -- so a
+    compiled plugin could not install in the Docker image or on any Linux host.
+    """
+    return (".py", *machinery.EXTENSION_SUFFIXES)
+
+
 def _module_present(root: Path, module: str) -> bool:
     """Whether the declared module is somewhere the loader would find it.
 
@@ -170,10 +184,11 @@ def _module_present(root: Path, module: str) -> bool:
     Checked by shape rather than by importing: a package directory, a compiled
     package, or a single module file.
     """
+    suffixes = _module_suffixes()
     package = root / module
-    if (package / "__init__.py").is_file() or (package / "__init__.pyd").is_file():
+    if any((package / f"__init__{suffix}").is_file() for suffix in suffixes):
         return True
-    return any((root / f"{module}{suffix}").is_file() for suffix in (".py", ".pyd"))
+    return any((root / f"{module}{suffix}").is_file() for suffix in suffixes)
 
 
 @contextmanager
