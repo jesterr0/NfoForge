@@ -285,6 +285,16 @@ nfoforge search PATH [--query "The Movie 2024"]
 
 Lists TMDB's results for the release, marking the one an upload would take.
 
+## The Web UI
+
+```bash
+nfoforge serve [--host ADDRESS] [--port PORT] [--allow-host NAME] [--allow-origin ORIGIN] [--open]
+```
+
+Serves NfoForge's web UI, on `http://127.0.0.1:8766` unless told otherwise (`--host 0.0.0.0` serves it on every address). The web UI is new: for now it holds the optional login, and uploads stay on the command line. It will replace the desktop app over time. From a source checkout it needs the `server` extra (`uv sync --extra server`) and a build of the page (`npm ci` and `npm run build` in `web/`); the [Docker image](docker.md#the-web-ui) has both.
+
+There is no login until you set one on the page, so serve beyond this machine only on your own network. A page opened by a host name rather than an address needs that name in `--allow-host` (or `NFOFORGE_ALLOW_HOST`, comma-separated); `NFOFORGE_HOST` and `NFOFORGE_PORT` set the address and port. Deleting `auth.json` from the data folder while NfoForge is stopped turns the login off.
+
 ## Exit codes
 
 | Code | Meaning                                                      |

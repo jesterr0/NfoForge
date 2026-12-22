@@ -23,9 +23,25 @@ docker run --rm -it \
   upload "/data/movies/The.Movie.2024.1080p.BluRay.x264-GRP.mkv" --trackers TL
 ```
 
-Everything after the image name is an `nfoforge` command: `upload ...` runs `nfoforge upload ...`. A program's name runs that program instead, e.g. `frameforge --help` or `sh`.
+Everything after the image name is an `nfoforge` command: `upload ...` runs `nfoforge upload ...`. A program's name runs that program instead, e.g. `frameforge --help` or `sh`. With no command, the container serves the [web UI](#the-web-ui).
 
 Keep `-it` so the run can ask its questions. Without a terminal, nobody is there to answer them, and a run that needs an answer stops (see [Questions](command-line.md#questions)).
+
+## The Web UI
+
+```bash
+docker run -d --name nfoforge \
+  -v /mnt/user/appdata/nfoforge:/config \
+  -v /mnt/user/data:/data \
+  -p 8766:8766 \
+  ghcr.io/jesterr0/nfoforge:latest
+```
+
+Open `http://SERVER:8766`, with SERVER being your server's address. The web UI is new and does not do uploads yet: for now it holds the login settings, and the command line does the work.
+
+Open it by address, or name the host in `NFOFORGE_ALLOW_HOST` (e.g. `tower.local`): a host name the server does not know is refused, which keeps other web pages from reaching it through your browser.
+
+There is no login until you set one on the page. Until then, anyone who can reach the port can use NfoForge, so keep the port on your own network. **Only away from home** skips the login for this machine and the local network; **Always** asks everyone. Plain HTTP sends the password as it is: to reach NfoForge from outside, put it behind a proxy with HTTPS (and pass its address with `--allow-origin` if the proxy rewrites the host). Deleting `/config/auth.json` while the container is stopped turns the login off.
 
 ## First Run
 
@@ -56,6 +72,9 @@ If NfoForge hands torrents to a client running in another container, mount the m
 | --- | --- | --- |
 | `PUID`, `PGID` | `99`, `100` | The user and group NfoForge runs as, and so the owner of what it writes. `99:100` is Unraid's `nobody:users`; on other systems use your own (`id -u`, `id -g`) |
 | `UMASK` | `022` | Permissions of new files |
+| `NFOFORGE_HOST` | `0.0.0.0` | The address the web UI is served on |
+| `NFOFORGE_PORT` | `8766` | The web UI's port |
+| `NFOFORGE_ALLOW_HOST` | | Host names the web UI may be opened by, comma-separated. An address needs no entry |
 | `NFOFORGE_REVIEW_HOST` | `0.0.0.0` | The address the screenshot review page is served on |
 
 Running with `--user UID:GID` skips `PUID`/`PGID`.
@@ -68,14 +87,12 @@ The page is served to anyone who can reach the published port. On a server open 
 
 ## Compose
 
-`docker/compose.yaml` in the repository holds the settings above. Nothing starts with `docker compose up`: run each command on its own.
+`docker/compose.yaml` in the repository holds the settings above. `docker compose up -d` serves the web UI and publishes the review page's port. Run the command line inside the same container, as your `PUID:PGID` (`exec` skips the step that switches user):
 
 ```bash
-docker compose run --rm nfoforge setup --no-import
-docker compose run --rm --service-ports nfoforge upload /data/Movie.2024.1080p.BluRay.x264-GRP.mkv --trackers TL
+docker compose exec -u 99:100 nfoforge nfoforge setup --no-import
+docker compose exec -u 99:100 nfoforge nfoforge upload /data/Movie.2024.1080p.BluRay.x264-GRP.mkv --trackers TL
 ```
-
-`--service-ports` publishes the review page's port for that run.
 
 ## Building It Yourself
 

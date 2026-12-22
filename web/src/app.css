@@ -1,0 +1,112 @@
+@import 'tailwindcss';
+@import 'tw-animate-css';
+@import 'shadcn-svelte/tailwind.css';
+
+@custom-variant dark (&:is(.dark *));
+
+/* shadcn-svelte tokens, VideoForge's layout with NfoForge's forge orange as the
+   accent. Light, dark and system come from mode-watcher (the `dark` class on <html>). */
+:root {
+  color-scheme: light;
+  --radius: 0.5rem;
+  --background: #f5f5f4;
+  --foreground: #1c1917;
+  --card: #ffffff;
+  --card-foreground: #1c1917;
+  --popover: #ffffff;
+  --popover-foreground: #1c1917;
+  --primary: #b45309;
+  --primary-foreground: #ffffff;
+  --secondary: #f0efee;
+  --secondary-foreground: #1c1917;
+  --muted: #f0efee;
+  --muted-foreground: #6b6b70;
+  --accent: #f0efee;
+  --accent-foreground: #1c1917;
+  --destructive: #b91c1c;
+  --border: #dedcda;
+  --input: #d6d3d1;
+  --ring: #b45309;
+  --success: #15803d;
+  --warning: #b45309;
+  --info: #2563eb;
+}
+
+.dark {
+  color-scheme: dark;
+  --background: #121214;
+  --foreground: #e7e5e4;
+  --card: #1a1a1d;
+  --card-foreground: #e7e5e4;
+  --popover: #1a1a1d;
+  --popover-foreground: #e7e5e4;
+  --primary: #f59e0b;
+  --primary-foreground: #1c1917;
+  --secondary: #232327;
+  --secondary-foreground: #e7e5e4;
+  --muted: #232327;
+  --muted-foreground: #a1a1aa;
+  --accent: #232327;
+  --accent-foreground: #e7e5e4;
+  --destructive: #f87171;
+  --border: #2e2e33;
+  --input: #3a3a40;
+  --ring: #f59e0b;
+  --success: #4ade80;
+  --warning: #fbbf24;
+  --info: #60a5fa;
+}
+
+@theme inline {
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-info: var(--info);
+  --font-sans: 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif;
+  --font-mono: 'Cascadia Mono', Consolas, ui-monospace, monospace;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html,
+  body,
+  #app {
+    height: 100%;
+  }
+  body {
+    @apply bg-background text-foreground;
+    margin: 0;
+    font-family: var(--font-sans);
+    font-size: 0.875rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

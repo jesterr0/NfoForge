@@ -1,0 +1,68 @@
+"""The FastAPI app: the API under /api, the built web UI everywhere else."""
+
+from __future__ import annotations
+
+from fastapi import FastAPI, HTTPException
+from fastapi.responses import FileResponse, HTMLResponse
+from fastapi.staticfiles import StaticFiles
+
+from nfoforge.server.auth import Auth, AuthGate
+from nfoforge.server.boundary import BrowserBoundary
+from nfoforge.server.routes import auth as auth_routes, system
+from nfoforge.server.settings import ServerSettings
+from nfoforge.version import __version__, program_name
+
+WILDCARD_HOSTS = frozenset({"0.0.0.0", "::"})  # noqa: S104 (compared, not bound)
+
+NOT_BUILT = """<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>NfoForge</title></head>
+<body style="font-family: system-ui, sans-serif; max-width: 40rem; margin: 3rem auto">
+<h1>NfoForge</h1>
+<p>The server is running, but the web UI has not been built. In the source
+checkout run:</p>
+<pre>cd web
+npm ci
+npm run build</pre>
+<p>then reload this page. The API is at <a href="/api/health">/api/health</a>.</p>
+</body></html>
+"""
+
+
+def create_app(settings: ServerSettings) -> FastAPI:
+    app = FastAPI(title=program_name, version=str(__version__))
+    hosts = ["localhost", "127.0.0.1", "::1", *settings.allowed_hosts]
+    if settings.host not in WILDCARD_HOSTS:
+        hosts.append(settings.host)
+    auth = Auth(settings.data_dir, settings.port)
+    # added first, so it runs after the host and origin checks
+    app.add_middleware(AuthGate, auth=auth)
+    app.add_middleware(BrowserBoundary, hosts=hosts, origins=settings.allowed_origins)
+    app.state.auth = auth
+    app.state.settings = settings
+    for module in (system, auth_routes):
+        app.include_router(module.router)
+    _mount_frontend(app, settings)
+    return app
+
+
+def _mount_frontend(app: FastAPI, settings: ServerSettings) -> None:
+    """Serve the built web UI; any other non-API path gets index.html (the
+    page's own routes)."""
+    dist = settings.frontend_dir.resolve()
+    index = dist / "index.html"
+    built = index.is_file()
+    if built and (dist / "assets").is_dir():
+        app.mount("/assets", StaticFiles(directory=dist / "assets"), name="assets")
+
+    @app.get("/{path:path}", include_in_schema=False, response_model=None)
+    def spa(path: str) -> FileResponse | HTMLResponse:
+        if path.startswith("api/"):
+            raise HTTPException(404)
+        if not built:
+            return HTMLResponse(NOT_BUILT, headers={"Cache-Control": "no-cache"})
+        file = (dist / path).resolve()
+        if path and file.is_file() and dist in file.parents:
+            return FileResponse(file)
+        # Asked for again each time (the assets it names are hashed), so a new
+        # build shows on the next load instead of a cached page naming the old.
+        return FileResponse(index, headers={"Cache-Control": "no-cache"})

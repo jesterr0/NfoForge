@@ -1,10 +1,14 @@
-# NfoForge's command line in a container. Nothing runs until you run a command:
-#   docker compose run --rm nfoforge setup --no-import
-#   docker compose run --rm nfoforge config edit
-#   docker compose run --rm --service-ports nfoforge upload /data/Movie.2024.1080p.BluRay.x264-GRP.mkv --trackers TL
+# NfoForge in a container. `docker compose up -d` serves the web UI on http://SERVER:8766. The
+# command line runs inside the same container, as the PUID:PGID below (exec skips the entrypoint
+# that switches user):
+#   docker compose exec -u 99:100 nfoforge nfoforge setup --no-import
+#   docker compose exec -u 99:100 nfoforge nfoforge config edit
+#   docker compose exec -u 99:100 nfoforge nfoforge upload /data/Movie.2024.1080p.BluRay.x264-GRP.mkv --trackers TL
 services:
   nfoforge:
     image: ghcr.io/jesterr0/nfoforge:latest
+    command: serve
+    restart: unless-stopped
     stdin_open: true
     tty: true
     environment:
@@ -12,6 +16,8 @@ services:
       PUID: "99"
       PGID: "100"
       UMASK: "022"
+      # opening the web UI by a host name rather than an address needs the name here, e.g. tower.local
+      # NFOFORGE_ALLOW_HOST: "tower.local"
       # TMDB_API_KEY or other secrets your profile reads from the environment go here
     volumes:
       # profiles, credentials, plugins, templates, jobs, logs
@@ -20,5 +26,12 @@ services:
       # at the same path in both (/data here), so the client finds the files
       - /mnt/user/data:/data
     ports:
+      # the web UI
+      - "8766:8766"
       # the screenshot review page (--review-screenshots)
       - "8765:8765"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8766/api/health', timeout=4)"]
+      interval: 30s
+      timeout: 5s
+      start_period: 20s

@@ -1,5 +1,12 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+
+- **Web UI, first step: `nfoforge serve`.** Serves NfoForge's new web UI, on `http://127.0.0.1:8766` by default (`--host`, `--port`, `--allow-host`, `--allow-origin`, `--open`; `NFOFORGE_HOST`, `NFOFORGE_PORT`, `NFOFORGE_ALLOW_HOST`). For now the page holds an optional login (off until set; "only away from home" skips it for this machine and the local network), and uploads stay on the command line. The web UI will replace the desktop app over time. Source installs need the new `server` extra and a build of `web/` (`npm ci`, `npm run build`).
+- **Docker: the image serves the web UI.** With no command, the container now serves the web UI on port 8766 (it printed the help before); a command still runs the command line. `docker/compose.yaml` starts it with `docker compose up -d`, and the command line runs in the same container with `docker compose exec`.
+
 ## [2.0.1] - 2026-12-21
 
 ### Added

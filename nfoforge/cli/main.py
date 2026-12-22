@@ -25,7 +25,7 @@ from nfoforge.backend.jobs import JobListing, list_jobs, load_job
 from nfoforge.backend.media_search import MediaSearchBackEnd
 from nfoforge.backend.upload_retry import TrackerRunOutcome
 from nfoforge.backend.utils.title_inference import MediaTitleInferer
-from nfoforge.cli import tui
+from nfoforge.cli import serve, tui
 from nfoforge.cli.app import (
     PROGRAM,
     CliError,
@@ -374,6 +374,8 @@ def build_parser() -> argparse.ArgumentParser:
     )
     job_resume.add_argument("job", metavar="JOB")
     job_resume.add_argument("--answer", action="append", metavar="ID=VALUE")
+
+    serve.add_parser(commands)
     return parser
 
 
@@ -982,6 +984,8 @@ def main(
             )
         if args.command == "setup":
             return int(cmd_setup(args, stdout))
+        if args.command == "serve":
+            return int(serve.cmd_serve(args, stdout))
         if args.command == "config" and args.config_command == "path":
             return int(cmd_config_path(args, stdout))
         if args.command == "config" and args.config_command == "edit":

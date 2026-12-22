@@ -1,15 +1,17 @@
 # syntax=docker/dockerfile:1
-# NfoForge's command line in a container, for a server with no desktop (Unraid, a seedbox, a NAS).
-# Carries the command line, its full-screen interface (Textual) and the tools it runs: FFmpeg and
-# FFprobe, FrameForge, bdinfo-rs and mkbrr. No Qt: the desktop app is not in this image.
-# See docs/view/cli/docker.md.
+# NfoForge in a container, for a server with no desktop (Unraid, a seedbox, a NAS). With no command
+# it serves the web UI on 8766; given one, it runs the command line. Carries the command line, its
+# full-screen interface (Textual), the web UI and the tools it runs: FFmpeg and FFprobe, FrameForge,
+# bdinfo-rs and mkbrr. No Qt: the desktop app is not in this image. See docs/view/cli/docker.md.
 #   docker build -t nfoforge .
+#   docker run -d -p 8766:8766 -v /mnt/user/appdata/nfoforge:/config -v /mnt/user/data:/data nfoforge
 #   docker run --rm -it -v /mnt/user/appdata/nfoforge:/config -v /mnt/user/data:/data nfoforge upload PATH ...
 
 ARG PYTHON_IMAGE=python:3.13.15-slim-trixie
 # static FFmpeg with zimg, which FrameForge's tonemapping (zscale) needs
 ARG FFMPEG_IMAGE=mwader/static-ffmpeg:9.1-1
 ARG UV_IMAGE=ghcr.io/astral-sh/uv:0.9
+ARG NODE_IMAGE=node:24-slim
 
 FROM ${FFMPEG_IMAGE} AS ffmpeg
 FROM ${UV_IMAGE} AS uv
@@ -36,10 +38,18 @@ RUN set -eux; \
     tar xzf mk.tar.gz -C /out mkbrr; \
     chmod 0755 /out/*
 
+# --- the web UI, built to static files the server serves ---
+FROM ${NODE_IMAGE} AS web
+WORKDIR /web
+COPY web/package.json web/package-lock.json ./
+RUN npm ci --no-audit --no-fund
+COPY web/ ./
+RUN npm run build
+
 # --- NfoForge ---
 FROM ${PYTHON_IMAGE}
 LABEL org.opencontainers.image.title="NfoForge" \
-      org.opencontainers.image.description="NfoForge's command line, with FFmpeg, FrameForge, bdinfo-rs and mkbrr" \
+      org.opencontainers.image.description="NfoForge's web UI and command line, with FFmpeg, FrameForge, bdinfo-rs and mkbrr" \
       org.opencontainers.image.source="https://github.com/jesterr0/NfoForge" \
       org.opencontainers.image.licenses="GPL-3.0-or-later"
 
@@ -59,20 +69,22 @@ ENV UV_COMPILE_BYTECODE=1 \
 WORKDIR /app
 # dependencies first, so a code change does not reinstall them
 COPY pyproject.toml uv.lock ./
-RUN uv sync --locked --no-dev --extra tui --no-install-project
+RUN uv sync --locked --no-dev --extra tui --extra server --no-install-project
 COPY . .
-RUN uv sync --locked --no-dev --extra tui \
+COPY --from=web /web/dist /app/web/dist
+RUN uv sync --locked --no-dev --extra tui --extra server \
     && chmod -R a+rX /app /opt/venv
 
 COPY docker/entrypoint.sh /usr/local/bin/entrypoint.sh
 RUN chmod 0755 /usr/local/bin/entrypoint.sh
 
 # Everything the user owns (profiles, credentials, plugins, jobs, logs, tools of their own) is in
-# /config; media goes in /data. The review page is served on every address so a published port
-# reaches it (-p 8765:8765).
+# /config; media goes in /data. The web UI (8766) and the review page (8765) are served on every
+# address so a published port reaches them.
 ENV PATH="/opt/venv/bin:${PATH}" \
     NFOFORGE_DATA_DIR=/config \
     NFOFORGE_REVIEW_HOST=0.0.0.0 \
+    NFOFORGE_HOST=0.0.0.0 \
     HOME=/tmp/home \
     EDITOR=nano \
     TERM=xterm-256color \
@@ -80,7 +92,7 @@ ENV PATH="/opt/venv/bin:${PATH}" \
     PGID=100 \
     UMASK=022
 VOLUME ["/config"]
-EXPOSE 8765
+EXPOSE 8766 8765
 WORKDIR /data
 ENTRYPOINT ["/usr/bin/tini", "--", "/usr/local/bin/entrypoint.sh"]
-CMD ["--help"]
+CMD ["serve"]
