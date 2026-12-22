@@ -9,7 +9,14 @@ from fastapi.staticfiles import StaticFiles
 from nfoforge.server.auth import Auth, AuthGate
 from nfoforge.server.boundary import BrowserBoundary
 from nfoforge.server.profiles import Profiles
-from nfoforge.server.routes import auth as auth_routes, profiles, system
+from nfoforge.server.routes import (
+    auth as auth_routes,
+    browse,
+    profiles,
+    runs,
+    system,
+)
+from nfoforge.server.runs import Runs
 from nfoforge.server.settings import ServerSettings
 from nfoforge.version import __version__, program_name
 
@@ -41,7 +48,8 @@ def create_app(settings: ServerSettings) -> FastAPI:
     app.state.auth = auth
     app.state.settings = settings
     app.state.profiles = Profiles()
-    for module in (system, auth_routes, profiles):
+    app.state.runs = Runs()
+    for module in (system, auth_routes, profiles, runs, browse):
         app.include_router(module.router)
     _mount_frontend(app, settings)
     return app

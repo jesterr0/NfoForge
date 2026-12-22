@@ -25,12 +25,12 @@ from nfoforge.core.listings import (
     search_release,
     tracker_rows,
 )
-from nfoforge.core.workflow.answers import label_of
 from nfoforge.core.workflow.decisions import Decision
 from nfoforge.core.workflow.steps import WorkflowError
 from nfoforge.enums.automation import JobState
 from nfoforge.exceptions import MediaSearchError, MediaSearchUnavailableError
 from nfoforge.server.profiles import ProfileNotFound, Profiles, ProfileUnavailable
+from nfoforge.server.questions import question_payload
 
 router = APIRouter(prefix="/api")
 
@@ -158,15 +158,9 @@ def job(request: Request, name: str, job: str) -> dict[str, Any]:
     pending = None
     if saved.pending_decision:
         decision = Decision.from_dict(saved.pending_decision)
+        # no image links: a saved job's screenshots are not served
         pending = {
-            "id": decision.id,
-            "prompt": decision.prompt,
-            "shape": str(decision.answer_shape),
-            "options": [
-                {"value": option, "label": label_of(decision, option)}
-                for option in decision.options
-            ],
-            "hint": decision.hint,
+            **question_payload(decision),
             "waiting": saved.state is JobState.WAITING_FOR_INPUT,
         }
     return {
