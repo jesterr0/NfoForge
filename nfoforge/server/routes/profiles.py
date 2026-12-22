@@ -1,6 +1,6 @@
 """What the command line's read-only commands show, as JSON: the data folder
 and profiles (`config path`), a profile's check (`config check`), trackers,
-presets, saved jobs (`jobs list`, `jobs show`) and a TMDB search (`search`).
+presets, plugins, saved jobs (`jobs list`, `jobs show`) and a TMDB search (`search`).
 
 Never a credential's value: trackers say only whether theirs are filled in.
 """
@@ -14,19 +14,24 @@ from fastapi import APIRouter, HTTPException, Request
 
 from nfoforge.backend.jobs import JobListing, JobStoreError, load_job
 from nfoforge.config.config import ConfigManager
-from nfoforge.config.paths import data_location_problems, default_paths
+from nfoforge.config.paths import (
+    data_location_problems,
+    default_paths,
+    dev_plugin_dirs,
+)
 from nfoforge.core.config_check import Severity, check_profile, trackers_to_check
 from nfoforge.core.listings import (
     JobAmbiguous,
     JobNotFound,
     find_job,
+    plugin_rows,
     preset_settings,
     profile_jobs,
     search_release,
     tracker_rows,
 )
 from nfoforge.core.workflow.decisions import Decision
-from nfoforge.core.workflow.steps import WorkflowError
+from nfoforge.core.workflow.steps import WorkflowError, input_plugin
 from nfoforge.enums.automation import JobState
 from nfoforge.exceptions import MediaSearchError, MediaSearchUnavailableError
 from nfoforge.server.profiles import ProfileNotFound, Profiles, ProfileUnavailable
@@ -116,6 +121,56 @@ def presets(request: Request, name: str) -> list[dict[str, Any]]:
         {"name": preset, "settings": given}
         for preset, given in preset_settings(_config(request, name)).items()
     ]
+
+
+def _plugin_input(config: ConfigManager) -> dict[str, Any] | None:
+    """The plugin that reads this profile's input, and the options a run can
+    give it; or why it cannot be used here. None for the built-in input."""
+    try:
+        found = input_plugin(config)
+    except WorkflowError as error:
+        return {"name": None, "problem": str(error), "options": []}
+    if found is None:
+        return None
+    definition = found[0].definition
+    return {
+        "name": definition.display_name,
+        "problem": None,
+        "options": [
+            {
+                "name": option.name,
+                "label": option.label,
+                "kind": option.kind.value,
+                "help": option.help,
+            }
+            for option in definition.input_options
+        ],
+    }
+
+
+@router.get("/profiles/{name}/plugins")
+def plugins(request: Request, name: str) -> dict[str, Any]:
+    """The profile's plugins, and the one that reads its input."""
+    config = _config(request, name)
+    return {
+        "enabled": config.settings.general.enable_plugins,
+        "folders": [str(p) for p in dev_plugin_dirs() or (config.paths.plugins,)],
+        "plugins": [
+            {
+                "id": row.plugin_id,
+                "name": row.name,
+                "version": row.version,
+                "description": row.description,
+                "source": row.source,
+                "status": row.status,
+                "provides": list(row.provides),
+                "picked_for": list(row.picked_for),
+                "problem": row.problem,
+            }
+            for row in plugin_rows(config)
+        ],
+        "input": _plugin_input(config),
+    }
 
 
 def _listing(job: JobListing) -> dict[str, Any]:

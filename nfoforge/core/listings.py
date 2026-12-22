@@ -1,4 +1,4 @@
-"""What a profile has, read for showing: its trackers, its presets, its jobs.
+"""What a profile has, read for showing: its trackers, presets, plugins and jobs.
 
 The command line prints these and the web UI's server returns them as JSON;
 both read them here so the two never disagree.
@@ -6,6 +6,7 @@ both read them here so the two never disagree.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass, fields
 from pathlib import Path
 from typing import Any, cast
@@ -19,6 +20,7 @@ from nfoforge.core.config_check import OPTIONAL_CREDENTIALS, tracker_credentials
 from nfoforge.core.metadata.resolve import MediaSearchJobResult, run_media_search
 from nfoforge.core.trackers.validate import resolve_tracker_names
 from nfoforge.core.workflow.steps import collect_media_files
+from nfoforge.plugins.api import PluginDefinition
 
 
 @dataclass(frozen=True, slots=True)
@@ -64,6 +66,118 @@ def tracker_rows(config: ConfigManager) -> list[TrackerRow]:
             )
         )
     return rows
+
+
+PLUGIN_SLOTS: Mapping[str, str] = {
+    "wizard_page": "Input",
+    "token_replacer": "Token replacer",
+    "pre_upload": "Pre-upload",
+    "post_upload": "Post-upload",
+    "metadata_transformer": "Metadata transformer",
+    "image_host_uploader": "Image host uploader",
+    "duplicate_checker": "Duplicate checker",
+}
+"""What a profile picks one plugin for, by its setting under `[plugins]`."""
+
+_PLUGIN_EXTRAS: Mapping[str, str] = {
+    "release_name_check": "Release name check",
+    "jinja2_filters": "Jinja filters",
+    "jinja2_functions": "Jinja functions",
+    "flat_filters": "Flat filters",
+    "custom_editions": "Custom editions",
+}
+"""What every loaded plugin adds, with nothing to pick."""
+
+
+@dataclass(frozen=True, slots=True)
+class PluginRow:
+    name: str
+    status: str
+    """"loaded", "failed", or "missing": picked in the profile, not loaded."""
+    plugin_id: str | None = None
+    version: str = ""
+    description: str = ""
+    source: str = ""
+    provides: tuple[str, ...] = ()
+    picked_for: tuple[str, ...] = ()
+    problem: str | None = None
+
+
+def _fills_slot(definition: PluginDefinition, slot: str) -> bool:
+    if slot == "wizard_page":
+        return bool(definition.wizard_page or definition.input_preparer)
+    return getattr(definition, slot) is not None
+
+
+def plugin_rows(config: ConfigManager) -> list[PluginRow]:
+    """The plugins the profile loaded, those that failed, and those it picks
+    that are not there. Empty while plugins are off: none were looked for."""
+    if not config.settings.general.enable_plugins:
+        return []
+    picked: dict[str, list[str]] = {}
+    for slot, title in PLUGIN_SLOTS.items():
+        if plugin_id := getattr(config.settings.plugins, slot):
+            picked.setdefault(plugin_id, []).append(title)
+    manager = config.plugin_manager
+    rows = [
+        PluginRow(
+            name=record.definition.display_name,
+            status="loaded",
+            plugin_id=record.plugin_id,
+            version=record.definition.version,
+            description=record.definition.description,
+            source=record.source,
+            provides=(
+                *(
+                    t
+                    for s, t in PLUGIN_SLOTS.items()
+                    if _fills_slot(record.definition, s)
+                ),
+                *(
+                    t
+                    for n, t in _PLUGIN_EXTRAS.items()
+                    if getattr(record.definition, n)
+                ),
+            ),
+            picked_for=tuple(picked.get(record.plugin_id, ())),
+        )
+        for record in manager.records
+    ]
+    rows.extend(
+        PluginRow(name=issue.source, status="failed", problem=issue.reason)
+        for issue in manager.load_issues
+    )
+    rows.extend(
+        PluginRow(
+            name=plugin_id,
+            status="missing",
+            plugin_id=plugin_id,
+            picked_for=tuple(slots),
+            problem="Picked in this profile, but not loaded",
+        )
+        for plugin_id, slots in picked.items()
+        if plugin_id not in manager.plugin_ids
+    )
+    return rows
+
+
+def plugin_choices(config: ConfigManager) -> dict[str, list[tuple[str, str]]] | None:
+    """For each slot, the loaded plugins that can fill it, as (id, label).
+    None while plugins are off, when nothing is known about any of them."""
+    if not config.settings.general.enable_plugins:
+        return None
+    choices: dict[str, list[tuple[str, str]]] = {}
+    for slot in PLUGIN_SLOTS:
+        choices[slot] = []
+        for record in config.plugin_manager.records:
+            definition = record.definition
+            if not _fills_slot(definition, slot):
+                continue
+            title = f"{definition.display_name} ({definition.version})"
+            if slot == "wizard_page" and definition.input_preparer is None:
+                title += ", desktop app only"
+            choices[slot].append((record.plugin_id, title))
+    return choices
 
 
 def preset_value(name: str, value: object, settings: Any) -> str:

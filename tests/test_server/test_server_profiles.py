@@ -5,6 +5,7 @@ from __future__ import annotations
 import io
 from pathlib import Path
 from types import SimpleNamespace
+from typing import Any
 
 from fastapi.testclient import TestClient
 import pytest
@@ -231,3 +232,102 @@ def test_settings_of_a_broken_profile_still_open(
     assert client.get("/api/profiles/config/trackers").status_code == 409
     body = client.get("/api/profiles/config/settings").json()
     assert body["problem"]
+
+
+_PLUGIN = """
+from nfoforge.plugins.api import PluginDefinition, PluginOption, PluginOptionKind
+
+plugin = PluginDefinition(
+    display_name="Demo",
+    version="1.2",
+    input_preparer=lambda request: None,
+    input_options=(
+        PluginOption("encodes_dir", "Encodes", PluginOptionKind.FOLDER, "Where."),
+        PluginOption("recursive", "Subfolders too", PluginOptionKind.FLAG),
+    ),
+)
+"""
+
+
+def _install_plugin(module: str, code: str = _PLUGIN) -> None:
+    folder = default_paths().plugins / module
+    folder.mkdir(parents=True)
+    (folder / "nfoforge-plugin.toml").write_text(
+        f'schema_version = 1\nid = "{module.replace("_", "-")}"\nmodule = "{module}"\nobject = "plugin"\n',
+        encoding="utf-8",
+    )
+    (folder / f"{module}.py").write_text(code, encoding="utf-8")
+
+
+def _field(body: dict[str, Any], path: str) -> dict[str, Any]:
+    fields = [f for section in body["sections"] for f in section["fields"]]
+    return next(f for f in fields if f["path"] == path)
+
+
+def test_plugins_off_are_not_loaded(client: TestClient, profile: Path) -> None:
+    _edit(profile, {"general.enable_plugins": False})
+    body = client.get("/api/profiles/config/plugins").json()
+    assert body["enabled"] is False
+    assert body["plugins"] == [] and body["input"] is None
+    # their ids stay editable as text
+    settings = client.get("/api/profiles/config/settings").json()
+    assert _field(settings, "plugins.wizard_page")["kind"] == "text"
+
+
+def test_plugins_and_the_input_options(client: TestClient, profile: Path) -> None:
+    _install_plugin("web_demo_input")
+    _install_plugin("web_demo_broken", "raise RuntimeError('broken on purpose')")
+    _edit(
+        profile,
+        {
+            "general.enable_plugins": True,
+            "plugins.wizard_page": "web-demo-input",
+            "plugins.pre_upload": "gone",
+        },
+    )
+    body = client.get("/api/profiles/config/plugins").json()
+    rows = {row["id"]: row for row in body["plugins"] if row["id"]}
+    assert rows["web-demo-input"]["status"] == "loaded"
+    assert rows["web-demo-input"]["picked_for"] == ["Input"]
+    assert rows["gone"]["status"] == "missing"
+    failed = [row for row in body["plugins"] if row["status"] == "failed"]
+    assert any("broken on purpose" in row["problem"] for row in failed)
+    assert body["input"]["name"] == "Demo" and body["input"]["problem"] is None
+    assert body["input"]["options"][0] == {
+        "name": "encodes_dir",
+        "label": "Encodes",
+        "kind": "folder",
+        "help": "Where.",
+    }
+
+
+def test_an_input_plugin_that_is_not_there_says_so(
+    client: TestClient, profile: Path
+) -> None:
+    _edit(profile, {"general.enable_plugins": True, "plugins.wizard_page": "not-there"})
+    body = client.get("/api/profiles/config/plugins").json()
+    assert "not-there" in body["input"]["problem"]
+
+
+def test_plugin_settings_are_a_pick_of_the_loaded_plugins(
+    client: TestClient, profile: Path
+) -> None:
+    _install_plugin("web_demo_pick")
+    _edit(profile, {"general.enable_plugins": True, "plugins.wizard_page": "gone"})
+    body = client.get("/api/profiles/config/settings").json()
+    found = _field(body, "plugins.wizard_page")
+    assert found["kind"] == "choice" and found["value"] == "gone"
+    values = [choice["value"] for choice in found["choices"]]
+    assert values[0] == "" and {"web-demo-pick", "gone"} <= set(values)
+
+    saved = client.put(
+        "/api/profiles/config/settings",
+        json={
+            "version": body["version"],
+            "changes": {"plugins.wizard_page": "web-demo-pick"},
+        },
+    )
+    assert saved.status_code == 200, saved.text
+    found = _field(saved.json(), "plugins.wizard_page")
+    assert found["kind"] == "choice" and found["value"] == "web-demo-pick"
+    assert "gone" not in [choice["value"] for choice in found["choices"]]

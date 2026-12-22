@@ -275,6 +275,31 @@ class InputPrepareRequest:
         return self.release.plugin_options
 
 
+class PluginOptionKind(Enum):
+    """What an input option holds, and so how a form asks for it."""
+
+    TEXT = "text"
+    FILE = "file"
+    FOLDER = "folder"
+    FLAG = "flag"
+    """On or off: given as `yes`, left out when off."""
+
+
+@dataclass(frozen=True, slots=True)
+class PluginOption:
+    """One of an input preparer's `plugin_options`, described for a form.
+
+    The web UI's Upload page draws one input per option. Every option is
+    optional and reaches the preparer as text, exactly as `--plugin-opt
+    NAME=VALUE` does; anything it cannot do without is asked for with `ask`.
+    """
+
+    name: str
+    label: str
+    kind: PluginOptionKind = PluginOptionKind.TEXT
+    help: str = ""
+
+
 class InputPreparer(Protocol):
     def __call__(self, request: InputPrepareRequest, /) -> None: ...
 
@@ -300,6 +325,8 @@ class PluginDefinition:
     where to find it as `"package.module:function"`, imported only when a run
     needs it. A plugin with a wizard page and no preparer cannot be the input
     plugin of a command-line run."""
+    input_options: Sequence[PluginOption] = field(default_factory=tuple)
+    """The `plugin_options` the input preparer reads, for a form to offer."""
     token_replacer: TokenReplacer | None = None
     pre_upload: PreUploadProcessor | None = None
     post_upload: PostUploadProcessor | None = None

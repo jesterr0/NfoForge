@@ -125,6 +125,10 @@ _UPPER = frozenset(
 )
 
 
+# settings whose key does not say what they are
+_LABELS: Mapping[str, str] = {"plugins.wizard_page": "Input"}
+
+
 def label(key: str) -> str:
     """``upload_enabled`` -> "Upload enabled"; ``tmdb_api_key`` -> "TMDB API key"."""
     words = [
@@ -251,7 +255,7 @@ def _is_secret(key: str, value: Any) -> bool:
 def _field(path: str, key: str, default: Any, value: Any) -> Field:
     default = _plain(default)
     value = _plain(value)
-    found = Field(path=path, key=key, label=label(key), kind="text")
+    found = Field(path=path, key=key, label=_LABELS.get(path, label(key)), kind="text")
     if (listed := _choice_list(path)) is not None:
         found.kind = "choice"
         found.choices = listed[0]
@@ -372,6 +376,28 @@ def read_form(
         sections=sections,
         problem=problem,
     )
+
+
+def offer_plugins(
+    form: SettingsForm, choices: Mapping[str, Sequence[tuple[str, str]]]
+) -> None:
+    """Turn the plugin slots from text into a pick of the loaded plugins
+    (`listings.plugin_choices`). One that is picked but not loaded stays
+    listed, so opening the form never changes it."""
+    fields = form.fields()
+    for slot, plugins in choices.items():
+        found = fields.get(f"plugins.{slot}")
+        if found is None:
+            continue
+        found.kind = "choice"
+        found.choices = [
+            {"value": "", "label": "None"},
+            *({"value": plugin_id, "label": title} for plugin_id, title in plugins),
+        ]
+        if found.value not in [choice["value"] for choice in found.choices]:
+            found.choices.append(
+                {"value": found.value, "label": f"{found.value} (not loaded)"}
+            )
 
 
 def _convert(found: Field, value: Any) -> Any:

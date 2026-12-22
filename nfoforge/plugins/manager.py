@@ -21,6 +21,8 @@ from nfoforge.plugins.api import (
     MetadataTransformer,
     MetadataTransformRequest,
     PluginDefinition,
+    PluginOption,
+    PluginOptionKind,
     PluginRecord,
     PostUploadRequest,
     PreUploadDecision,
@@ -83,7 +85,8 @@ def resolve_input_preparer(preparer: InputPreparer | str) -> InputPreparer:
             resolved = import_module(module_name)
             for part in attribute.split("."):
                 resolved = getattr(resolved, part)
-        except (ImportError, AttributeError) as error:
+        except Exception as error:
+            # the plugin's own module runs here, so anything can come out of it
             raise PluginError(
                 f"input_preparer {preparer!r} cannot be loaded: {error}"
             ) from error
@@ -578,6 +581,8 @@ class PluginManager:
         ):
             raise PluginError("input_preparer must be a function")
 
+        PluginManager._validate_input_options(definition)
+
         if definition.image_host_uploader is not None:
             from nfoforge.backend.image_host_uploading.base_image_host import (
                 BaseImageHostUploader,
@@ -631,6 +636,31 @@ class PluginManager:
                 raise PluginError(
                     f"{name} must contain non-empty string names and callables"
                 )
+
+    @staticmethod
+    def _validate_input_options(definition: PluginDefinition) -> None:
+        options = definition.input_options
+        if not isinstance(options, Sequence) or isinstance(options, str | bytes):
+            raise PluginError("input_options must be a sequence")
+        if options and definition.input_preparer is None:
+            raise PluginError("input_options needs an input_preparer to read them")
+        seen: set[str] = set()
+        for option in options:
+            if not isinstance(option, PluginOption) or not isinstance(
+                option.kind, PluginOptionKind
+            ):
+                raise PluginError("input_options entries must be PluginOption")
+            # given as NAME=VALUE on the command line
+            if not re.fullmatch(r"[^\s=]+", option.name):
+                raise PluginError(
+                    f"input_options name {option.name!r} must not be empty or "
+                    "contain spaces or '='"
+                )
+            if not option.label.strip():
+                raise PluginError(f"input_options {option.name!r} needs a label")
+            if option.name in seen:
+                raise PluginError(f"input_options lists {option.name!r} twice")
+            seen.add(option.name)
 
     def _check_contribution_conflicts(
         self, plugin_id: str, definition: PluginDefinition
