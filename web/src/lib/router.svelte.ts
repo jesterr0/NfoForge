@@ -1,8 +1,8 @@
-// Hash routes: #/upload, #/upload/<run id>, #/profile, #/trackers, #/presets, #/jobs, #/jobs/<job id>, #/search,
-// #/settings.
-export type Page = 'upload' | 'profile' | 'trackers' | 'presets' | 'jobs' | 'search' | 'settings'
+// Hash routes: #/upload, #/upload/<run id>, #/profile, #/trackers, #/presets, #/plugins, #/jobs, #/jobs/<job id>,
+// #/search, #/settings.
+export type Page = 'upload' | 'profile' | 'trackers' | 'presets' | 'plugins' | 'jobs' | 'search' | 'settings'
 
-export const PAGES: Page[] = ['upload', 'profile', 'trackers', 'presets', 'jobs', 'search', 'settings']
+export const PAGES: Page[] = ['upload', 'profile', 'trackers', 'presets', 'plugins', 'jobs', 'search', 'settings']
 
 class Router {
   page = $state<Page>('upload')

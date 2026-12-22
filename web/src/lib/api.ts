@@ -40,6 +40,29 @@ export type Tracker = { code: string; name: string; uploads: boolean; credential
 
 export type Preset = { name: string; settings: Record<string, string> }
 
+export type PluginInfo = {
+  id: string | null
+  name: string
+  version: string
+  description: string
+  source: string
+  status: 'loaded' | 'failed' | 'missing'
+  provides: string[]
+  picked_for: string[]
+  problem: string | null
+}
+
+// One of an input plugin's options (PluginOption in nfoforge/plugins/api.py), given to a run as text.
+export type PluginOption = { name: string; label: string; kind: 'text' | 'file' | 'folder' | 'flag'; help: string }
+
+export type Plugins = {
+  enabled: boolean
+  folders: string[]
+  plugins: PluginInfo[]
+  /** The plugin that reads the release; null for the built-in input. */
+  input: { name: string | null; problem: string | null; options: PluginOption[] } | null
+}
+
 export type JobSummary = {
   title: string | null
   year: number | null
@@ -156,6 +179,7 @@ export type UploadOptions = {
   skip_dupe_check?: boolean | null
   no_inject?: boolean | null
   dry_run?: boolean | null
+  plugin_options?: Record<string, string> | null
 }
 
 export type BrowseEntry = { name: string; path: string; dir: boolean; size: number | null }
@@ -253,6 +277,7 @@ export const api = {
     request<ProfileCheck>('GET', `${base(profile)}/check${query({ trackers })}`),
   trackers: (profile: string) => request<Tracker[]>('GET', `${base(profile)}/trackers`),
   presets: (profile: string) => request<Preset[]>('GET', `${base(profile)}/presets`),
+  plugins: (profile: string) => request<Plugins>('GET', `${base(profile)}/plugins`),
   jobs: (profile: string, waiting = false) =>
     request<JobListing[]>('GET', `${base(profile)}/jobs${waiting ? '?waiting=true' : ''}`),
   job: (profile: string, id: string) => request<JobDetail>('GET', `${base(profile)}/jobs/${encodeURIComponent(id)}`),

@@ -4,6 +4,7 @@
   import ClipboardCheckIcon from '@lucide/svelte/icons/clipboard-check'
   import LayersIcon from '@lucide/svelte/icons/layers'
   import LogOutIcon from '@lucide/svelte/icons/log-out'
+  import PuzzleIcon from '@lucide/svelte/icons/puzzle'
   import RadioTowerIcon from '@lucide/svelte/icons/radio-tower'
   import SearchIcon from '@lucide/svelte/icons/search'
   import SettingsIcon from '@lucide/svelte/icons/settings'
@@ -18,6 +19,7 @@
   import LoginSettings from './components/LoginSettings.svelte'
   import ThemeToggle from './components/ThemeToggle.svelte'
   import JobsPage from './pages/JobsPage.svelte'
+  import PluginsPage from './pages/PluginsPage.svelte'
   import PresetsPage from './pages/PresetsPage.svelte'
   import ProfilePage from './pages/ProfilePage.svelte'
   import SearchPage from './pages/SearchPage.svelte'
@@ -34,6 +36,7 @@
     { page: 'profile', label: 'Profile', icon: ClipboardCheckIcon },
     { page: 'trackers', label: 'Trackers', icon: RadioTowerIcon },
     { page: 'presets', label: 'Presets', icon: LayersIcon },
+    { page: 'plugins', label: 'Plugins', icon: PuzzleIcon },
     { page: 'jobs', label: 'Jobs', icon: BriefcaseIcon },
     { page: 'search', label: 'Search', icon: SearchIcon },
     { page: 'settings', label: 'Settings', icon: SettingsIcon },
@@ -134,6 +137,8 @@
             <TrackersPage name={profile.current} />
           {:else if router.page === 'presets'}
             <PresetsPage name={profile.current} />
+          {:else if router.page === 'plugins'}
+            <PluginsPage name={profile.current} />
           {:else if router.page === 'jobs'}
             <JobsPage name={profile.current} />
           {:else if router.page === 'search'}

@@ -6,9 +6,10 @@
   import * as Card from '$lib/components/ui/card'
   import { Button } from '$lib/components/ui/button'
   import { Input } from '$lib/components/ui/input'
-  import { api, type Preset, type Tracker, type UploadOptions } from '$lib/api'
+  import { api, type Plugins, type Preset, type Tracker, type UploadOptions } from '$lib/api'
   import { router } from '$lib/router.svelte'
   import PathInput from '../components/PathInput.svelte'
+  import PluginOptionInput from '../components/PluginOptionInput.svelte'
   import RunPanel from '../components/RunPanel.svelte'
 
   let { name }: { name: string } = $props()
@@ -17,6 +18,7 @@
   let checking = $state(true)
   let trackers = $state<Tracker[]>([])
   let presets = $state<Preset[]>([])
+  let pluginInput = $state<Plugins['input']>(null)
   let loadError = $state('')
 
   // the form
@@ -38,15 +40,23 @@
   let skipDupes = $state(false)
   let noInject = $state(false)
   let dryRun = $state(false)
+  let pluginOptions = $state<Record<string, string>>({})
   let error = $state('')
   let busy = $state(false)
 
   onMount(async () => {
     try {
-      const [list, t, p] = await Promise.all([api.runs(), api.trackers(name), api.presets(name)])
+      const [list, t, p, plugins] = await Promise.all([
+        api.runs(),
+        api.trackers(name),
+        api.presets(name),
+        api.plugins(name),
+      ])
       if (!runId && list.current) runId = list.current
       trackers = t
       presets = p
+      pluginInput = plugins.input
+      pluginOptions = Object.fromEntries((plugins.input?.options ?? []).map((option) => [option.name, '']))
       picked = t.filter((tracker) => tracker.uploads && tracker.credentials === 'set').map((tracker) => tracker.code)
     } catch (err) {
       loadError = err instanceof Error ? err.message : String(err)
@@ -87,6 +97,10 @@
       skip_dupe_check: skipDupes || null,
       no_inject: noInject || null,
       dry_run: dryRun || null,
+      // only what is filled in: an empty one would hide the preset's
+      plugin_options: Object.fromEntries(
+        Object.entries(pluginOptions).flatMap(([key, value]) => (value.trim() ? [[key, value.trim()]] : [])),
+      ),
     }
     try {
       const run = await api.upload(name, options)
@@ -163,6 +177,22 @@
           <input type="checkbox" class="size-4 accent-primary" bind:checked={pickShots} />
           <span>Pick the screenshots myself</span>
         </label>
+
+        {#if pluginInput?.problem}
+          <p class="text-warning" role="alert">{pluginInput.problem}</p>
+        {:else if pluginInput?.options.length}
+          <details class="rounded-md border p-3">
+            <summary class="cursor-pointer font-medium">{pluginInput.name} options</summary>
+            <p class="mt-2 text-sm text-muted-foreground">
+              {pluginInput.name} reads the release. All optional: it asks for anything it can't find.
+            </p>
+            <div class="mt-4 grid gap-4">
+              {#each pluginInput.options as option (option.name)}
+                <PluginOptionInput {option} bind:value={pluginOptions[option.name]} />
+              {/each}
+            </div>
+          </details>
+        {/if}
 
         <details bind:open={more} class="rounded-md border p-3">
           <summary class="flex cursor-pointer items-center gap-1 font-medium">
@@ -256,7 +286,10 @@
 
         {#if error}<p class="whitespace-pre-wrap text-destructive" role="alert">{error}</p>{/if}
         <div>
-          <Button type="submit" disabled={busy || (!picked.length && !(preset && presetTrackers))}>
+          <Button
+            type="submit"
+            disabled={busy || Boolean(pluginInput?.problem) || (!picked.length && !(preset && presetTrackers))}
+          >
             {busy ? 'Starting…' : 'Start'}
           </Button>
         </div>
