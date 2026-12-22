@@ -26,6 +26,9 @@ release_folder_preset = ""
 webhook_url = ""
 # Ask srrdb.com whether a file is a scene release, by its name.
 check_scene = false
+# Leave the files as they are and seed hard links with the new names from this
+# folder, on the same drive. Blank renames the files themselves.
+link_folder = ""
 check_for_updates = true
 log_level = 20
 log_total = 50
@@ -404,7 +407,7 @@ password = ""
 # They are alternatives: qBittorrent 5.2.0 and above send an API key as a
 # bearer token and reject the login endpoint while one is in use. Only the
 # selected mode is written, so the other side stays blank.
-specific_params = { "category" = "", "super_seeding" = false, "save_path_mode" = "Client default", "save_path_template" = "", "auth_mode" = "Username & password", "api_key" = "" }
+specific_params = { "category" = "", "super_seeding" = false, "check_seeding" = true, "save_path_mode" = "Client default", "save_path_template" = "", "auth_mode" = "Username & password", "api_key" = "" }
 
 [torrent_client.deluge]
 enabled = false

@@ -20,6 +20,8 @@ class TorrentClient:
 class QBittorrentConfig(TorrentClient):
     category: str = ""
     super_seeding: bool = False
+    # look, after an upload, whether the torrents really are seeding
+    check_seeding: bool = True
     save_path_mode: QBittorrentSavePathMode = QBittorrentSavePathMode.CLIENT_DEFAULT
     save_path_template: str = ""
     auth_mode: QBittorrentAuthMode = QBittorrentAuthMode.USER_PASS

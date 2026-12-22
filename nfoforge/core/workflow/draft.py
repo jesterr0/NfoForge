@@ -139,6 +139,7 @@ from nfoforge.enums.tracker_selection import TrackerSelection
 from nfoforge.exceptions import TrackerClientError
 from nfoforge.logger.nfo_forge_logger import LOG
 from nfoforge.utils.secret_redaction import scrub_secrets
+from nfotokens.link_files import unlink_release
 from nfotokens.rename_files import RenameExecutor, RenamePlan
 from nfotokens.settings import ClaimSwitches
 from nfotokens.utils.filename_claims import detect_file_claims
@@ -318,6 +319,7 @@ def _plan_to_dict(plan: RenamePlan | None) -> dict[str, Any] | None:
             [str(old), str(new)] for old, new in plan.directory_targets.items()
         ],
         "input": str(plan.input_path) if plan.input_path else None,
+        "link_folder": str(plan.link_folder) if plan.link_folder else None,
     }
 
 
@@ -328,6 +330,7 @@ def _plan_from_dict(document: Mapping[str, Any] | None) -> RenamePlan | None:
         {Path(old): Path(new) for old, new in document["files"]},
         {Path(old): Path(new) for old, new in document["folders"]},
         Path(document["input"]) if document["input"] else None,
+        Path(document["link_folder"]) if document.get("link_folder") else None,
     )
 
 
@@ -1301,6 +1304,8 @@ class ReleaseDraft:
             moved = bool(job.context) and self._forget_upload(job.context)
             # the episodes are listed by their files' names
             part = Part.EPISODES if moved and self._is_series() else Part.NAMES
+            if self._plan is not None and self._plan.link_folder is not None:
+                part = Part.INPUT  # it was looked at through its links
             self._invalidate(part, drop_answers=False)
             self._write()
 
@@ -1339,6 +1344,11 @@ class ReleaseDraft:
                 shared[name] = {}
         document.pop("base_torrent", None)
         (self.path / JOB_BASE_TORRENT_NAME).unlink(missing_ok=True)
+        if self._plan is not None and self._plan.link_folder is not None:
+            # its files are where they were; the links are made again with
+            # whatever names it has by then
+            unlink_release(self._plan)
+            return False
         # the upload may have got as far as renaming the files
         media_input = document.get("media_input") or {}
         moved = Path(str(media_input.get("input_path") or ""))
@@ -1726,6 +1736,7 @@ def _names(draft: ReleaseDraft, run: Run) -> dict[str, Any]:
         "notes": list(run.notes),
         "names": list(planned.names),
         "renames": renames_shown(context.media_input.rename_plan),
+        "link_folder": str(run.settings.general.link_folder or ""),
         "choices": choices_to_dict(planned.choices),
         "detected": choices_to_dict(planned.detected),
         "given": sorted(run.request.rename_choices),

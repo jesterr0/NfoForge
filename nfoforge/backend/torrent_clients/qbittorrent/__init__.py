@@ -1,3 +1,6 @@
-from nfoforge.backend.torrent_clients.qbittorrent.client import QBittorrentClient
+from nfoforge.backend.torrent_clients.qbittorrent.client import (
+    QBittorrentClient,
+    Seeding,
+)
 
-__all__ = ["QBittorrentClient"]
+__all__ = ["QBittorrentClient", "Seeding"]

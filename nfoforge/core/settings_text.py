@@ -65,6 +65,8 @@ LABELS: Mapping[str, str] = {
     "general.release_folder": "Folder for new releases",
     "general.release_folder_preset": "Preset for new releases",
     "general.webhook_url": "Webhook for notifications",
+    "torrent_client.*.specific_params.check_seeding": "Check that it seeds",
+    "general.link_folder": "Seed hard links from",
     "general.check_scene": "Look scene releases up on srrDB",
     "dependencies.ffmpeg": "FFmpeg",
     "dependencies.ffprobe": "FFprobe",
@@ -178,6 +180,15 @@ HELP: Mapping[str, str] = {
         "Told when a release waits for review, needs an answer, was uploaded or "
         "failed. A Discord webhook, or any address that takes JSON."
     ),
+    "torrent_client.*.specific_params.check_seeding": (
+        "After an upload, waits until qBittorrent has checked the files, at most two "
+        "minutes, and says when a torrent is not seeding."
+    ),
+    "general.link_folder": (
+        "Your files stay as they are, and the release is seeded under its new "
+        "names from hard links here, which take no space. The folder has to be on "
+        "the same drive or share. Blank renames the files themselves."
+    ),
     "general.check_scene": (
         "Says on the release page when a file has a scene release's name. "
         "Sends that name to srrdb.com."
@@ -243,6 +254,7 @@ DESKTOP_ONLY = (
 PATHS: Mapping[str, str] = {
     "general.working_dir": "folder",
     "general.release_folder": "folder",
+    "general.link_folder": "folder",
     "watch_folder.path": "folder",
     "dependencies.ffmpeg": "file",
     "dependencies.ffprobe": "file",

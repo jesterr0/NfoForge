@@ -65,6 +65,7 @@ KNOWN_NON_CREDENTIAL_FIELDS = frozenset(
         "save_path_mode",
         "save_path_overrides",
         "save_path_template",
+        "check_seeding",
         "super_seeding",
         # Identity of a configured entry, not of a person
         "enabled",

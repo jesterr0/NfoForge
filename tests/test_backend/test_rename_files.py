@@ -2,7 +2,7 @@ import errno
 from pathlib import Path
 
 from nfotokens.rename_files import (
-    _MAX_NAME_LENGTH,
+    MAX_NAME_LENGTH,
     RenameExecutor,
     RenamePlan,
     _is_case_only_change,
@@ -64,7 +64,7 @@ def test_path_that_exceeds_the_limit_is_rejected_with_a_clear_message(
     # pre-existing `except (OSError, ValueError)` around `_preflight`), and
     # that OS message would satisfy a bare "too long" substring check too.
     expected_length = len(long_name.encode("utf-8"))
-    assert f"{expected_length} bytes, limit {_MAX_NAME_LENGTH}" in result.message
+    assert f"{expected_length} bytes, limit {MAX_NAME_LENGTH}" in result.message
     # The misleading "moved or renamed by another program" text must not appear.
     assert "by another program" not in result.message
 

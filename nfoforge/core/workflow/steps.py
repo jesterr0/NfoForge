@@ -187,6 +187,7 @@ from nfoforge.plugins.api import (
     PluginRecord,
 )
 from nfoforge.plugins.manager import resolve_input_preparer
+from nfotokens.link_files import link_problem, link_release
 from nfotokens.rename_files import RenameExecutor, RenamePlan
 from nfotokens.utils.episode_matching import (
     OrderingScore,
@@ -963,7 +964,9 @@ def _rename_agreed(run: Run, plan: RenamePlan) -> bool:
     if run.decide(
         Decision(
             DecisionKind.RENAME,
-            f"Rename {len(targets)} {what}{when}?",
+            f"Rename {len(targets)} {what}{when}?"
+            if plan.link_folder is None
+            else f"Make hard links with the new names{when}?",
             hint="pass --rename to confirm, or --no-rename to skip renaming",
             context={"files": {str(src): str(trg) for src, trg in targets.items()}},
         )
@@ -979,7 +982,8 @@ def _execute_rename(run: Run, plan: RenamePlan) -> None:
     targets, what = _rename_moves(plan)
     # a mounted image cannot be renamed; it is mounted again just below
     media_input.unmount_disc_images()
-    result = RenameExecutor.execute(plan)
+    linked = plan.link_folder is not None
+    result = link_release(plan) if linked else RenameExecutor.execute(plan)
     if result.path_mapping or result.updated_input_path != media_input.input_path:
         media_input.apply_rename_mapping(result.path_mapping, result.updated_input_path)
     if not result.success:
@@ -990,14 +994,21 @@ def _execute_rename(run: Run, plan: RenamePlan) -> None:
         raise WorkflowError(result.message or "The rename failed")
     media_input.rename_plan = None
     media_input.require_existing_media_paths(include_comparison=True)
-    run.log(f"Renamed {len(targets)} {what}")
+    if linked:
+        run.log(f"Made hard links with the new names in {plan.link_folder}")
+    else:
+        run.log(f"Renamed {len(targets)} {what}")
 
 
 def _check_held_rename(run: Run) -> None:
     """Fail now if the held rename could not be carried out after a review."""
     plan = run.context.media_input.rename_plan
-    problem = RenameExecutor.problem(plan) if plan is not None else None
-    if problem:
+    if plan is None:
+        return
+    if plan.link_folder is not None:
+        if problem := link_problem(plan):
+            raise WorkflowError(f"The hard links could not be made: {problem}")
+    elif problem := RenameExecutor.problem(plan):
         raise WorkflowError(f"The files could not be renamed: {problem}")
 
 
@@ -1038,17 +1049,22 @@ def rename(run: Run) -> None:
     planned = run.renaming = plan_rename(run)
     plan = planned.plan
     note_release(run, planned.choices.edition, renamed=plan is not None)
+    if plan is not None and run.settings.general.link_folder is not None:
+        plan = replace(plan, link_folder=run.settings.general.link_folder)
     if plan is not None and _rename_agreed(run, plan):
         targets, what = _rename_moves(plan)
         if run.request.dry_run:
             for src, trg in targets.items():
-                run.log(f"Would rename {src} -> {trg}")
+                run.log(
+                    f"Would rename {src} -> {trg}"
+                    if plan.link_folder is None
+                    else f"Would link {src} -> {plan.final_path(src)}"
+                )
         elif run.request.review:
             media_input.rename_plan = plan
             _check_held_rename(run)
-            run.log(
-                f"{len(targets)} {what} will be renamed once the upload is approved"
-            )
+            how = "renamed" if plan.link_folder is None else "hard linked"
+            run.log(f"{len(targets)} {what} will be {how} once the upload is approved")
         else:
             _execute_rename(run, plan)
     planned.commit()

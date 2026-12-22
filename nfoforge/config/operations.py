@@ -254,6 +254,7 @@ class TypedTomlOperations:
             )
             general_data["webhook_url"] = self.settings.general.webhook_url
             general_data["check_scene"] = self.settings.general.check_scene
+            general_data["link_folder"] = str(self.settings.general.link_folder or "")
             general_data["check_for_updates"] = self.settings.general.check_for_updates
             general_data["log_level"] = LogLevel(self.settings.general.log_level).value
             general_data["log_total"] = self.settings.general.log_total
@@ -839,6 +840,9 @@ class TypedTomlOperations:
             )
             qbittorrent_specific["category"] = (
                 self.settings.torrent_clients.qbittorrent.category
+            )
+            qbittorrent_specific["check_seeding"] = (
+                self.settings.torrent_clients.qbittorrent.check_seeding
             )
             qbittorrent_specific["super_seeding"] = (
                 self.settings.torrent_clients.qbittorrent.super_seeding
@@ -1722,6 +1726,7 @@ class TypedTomlOperations:
                 password=str(qbittorrent_data["password"]),
                 category=str(qbit_specific["category"]),
                 super_seeding=bool(qbit_specific["super_seeding"]),
+                check_seeding=bool(qbit_specific["check_seeding"]),
                 save_path_mode=qbit_save_path_mode,
                 save_path_template=str(qbit_specific["save_path_template"]),
                 auth_mode=qbit_auth_mode,
@@ -1875,6 +1880,9 @@ class TypedTomlOperations:
                     ),
                     webhook_url=str(general_data.get("webhook_url", "")).strip(),
                     check_scene=bool(general_data.get("check_scene", False)),
+                    link_folder=Path(general_data["link_folder"])
+                    if general_data.get("link_folder")
+                    else None,
                     log_level=LogLevel(general_data["log_level"]),
                     log_total=int(general_data["log_total"]),
                     working_dir=Path(general_data["working_dir"])

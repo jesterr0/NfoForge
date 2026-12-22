@@ -412,6 +412,7 @@ def _rename_plan_to_dict(plan: RenamePlan | None) -> dict[str, Any] | None:
         "directories": {
             str(old): str(new) for old, new in plan.directory_targets.items()
         },
+        "link_folder": str(plan.link_folder) if plan.link_folder else None,
     }
 
 
@@ -425,6 +426,9 @@ def _rename_plan_from_dict(document: Any, input_path: Path | None) -> RenamePlan
                 Path(a): Path(b) for a, b in document["directories"].items()
             },
             input_path=input_path,
+            link_folder=Path(document["link_folder"])
+            if document.get("link_folder")
+            else None,
         )
     except (AttributeError, KeyError, TypeError) as error:
         # going on without it would upload the release under its old names

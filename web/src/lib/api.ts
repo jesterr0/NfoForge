@@ -393,6 +393,8 @@ export type PartDetails = {
     notes?: string[]
     names: string[]
     renames: Rename[]
+    /** The new names go to hard links in this folder, and the files keep theirs; empty when not. */
+    link_folder?: string
     choices: RenameChoices
     detected: RenameChoices
     given: (keyof RenameChoices)[]

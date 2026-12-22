@@ -1,4 +1,6 @@
 from pathlib import Path
+from types import SimpleNamespace
+from typing import Any, cast
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -6,7 +8,9 @@ import qbittorrentapi
 from qbittorrentapi.exceptions import Conflict409Error
 from qbittorrentapi.torrents import TorrentsAddedMetadata
 
-from nfoforge.backend.torrent_clients.qbittorrent import QBittorrentClient
+from nfoforge.backend import process
+from nfoforge.backend.process import ProcessBackEnd
+from nfoforge.backend.torrent_clients.qbittorrent import QBittorrentClient, Seeding
 from nfoforge.backend.torrent_clients.qbittorrent.save_path import (
     get_qbittorrent_save_path_warning,
 )
@@ -370,3 +374,82 @@ def test_local_qbittorrent_allows_unc_path() -> None:
         )
         is None
     )
+
+
+# --------------------------------------------------------------------------
+# whether what was added seeds
+# --------------------------------------------------------------------------
+@patch("nfoforge.backend.torrent_clients.qbittorrent.client.QBitClient")
+def test_seeding_is_told_apart_from_what_only_looks_added(qbit_api: MagicMock) -> None:
+    states = {
+        "a": ("stalledUP", Seeding.YES),
+        "b": ("checkingUP", Seeding.CHECKING),
+        "c": ("missingFiles", Seeding.NO_FILES),
+        "d": ("stoppedUP", Seeding.STOPPED),
+        "e": ("stalledDL", Seeding.INCOMPLETE),
+    }
+    qbit_api.return_value.torrents_info.return_value = [
+        {"hash": key, "state": state} for key, (state, _seeding) in states.items()
+    ]
+    found = QBittorrentClient(_config()).seeding(
+        [*(key.upper() for key in states), "f"]
+    )
+    assert found == {
+        **{key.upper(): seeding for key, (_state, seeding) in states.items()},
+        "f": Seeding.MISSING,
+    }
+
+
+class _Seeds:
+    """A client whose torrent goes through `states`, and stays in the last."""
+
+    def __init__(self, *states: Seeding) -> None:
+        self.states = list(states)
+
+    def seeding(self, hashes: set[str]) -> dict[str, Seeding]:
+        state = self.states.pop(0) if len(self.states) > 1 else self.states[0]
+        return dict.fromkeys(hashes, state)
+
+
+@pytest.mark.parametrize(
+    ("states", "said"),
+    [
+        ((Seeding.YES,), "✅ Complete, seeding"),
+        ((Seeding.MISSING, Seeding.CHECKING, Seeding.YES), "✅ Complete, seeding"),
+        ((Seeding.CHECKING,), "still being checked"),
+        ((Seeding.INCOMPLETE,), "not complete"),
+    ],
+)
+def test_an_upload_waits_for_the_check_and_says_how_it_ended(
+    monkeypatch: pytest.MonkeyPatch, states: tuple[Seeding, ...], said: str
+) -> None:
+    clock = iter(range(0, 10_000, 5))
+    monkeypatch.setattr(
+        process,
+        "time",
+        SimpleNamespace(monotonic=lambda: next(clock), sleep=lambda _seconds: None),
+    )
+    monkeypatch.setattr(
+        process,
+        "Torrent",
+        SimpleNamespace(read=lambda _p: SimpleNamespace(infohash="a")),
+    )
+    backend = ProcessBackEnd.__new__(ProcessBackEnd)
+    backend.config = cast(
+        Any,
+        SimpleNamespace(
+            settings=SimpleNamespace(
+                torrent_clients=SimpleNamespace(qbittorrent=_config())
+            )
+        ),
+    )
+    backend.qbit_client = cast(Any, _Seeds(*states))
+    backend._qbit_torrents = {"Aither": Path("a.torrent")}
+    statuses: dict[str, str] = {}
+    backend._check_seeding(lambda _text: None, statuses.__setitem__)
+    assert said in statuses["Aither"]
+
+    backend.config.settings.torrent_clients.qbittorrent.check_seeding = False
+    statuses.clear()
+    backend._check_seeding(lambda _text: None, statuses.__setitem__)
+    assert statuses == {}

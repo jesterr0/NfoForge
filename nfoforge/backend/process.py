@@ -3,6 +3,7 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from html import escape
 from pathlib import Path
 import shutil
+import time
 import traceback
 from types import MappingProxyType
 from typing import Any, TypeVar
@@ -31,7 +32,7 @@ from nfoforge.backend.jobs.assets import template_fingerprint
 from nfoforge.backend.template_selector import TemplateSelectorBackEnd
 from nfoforge.backend.token_replacer import TokenReplacer
 from nfoforge.backend.torrent_clients.deluge import DelugeClient
-from nfoforge.backend.torrent_clients.qbittorrent import QBittorrentClient
+from nfoforge.backend.torrent_clients.qbittorrent import QBittorrentClient, Seeding
 from nfoforge.backend.torrent_clients.qbittorrent.save_path import (
     resolve_qbittorrent_save_path,
 )
@@ -173,6 +174,13 @@ from nfotokens.utils.tvdb_episodes import season_episode_numbers
 PayloadT = TypeVar("PayloadT", bound=CheveretoV3Payload | CheveretoV4Payload)
 
 
+# how long an upload waits for qBittorrent to check the files it seeds: a whole
+# release has to be read, but the run holds up the next one
+SEEDING_WAIT_SECONDS = 120
+SEEDING_SETTLE_SECONDS = 8
+SEEDING_POLL_SECONDS = 2
+
+
 def _media_source_available(media_input: Any) -> bool:
     """Report source availability while remaining compatible with test stubs."""
     checker = getattr(media_input, "source_available", None)
@@ -255,6 +263,8 @@ class ProcessBackEnd:
 
         # clients
         self.qbit_client: QBittorrentClient | None = None
+        # what this run handed to qBittorrent: each tracker's torrent file
+        self._qbit_torrents: dict[str, Path] = {}
         self.deluge_client: DelugeClient | None = None
         self.rtorrent_client: RTorrentClient | None = None
         self.transmission_client: TransmissionClient | None = None
@@ -1327,6 +1337,7 @@ class ProcessBackEnd:
 
         # make sure we have all the latest templates in case changes was made during the wizard
         self.template_selector_be.load_templates()
+        self._qbit_torrents = {}
 
         # Before anything reads the overrides -- the qBittorrent save path
         # below is the first to.
@@ -1771,6 +1782,8 @@ class ProcessBackEnd:
             queued_text_update(
                 f"<br /><span>Generated {nfo_generated_str}torrent output directory:\n{torrent_path.parent}</span><br />",
             )
+
+        self._check_seeding(queued_text_update, queued_status_update)
 
         # disconnect from clients and reset related variables after use
         self.disconnect_from_clients()
@@ -3615,6 +3628,7 @@ class ProcessBackEnd:
                             "<br />qBittorrent save location: "
                             f"{escape(qbittorrent_save_path)}"
                         )
+                    self._qbit_torrents[tracker_name] = torrent_path
                     inj_success, inj_msg = self.qbittorrent_inject(
                         torrent_path,
                         qbittorrent_save_path,
@@ -3656,6 +3670,71 @@ class ProcessBackEnd:
             if not login_success:
                 return False, login_message
         return self.qbit_client.inject_torrent(torrent_path, save_path)
+
+    def _check_seeding(
+        self,
+        queued_text_update: Callable[[str], None],
+        queued_status_update: Callable[[str, str], None],
+    ) -> None:
+        """Say for each torrent given to qBittorrent whether it seeds.
+
+        A torrent can be added and still not seed, most often because its files
+        are not where qBittorrent looks for them. The uploads are done, so
+        nothing found here fails anything.
+        """
+        if not self._qbit_torrents:
+            return
+        client = self.qbit_client
+        if (
+            client is None
+            or not self.config.settings.torrent_clients.qbittorrent.check_seeding
+        ):
+            return
+        queued_text_update("<br /><span>Checking that qBittorrent is seeding</span>")
+        try:
+            hashes = {
+                name: str(Torrent.read(path).infohash)
+                for name, path in self._qbit_torrents.items()
+            }
+            states = self._wait_for_seeding(client, set(hashes.values()))
+        except Exception as error:
+            safe_message = scrub_secrets(str(error))
+            LOG.warning(LOG.LOG_SOURCE.BE, f"Seeding check failed: {safe_message}")
+            queued_text_update(
+                f"<br /><span>Could not check the seeding: {escape(safe_message)}</span>"
+            )
+            return
+        for name, torrent in hashes.items():
+            state = states[torrent]
+            if state is Seeding.YES:
+                queued_text_update(f"<br /><span>{name}: seeding</span>")
+                queued_status_update(name, "✅ Complete, seeding")
+                continue
+            LOG.warning(LOG.LOG_SOURCE.BE, f"{name} is not seeding: {state.value}")
+            queued_text_update(
+                f"<br /><span>{name}: uploaded, but not seeding: {state.value}</span>"
+            )
+            queued_status_update(name, f"⚠️ Uploaded, not seeding: {state.value}")
+
+    def _wait_for_seeding(
+        self, client: QBittorrentClient, hashes: set[str]
+    ) -> dict[str, Seeding]:
+        """Each torrent's state once qBittorrent is done with its files, or as it
+        is when the wait is up."""
+        started = time.monotonic()
+        while True:
+            states = client.seeding(hashes)
+            waited = time.monotonic() - started
+            # one just added passes through other states before it is checked
+            unsettled = {
+                state
+                for state in states.values()
+                if state is Seeding.CHECKING
+                or (state is not Seeding.YES and waited < SEEDING_SETTLE_SECONDS)
+            }
+            if not unsettled or waited >= SEEDING_WAIT_SECONDS:
+                return states
+            time.sleep(SEEDING_POLL_SECONDS)
 
     def deluge_inject(self, torrent_path: Path) -> tuple[bool, str]:
         if not self.deluge_client:

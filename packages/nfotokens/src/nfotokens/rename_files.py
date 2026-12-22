@@ -19,7 +19,7 @@ _RETRYABLE_ERRNOS = {errno.EACCES, errno.EBUSY}
 # is deliberately not validated here: Windows 10+ with long paths enabled
 # accepts well past the classic 260, so a fixed ceiling would refuse renames
 # that would actually succeed.
-_MAX_NAME_LENGTH = 255
+MAX_NAME_LENGTH = 255
 
 # ERROR_PATH_NOT_FOUND (3) and ERROR_FILENAME_EXCED_RANGE (206) are both what
 # Windows returns for an over-long destination path.
@@ -42,6 +42,10 @@ class RenamePlan:
     file_targets: dict[Path, Path]
     directory_targets: dict[Path, Path]
     input_path: Path | None
+    link_folder: Path | None = None
+    """Where the release gets its new names as hard links instead, its files
+    staying as they are (`link_files`). The targets are still given as for a
+    rename in place."""
 
     @classmethod
     def build(
@@ -129,7 +133,15 @@ class RenamePlan:
 
     def final_path(self, path: Path) -> Path:
         """Where `path`, a file or a folder, is once the plan is carried out."""
-        return self.file_targets.get(path) or self.final_directory(path)
+        final = self.file_targets.get(path) or self.final_directory(path)
+        if self.link_folder is None or self.input_path is None:
+            return final
+        if path != self.input_path and self.input_path not in path.parents:
+            return path  # not of the release, so not linked
+        root = self.file_targets.get(self.input_path) or self.final_directory(
+            self.input_path
+        )
+        return self.link_folder / final.relative_to(root.parent)
 
 
 @dataclass(frozen=True, slots=True)
@@ -331,11 +343,11 @@ class RenameExecutor:
                     f"Destination parent folder does not exist: {target.parent}"
                 )
             name_length = len(target.name.encode("utf-8"))
-            if name_length > _MAX_NAME_LENGTH:
+            if name_length > MAX_NAME_LENGTH:
                 raise OSError(
                     errno.ENAMETOOLONG,
                     f"Destination filename is too long ({name_length} "
-                    f"bytes, limit {_MAX_NAME_LENGTH}): {target.name}",
+                    f"bytes, limit {MAX_NAME_LENGTH}): {target.name}",
                 )
             if intermediate_key not in moving_source_keys:
                 cls._reject_existing_target(source, target)
