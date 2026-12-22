@@ -86,7 +86,7 @@ class ApiKeysSettings:
 
 @dataclass(slots=True)
 class LibrarySettings:
-    """A Radarr or Sonarr, asked what a release is. Not without both."""
+    """A Radarr, Sonarr or Scryer, asked what a release is. Not without both."""
 
     url: str = ""
     api_key: str = ""
@@ -96,6 +96,7 @@ class LibrarySettings:
 class LibrariesSettings:
     radarr: LibrarySettings = field(default_factory=LibrarySettings)
     sonarr: LibrarySettings = field(default_factory=LibrarySettings)
+    scryer: LibrarySettings = field(default_factory=LibrarySettings)
 
 
 @dataclass(slots=True)
@@ -146,6 +147,9 @@ class DependencySettings:
     enable_mkbrr: bool
     # bdinfo-rs: scans a Blu-ray's playlist for the report trackers require
     bdinfo: Path | None = None
+    # for the HDR graphs, only when a template has their tokens
+    dovi_tool: Path | None = None
+    hdr10plus_tool: Path | None = None
 
 
 @dataclass(slots=True)

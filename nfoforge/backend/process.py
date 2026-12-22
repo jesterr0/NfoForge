@@ -1,5 +1,5 @@
 import asyncio
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from html import escape
 from pathlib import Path
 import shutil
@@ -12,6 +12,7 @@ from tenacity import Retrying, retry_if_exception, stop_after_attempt
 from tenacity.wait import wait_exponential
 from torf import Torrent
 
+from nfoforge.backend.graphs import GRAPHS_DIR_NAME, Graph, graphs_in, make_graphs
 from nfoforge.backend.image_host_uploading.base_image_host import (
     BaseImageHostUploader,
     ImageUploadRequest,
@@ -117,7 +118,12 @@ from nfoforge.backend.utils.images import (
     get_parity_images,
     get_parity_images_to_str,
 )
-from nfoforge.backend.utils.stand_in_images import fill_stand_ins, stand_in_image
+from nfoforge.backend.utils.stand_in_images import (
+    fill_stand_ins,
+    stand_in_graph,
+    stand_in_image,
+    stand_ins_in,
+)
 from nfoforge.config.config import ConfigManager
 from nfoforge.config.tv_tokens import get_tvr_title_token
 from nfoforge.context.processing_context import ProcessingContext
@@ -1146,15 +1152,185 @@ class ProcessBackEnd:
                 images[tracker] = own
         return images
 
+    def graphs_wanted(
+        self,
+        context: ProcessingContext,
+        trackers: Iterable[TrackerSelection],
+        template_text: str | None = None,
+    ) -> tuple[dict[TrackerSelection, set[Graph]], list[TrackerSelection]]:
+        """The graphs each tracker's template has a token for, and those whose
+        images go to no host, so that they cannot have any."""
+        wanted: dict[TrackerSelection, set[Graph]] = {}
+        homeless: list[TrackerSelection] = []
+        for tracker in trackers:
+            text = template_text
+            if text is None and (name := self._nfo_template(tracker)):
+                text = self.template_selector_be.read_template(name=name)
+            if not (graphs := graphs_in(text)):
+                continue
+            if self._graph_host(context, tracker) is None:
+                homeless.append(tracker)
+            else:
+                wanted[tracker] = graphs
+        return wanted, homeless
+
+    @staticmethod
+    def _graph_host(
+        context: ProcessingContext, tracker: TrackerSelection
+    ) -> ImageHostRef | None:
+        selection = context.shared_data.tracker_image_hosts.get(tracker)
+        host = selection.img_to if selection else None
+        return (
+            host if isinstance(host, ImageHostRef) and host != DISABLED_HOST else None
+        )
+
+    def make_graphs(
+        self,
+        context: ProcessingContext,
+        wanted: Collection[Graph],
+        progress: Callable[[str, float], None],
+    ) -> tuple[dict[Graph, Path], list[str]]:
+        """The pictures of the release, and what stood in the way of any."""
+        media = context.media_input.primary_media_file()
+        if not wanted or media is None:
+            return {}, []
+        if not media.is_file():
+            return {}, ["No graphs can be made: the release's file is not there"]
+        made, problems = make_graphs(
+            wanted,
+            media,
+            context.media_input.get_mediainfo(media),
+            context.media_input.require_working_dir() / GRAPHS_DIR_NAME,
+            self.config.settings.dependencies,
+            progress,
+        )
+        return made, [
+            f"{graph.label} left out: {why}" for graph, why in problems.items()
+        ]
+
+    def stand_in_graphs(
+        self,
+        context: ProcessingContext,
+        wanted: Mapping[TrackerSelection, set[Graph]],
+        made: Collection[Graph],
+    ) -> dict[TrackerSelection, dict[Graph, ImageUploadData]]:
+        """Each tracker's graphs, with stand-in links for those not uploaded
+        yet. Sends nothing."""
+        links: dict[TrackerSelection, dict[Graph, ImageUploadData]] = {}
+        for tracker, graphs in wanted.items():
+            host = self._graph_host(context, tracker)
+            have = context.shared_data.uploaded_graphs.get(host, {}) if host else {}
+            links[tracker] = {
+                graph: have.get(graph) or stand_in_graph(graph)
+                for graph in sorted(graphs)
+                if graph in made or graph in have
+            }
+        return links
+
+    def handle_graphs(
+        self,
+        context: ProcessingContext,
+        trackers: Iterable[TrackerSelection],
+        nfo_edits: Mapping[TrackerSelection, str],
+        queued_text_update: Callable[[str], None],
+        progress_bar_cb: Callable[[float], None],
+        image_retry_cb: Callable[[ImageUploadFailure], ImageRetryDecision]
+        | None = None,
+    ) -> dict[TrackerSelection, dict[Graph, ImageUploadData]]:
+        """Upload the graphs the trackers' NFOs have, each once to a host.
+
+        Kept apart from the screenshots, which are counted and filed by their
+        position. One that cannot be made is left out; one that cannot be
+        uploaded stops the run, as a screenshot does.
+        """
+        trackers = list(trackers)
+        wanted, _homeless = self.graphs_wanted(
+            context, [tracker for tracker in trackers if tracker not in nfo_edits]
+        )
+        for tracker in trackers:
+            # one that was edited has the links it is to have
+            linked = stand_ins_in(nfo_edits.get(tracker, ""))
+            if graphs := {graph for graph in Graph if graph in linked}:
+                wanted[tracker] = graphs
+        if not wanted:
+            return {}
+        uploaded = context.shared_data.uploaded_graphs
+        hosts: dict[ImageHostRef, dict[TrackerSelection, set[Graph]]] = {}
+        for tracker, graphs in wanted.items():
+            if host := self._graph_host(context, tracker):
+                hosts.setdefault(host, {})[tracker] = graphs
+        missing = {
+            graph
+            for host, waiting in hosts.items()
+            for graph in set().union(*waiting.values()) - set(uploaded.get(host, {}))
+        }
+        made, problems = self.make_graphs(
+            context, missing, lambda _message, percent: progress_bar_cb(percent)
+        )
+        for problem in problems:
+            LOG.warning(LOG.LOG_SOURCE.BE, problem)
+            queued_text_update(f"<br /><span>{escape(problem)}</span>")
+
+        links: dict[TrackerSelection, dict[Graph, ImageUploadData]] = {}
+        for host, waiting in hosts.items():
+            asked = set().union(*waiting.values())
+            order = [
+                g for g in sorted(asked) if g in made or g in uploaded.get(host, {})
+            ]
+            carried = {
+                host: {
+                    index: uploaded[host][graph]
+                    for index, graph in enumerate(order)
+                    if graph in uploaded.get(host, {})
+                }
+            }
+            sent_to: dict[TrackerSelection, ImageHostRef | ImageSource] = dict.fromkeys(
+                waiting, host
+            )
+            try:
+                self._upload_images_for_hosts(
+                    context=context,
+                    hosts={host},
+                    # a position that is carried is never read
+                    files=[made.get(graph, Path()) for graph in order],
+                    carried=carried,
+                    tracker_to_host_map=sent_to,
+                    queued_text_update=queued_text_update,
+                    progress_bar_cb=progress_bar_cb,
+                    image_retry_cb=image_retry_cb,
+                    record={},
+                )
+            finally:
+                for where, images in carried.items():
+                    if images:
+                        uploaded.setdefault(where, {}).update(
+                            {order[index]: data for index, data in images.items()}
+                        )
+            for tracker, graphs in waiting.items():
+                where = sent_to[tracker]
+                have = (
+                    uploaded.get(where, {}) if isinstance(where, ImageHostRef) else {}
+                )
+                links[tracker] = {
+                    g: have[g] for g in order if g in graphs and g in have
+                }
+                if lost := [g.label for g in order if g in graphs and g not in have]:
+                    raise ImageHostError(
+                        f"{', '.join(lost)} for {tracker} could not be uploaded to {where}"
+                    )
+        return links
+
     def render_release_data(
         self,
         context: ProcessingContext,
         trackers: Iterable[TrackerSelection],
         images: Mapping[TrackerSelection, dict[int, ImageUploadData]],
         prompt_answers: Mapping[str, str],
+        graphs: Mapping[TrackerSelection, Mapping[Graph, ImageUploadData]]
+        | None = None,
         template_text: str | None = None,
     ) -> dict[TrackerSelection, dict[str, str | None]]:
-        """Each tracker's title and NFO, with its `images` in the NFO.
+        """Each tracker's title and NFO, with its `images` and `graphs` in the NFO.
 
         `template_text` is used in place of the trackers' own templates, to see
         what one that is being edited makes of the release.
@@ -1231,6 +1407,16 @@ class ProcessBackEnd:
                     odd_screens_str = get_parity_images_to_str(
                         data=tracker_images, even=False
                     )
+            formatted_graphs = {
+                str(graph): format_image_tag(
+                    cur_tracker,
+                    format_image_data_to_str(
+                        cur_tracker, {0: link}, tracker_info.url_type, 1, 0, 0
+                    ),
+                    getattr(tracker_info, "image_width", 350),
+                )
+                for graph, link in (graphs or {}).get(cur_tracker, {}).items()
+            }
             if nfo_template:
                 nfo_output = TokenReplacer(
                     media_input_obj=context.media_input,
@@ -1246,6 +1432,7 @@ class ProcessBackEnd:
                     screen_shots_odd_obj=odd_screens,
                     screen_shots_even_str=even_screens_str,
                     screen_shots_odd_str=odd_screens_str,
+                    graphs=formatted_graphs,
                     release_notes=context.shared_data.release_notes,
                     encode_logs=context.shared_data.encode_logs,
                     edition_override=context.shared_data.dynamic_data.get(
@@ -1370,6 +1557,21 @@ class ProcessBackEnd:
         images = self.handle_images_for_trackers(
             context, process_dict, queued_text_update, progress_bar_cb, image_retry_cb
         )
+        graphs = self.handle_graphs(
+            context,
+            [
+                tracker
+                for name in process_dict
+                # one that is prepared has its NFO, links and all
+                if (tracker := TrackerSelection(name))
+                not in context.shared_data.tracker_release_data
+                or tracker in (nfo_edits or {})
+            ],
+            nfo_edits or {},
+            queued_text_update,
+            progress_bar_cb,
+            image_retry_cb,
+        )
 
         self.progress_bar_cb = progress_bar_cb
         # A resumed job can carry a torrent it already hashed; the caller has
@@ -1455,13 +1657,16 @@ class ProcessBackEnd:
                 [TrackerSelection(name) for name in process_dict],
                 images,
                 base_usr_tokens,
+                graphs,
             )
         )
         for tracker, edited in (nfo_edits or {}).items():
             if tracker not in tracker_release_data:
                 continue
             try:
-                nfo = fill_stand_ins(edited, images.get(tracker, {}))
+                nfo = fill_stand_ins(
+                    edited, images.get(tracker, {}), graphs.get(tracker)
+                )
             except ValueError as error:
                 raise ProcessError(
                     f"The edited NFO for {tracker} cannot be used: {error}. "
@@ -2189,6 +2394,8 @@ class ProcessBackEnd:
         queued_text_update: Callable[[str], None],
         progress_bar_cb: Callable[[float], None],
         image_retry_cb: Callable[[ImageUploadFailure], ImageRetryDecision] | None,
+        record: dict[ImageHostRef | ImageSource, dict[int, ImageUploadData]]
+        | None = None,
     ) -> set[ImageHostRef]:
         """Upload every position each host still owes, asking about the gaps.
 
@@ -2201,6 +2408,8 @@ class ProcessBackEnd:
         given: switching hosts names one the caller has never seen, and its
         trackers would otherwise be read as having no images at all.
         """
+        if record is None:
+            record = context.shared_data.uploaded_images_by_host
         total = len(files)
         default_timeout = self.config.settings.general.timeout
         timeouts: dict[ImageHostRef, int] = {}
@@ -2248,9 +2457,7 @@ class ProcessBackEnd:
                 if not usable:
                     continue
                 carried.setdefault(img_host, {}).update(usable)
-                context.shared_data.uploaded_images_by_host.setdefault(
-                    img_host, {}
-                ).update(usable)
+                record.setdefault(img_host, {}).update(usable)
 
             pending = {
                 host: missing for host in pending if (missing := outstanding(host))

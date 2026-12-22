@@ -13,9 +13,10 @@ from typing import Any
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, ConfigDict
 
-from nfoforge.backend.utils.arr_client import Library, LibraryError
+from nfoforge.backend.utils.arr_client import LibraryError, library_at
 from nfoforge.cli.app import CliError, require_data_folder_ready
 from nfoforge.config.config import ConfigManager
+from nfoforge.config.operations import LIBRARIES
 from nfoforge.config.paths import default_paths
 from nfoforge.core.listings import plugin_choices
 from nfoforge.core.profile_settings import (
@@ -31,7 +32,6 @@ from nfoforge.core.profile_settings import (
     save_release_note,
 )
 from nfoforge.core.templates import template_names
-from nfoforge.enums.media_type import MediaType
 from nfoforge.server.notify import Notice, NoticeKind, WebhookProblem, deliver
 from nfoforge.server.profiles import ProfileNotFound, Profiles, ProfileUnavailable
 
@@ -155,9 +155,8 @@ class LibraryAddress(BaseModel):
 def test_library(
     request: Request, name: str, which: str, body: LibraryAddress
 ) -> dict[str, str]:
-    """Ask a Radarr or Sonarr who it is."""
-    kinds = {"radarr": MediaType.MOVIE, "sonarr": MediaType.SERIES}
-    if which not in kinds:
+    """Ask a Radarr, Sonarr or Scryer who it is."""
+    if which not in LIBRARIES:
         raise HTTPException(404, f"No library named {which!r}")
     try:
         settings = request.app.state.profiles.load(name).settings
@@ -171,9 +170,8 @@ def test_library(
         key = saved.api_key
     if not url or not key:
         raise HTTPException(409, "Enter its address and API key first")
-    library = Library(which.capitalize(), kinds[which], url, key)
     try:
-        return {"found": library.test(settings.general.timeout)}
+        return {"found": library_at(which, url, key).test(settings.general.timeout)}
     except LibraryError as error:
         raise HTTPException(502, str(error)) from None
 

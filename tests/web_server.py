@@ -7,13 +7,15 @@ of this machine do not resolve either, so nothing can leave it by mistake.
     python tests/web_server.py [--port 8799] [--fresh]
 
 What a release's file name holds decides what happens to it: "Remake" has two
-matches on TMDB, HUNO already has a "Dupe", and a "Broken" one fails to upload.
+matches on TMDB, HUNO already has a "Dupe", a "Broken" one fails to upload,
+and "Graph" has a Dolby Vision graph.
 With --fresh there is no profile yet.
 """
 
 from __future__ import annotations
 
 import argparse
+import base64
 import hashlib
 import io
 import json
@@ -33,11 +35,15 @@ SANDBOX = Path(tempfile.mkdtemp(prefix="nfoforge-web-tests-"))
 os.environ["NFOFORGE_DATA_DIR"] = str(SANDBOX / "data")
 os.environ.pop("NFOFORGE_DEV_PLUGINS", None)
 
+PIXEL = (
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9"
+    "awAAAABJRU5ErkJggg=="
+)
 TEMPLATE = b"Only {{ title }}\n"
 
 RELEASES = (
     "Bulk.One", "Bulk.Two", "Start", "Remake", "Dupe.One", "Broken", "Approve.One", "Approve.Two", "Phone",
-    "Cut.Off",
+    "Cut.Off", "Graph",
 )  # fmt: skip
 
 _resolve = socket.getaddrinfo
@@ -119,6 +125,7 @@ def _serve(uvicorn: Any, media: Path, port: int) -> None:
     from fastapi.routing import APIRoute
     from pymediainfo import MediaInfo
 
+    from nfoforge.backend.graphs import GRAPHS_DIR_NAME, Graph
     from nfoforge.backend.update_checker import Release
     from nfoforge.core.workflow.engine import Workflow
     from nfoforge.enums.tracker_selection import TrackerSelection
@@ -160,6 +167,15 @@ def _serve(uvicorn: Any, media: Path, port: int) -> None:
 
         def unresolved_prompt_tokens(self, *_args: object) -> list[str]:
             return []
+
+        def make_graphs(self, context: Any, *_args: object) -> Any:
+            if "Graph" not in context.media_input.require_input_path().name:
+                return {}, []
+            folder = context.media_input.require_working_dir() / GRAPHS_DIR_NAME
+            folder.mkdir(parents=True, exist_ok=True)
+            picture = folder / "dv_graph.png"
+            picture.write_bytes(base64.b64decode(PIXEL))
+            return {Graph.DOLBY_VISION: picture}, ["HDR10+ graph left out: no tool"]
 
         def process_trackers(self, **kwargs: Any) -> None:
             name = kwargs["context"].media_input.require_input_path().name

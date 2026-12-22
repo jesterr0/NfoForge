@@ -135,7 +135,7 @@ SECTION_TITLES: Mapping[str, str] = {
     "dependencies": "Tools",
     "api_keys": "API keys",
     "tracker": "Trackers",
-    "libraries": "Radarr and Sonarr",
+    "libraries": "Radarr, Sonarr and Scryer",
     "torrent_client": "Torrent clients",
     "watch_folder": "Watch folder",
     "movie_management": "Movies",

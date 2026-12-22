@@ -102,6 +102,9 @@ class Images:
     odd: Sequence[ImageUploadData] | None = None
     even_links: Sequence[str] | None = None
     odd_links: Sequence[str] | None = None
+    audio_spectrum: str | None = None
+    dv_graph: str | None = None
+    hdr10plus_graph: str | None = None
     dummy: bool = False
     """Stand-ins instead, for a preview."""
 

@@ -161,6 +161,7 @@ class TokenReplacer:
         "release_notes",
         "encode_logs",
         "dummy_screen_shots",
+        "graphs",
         "preserve_literal_formatting",
         # series exclusive args
         "season_number",
@@ -252,6 +253,11 @@ class TokenReplacer:
         self.screen_shots_even_str = images.even_links
         self.screen_shots_odd_str = images.odd_links
         self.dummy_screen_shots = images.dummy
+        self.graphs = {
+            Tokens.AUDIO_SPECTRUM.token: images.audio_spectrum,
+            Tokens.DV_GRAPH.token: images.dv_graph,
+            Tokens.HDR10PLUS_GRAPH.token: images.hdr10plus_graph,
+        }
 
         self.season_number = episode.season
         self.season_end = episode.season_end
@@ -1093,6 +1099,12 @@ class TokenReplacer:
 
         elif token_data.bracket_token == Tokens.SCREEN_SHOTS_ODD_STR.token:
             return self._screen_shots_odd_str()
+
+        elif token_data.bracket_token in self.graphs:
+            graph = self.graphs[token_data.bracket_token]
+            if self.dummy_screen_shots:
+                graph = f"[{token_data.bracket_token.strip('{}')}]"
+            return self._optional_user_input(graph or "", token_data)
 
         elif token_data.bracket_token == Tokens.RELEASE_NOTES.token:
             return self._release_notes(token_data)

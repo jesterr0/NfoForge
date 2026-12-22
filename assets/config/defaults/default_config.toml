@@ -42,6 +42,9 @@ mkbrr = ""
 enable_mkbrr = true
 # bdinfo-rs, for the BDInfo report a full Blu-ray upload needs
 bdinfo = ""
+# for the {{ dv_graph }} and {{ hdr10plus_graph }} tokens
+dovi_tool = ""
+hdr10plus_tool = ""
 
 [api_keys]
 tmdb_api_key = ""
@@ -449,6 +452,10 @@ url = ""
 api_key = ""
 
 [libraries.sonarr]
+url = ""
+api_key = ""
+
+[libraries.scryer]
 url = ""
 api_key = ""
 

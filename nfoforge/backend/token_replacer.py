@@ -69,6 +69,7 @@ class TokenReplacer(_TokenReplacer):
         release_notes: str | None = "",
         encode_logs: str | None = "",
         dummy_screen_shots: bool = False,
+        graphs: Mapping[str, str] | None = None,
         preserve_literal_formatting: bool = False,
         season_number: int | None = None,
         season_end: int | None = None,
@@ -122,6 +123,7 @@ class TokenReplacer(_TokenReplacer):
               (medium_url if available, else url).
             release_notes (Optional[str]): Release notes.
             encode_logs (Optional[str]): Encode logs supplied for this run.
+            graphs (Optional[Mapping[str, str]]): Audio and HDR graphs, by their token.
             dummy_screen_shots (Optional[bool]): If set to True will generate some dummy screenshot data for the
               screenshot token (This overrides screen_shots if used, so only use when you have screenshot data).
             preserve_literal_formatting: Return flattened title-mode output
@@ -190,6 +192,7 @@ class TokenReplacer(_TokenReplacer):
                 even_links=screen_shots_even_str,
                 odd_links=screen_shots_odd_str,
                 dummy=dummy_screen_shots,
+                **(graphs or {}),
             ),
             episode=Episode(
                 season=season_number,

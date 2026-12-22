@@ -389,7 +389,7 @@ export type PartDetails = {
     title: string | null
     /** TMDB's own title, whichever is used. */
     tmdb_title: string
-    /** The Radarr or Sonarr it was known by. */
+    /** The Radarr, Sonarr or Scryer it was known by. */
     known_by: string | null
     alt_titles: { title: string; countries: string[]; type: string }[]
     original_title: string | null
@@ -450,6 +450,9 @@ export type PartDetails = {
   review: {
     trackers: DraftReviewed[]
     screenshots: string[]
+    /** The audio and HDR pictures some tracker's template asks for, and why any was left out. */
+    graphs: { file: string; label: string }[]
+    graph_problems: string[]
     comparison: boolean
     renames: Rename[]
     /** Where qBittorrent finds the release; null when it is not used. */
@@ -884,7 +887,7 @@ export const api = {
     request<DraftNfo>('PUT', `${draftBase(profile, id)}/nfo/${tracker}`, { nfo }),
   uploadDraft: (profile: string, id: string, trackers: string[]) =>
     request<RunView>('POST', `${draftBase(profile, id)}/upload`, { trackers }),
-  draftFile: (profile: string, id: string, kind: 'candidates' | 'picked', name: string, made: number) =>
+  draftFile: (profile: string, id: string, kind: 'candidates' | 'picked' | 'graphs', name: string, made: number) =>
     `${draftBase(profile, id)}/files/${kind}/${encodeURIComponent(name)}?made=${made}`,
   runs: () => request<RunList>('GET', '/api/runs'),
   run: (id: string) => request<RunView>('GET', `/api/runs/${id}`),

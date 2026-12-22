@@ -39,6 +39,7 @@ GROUP_TITLES: Mapping[str, str] = {
     "tracker.settings": "Upload order",
     "libraries.radarr": "Radarr",
     "libraries.sonarr": "Sonarr",
+    "libraries.scryer": "Scryer",
     "torrent_client.qbittorrent": "qBittorrent",
     "torrent_client.deluge": "Deluge",
     "torrent_client.rtorrent": "rTorrent",
@@ -78,6 +79,8 @@ LABELS: Mapping[str, str] = {
     "dependencies.mkbrr": "mkbrr",
     "dependencies.enable_mkbrr": "Make torrents with mkbrr",
     "dependencies.bdinfo": "BDInfo",
+    "dependencies.dovi_tool": "dovi_tool",
+    "dependencies.hdr10plus_tool": "hdr10plus_tool",
     "tracker.settings.tracker_order": "Trackers",
     "tracker.*.upload_enabled": "Upload to this tracker",
     "tracker.*.enabled": "Ticked for new uploads",
@@ -267,6 +270,8 @@ PATHS: Mapping[str, str] = {
     "dependencies.frame_forge": "file",
     "dependencies.mkbrr": "file",
     "dependencies.bdinfo": "file",
+    "dependencies.dovi_tool": "file",
+    "dependencies.hdr10plus_tool": "file",
 }
 
 # `mvr_` and `tvr_` name the section a setting is already shown in

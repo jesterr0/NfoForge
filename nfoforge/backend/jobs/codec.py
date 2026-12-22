@@ -772,6 +772,16 @@ def _shared_data_to_dict(
             }
             for host, images in payload.uploaded_images_by_host.items()
         ],
+        "uploaded_graphs": [
+            {
+                **_image_destination_to_dict(host),
+                "graphs": {
+                    name: _image_upload_data_to_dict(data)
+                    for name, data in graphs.items()
+                },
+            }
+            for host, graphs in payload.uploaded_graphs.items()
+        ],
         # Titles stay inline; NFO bodies are referenced by sidecar filename when
         # the caller captured them, the same way MediaInfo is handled, so a
         # multi-kilobyte NFO per tracker doesn't bloat job.json.
@@ -871,6 +881,17 @@ def _shared_data_from_dict(
             restored_images = _indexed_images_from_dict(entry.get("images"))
             if restored_images:
                 payload.uploaded_images_by_host[host] = restored_images
+
+    uploaded_graphs = document.get("uploaded_graphs")
+    for entry in uploaded_graphs if isinstance(uploaded_graphs, list) else ():
+        host = _image_destination_from_dict(entry) if isinstance(entry, dict) else None
+        graphs = entry.get("graphs") if isinstance(host, ImageHostRef) else None
+        if isinstance(host, ImageHostRef) and isinstance(graphs, dict):
+            payload.uploaded_graphs[host] = {
+                str(name): data
+                for name, raw in graphs.items()
+                if (data := _image_upload_data_from_dict(raw)) and data.url
+            }
 
     uploaded_image_hosts = document.get("uploaded_image_hosts")
     if isinstance(uploaded_image_hosts, dict):

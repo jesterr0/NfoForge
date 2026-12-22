@@ -113,17 +113,42 @@ Tick drafts on the **Releases** page to work on them together:
 
 The sound button at the top of a release's page draws the frequencies of an audio track. FFmpeg reads five minutes from the middle of the file, which can take a minute over a network. For a season it is the first episode.
 
-Real lossless audio usually fades out toward the top. A hard edge along the whole length, often at 16 to 20 kHz, is a sign that the track was made from a lossy one. It is not proof: some recordings end there by themselves. The picture stays on the page and is not added to the NFO.
+Real lossless audio usually fades out toward the top. A hard edge along the whole length, often at 16 to 20 kHz, is a sign that the track was made from a lossy one. It is not proof: some recordings end there by themselves. The picture stays on the page, unless your template has the `audio_spectrum` token.
+
+## Audio and HDR Graphs in the NFO
+
+Three tokens put a picture in an NFO. Nothing is made or uploaded unless a tracker's template has one.
+
+| Token | Picture | Needs |
+|-------|---------|-------|
+| `{{ audio_spectrum }}` | The frequencies of the first audio track | FFmpeg |
+| `{{ dv_graph }}` | How bright Dolby Vision makes each frame | [dovi_tool](https://github.com/quietvoid/dovi_tool) |
+| `{{ hdr10plus_graph }}` | How bright HDR10+ makes each frame | [hdr10plus_tool](https://github.com/quietvoid/hdr10plus_tool) |
+
+A token is empty when the release has no such thing, so put it in an `if` to leave out its heading too:
+
+```jinja
+{% if dv_graph %}
+Dolby Vision
+{{ dv_graph }}
+{% endif %}
+```
+
+- The pictures go to the image host each tracker's screenshots go to. A tracker whose screenshots go nowhere gets none.
+- The review shows them before anything is sent, and says why one was left out.
+- The HDR graphs work for HEVC video. The whole file is read once for them, which can take several minutes over a network. For a season it is the first episode.
+- dovi_tool and hdr10plus_tool do not come with NfoForge. Give their paths under **Settings > Tools**, put them on the `PATH`, or put them in `tools/dovi_tool` and `tools/hdr10plus_tool` in NfoForge's folder.
 
 ## Comparing NFOs
 
 **Compare**, above an NFO on the Review card, shows only the lines that differ: from the NFO as the template made it, or from the one another tracker gets.
 
-## Radarr and Sonarr
+## Radarr, Sonarr and Scryer
 
-If you use Radarr or Sonarr, they already know what your files are. Give their address and API key under **Settings > Radarr and Sonarr**, and press **Test**. Before it searches TMDB, NfoForge then asks them for the release by its name. When it is of a movie or series in their library, that one's TMDB, IMDb and TVDB IDs are used, and the Match card says so.
+If you use Radarr, Sonarr or [Scryer](https://github.com/scryer-media/scryer), they already know what your files are. Give their address and API key under **Settings > Radarr, Sonarr and Scryer**, and press **Test**. Before it searches TMDB, NfoForge then asks them for the release by its name. When it is of a movie or series in their library, that one's TMDB, IMDb and TVDB IDs are used, and the Match card says so.
 
-- Nothing in Radarr or Sonarr is changed, and the paths there do not have to be the same as here.
+- In Scryer, make a key under **Settings > Profile > API keys**. A key that can only see the library is enough. Scryer is searched by title and year, and two titles it cannot tell apart are left to TMDB.
+- Nothing in them is changed, and the paths there do not have to be the same as here.
 - A release they do not know, or one of them that does not answer, is searched for on TMDB as usual.
 - An ID you give yourself always comes first.
 

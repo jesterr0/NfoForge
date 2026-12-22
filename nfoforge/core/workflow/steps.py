@@ -18,6 +18,7 @@ import re
 import traceback
 from typing import TYPE_CHECKING, Any
 
+from nfoforge.backend.graphs import Graph, has
 from nfoforge.backend.images import ImagesBackEnd
 from nfoforge.backend.media_input import MediaInputBackEnd
 from nfoforge.backend.media_search import MediaSearchBackEnd
@@ -31,6 +32,7 @@ from nfoforge.backend.utils.arr_client import (
     Library,
     LibraryError,
     LibraryMatch,
+    library_at,
     likely_first,
 )
 from nfoforge.backend.utils.file_utilities import generate_unique_date_name
@@ -39,6 +41,7 @@ from nfoforge.backend.utils.srrdb_client import SrrdbError, find_scene_release
 from nfoforge.backend.utils.title_inference import MediaTitleInferer, TitleWeight
 from nfoforge.backend.utils.tmdb_reference import TmdbReference, parse_tmdb_reference
 from nfoforge.backend.utils.working_dir import processing_dir
+from nfoforge.config.operations import LIBRARIES
 from nfoforge.context.processing_context import ProcessingContext
 from nfoforge.core.disc import (
     Disc,
@@ -246,10 +249,13 @@ class Run:
     """The names worked out by the rename stage."""
     shots: ScreenshotChoice | None = None
     """What the screenshots were chosen from."""
+    graphs: dict[Graph, Path] = field(default_factory=dict)
+    """The audio and HDR pictures made for the review."""
+    graph_problems: list[str] = field(default_factory=list)
     tmdb_title: str = ""
-    library_match: tuple[str, LibraryMatch] | None = None
-    """The Radarr or Sonarr that knew the release, and as what."""
     """TMDB's own title for the release, whichever one is used."""
+    library_match: tuple[str, LibraryMatch] | None = None
+    """The Radarr, Sonarr or Scryer that knew the release, and as what."""
 
     @property
     def settings(self) -> Any:
@@ -672,35 +678,33 @@ def _choose_result(
 
 
 def libraries(settings: Any) -> list[Library]:
-    """The Radarr and Sonarr to ask."""
-    known = settings.libraries
+    """The Radarr, Sonarr and Scryer to ask."""
     return [
-        Library(name, kind, one.url, one.api_key)
-        for name, kind, one in (
-            ("Radarr", MediaType.MOVIE, known.radarr),
-            ("Sonarr", MediaType.SERIES, known.sonarr),
-        )
-        if one.url and one.api_key
+        library_at(which, one.url, one.api_key)
+        for which in LIBRARIES
+        if (one := getattr(settings.libraries, which)).url and one.api_key
     ]
 
 
 def _library_match(run: Run) -> tuple[Library, LibraryMatch] | None:
-    """What Radarr or Sonarr has the release as, by its name. A name neither
+    """What one of them has the release as, by its name. A name none of them
     has, or one that does not answer, leaves it to the search."""
     mode = run.settings.general.media_search_mode
     path = run.context.media_input.require_input_path()
     name = path.stem if path.is_file() else path.name
+    wanted = {
+        MediaSearchMode.MOVIES: (MediaType.MOVIE,),
+        MediaSearchMode.TV: (MediaType.SERIES,),
+    }.get(mode, (MediaType.MOVIE, MediaType.SERIES))
     for library in likely_first(libraries(run.settings), name):
-        if mode is not MediaSearchMode.BOTH and (
-            (mode is MediaSearchMode.MOVIES) != (library.media_type is MediaType.MOVIE)
-        ):
+        if library.media_type not in (None, *wanted):
             continue
         try:
             found = library.match(name, run.settings.general.timeout)
         except LibraryError as error:
             run.log(f"{error}; searching TMDB instead", LogLevel.WARNING)
             continue
-        if found is not None:
+        if found is not None and found.media_type in wanted:
             return library, found
     return None
 
@@ -1799,12 +1803,33 @@ def render_review(
     _check_held_rename(run)
     run.log("Working out the titles and NFOs to review")
     images = backend.stand_in_images(context, trackers)
+    wanted, homeless = backend.graphs_wanted(
+        context,
+        [t for t in trackers if t not in context.shared_data.tracker_release_data],
+    )
+    run.graphs, run.graph_problems = backend.make_graphs(
+        context,
+        {graph for graphs in wanted.values() for graph in graphs},
+        lambda message, percent: run.progress(message, percent=percent),
+    )
+    if homeless:
+        run.graph_problems.append(
+            f"No graphs for {', '.join(map(str, homeless))}: they go where its "
+            "screenshots go, and that is nowhere"
+        )
+    for problem in run.graph_problems:
+        run.log(problem, LogLevel.WARNING)
+    graphs = backend.stand_in_graphs(context, wanted, run.graphs)
     # both as `process_trackers` does first: the review must match the upload
     backend.template_selector_be.load_templates()
     with planned_names(context.media_input):
         backend._seed_claim_overrides(context)
         release_data = backend.render_release_data(
-            context, trackers, images, context.shared_data.prompt_token_answers
+            context,
+            trackers,
+            images,
+            context.shared_data.prompt_token_answers,
+            graphs,
         )
     return release_data, images
 
@@ -1815,10 +1840,17 @@ def render_template(
     """The NFO `tracker` would get if its template were `text`. Sends nothing."""
     context, backend = run.context, run.process_backend
     images = backend.stand_in_images(context, [tracker])
+    wanted, _homeless = backend.graphs_wanted(context, [tracker], text)
+    media = context.media_input.primary_media_file() if wanted else None
+    info = context.media_input.get_mediainfo(media) if media else None
+    # none is made for this: it is asked for with every key pressed
+    graphs = backend.stand_in_graphs(
+        context, wanted, [g for g in Graph if has(g, info)]
+    )
     with planned_names(context.media_input):
         backend._seed_claim_overrides(context)
         rendered = backend.render_release_data(
-            context, [tracker], images, answers, template_text=text
+            context, [tracker], images, answers, graphs, template_text=text
         )
     return rendered[tracker]["nfo"] or ""
 

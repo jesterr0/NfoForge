@@ -90,6 +90,8 @@ def _tool_findings(dependencies: Any) -> list[Finding]:
             else None,
         ),
         "BDInfo": (dependencies.bdinfo, None),
+        "dovi_tool": (dependencies.dovi_tool, None),
+        "hdr10plus_tool": (dependencies.hdr10plus_tool, None),
     }
     for name, (path, needed_for) in tools.items():
         if path is None or not str(path):

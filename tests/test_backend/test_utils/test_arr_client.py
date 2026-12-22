@@ -1,4 +1,4 @@
-"""What Radarr and Sonarr know a release as."""
+"""What Radarr, Sonarr and Scryer know a release as."""
 
 from __future__ import annotations
 
@@ -15,6 +15,8 @@ from nfoforge.backend.utils.arr_client import (
     Library,
     LibraryError,
     LibraryMatch,
+    Scryer,
+    library_at,
     likely_first,
 )
 from nfoforge.enums.media_type import MediaType
@@ -52,6 +54,15 @@ class Arr:
                     self.wfile.write(answer.encode())
                 else:
                     self.wfile.write(json.dumps(answer or {}).encode())
+
+            def do_POST(self) -> None:
+                body = self.rfile.read(int(self.headers["Content-Length"]))
+                arr.asked.append(json.loads(body)["variables"].get("query", ""))
+                allowed = self.headers.get("Authorization") == f"Bearer {KEY}"
+                there = self.path == "/base/graphql"
+                self.send_response((200 if there else 404) if allowed else 401)
+                self.end_headers()
+                self.wfile.write(json.dumps(arr.answers.get("graphql", {})).encode())
 
             def log_message(self, *_args: Any) -> None:
                 pass
@@ -133,3 +144,81 @@ def test_the_likelier_one_is_asked_first(name: str, first: str) -> None:
         Library("Sonarr", MediaType.SERIES, "a", "b"),
     ]
     assert likely_first(both, name)[0].name == first
+
+
+# --- Scryer --------------------------------------------------------------------
+
+
+def _title(name: str, facet: str = "MOVIE", **more: Any) -> dict[str, Any]:
+    ids = [
+        {"source": "tmdb", "kind": "series", "value": "7"},
+        {"source": "tmdb", "kind": "movie", "value": "8"},
+        {"source": "tvdb", "kind": None, "value": "9"},
+    ]
+    return {"name": name, "aliases": [], "year": 2024, "facet": facet,
+            "imdbId": "tt1", "externalIds": ids} | more  # fmt: skip
+
+
+def _scryer(arr: Arr, *titles: dict[str, Any]) -> Library:
+    arr.answers["graphql"] = {"data": {"titles": {"items": list(titles)}}}
+    return library_at("scryer", arr.url, KEY)
+
+
+def test_scryer_knows_movies_and_series(arr: Arr) -> None:
+    both = (_title("Amélie & Co."), _title("Amelie and Co", "SERIES"))
+    scryer = _scryer(arr, *both)
+    movie = scryer.match("Amelie.and.Co.2024.1080p.BluRay.x264-GRP", 5)
+    assert movie == LibraryMatch("Amélie & Co.", 2024, MediaType.MOVIE, "8", "tt1", "9")
+    show = scryer.match("Amelie.and.Co.S01E02.1080p.WEB.h264-GRP", 5)
+    assert show == LibraryMatch(
+        "Amelie and Co", 2024, MediaType.SERIES, "7", "tt1", "9"
+    )
+    assert arr.asked == ["Amelie and Co"] * 2
+
+
+def test_scryer_takes_an_alias_and_the_year_beside_it(arr: Arr) -> None:
+    scryer = _scryer(arr, _title("Le Film", aliases=["The Movie"], year=2023))
+    found = scryer.match("The.Movie.2024.1080p-GRP", 5)
+    assert found and found.title == "Le Film"
+
+
+@pytest.mark.parametrize(
+    ("release", "titles"),
+    [
+        ("The.Movie.2024.1080p-GRP", []),
+        ("The.Movie.2024.1080p-GRP", [_title("The Movie Two")]),
+        ("The.Movie.2024.1080p-GRP", [_title("The Movie", year=1990)]),
+        ("The.Movie.2024.1080p-GRP", [_title("The Movie", "SERIES")]),
+        ("The.Movie.1080p-GRP", [_title("The Movie"), _title("The Movie", year=1990)]),
+        ("Show.2023.S01.1080p-GRP", [_title("Show", "SERIES")]),
+    ],
+)
+def test_scryer_is_not_guessed_from(arr: Arr, release: str, titles: list[Any]) -> None:
+    assert _scryer(arr, *titles).match(release, 5) is None
+
+
+def test_what_is_wrong_with_scryer_is_said(arr: Arr) -> None:
+    scryer = _scryer(arr)
+    arr.answers["graphql"] = {"data": {"me": {"username": "me"}}}
+    assert scryer.test(5) == "Scryer"
+    with pytest.raises(LibraryError, match="does not accept the API key"):
+        library_at("scryer", arr.url, "wrong").test(5)
+    arr.answers["graphql"] = {"data": {"me": None}}
+    with pytest.raises(LibraryError, match="does not accept the API key"):
+        scryer.test(5)
+    refused = {"message": "x", "extensions": {"code": "UNAUTHORIZED"}}
+    arr.answers["graphql"] = {"data": None, "errors": [refused]}
+    with pytest.raises(LibraryError, match="may not see Scryer's library"):
+        scryer.match("The.Movie.2024.1080p-GRP", 5)
+    arr.answers["graphql"] = {"errors": [{"message": "x"}]}
+    with pytest.raises(LibraryError, match="did not understand"):
+        scryer.test(5)
+    with pytest.raises(LibraryError, match="404"):
+        library_at("scryer", arr.url.replace("base", "else"), KEY).test(5)
+
+
+def test_scryer_can_be_asked_first_for_either() -> None:
+    scryer = Scryer("Scryer", None, "a", "b")
+    sonarr = Library("Sonarr", MediaType.SERIES, "a", "b")
+    assert likely_first([sonarr, scryer], "The.Movie.2024")[0] is scryer
+    assert likely_first([sonarr, scryer], "Show.S01E01")[0] is sonarr

@@ -178,3 +178,27 @@ test('the frequencies of an audio track are shown', async ({ page }) => {
   expect(violations.map((v) => `${v.id} ${v.nodes.map((n) => n.target).join(' ')}`)).toEqual([])
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/audio.png` })
 })
+
+test('the graphs of an NFO are shown in the review', async ({ page }) => {
+  await start(page, 'Graph')
+  await ready(page)
+  const review = await part(page, 'Review')
+  const graph = review.getByRole('img', { name: 'Dolby Vision graph' }).filter({ visible: true })
+  await expect(graph).toBeVisible()
+  await expect.poll(() => graph.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(1)
+  await expect(review.getByText('HDR10+ graph left out: no tool').filter({ visible: true })).toBeVisible()
+  const { violations } = await new AxeBuilder({ page }).analyze()
+  expect(violations.map((v) => `${v.id} ${v.nodes.map((n) => n.target).join(' ')}`)).toEqual([])
+  if (process.env.SHOTS) {
+    for (const [name, scheme, width] of [
+      ['light', 'light', 1280],
+      ['dark', 'dark', 1280],
+      ['phone', 'light', 420],
+    ] as const) {
+      await page.setViewportSize({ width, height: 900 })
+      await page.emulateMedia({ colorScheme: scheme })
+      await graph.scrollIntoViewIfNeeded()
+      await page.screenshot({ path: `${process.env.SHOTS}/graphs-${name}.png` })
+    }
+  }
+})

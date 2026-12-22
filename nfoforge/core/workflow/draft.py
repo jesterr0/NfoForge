@@ -35,6 +35,7 @@ import threading
 import traceback
 from typing import Any
 
+from nfoforge.backend.graphs import GRAPHS_DIR_NAME
 from nfoforge.backend.jobs import (
     JobAssetError,
     JobCodecError,
@@ -1548,13 +1549,17 @@ class ReleaseDraft:
         )
 
     def file(self, kind: str, name: str) -> Path | None:
-        """A screenshot the page may show: one of the `candidates`, one
-        `picked`, or a file of the screenshots' `question`."""
+        """A picture the page may show: a screenshot of the `candidates` or one
+        `picked`, one of the `graphs`, or a file of the screenshots' `question`."""
         with self.lock:
             question = self._parts[Part.SCREENSHOTS].question
             folder = self._screenshots
         roots: list[Path] = []
-        if kind == "picked":
+        if kind == "graphs":
+            media_input = self._job.context.get("media_input") or {}
+            if folder := media_input.get("working_dir"):
+                roots = [Path(folder) / GRAPHS_DIR_NAME]
+        elif kind == "picked":
             roots = [self.path / JOB_IMAGES_DIR_NAME]
         elif kind == "candidates" and folder is not None:
             roots = [folder / COMPARISON_DIR_NAME, folder / SELECTED_DIR_NAME]
@@ -1926,6 +1931,11 @@ def _review(draft: ReleaseDraft, run: Run) -> dict[str, Any]:
             "screenshots": [
                 Path(image).name for image in decision.context["screenshots"]
             ],
+            "graphs": [
+                {"file": path.name, "label": graph.label}
+                for graph, path in run.graphs.items()
+            ],
+            "graph_problems": run.graph_problems,
             "comparison": decision.context["comparison"],
             "renames": decision.context["renames"],
             "save_path": location,

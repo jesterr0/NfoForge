@@ -1,6 +1,7 @@
 | Token | Description |
 |-------|-------------|
 | `{{ aspect_ratio }}` | Aspect ratio (2.40:1) |
+| `{{ audio_spectrum }}` | Picture of the frequencies in the first audio track, uploaded with the screenshots; only made when a template has it |
 | `{{ bdinfo_full }}` | Full BDInfo report of the selected playlist (Blu-ray) |
 | `{{ bdinfo_summary }}` | BDInfo quick summary of the selected playlist (Blu-ray) |
 | `{{ chapter_type }}` | Chapter type (Named / Numbered (1 - 10) / Tagged) |
@@ -8,6 +9,7 @@
 | `{{ duration_long }}` | Duration (2 h 14 min 34 s 65 ms) |
 | `{{ duration_milliseconds }}` | Duration in milliseconds (8469985859) |
 | `{{ duration_short }}` | Duration (2 h 14 min) |
+| `{{ dv_graph }}` | Picture of the brightness Dolby Vision gives each frame, for HEVC video that has it (needs dovi_tool) |
 | `{{ dv_target_displays }}` | Displays the Dolby Vision trims are for (100-nit / 600-nit / 1000-nit) |
 | `{{ dvd_ifo_mediainfo }}` | MediaInfo of the main title set's IFO (DVD) |
 | `{{ dvd_vob_mediainfo }}` | MediaInfo of the main title set's first VOB (DVD) |
@@ -18,6 +20,7 @@
 | `{{ file_size }}` | File size (7.89 GiB) |
 | `{{ file_size_bytes }}` | File size in bytes (8469985859) |
 | `{{ format_profile }}` | Format Profile (Main@L4) |
+| `{{ hdr10plus_graph }}` | Picture of the brightness HDR10+ gives each frame, for HEVC video that has it (needs hdr10plus_tool) |
 | `{{ hdr_format }}` | HDR formats in full, as MediaInfo has them |
 | `{{ imdb_url }}` | Full IMDb URL (https://www.imdb.com/title/tt.../) |
 | `{{ is_anime }}` | Returns 'Anime' if the release is anime |

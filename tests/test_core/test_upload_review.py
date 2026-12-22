@@ -108,6 +108,15 @@ class ReviewedProcess(FakeProcess):
     def stand_in_images(self, *_args: object) -> dict[Any, Any]:
         return {}
 
+    def graphs_wanted(self, *_args: object) -> tuple[dict[Any, Any], list[Any]]:
+        return {}, []
+
+    def make_graphs(self, *_args: object) -> tuple[dict[Any, Any], list[str]]:
+        return {}, []
+
+    def stand_in_graphs(self, *_args: object) -> dict[Any, Any]:
+        return {}
+
     def render_release_data(
         self, _context: object, trackers: list[TrackerSelection], *_args: object
     ) -> dict[TrackerSelection, dict[str, str | None]]:

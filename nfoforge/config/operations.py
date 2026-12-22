@@ -96,7 +96,8 @@ from nfotokens.tokens import TokenSelection
 
 PayloadT = TypeVar("PayloadT", bound=CheveretoV3Payload | CheveretoV4Payload)
 
-LIBRARIES = ("radarr", "sonarr")
+_GRAPH_TOOLS = ("dovi_tool", "hdr10plus_tool")
+LIBRARIES = ("radarr", "sonarr", "scryer")
 
 # `migrations._CLAIM_NAMES` is a separate, frozen copy of the first six: the
 # v8->v9 hop must keep writing exactly the keys schema 9 defined, so a claim
@@ -282,12 +283,16 @@ class TypedTomlOperations:
             dependencies_data["bdinfo"] = self.resolve_dependency(
                 self.settings.dependencies.bdinfo
             )
+            for tool in _GRAPH_TOOLS:
+                dependencies_data[tool] = self.resolve_dependency(
+                    getattr(self.settings.dependencies, tool)
+                )
 
             # api keys
             api_keys_data = self._ensure_toml_table(self._toml_data, "api_keys")
             api_keys_data["tmdb_api_key"] = self.settings.api_keys.tmdb_api_key
 
-            # Radarr and Sonarr
+            # Radarr, Sonarr and Scryer
             libraries_data = self._ensure_toml_table(self._toml_data, "libraries")
             for key in LIBRARIES:
                 library = getattr(self.settings.libraries, key)
@@ -1923,6 +1928,11 @@ class TypedTomlOperations:
                     mkbrr=mkbrr,
                     enable_mkbrr=enable_mkbrr,
                     bdinfo=bdinfo,
+                    **{
+                        tool: Path(dependencies_data[tool])
+                        for tool in _GRAPH_TOOLS
+                        if dependencies_data.get(tool)
+                    },
                 ),
                 trackers=TrackerSettings(
                     order=tracker_order,

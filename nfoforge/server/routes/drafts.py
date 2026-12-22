@@ -279,7 +279,8 @@ def edit_nfo(
 def files(
     request: Request, name: str, draft: str, kind: str, path: str
 ) -> FileResponse:
-    """A screenshot: `candidates`, `picked`, or those of the open `question`."""
+    """A picture: `candidates` or `picked` screenshots, `graphs`, or those of the
+    open `question`."""
     file: Path | None = _draft(request, name, draft).file(kind, path)
     if file is None:
         raise HTTPException(404)

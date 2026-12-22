@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Asks Radarr and Sonarr who they are, with the address and key as they are on the form, saved or not.
+  // Asks Radarr, Sonarr and Scryer who they are, with the address and key as they are on the form, saved or not.
   import { Button } from '$lib/components/ui/button'
   import { api, type SettingGroup } from '$lib/api'
 

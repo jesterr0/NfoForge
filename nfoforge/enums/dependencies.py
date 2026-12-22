@@ -10,6 +10,8 @@ class Dependencies(CaseInsensitiveEnum):
     FRAME_FORGE = auto_enum()
     MKBRR = auto_enum()
     BDINFO = auto_enum()
+    DOVI_TOOL = auto_enum()
+    HDR10PLUS_TOOL = auto_enum()
 
     @override
     def __str__(self) -> str:
@@ -19,6 +21,8 @@ class Dependencies(CaseInsensitiveEnum):
             Dependencies.FRAME_FORGE: "FrameForge",
             Dependencies.MKBRR: "mkbrr",
             Dependencies.BDINFO: "BDInfo",
+            Dependencies.DOVI_TOOL: "dovi_tool",
+            Dependencies.HDR10PLUS_TOOL: "hdr10plus_tool",
         }
         return dep_map[self]
 
@@ -48,6 +52,16 @@ class Dependencies(CaseInsensitiveEnum):
                 "cfg_var": "bdinfo",
                 "app_folder": "bdinfo-rs",
                 "executable": "bdinfo-rs",
+            },
+            Dependencies.DOVI_TOOL: {
+                "cfg_var": "dovi_tool",
+                "app_folder": "dovi_tool",
+                "executable": "dovi_tool",
+            },
+            Dependencies.HDR10PLUS_TOOL: {
+                "cfg_var": "hdr10plus_tool",
+                "app_folder": "hdr10plus_tool",
+                "executable": "hdr10plus_tool",
             },
         }
         return dep_map[self]

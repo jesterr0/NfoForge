@@ -23,6 +23,13 @@
     })),
   )
 
+  const graphs = $derived(
+    (at.details.graphs ?? []).map(({ file, label }) => ({
+      name: label,
+      url: api.draftFile(release.profile, release.id, 'graphs', file, 0),
+    })),
+  )
+
   let picked = $state('')
   const open = $derived(trackers.some((t) => t.name === picked) ? picked : (trackers[0]?.name ?? ''))
 
@@ -175,6 +182,17 @@
               <p class="text-sm font-medium">Screenshots: <span class="font-normal">{sends(item)}</span></p>
               {#if item.screenshots && shots.length}<ShotStrip {shots} />{/if}
             </div>
+            {#if graphs.length || at.details.graph_problems?.length}
+              <div class="space-y-1.5">
+                <p class="text-sm font-medium">
+                  Graphs: <span class="font-normal">in the NFOs whose template has their token</span>
+                </p>
+                {#if graphs.length}<ShotStrip shots={graphs} />{/if}
+                {#each at.details.graph_problems ?? [] as problem (problem)}
+                  <p class="text-sm text-warning wrap-anywhere">{problem}</p>
+                {/each}
+              </div>
+            {/if}
           </div>
         </div>
       {/each}

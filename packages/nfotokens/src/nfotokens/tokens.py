@@ -350,6 +350,21 @@ class Tokens:
         "{screen_shots_odd_str}",
         "Odd screenshot URLs as strings (medium_url if available, else url)",
     )
+    AUDIO_SPECTRUM = NfoToken(
+        "{audio_spectrum}",
+        "Picture of the frequencies in the first audio track, uploaded with the "
+        "screenshots; only made when a template has it",
+    )
+    DV_GRAPH = NfoToken(
+        "{dv_graph}",
+        "Picture of the brightness Dolby Vision gives each frame, for HEVC video that "
+        "has it (needs dovi_tool)",
+    )
+    HDR10PLUS_GRAPH = NfoToken(
+        "{hdr10plus_graph}",
+        "Picture of the brightness HDR10+ gives each frame, for HEVC video that has it "
+        "(needs hdr10plus_tool)",
+    )
     FILE_SIZE_BYTES = NfoToken("{file_size_bytes}", "File size in bytes (8469985859)")
     FILE_SIZE = NfoToken("{file_size}", "File size (7.89 GiB)")
     DURATION_MILLISECONDS = NfoToken(

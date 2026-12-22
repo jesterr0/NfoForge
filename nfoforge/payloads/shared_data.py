@@ -54,6 +54,11 @@ class SharedPayload:
         ImageHostRef | ImageSource, dict[int, ImageUploadData]
     ] = field(default_factory=dict)
 
+    uploaded_graphs: dict[ImageHostRef, dict[str, ImageUploadData]] = field(
+        default_factory=dict
+    )
+    """The audio and HDR graphs already uploaded, by host and by their token."""
+
     base_torrent: Path | None = None
     """An already-hashed torrent a resumed job brought with it, if any."""
 
@@ -110,6 +115,7 @@ class SharedPayload:
         self.uploaded_images.clear()
         self.uploaded_image_hosts.clear()
         self.uploaded_images_by_host.clear()
+        self.uploaded_graphs.clear()
         self.base_torrent = None
         self.tracker_release_data.clear()
         self.prompt_token_answers.clear()
