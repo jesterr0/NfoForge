@@ -182,7 +182,7 @@ def test_a_new_profile_is_written_with_names(paths: ConfigPaths) -> None:
     assert 'crop_mode = "AUTO"' in text
     assert 'url_type = "BBCODE"' in text
     assert "lstrip_blocks = true" in text
-    assert "schema_version = 14" in text
+    assert "schema_version = 15" in text
 
 
 def test_a_hand_edited_name_loads(paths: ConfigPaths) -> None:
@@ -213,7 +213,7 @@ def test_a_schema_13_profile_is_upgraded_to_names(paths: ConfigPaths) -> None:
     manager = ConfigManager("old", paths)
 
     text = _profile(paths, "old").read_text(encoding="utf-8")
-    assert "schema_version = 14" in text
+    assert "schema_version = 15" in text
     assert 'ss_mode = "BASIC_SS_GEN"' in text
     assert manager.settings.screenshots.mode is ScreenShotMode.BASIC_SS_GEN
 

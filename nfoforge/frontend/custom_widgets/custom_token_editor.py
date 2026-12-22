@@ -88,17 +88,22 @@ class CustomTokenEditor(QWidget):
         self.token_prefix = token_prefix
 
         self.value_map: dict[str, str] = {}
+        self.descriptions: dict[str, str] = {}
+        """What the tokens last saved are for, by name."""
         self._updating = False
         self._delete_timer: QTimer | None = None
         self._delete_confirm_row: int | None = None
 
-        self.table = QTableWidget(rowCount=0, columnCount=2, parent=self)
-        self.table.setHorizontalHeaderLabels(["Token", "Type"])
+        self.table = QTableWidget(rowCount=0, columnCount=3, parent=self)
+        self.table.setHorizontalHeaderLabels(["Token", "Type", "Description"])
         self.table.horizontalHeader().setSectionResizeMode(
             0, QHeaderView.ResizeMode.Stretch
         )
         self.table.horizontalHeader().setSectionResizeMode(
-            1, QHeaderView.ResizeMode.Stretch
+            1, QHeaderView.ResizeMode.ResizeToContents
+        )
+        self.table.horizontalHeader().setSectionResizeMode(
+            2, QHeaderView.ResizeMode.Stretch
         )
         self.table.verticalHeader().setVisible(False)
         self.table.setSelectionBehavior(self.table.SelectionBehavior.SelectRows)
@@ -207,6 +212,7 @@ class CustomTokenEditor(QWidget):
         self.table.setItem(row, 0, QTableWidgetItem(default_name))
         type_item = QTableWidgetItem(self.token_types[0])
         self.table.setItem(row, 1, type_item)
+        self.table.setItem(row, 2, QTableWidgetItem(""))
         self.value_map[default_name] = ""
         self.table.selectRow(row)
 
@@ -262,6 +268,7 @@ class CustomTokenEditor(QWidget):
     def save_all(self) -> dict[str, tuple[str, TokenSelection]] | None:
         """Save all tokens returning the output, if None is returned there was an error."""
         tokens: dict[str, tuple[str, TokenSelection]] = {}
+        descriptions: dict[str, str] = {}
         for row in range(self.table.rowCount()):
             name_item = self.table.item(row, 0)
             type_item = self.table.item(row, 1)
@@ -286,16 +293,26 @@ class CustomTokenEditor(QWidget):
                 if not value:
                     continue
             tokens[name] = (value, TokenSelection(ttype))
+            about_item = self.table.item(row, 2)
+            descriptions.pop(name, None)  # the last of two with one name counts
+            if about_item and (about := " ".join(about_item.text().split())):
+                descriptions[name] = about
         self.tokens = tokens
+        self.descriptions = descriptions
         return tokens
 
     def get_tokens(self) -> dict[str, tuple[str, TokenSelection]]:
         return dict(self.tokens)
 
-    def load_tokens(self, tokens: dict[str, tuple[str, TokenSelection]]) -> None:
+    def load_tokens(
+        self,
+        tokens: dict[str, tuple[str, TokenSelection]],
+        descriptions: dict[str, str] | None = None,
+    ) -> None:
         """
         Load tokens into the table. tokens: {token_name: (value, token_type)}
         """
+        self.descriptions = dict(descriptions or {})
         self.table.setRowCount(0)
         self.value_map.clear()
         for i, (name, (value, ttype)) in enumerate(tokens.items()):
@@ -304,6 +321,7 @@ class CustomTokenEditor(QWidget):
             type_item = QTableWidgetItem(str(ttype))
             self.table.setItem(i, 0, name_item)
             self.table.setItem(i, 1, type_item)
+            self.table.setItem(i, 2, QTableWidgetItem(self.descriptions.get(name, "")))
             self.value_map[name] = value
             self._on_item_changed(name_item)
         if tokens:

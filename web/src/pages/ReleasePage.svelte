@@ -141,6 +141,16 @@
       {#if release.error}<p class="wrap-anywhere text-destructive" role="alert">{release.error}</p>{/if}
     </div>
 
+    {#if view.by_itself}
+      <div class="flex flex-wrap items-center gap-3 rounded-lg border border-info/50 bg-card p-4">
+        <p class="min-w-0 flex-1 basis-60">
+          The review is turned off, so this uploads by itself once it is ready. It waits for you if it may be a dupe, or
+          if you change something here.
+        </p>
+        <Button variant="outline" onclick={() => void release.takeBack()}>Let me look first</Button>
+      </div>
+    {/if}
+
     {#if view.error}
       <div class="space-y-2 rounded-lg border border-destructive/40 bg-destructive/5 p-4">
         <p class="font-medium text-destructive">

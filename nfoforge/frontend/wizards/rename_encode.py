@@ -634,7 +634,7 @@ class RenameEncode(BaseWizardPage):
         self._token_window.finished.connect(self._close_token_window)
 
         user_tokens = [
-            TokenType(f"{{{k}}}", "User Token")
+            TokenType(f"{{{k}}}", self.config.settings.user_tokens.describe(k))
             for k, (_, t) in self.config.settings.user_tokens.tokens.items()
             if TokenSelection(t) is TokenSelection.FILE_TOKEN
         ]

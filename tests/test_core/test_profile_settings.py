@@ -223,7 +223,7 @@ SITES = "image_hosts.chevereto_v4"
 
 
 def _token(name: str, value: str = "x", kind: str = "FileToken") -> dict[str, str]:
-    return {"name": name, "value": value, "type": kind}
+    return {"name": name, "value": value, "type": kind, "description": ""}
 
 
 def _site(**values: object) -> dict[str, object]:
@@ -252,6 +252,11 @@ def test_user_tokens_are_rows(profile: Path) -> None:
     tokens = ConfigManager("config", read_only=True).settings.user_tokens.tokens
     assert tokens["usr_thanks"][0] == "a\nb"
     assert _save(profile, {TOKENS: rows}).changed == []
+    rows[0]["description"] = "  The group's\nsignature "
+    del rows[1]["description"]  # a page from before there were any
+    _save(profile, {TOKENS: rows})
+    described = ConfigManager("config", read_only=True).settings.user_tokens
+    assert described.descriptions == {"usr_sig": "The group's signature"}
     assert _save(profile, {TOKENS: []}).form.fields()[TOKENS].value == []
 
 

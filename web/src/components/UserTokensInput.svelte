@@ -24,7 +24,7 @@
       .replace(/[^a-z_]/g, '')
 
   async function add() {
-    onchange([...value, { name: PREFIX, value: '', type: 'NfoToken' }])
+    onchange([...value, { name: PREFIX, value: '', type: 'NfoToken', description: '' }])
     await tick()
     list.lastElementChild?.querySelector('input')?.focus()
   }
@@ -87,6 +87,15 @@
           spellcheck="false"
           value={token.value}
           oninput={(e) => put(index, { value: e.currentTarget.value })}></textarea>
+      </div>
+      <div class="space-y-1.5">
+        <label for="{id}-about-{index}" class="text-sm text-muted-foreground">What it is for (optional)</label>
+        <Input
+          id="{id}-about-{index}"
+          placeholder="Shown where tokens are listed"
+          value={token.description}
+          oninput={(e) => put(index, { description: e.currentTarget.value })}
+        />
       </div>
       {#if name}
         <p id="{id}-use-{index}" class="text-xs text-muted-foreground">

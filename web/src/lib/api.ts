@@ -36,7 +36,14 @@ export type ProfileCheck = {
   warnings: number
 }
 
-export type Tracker = { code: string; name: string; uploads: boolean; credentials: string; nfo_template: string }
+export type Tracker = {
+  code: string
+  name: string
+  uploads: boolean
+  credentials: string
+  nfo_template: string
+  ticked: boolean
+}
 
 export type Preset = { name: string; settings: Record<string, string> }
 
@@ -404,6 +411,8 @@ export type DraftView = {
   blocked_by: string | null
   /** The trackers it was approved for, to go out with the other approved ones. */
   approved: string[] | null
+  /** The review is turned off: it uploads once it is ready, unless something is changed first. */
+  by_itself: boolean
   /** On its way out, behind the ones before it. */
   queued: boolean
 }
@@ -467,7 +476,7 @@ export type SearchResult = {
 /** A title clean-up rule: a regular expression, and what replaces it. */
 export type Rule = [pattern: string, replacement: string]
 
-export type UserToken = { name: string; value: string; type: 'FileToken' | 'NfoToken' }
+export type UserToken = { name: string; value: string; type: 'FileToken' | 'NfoToken'; description: string }
 
 // A Chevereto site. Its password or API key is never sent: `set` names the ones filled in. Leaving one out of a save
 // keeps it.

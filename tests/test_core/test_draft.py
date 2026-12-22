@@ -873,3 +873,39 @@ def test_nobody_is_asked_during_an_approved_upload(
     assert draft.approved is None
     assert draft.request.mode is AutomationMode.INTERACTIVE
     assert "may already have" in draft.view()["error"]
+
+
+def test_with_the_review_off_it_is_approved_once_ready(
+    config: ConfigManager, movie: Path
+) -> None:
+    def start(process: NamedProcess, **request: Any) -> ReleaseDraft:
+        flow = _workflow(config, process, REMAKES)
+        return ReleaseDraft.create(flow, _request(movie, review=False, **request))
+
+    # the answer to its question only helps it on
+    draft = start(NamedProcess())
+    _work(draft)
+    assert not draft.approve_itself()
+    draft.change(answers={"search_result": "2"})
+    _work(draft)
+    assert draft.view()["by_itself"]
+    assert draft.approve_itself()
+    assert draft.approved == ["AITHER"]
+    assert not draft.approve_itself()
+
+    # a change means somebody is looking
+    draft = start(NamedProcess(), tmdb_id="2")
+    draft.change({"release_notes": "x"})
+    _work(draft)
+    assert not draft.approve_itself()
+
+    # and so does a possible duplicate
+    draft = start(NamedProcess(dupes=("Other.Release",)), tmdb_id="2")
+    _work(draft)
+    if not draft.ready:  # asked whether to go on with every tracker doubtful
+        draft.change(answers={"dupes_found": True})
+        _work(draft)
+    assert draft.ready
+    assert not draft.approve_itself()
+    assert draft.approved is None
+    assert not draft.by_itself

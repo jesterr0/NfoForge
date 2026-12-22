@@ -334,3 +334,24 @@ def test_the_queue_can_be_stopped_and_an_approval_taken_back(
     body = client.delete(f"{DRAFTS}/{draft}/approve").json()
     assert body["approved"] is None
     assert not process.uploaded
+
+
+def test_a_profile_can_upload_without_a_review(
+    client: TestClient, process: NamedProcess, movie: Path, profile: Path
+) -> None:
+    text = profile.read_text(encoding="utf-8")
+    assert "review_uploads = true" in text
+    profile.write_text(
+        text.replace("review_uploads = true", "review_uploads = false"), "utf-8"
+    )
+    # one start says otherwise
+    kept = _create(client, movie, tmdb_id="2", review=True)
+    assert _settled(client, kept)["ready"]
+    assert not client.get(f"{DRAFTS}/{kept}").json()["by_itself"]
+    client.delete(f"{DRAFTS}/{kept}")
+
+    _create(client, movie, tmdb_id="2")
+    runs = client.app.state.runs  # type: ignore[attr-defined]
+    _wait(lambda: bool(runs.all()) and all(run.ended for run in runs.all()), 20)
+    assert process.uploaded == ["Aither"]
+    assert client.get(DRAFTS).json() == []

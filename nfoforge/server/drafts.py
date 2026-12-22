@@ -4,6 +4,7 @@ A draft can be approved instead of uploaded there and then. The approved ones
 are uploaded when asked for, one after the other in the order they were
 approved, with nobody to answer a question: one that would ask (a possible
 duplicate found since) is left as a draft that says so, and the next one goes.
+With the review turned off, a draft is approved and queued once it is ready.
 
 Every draft is a saved job; one is opened the first time the page asks for it,
 and stays open. They share process-wide state with each other and with a run
@@ -236,6 +237,11 @@ class Drafts:
         while True:
             with self._lock:
                 while True:
+                    self._queue += [
+                        (draft.config, draft)
+                        for draft in self._open.values()
+                        if draft.approve_itself()
+                    ]
                     upload, draft = self._next_upload(), None
                     if upload is not None or (draft := self._next()) is not None:
                         break

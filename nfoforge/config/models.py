@@ -117,6 +117,9 @@ class GeneralSettings:
     # for a second press of Process. Off by default: that press is the last
     # chance to stop before a public upload.
     auto_upload_no_dupes: bool = False
+    # The web UI's uploads wait for somebody to look at them. Off, one goes out
+    # by itself once it is worked out, unless something about it needs a person.
+    review_uploads: bool = True
 
 
 @dataclass(slots=True)
@@ -380,6 +383,13 @@ class GlobalManagementSettings:
 @dataclass(slots=True)
 class UserTokenSettings:
     tokens: dict[str, UserToken]
+    descriptions: dict[str, str] = field(default_factory=dict)
+    """What each token is for, in its owner's words; the ones without are not
+    in it."""
+
+    def describe(self, name: str) -> str:
+        """What a list of tokens says about this one."""
+        return self.descriptions.get(name) or "User Token"
 
 
 @dataclass(slots=True)

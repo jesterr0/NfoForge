@@ -40,7 +40,10 @@
       presets = p
       pluginInput = plugins.input
       pluginOptions = Object.fromEntries((plugins.input?.options ?? []).map((option) => [option.name, '']))
-      picked = t.filter((tracker) => tracker.uploads && tracker.credentials === 'set').map((tracker) => tracker.code)
+      const usable = t.filter((tracker) => tracker.uploads && tracker.credentials === 'set')
+      // the ones ticked in Settings; with none ticked there, all that can be used
+      const ticked = usable.filter((tracker) => tracker.ticked)
+      picked = (ticked.length ? ticked : usable).map((tracker) => tracker.code)
     } catch (err) {
       loadError = err instanceof Error ? err.message : String(err)
     } finally {

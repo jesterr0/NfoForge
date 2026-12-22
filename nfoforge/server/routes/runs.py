@@ -80,7 +80,8 @@ class UploadBody(BaseModel):
     review_screenshots: bool | None = None
     skip_dupe_check: bool | None = None
     review: bool | None = None
-    """Unlike the command line, on unless this or the preset turns it off."""
+    """Unlike the command line, what the profile says unless this or the preset
+    says otherwise."""
     no_inject: bool | None = None
     dry_run: bool | None = None
     token_overrides: dict[str, str] | None = None
@@ -139,7 +140,7 @@ def release_request(config: ConfigManager, body: UploadBody) -> ReleaseRequest:
     try:
         preset = find_preset(config.settings, body.preset) if body.preset else None
         if body.review is None and (preset is None or preset.review is None):
-            given["review"] = True
+            given["review"] = config.settings.general.review_uploads
         return build_request(given, preset, preset_name=body.preset)
     except (PresetError, ValueError) as error:
         raise HTTPException(422, str(error)) from None

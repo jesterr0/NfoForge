@@ -30,7 +30,10 @@
 
   const shown = $derived.by(() => {
     const words = query.toLowerCase().split(/\s+/).filter(Boolean)
-    const mine = own.map((token) => ({ ...token, description: `Yours: ${token.value.split('\n')[0]}` }))
+    const mine = own.map((token) => ({
+      ...token,
+      description: `Yours: ${token.description || token.value.split('\n')[0]}`,
+    }))
     return [...mine, ...builtin].filter(
       (token) =>
         (!files || token.type === 'FileToken') &&

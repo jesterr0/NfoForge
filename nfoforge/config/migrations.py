@@ -59,6 +59,8 @@ The versions so far:
 - 13 -> 14: choice settings (``crop_mode``, ``url_type``, ...) are written by
   name instead of as their enum's number, with the choices in a comment, and
   the template flags as true/false. See `nfoforge.config.choices`.
+- 14 -> 15: a user token holds a third text, what it is for, blank until its
+  owner writes one.
 
 When does a bump warrant a migration?
 -------------------------------------
@@ -113,6 +115,7 @@ SCHEMA_11_VERSION = 11
 SCHEMA_12_VERSION = 12
 SCHEMA_13_VERSION = 13
 SCHEMA_14_VERSION = 14
+SCHEMA_15_VERSION = 15
 
 # A migration accepts (document, packaged_default) and returns the migrated
 # document plus a list of sections it could not account for.
@@ -1053,6 +1056,32 @@ def migrate_v13_to_v14(
     return new_doc, []
 
 
+def migrate_v14_to_v15(
+    old_doc: Mapping[str, Any],
+    default_document: Mapping[str, Any] | None,
+) -> tuple[dict[str, Any], list[str]]:
+    """User tokens get a description: ``[text, kind]`` becomes
+    ``[text, kind, description]``, with a blank one."""
+    del default_document
+    new_doc: dict[str, Any] = {"schema_version": SCHEMA_15_VERSION}
+    for key, value in old_doc.items():
+        if key != "schema_version":
+            new_doc[key] = value
+    section = new_doc.get("user_tokens")
+    tokens = section.get("tokens") if isinstance(section, Mapping) else None
+    if isinstance(section, Mapping) and isinstance(tokens, Mapping):
+        new_doc["user_tokens"] = {
+            **section,
+            "tokens": {
+                name: [*entry, ""]
+                if isinstance(entry, list) and len(entry) == 2
+                else entry
+                for name, entry in tokens.items()
+            },
+        }
+    return new_doc, []
+
+
 MIGRATIONS: dict[int, MigrationFn] = {
     SCHEMA_1_VERSION: migrate_unversioned_to_v2,
     SCHEMA_2_VERSION: migrate_v2_to_v3,
@@ -1067,6 +1096,7 @@ MIGRATIONS: dict[int, MigrationFn] = {
     SCHEMA_11_VERSION: migrate_v11_to_v12,
     SCHEMA_12_VERSION: migrate_v12_to_v13,
     SCHEMA_13_VERSION: migrate_v13_to_v14,
+    SCHEMA_14_VERSION: migrate_v14_to_v15,
 }
 
 

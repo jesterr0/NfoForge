@@ -244,6 +244,7 @@ class TypedTomlOperations:
             general_data["auto_upload_no_dupes"] = (
                 self.settings.general.auto_upload_no_dupes
             )
+            general_data["review_uploads"] = self.settings.general.review_uploads
             general_data["check_for_updates"] = self.settings.general.check_for_updates
             general_data["log_level"] = LogLevel(self.settings.general.log_level).value
             general_data["log_total"] = self.settings.general.log_total
@@ -1000,7 +1001,11 @@ class TypedTomlOperations:
             # user tokens
             user_token_data = self._toml_table(self._toml_data, "user_tokens")
             user_token_data["tokens"] = {
-                key: [value, str(selection)]
+                key: [
+                    value,
+                    str(selection),
+                    self.settings.user_tokens.descriptions.get(key, ""),
+                ]
                 for key, (value, selection) in self.settings.user_tokens.tokens.items()
             }
 
@@ -1846,6 +1851,7 @@ class TypedTomlOperations:
                     auto_upload_no_dupes=bool(
                         general_data.get("auto_upload_no_dupes", False)
                     ),
+                    review_uploads=bool(general_data.get("review_uploads", True)),
                     log_level=LogLevel(general_data["log_level"]),
                     log_total=int(general_data["log_total"]),
                     working_dir=Path(general_data["working_dir"])
@@ -1988,7 +1994,12 @@ class TypedTomlOperations:
                     tokens={
                         str(key): (str(value[0]), TokenSelection(value[1]))
                         for key, value in user_token_data["tokens"].items()
-                    }
+                    },
+                    descriptions={
+                        str(key): str(value[2])
+                        for key, value in user_token_data["tokens"].items()
+                        if len(value) > 2 and value[2]
+                    },
                 ),
                 screenshots=ScreenshotSettings(
                     crop_mode=Cropping(screen_shot_data["crop_mode"]),

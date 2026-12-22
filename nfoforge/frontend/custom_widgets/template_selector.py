@@ -819,7 +819,7 @@ class TemplateSelector(QWidget):
 
     def _get_file_tokens(self) -> list[TokenType]:
         user_tokens = [
-            TokenType(f"{{{k}}}", "User Token")
+            TokenType(f"{{{k}}}", self.config.settings.user_tokens.describe(k))
             for k in self.config.settings.user_tokens.tokens.keys()
         ]
         return sorted(Tokens().get_token_objects()) + user_tokens

@@ -56,8 +56,13 @@ class UserTokenSettings(BaseSettings):
         self._load_saved_settings()
 
     @Slot(object)
-    def _update_changes_now(self, data: dict[str, tuple[str, TokenSelection]]) -> None:
+    def _update_changes_now(
+        self, data: dict[str, tuple[str, TokenSelection]] | None
+    ) -> None:
+        if data is None:  # the editor has said what is wrong
+            return
         self.config.settings.user_tokens.tokens = data
+        self.config.settings.user_tokens.descriptions = self.token_editor.descriptions
         self.config.save()
         GSigs().token_state_changed.emit()
 
@@ -65,7 +70,10 @@ class UserTokenSettings(BaseSettings):
     def _load_saved_settings(self) -> None:
         if self.config.settings.user_tokens.tokens:
             self.token_editor.blockSignals(True)
-            self.token_editor.load_tokens(self.config.settings.user_tokens.tokens)
+            self.token_editor.load_tokens(
+                self.config.settings.user_tokens.tokens,
+                self.config.settings.user_tokens.descriptions,
+            )
             self.token_editor.blockSignals(False)
 
     @Slot()
@@ -73,6 +81,9 @@ class UserTokenSettings(BaseSettings):
         saved_tokens = self.token_editor.save_all()
         if saved_tokens is not None:
             self.config.settings.user_tokens.tokens = saved_tokens
+            self.config.settings.user_tokens.descriptions = (
+                self.token_editor.descriptions
+            )
             self.updated_settings_applied.emit()
 
     def apply_defaults(self) -> None:

@@ -61,6 +61,7 @@ LABELS: Mapping[str, str] = {
     "general.timeout": "Network timeout (seconds)",
     "general.log_total": "Log files to keep",
     "general.working_dir": "Working folder",
+    "general.review_uploads": "Review each upload before it goes out",
     "dependencies.ffmpeg": "FFmpeg",
     "dependencies.ffprobe": "FFprobe",
     "dependencies.frame_forge": "FrameForge",
@@ -69,7 +70,7 @@ LABELS: Mapping[str, str] = {
     "dependencies.bdinfo": "BDInfo",
     "tracker.settings.tracker_order": "Trackers",
     "tracker.*.upload_enabled": "Upload to this tracker",
-    "tracker.*.enabled": "Ticked for new uploads in the desktop app",
+    "tracker.*.enabled": "Ticked for new uploads",
     "tracker.*.source": "Torrent source",
     "tracker.*.comments": "Torrent comment",
     "tracker.*.url_type": "Screenshot link format",
@@ -155,6 +156,10 @@ HELP: Mapping[str, str] = {
     "general.tmdb_language": "For titles, plots and the rest of TMDB's answers.",
     "general.media_search_mode": "Leaves out what is not chosen.",
     "general.working_dir": "Torrents, images and saved jobs go here, a folder each.",
+    "general.review_uploads": (
+        "Off, a release you start here uploads by itself once it is worked out, "
+        "unless it may be a dupe or something needs you. A preset can say otherwise."
+    ),
     "general.enable_plugins": "Off keeps the picks, but loads no plugin.",
     "dependencies.enable_mkbrr": "Falls back to the built-in maker if it fails.",
     "api_keys.tmdb_api_key": "Optional. Blank uses the key that comes with NfoForge.",

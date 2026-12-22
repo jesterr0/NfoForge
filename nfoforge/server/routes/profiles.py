@@ -115,6 +115,7 @@ def trackers(request: Request, name: str) -> list[dict[str, Any]]:
             "uploads": row.uploads,
             "credentials": row.credentials,
             "nfo_template": row.nfo_template,
+            "ticked": row.ticked,
         }
         for row in tracker_rows(_config(request, name))
     ]

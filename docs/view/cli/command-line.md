@@ -348,7 +348,7 @@ Some sections do more than list settings:
 - **Movies** and **Series** show what each name comes out as while you change it, made from an example release. **Naming rules** does the same for the title clean-up rules, on a title you type.
 - **Image hosts** also holds your Chevereto sites: V4 sites take an API key, V3 sites a login.
 - **Templates** edits the NFO templates themselves: their text with its tokens and blocks in color, a list of tokens to insert, a preview filled in from an example, and which trackers use each. A template is saved with its own button, as every profile shares it. A deleted one is moved to `deleted` inside the templates folder.
-- **User tokens** are your own `usr_` tokens, for names or for NFOs.
+- **User tokens** are your own `usr_` tokens, for names or for NFOs. Each can say what it is for, which is shown wherever tokens are listed, in the desktop app too.
 
 Templates run in Jinja's sandbox: a template can use its tokens, filters and blocks, but cannot reach into Python.
 
@@ -368,7 +368,7 @@ A release started on the Upload page gets a page with a card for each of its par
 - **Notes** holds the release notes, which can be kept under a name and used again, the encode logs (the `encode_logs` token), and whatever the NFO templates ask for.
 - **Review** shows each tracker's title, NFO and screenshots. An NFO can be edited there. If the release changes after that, the page says so and lets you keep yours or take the new one.
 
-Every change is saved at once, and only the parts that depend on it are worked out again, so a release can be left and opened later from **Releases**. Nothing is sent and no file is renamed until you press **Upload**, which lists what it is about to do. The page then shows how each tracker goes, with a failure's question on its tracker. An upload that fails before it reaches a tracker leaves the release as it was, to change and upload again. **Give the files their old names back** undoes the rename.
+Every change is saved at once, and only the parts that depend on it are worked out again, so a release can be left and opened later from **Releases**. Nothing is sent and no file is renamed until you press **Upload**, which lists what it is about to do. With **Review each upload before it goes out** turned off in Settings (General), or `review = false` in the preset, a release uploads by itself once it is ready. It still waits when something needs you, when a tracker may already have it, or once you change anything on its page. The page then shows how each tracker goes, with a failure's question on its tracker. An upload that fails before it reaches a tracker leaves the release as it was, to change and upload again. **Give the files their old names back** undoes the rename.
 
 ### Approving releases
 

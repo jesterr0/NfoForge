@@ -394,9 +394,14 @@ def _rules(value: Any) -> list[list[str]]:
 def _user_tokens(value: Any) -> list[dict[str, str]]:
     table = value if isinstance(value, Mapping) else {}
     return [
-        {"name": str(name), "value": str(row[0]), "type": str(row[1])}
+        {
+            "name": str(name),
+            "value": str(row[0]),
+            "type": str(row[1]),
+            "description": str(row[2]) if len(row) > 2 else "",
+        }
         for name, row in table.items()
-        if isinstance(row, (list, tuple)) and len(row) == 2
+        if isinstance(row, (list, tuple)) and len(row) in (2, 3)
     ]
 
 
@@ -631,7 +636,8 @@ def _convert_user_tokens(name: str, value: Any) -> dict[str, list[str]]:
             raise SettingsError(
                 f"{name}: {token} is used in file names, so its value is one line"
             )
-        tokens[token] = [text, kind]
+        about = " ".join(str(row.get("description") or "").split())
+        tokens[token] = [text, kind, about]
     return tokens
 
 
@@ -925,7 +931,10 @@ def _sent_value(found: Field) -> Any:
         except (TypeError, json.JSONDecodeError):
             return None
     if found.kind == "tokens":
-        return {row["name"]: [row["value"], row["type"]] for row in found.value}
+        return {
+            row["name"]: [row["value"], row["type"], row["description"]]
+            for row in found.value
+        }
     if found.kind == "sites":
         return found.stored
     if (

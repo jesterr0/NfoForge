@@ -129,6 +129,7 @@ from nfoforge.enums.series import EpisodeFormat
 from nfoforge.enums.torrent_client import TorrentClientSelection
 from nfoforge.enums.tracker_selection import TrackerSelection
 from nfoforge.exceptions import TrackerClientError
+from nfoforge.logger.nfo_forge_logger import LOG
 from nfoforge.utils.secret_redaction import scrub_secrets
 
 _SAVE_ERRORS = (JobAssetError, JobCodecError, JobStoreError, OSError, RuntimeError)
@@ -436,6 +437,7 @@ class ReleaseDraft:
     @classmethod
     def create(cls, workflow: Workflow, request: ReleaseRequest) -> ReleaseDraft:
         """Start a draft of `request`, saved before any of it is worked out."""
+        by_itself = not request.review
         request = drafted(request)
         if not request.path.exists():
             raise ValueError(f"There is nothing at {request.path}")
@@ -449,6 +451,7 @@ class ReleaseDraft:
         )
         job.state = JobState.DRAFT
         job.request = request.to_dict()
+        job.draft = {"by_itself": by_itself}
         path = save_job(job, workflow.config.settings.general.working_dir)
         return cls(workflow, job, path)
 
@@ -477,6 +480,9 @@ class ReleaseDraft:
         self._renamed: RenamePlan | None = _plan_from_dict(saved.get("renamed"))
         """What a failed upload renamed, until it is undone."""
         self._fresh_screenshots = bool(saved.get("fresh_screenshots"))
+        self.by_itself = bool(saved.get("by_itself"))
+        """Its review is turned off: it is approved once it is ready, unless a
+        person changes something first."""
         self._approval: dict[str, Any] | None = saved.get("approval")
         """The trackers it was approved for, when, and what was reviewed."""
         folder = saved.get("screenshots")
@@ -506,6 +512,7 @@ class ReleaseDraft:
             "screenshots": str(self._screenshots) if self._screenshots else None,
             "fresh_screenshots": self._fresh_screenshots,
             "approval": self._approval,
+            "by_itself": self.by_itself,
         }
         try:
             write_job_document(job, self.path)
@@ -531,9 +538,10 @@ class ReleaseDraft:
         self.seq += 1
         self.lock.notify_all()
 
-    def _edited(self) -> None:
+    def _edited(self, by_itself: bool = False) -> None:
         """Save a change made by a person. The lock is held."""
         self._approval = None
+        self.by_itself = by_itself
         self._write()
 
     def _editable(self) -> None:
@@ -663,7 +671,8 @@ class ReleaseDraft:
                 kept[key] = value
                 self._asked[key] = (part, decision)
             self._touch()
-            self._edited()
+            by_itself = self.by_itself and not changes  # an answer only helps it on
+            self._edited(by_itself)
 
     def edit_nfo(self, tracker: str, text: str | None) -> None:
         """Change the NFO `tracker` is sent, or with None go back to the made
@@ -917,8 +926,26 @@ class ReleaseDraft:
                 self._approval = None
                 raise DraftError(self.save_error)
 
+    def approve_itself(self) -> bool:
+        """Approve a draft whose review is turned off, once it is ready. One
+        that may be a duplicate anywhere is left for a person."""
+        with self.lock:
+            if not self.by_itself or not self.ready or self._review is None:
+                return False
+            self.by_itself = False
+            if any(item["problem"] for item in self._review.context["trackers"]):
+                self._touch()
+                self._write()
+                return False
+            try:
+                self.approve()
+            except DraftError as error:
+                LOG.warning(LOG.LOG_SOURCE.BE, f"Not uploaded by itself: {error}")
+                return False
+            return True
+
     def take_back(self) -> None:
-        """Undo `approve`."""
+        """Undo `approve`, or have one that goes by itself wait."""
         with self.lock:
             self._editable()
             self._touch()
@@ -1038,6 +1065,7 @@ class ReleaseDraft:
         with self.lock:
             self.uploading = False
             self._approval = None
+            self.by_itself = False
             self._touch()
             try:
                 job = load_job(self.path)
@@ -1134,6 +1162,11 @@ class ReleaseDraft:
     def name(self) -> str:
         return self._job.name
 
+    @property
+    def config(self) -> ConfigManager:
+        """The profile it is worked out with."""
+        return self._workflow.config
+
     def outdated_by(self, config: ConfigManager) -> bool:
         """Whether the profile was read again since, as `config`."""
         return self._workflow.config is not config
@@ -1189,6 +1222,7 @@ class ReleaseDraft:
                 "run": self.run_id or None,
                 "renamed": renames_shown(self._renamed),
                 "approved": self.approved,
+                "by_itself": self.by_itself,
             }
 
     def tvdb_episodes(self) -> list[dict[str, Any]]:

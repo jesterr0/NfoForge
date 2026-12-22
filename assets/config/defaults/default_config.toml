@@ -1,4 +1,4 @@
-schema_version = 14
+schema_version = 15
 
 [general]
 ui_suffix = ""
@@ -14,6 +14,9 @@ media_search_mode = "Movies & TV"
 timeout = 60
 enable_prompt_overview = true
 auto_upload_no_dupes = false
+# The web UI: show each upload for review before anything is sent. Off, a release
+# uploads by itself once it is worked out, unless it may be a dupe or needs you.
+review_uploads = true
 check_for_updates = true
 log_level = 20
 log_total = 50

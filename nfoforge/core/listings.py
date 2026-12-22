@@ -31,6 +31,8 @@ class TrackerRow:
     credentials: str
     """"set", "none", or "N of M" required credentials filled in."""
     nfo_template: str
+    ticked: bool = False
+    """Picked for a new upload until somebody says otherwise."""
 
 
 def credentials_state(info: object) -> str:
@@ -63,6 +65,7 @@ def tracker_rows(config: ConfigManager) -> list[TrackerRow]:
                 uploads=bool(info.upload_enabled),
                 credentials=credentials_state(info),
                 nfo_template=info.nfo_template or "",
+                ticked=bool(info.enabled),
             )
         )
     return rows
