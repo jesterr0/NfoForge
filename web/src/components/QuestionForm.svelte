@@ -103,7 +103,7 @@
     send(value())
   }}
 >
-  <p class="font-medium whitespace-pre-wrap">{question.prompt}</p>
+  <p class="font-medium wrap-anywhere whitespace-pre-wrap">{question.prompt}</p>
 
   {#if question.shape === 'confirm'}
     {#if question.listing?.length}
