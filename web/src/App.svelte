@@ -21,6 +21,7 @@
   import PresetsPage from './pages/PresetsPage.svelte'
   import ProfilePage from './pages/ProfilePage.svelte'
   import SearchPage from './pages/SearchPage.svelte'
+  import SettingsPage from './pages/SettingsPage.svelte'
   import TrackersPage from './pages/TrackersPage.svelte'
   import UploadPage from './pages/UploadPage.svelte'
 
@@ -113,6 +114,9 @@
     <main class="w-full max-w-4xl space-y-6 p-6">
       <h1 class="text-xl font-semibold">{heading}</h1>
       {#if router.page === 'settings'}
+        {#if profile.current}
+          {#key profile.current}<SettingsPage name={profile.current} />{/key}
+        {/if}
         <LoginSettings bind:status={auth} />
       {:else if profile.error}
         <p class="text-destructive" role="alert">{profile.error}</p>

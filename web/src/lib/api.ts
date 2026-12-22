@@ -181,6 +181,30 @@ export type SearchResult = {
   }[]
 }
 
+// A profile's settings as a form (nfoforge/core/profile_settings.py). A secret's value is never sent: `set` says whether
+// it is filled in.
+export type SettingField = {
+  path: string
+  key: string
+  label: string
+  kind: 'bool' | 'integer' | 'float' | 'text' | 'choice' | 'secret' | 'json'
+  value: unknown
+  choices?: Choice[]
+  set?: boolean
+}
+
+export type SettingGroup = { path: string; title: string; fields: SettingField[]; groups: SettingGroup[] }
+
+export type SettingsForm = {
+  profile: string
+  path: string
+  version: string
+  problem: string | null
+  sections: SettingGroup[]
+}
+
+export type SettingsSaved = SettingsForm & { changed: string[]; backup: string | null }
+
 export class ApiError extends Error {
   constructor(
     readonly status: number,
@@ -234,6 +258,9 @@ export const api = {
   job: (profile: string, id: string) => request<JobDetail>('GET', `${base(profile)}/jobs/${encodeURIComponent(id)}`),
   search: (profile: string, path: string, q?: string) =>
     request<SearchResult>('GET', `${base(profile)}/search${query({ path, query: q })}`),
+  settings: (profile: string) => request<SettingsForm>('GET', `${base(profile)}/settings`),
+  saveSettings: (profile: string, version: string, changes: Record<string, unknown>) =>
+    request<SettingsSaved>('PUT', `${base(profile)}/settings`, { version, changes }),
   saveLogin: (settings: LoginSettings) => request<AuthStatus>('PUT', '/api/auth/settings', settings),
   upload: (profile: string, options: UploadOptions) => request<RunView>('POST', `${base(profile)}/upload`, options),
   resume: (profile: string, job: string, answers: Record<string, unknown> = {}) =>
