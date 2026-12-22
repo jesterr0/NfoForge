@@ -109,6 +109,12 @@ Tick drafts on the **Releases** page to work on them together:
 - **Approve** approves those that are ready. One with a possible dupe or anything else to look at is left for you, and the page says why.
 - **Delete…** deletes the drafts, never the releases' own files.
 
+## Checking the Audio
+
+The sound button at the top of a release's page draws the frequencies of an audio track. FFmpeg reads five minutes from the middle of the file, which can take a minute over a network. For a season it is the first episode.
+
+Real lossless audio usually fades out toward the top. A hard edge along the whole length, often at 16 to 20 kHz, is a sign that the track was made from a lossy one. It is not proof: some recordings end there by themselves. The picture stays on the page and is not added to the NFO.
+
 ## Comparing NFOs
 
 **Compare**, above an NFO on the Review card, shows only the lines that differ: from the NFO as the template made it, or from the one another tracker gets.

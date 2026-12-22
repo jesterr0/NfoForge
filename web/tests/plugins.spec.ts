@@ -95,7 +95,7 @@ test('a template of a repository is read and added', async ({ page, baseURL }) =
   await expect(dialog.getByRole('alert')).toContainText('already a template')
   await dialog.getByLabel('Name it here').fill('Plain')
   await dialog.getByRole('button', { name: 'Add it to my templates' }).click()
-  await expect(page.getByLabel('Text of Plain')).toContainText('Only')
+  await expect(page.getByRole('textbox', { name: 'Text of Plain' })).toHaveValue(/Only/)
   await page.request.delete('/api/profiles/config/templates/Plain')
   await page.request.delete(`/api/plugins/repositories?url=${encodeURIComponent(url)}`)
 })

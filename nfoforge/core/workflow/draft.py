@@ -74,6 +74,11 @@ from nfoforge.backend.torrent_clients.qbittorrent.save_path import (
 from nfoforge.config.config import ConfigManager
 from nfoforge.context.factory import create_processing_context
 from nfoforge.context.processing_context import ProcessingContext
+from nfoforge.core.audio_spectrum import (
+    AudioSpectrumError,
+    audio_tracks,
+    draw_spectrum,
+)
 from nfoforge.core.disc import describe_playlist
 from nfoforge.core.rename.choices import (
     RenameChoices,
@@ -1477,6 +1482,23 @@ class ReleaseDraft:
             for season, episodes in sorted(found.items())
             for number, episode in sorted(episodes.items())
         ]
+
+    def audio(self) -> dict[str, Any]:
+        """The audio tracks of the release's first file, to look into one."""
+        file = self._sounding()
+        return {"file": file.name, "tracks": audio_tracks(file)}
+
+    def spectrum(self, track: int) -> bytes:
+        return draw_spectrum(
+            self._workflow.config.settings.dependencies.ffmpeg, self._sounding(), track
+        )
+
+    def _sounding(self) -> Path:
+        with self.lock:
+            files = self._files()
+        if not files or not files[0].is_file():
+            raise AudioSpectrumError("The release's file is not there")
+        return files[0]
 
     def nfo(self, tracker: str) -> dict[str, Any]:
         """The NFO `tracker` is sent. KeyError when it is not reviewed."""

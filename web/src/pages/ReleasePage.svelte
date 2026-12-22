@@ -1,6 +1,7 @@
 <script lang="ts">
   // One release, from its files to its upload, on one page. Each part is a card that can be changed at any time; only
   // what depends on it is worked out again. Nothing is sent and no file is renamed before Upload is pressed.
+  import AudioLinesIcon from '@lucide/svelte/icons/audio-lines'
   import CheckIcon from '@lucide/svelte/icons/check'
   import LayersIcon from '@lucide/svelte/icons/layers'
   import CloudUploadIcon from '@lucide/svelte/icons/cloud-upload'
@@ -16,6 +17,7 @@
   import PresetEditor from '../components/PresetEditor.svelte'
   import EpisodesCard from '../components/release/EpisodesCard.svelte'
   import MatchCard from '../components/release/MatchCard.svelte'
+  import AudioCheck from '../components/release/AudioCheck.svelte'
   import NamesCard from '../components/release/NamesCard.svelte'
   import NotesCard from '../components/release/NotesCard.svelte'
   import ReviewCard from '../components/release/ReviewCard.svelte'
@@ -92,6 +94,7 @@
   let preset = $state<PresetValues | null>(null)
   let kept = $state('')
 
+  let listening = $state(false)
   let deleting = $state(false)
   async function remove() {
     try {
@@ -120,6 +123,16 @@
       <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
         <h2 class="min-w-0 flex-1 basis-60 text-base font-semibold wrap-anywhere">{heading}</h2>
         <div class="flex flex-wrap items-center gap-2">
+          <Button
+            variant="ghost"
+            size="icon"
+            title="Check the audio"
+            aria-label="Check the audio"
+            disabled={release.parts.input.state !== 'ready'}
+            onclick={() => (listening = true)}
+          >
+            <AudioLinesIcon />
+          </Button>
           {#if !view.archive}
             <Button
               variant="ghost"
@@ -239,6 +252,8 @@
     }}
   />
 {/if}
+
+{#if listening}<AudioCheck profile={name} id={release.id} onclose={() => (listening = false)} />{/if}
 
 {#if deleting}
   <Modal title="Delete this draft?" onclose={() => (deleting = false)}>

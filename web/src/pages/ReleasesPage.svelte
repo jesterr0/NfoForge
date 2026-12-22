@@ -146,7 +146,9 @@
           onclear={() => picked.clear()}
           {reload}
         />
-        <div class="overflow-x-auto rounded-lg border bg-card">
+        <!-- it can scroll, so the keyboard has to reach it -->
+        <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+        <div class="overflow-x-auto rounded-lg border bg-card" role="region" aria-label="Saved releases" tabindex="0">
           <table class="w-full text-left">
             <thead class="border-b text-muted-foreground">
               <tr>
@@ -188,7 +190,7 @@
                       {/if}
                     </td>
                   {/if}
-                  <td class="px-3 py-2">
+                  <td class="min-w-48 px-3 py-2">
                     <a href={router.href('releases', job.id)} class="font-medium hover:underline">{title(job)}</a>
                     {#if !job.media_available && draft?.state !== 'uploading'}<span class="text-destructive">
                         (media missing)

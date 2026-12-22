@@ -153,3 +153,28 @@ test('several drafts are changed, approved and deleted at once', async ({ page }
   await expect(bar).toContainText('Deleted 2 releases.')
   await expect(page.getByText('None match.')).toBeVisible()
 })
+
+test('the frequencies of an audio track are shown', async ({ page }) => {
+  await start(page, 'Start')
+  await ready(page)
+  const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='
+  let fails = true
+  await page.route('**/audio/0', (route) =>
+    fails
+      ? route.fulfill({ status: 409, json: { detail: 'FFmpeg is not set up' } })
+      : route.fulfill({ contentType: 'image/png', body: Buffer.from(png, 'base64') }),
+  )
+  const open = page.getByRole('button', { name: 'Check the audio' })
+  await open.click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByRole('status')).toHaveText('FFmpeg is not set up')
+  await dialog.getByRole('button', { name: 'Close' }).last().click()
+  fails = false
+  await open.click()
+  await expect(dialog.getByLabel('Track')).toContainText('1. PCM, 2 channels')
+  await expect(dialog.getByRole('img', { name: 'Frequencies of 1. PCM, 2 channels' })).toBeVisible()
+  await expect(dialog.getByRole('status')).toContainText('A hard edge')
+  const { violations } = await new AxeBuilder({ page }).analyze()
+  expect(violations.map((v) => `${v.id} ${v.nodes.map((n) => n.target).join(' ')}`)).toEqual([])
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/audio.png` })
+})

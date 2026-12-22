@@ -720,7 +720,10 @@ export class ApiError extends Error {
   }
 }
 
-async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+const request = <T>(method: string, path: string, body?: unknown): Promise<T> =>
+  answer(method, path, body).then((response) => response.json())
+
+async function answer(method: string, path: string, body?: unknown): Promise<Response> {
   const file = body instanceof Blob
   const text = body === undefined || file ? undefined : JSON.stringify(body)
   const response = await fetch(path, {
@@ -740,7 +743,7 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
     }
     throw new ApiError(response.status, detail)
   }
-  return response.json() as Promise<T>
+  return response
 }
 
 const base = (profile: string) => `/api/profiles/${encodeURIComponent(profile)}`
@@ -871,6 +874,10 @@ export const api = {
     request<DraftView>('POST', `${draftBase(profile, id)}/parts/${part}/redo`),
   undoRename: (profile: string, id: string) => request<DraftView>('POST', `${draftBase(profile, id)}/undo-rename`),
   draftEpisodes: (profile: string, id: string) => request<TvdbEpisode[]>('GET', `${draftBase(profile, id)}/episodes`),
+  draftAudio: (profile: string, id: string) =>
+    request<{ file: string; tracks: string[] }>('GET', `${draftBase(profile, id)}/audio`),
+  draftSpectrum: (profile: string, id: string, track: number) =>
+    answer('GET', `${draftBase(profile, id)}/audio/${track}`).then((response) => response.blob()),
   draftNfo: (profile: string, id: string, tracker: string) =>
     request<DraftNfo>('GET', `${draftBase(profile, id)}/nfo/${tracker}`),
   editDraftNfo: (profile: string, id: string, tracker: string, nfo: string | null) =>

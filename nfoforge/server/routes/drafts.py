@@ -13,13 +13,14 @@ from collections.abc import AsyncIterator, Iterator
 from contextlib import contextmanager
 import json
 from pathlib import Path
-from typing import Any
+from typing import Annotated, Any
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, HTTPException, Path as PathParam, Request, Response
 from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel, ConfigDict
 
 from nfoforge.backend.jobs import JobAssetError, JobStoreError
+from nfoforge.core.audio_spectrum import AudioSpectrumError
 from nfoforge.core.listings import JobAmbiguous, JobNotFound
 from nfoforge.core.templates import template_names
 from nfoforge.core.workflow.answers import AnswerError
@@ -45,7 +46,14 @@ def refusals() -> Iterator[None]:
         raise HTTPException(404, "No such draft in this profile") from None
     except AnswerError as error:
         raise HTTPException(422, f"{error}.") from None
-    except (DraftError, JobAmbiguous, JobAssetError, JobStoreError, RunBusy) as error:
+    except (
+        AudioSpectrumError,
+        DraftError,
+        JobAmbiguous,
+        JobAssetError,
+        JobStoreError,
+        RunBusy,
+    ) as error:
         raise HTTPException(409, str(error)) from None
     except ValueError as error:
         raise HTTPException(422, str(error)) from None
@@ -225,6 +233,23 @@ def undo_rename(request: Request, name: str, draft: str) -> dict[str, Any]:
 def episodes(request: Request, name: str, draft: str) -> list[dict[str, Any]]:
     """Every episode TVDB lists in the ordering the files are matched to."""
     return _draft(request, name, draft).tvdb_episodes()
+
+
+@router.get("/{draft}/audio")
+def audio(request: Request, name: str, draft: str) -> dict[str, Any]:
+    """The audio tracks that can be looked into."""
+    with refusals():
+        return _draft(request, name, draft).audio()
+
+
+@router.get("/{draft}/audio/{track}")
+def spectrum(
+    request: Request, name: str, draft: str, track: Annotated[int, PathParam(ge=0)]
+) -> Response:
+    """A picture of the frequencies in one of them, counted from 0."""
+    with refusals():
+        picture = _draft(request, name, draft).spectrum(track)
+    return Response(picture, media_type="image/png")
 
 
 @router.get("/{draft}/nfo/{tracker}")
