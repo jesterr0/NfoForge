@@ -53,6 +53,9 @@ class ReleaseRequest:
     prompt_tokens: dict[str, str] = field(default_factory=dict)
     """Answers to the `prompt_*` tokens an NFO template asks for."""
 
+    release_notes: str | None = None
+    """Notes on this release, for the `release_notes` token of its NFOs."""
+
     screenshot_count: int | None = None
     """How many screenshots to generate, instead of the profile's count."""
 

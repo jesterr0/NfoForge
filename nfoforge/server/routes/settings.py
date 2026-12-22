@@ -22,9 +22,11 @@ from nfoforge.core.profile_settings import (
     SettingsError,
     SettingsForm,
     offer_plugins,
+    offer_templates,
     read_form,
     save_changes,
 )
+from nfoforge.core.templates import template_names
 from nfoforge.server.profiles import ProfileNotFound, Profiles, ProfileUnavailable
 
 router = APIRouter(prefix="/api")
@@ -64,6 +66,7 @@ def _as_dict(request: Request, name: str, form: SettingsForm) -> dict[str, Any]:
         choices = None
     if choices is not None:
         offer_plugins(form, choices)
+    offer_templates(form, template_names())
     return form.as_dict()
 
 

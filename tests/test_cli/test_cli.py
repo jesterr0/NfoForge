@@ -457,6 +457,22 @@ def test_upload_passes_plugin_options_into_the_request() -> None:
     assert request.plugin_options == {"root": "/srv/a"}
 
 
+@pytest.mark.usefixtures("stubbed")
+def test_release_notes_are_given_as_text_or_in_a_file(tmp_path: Path) -> None:
+    notes = tmp_path / "notes.txt"
+    notes.write_text("Line one\nLine two", encoding="utf-8")
+    upload = ("upload", "x.mkv", "--trackers", "AITHER", "--release-notes")
+
+    assert _run(*upload, "New audio.")[0] == ExitCode.OK
+    assert _Workflow.started[-1][0].release_notes == "New audio."
+    assert _run(*upload, f"@{notes}")[0] == ExitCode.OK
+    assert _Workflow.started[-1][0].release_notes == "Line one\nLine two"
+
+    code, _out, err = _run(*upload, f"@{tmp_path / 'gone.txt'}")
+    assert code == ExitCode.FAILED
+    assert "release notes" in err
+
+
 def _plugin_question(shape: DecisionShape, **kwargs: Any) -> Decision:
     return Decision(
         DecisionKind.PLUGIN,

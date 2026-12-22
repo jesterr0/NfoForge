@@ -237,6 +237,12 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="NAME=VALUE",
         help="Answer an NFO template's prompt token. Repeatable.",
     )
+    naming.add_argument(
+        "--release-notes",
+        metavar="TEXT",
+        help="Notes for the release_notes token of its NFOs; @FILE reads them "
+        "from a file.",
+    )
     shots = upload.add_argument_group("screenshots")
     shots_mode = shots.add_mutually_exclusive_group()
     shots_mode.add_argument(
@@ -492,6 +498,16 @@ def _disc_overrides(args: argparse.Namespace) -> dict[str, str]:
     return {name: value.strip() for name, value in given.items() if value}
 
 
+def _release_notes(text: str | None) -> str | None:
+    """`--release-notes`: the notes themselves, or `@FILE` holding them."""
+    if not text or not text.startswith("@"):
+        return text
+    try:
+        return Path(text[1:]).expanduser().read_text(encoding="utf-8")
+    except (OSError, UnicodeError) as error:
+        raise CliError(f"Could not read the release notes: {error}") from error
+
+
 def cmd_upload(
     args: argparse.Namespace, config: ConfigManager, out: TextIO, err: TextIO
 ) -> ExitCode:
@@ -514,6 +530,7 @@ def cmd_upload(
         or None,
         "prompt_tokens": _pairs(args.token, "--token") or None,
         "plugin_options": _pairs(args.plugin_opt, "--plugin-opt") or None,
+        "release_notes": _release_notes(args.release_notes),
         "screenshot_count": args.screenshot_count,
         "screenshot_dir": args.screenshot_dir,
         "no_screenshots": args.no_screenshots,

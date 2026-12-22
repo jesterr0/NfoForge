@@ -1,7 +1,8 @@
 from collections.abc import Callable, Mapping, Sequence
 from typing import Any
 
-from jinja2 import Environment, FileSystemLoader
+from jinja2 import FileSystemLoader
+from jinja2.sandbox import SandboxedEnvironment
 
 
 class Jinja2TemplateEngine:
@@ -17,8 +18,10 @@ class Jinja2TemplateEngine:
         self._resettable_globals: list[str] = []
         # lint reason: this engine renders plain-text NFO release descriptions,
         # not HTML; autoescape would corrupt the output by HTML-escaping
-        # ordinary characters (&, ', ", etc.) that belong in the NFO verbatim
-        self.environment = Environment(  # noqa: S701
+        # ordinary characters (&, ', ", etc.) that belong in the NFO verbatim.
+        # Sandboxed: a template is text somebody wrote (or downloaded, or typed
+        # into the web UI), and it has no business reaching Python's internals.
+        self.environment = SandboxedEnvironment(
             loader=FileSystemLoader(template_dir) if template_dir else None,
             **env_options,
         )

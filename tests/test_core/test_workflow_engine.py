@@ -67,6 +67,7 @@ class FakeProcess:
         self.dupes = list(dupes)
         self.skip_injection = False
         self.uploaded: list[str] = []
+        self.release_notes: str | None = None
 
     async def dupe_checks(
         self, processing_queue: list[TrackerSelection], **_kwargs: object
@@ -86,6 +87,7 @@ class FakeProcess:
     def process_trackers(self, **kwargs: Any) -> None:
         for name in kwargs["process_dict"]:
             self.uploaded.append(name)
+            self.release_notes = kwargs["context"].shared_data.release_notes
             kwargs["run_outcome_cb"](TrackerSelection(name), TrackerRunOutcome.UPLOADED)
 
 
@@ -186,6 +188,18 @@ def test_an_unattended_movie_run_uploads_and_is_archived(
     assert archive.archived
     assert archive.state is JobState.COMPLETE
     assert archive.uploaded_trackers == [AITHER.name]
+
+
+def test_the_runs_release_notes_reach_the_nfos(
+    config: ConfigManager, movie: Path
+) -> None:
+    process = FakeProcess()
+    workflow, _sink = _workflow(config, FakeSearch({"42": _row("42")}), process)
+
+    result = workflow.start(_request(movie, release_notes="New audio."))
+
+    assert result.state is JobState.COMPLETE, result.error
+    assert process.release_notes == "New audio."
 
 
 def test_an_ambiguous_search_is_refused_unattended_naming_the_way_out(

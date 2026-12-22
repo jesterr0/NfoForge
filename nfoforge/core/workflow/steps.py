@@ -1232,6 +1232,8 @@ def upload(run: Run) -> None:
 
     backend = run.process_backend
     backend.skip_injection = request.no_inject
+    if request.release_notes:
+        shared.release_notes = request.release_notes
     shared.prompt_token_answers.update(request.prompt_tokens)
     unanswered = backend.unresolved_prompt_tokens(trackers, shared.prompt_token_answers)
     if unanswered:

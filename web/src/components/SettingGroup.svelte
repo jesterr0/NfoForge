@@ -1,6 +1,6 @@
 <script lang="ts">
-  // A table of a profile: its settings, then its tables (each tracker, each torrent client), folded away one level
-  // down so a section of eighteen trackers stays short.
+  // A table of a profile: a row for each setting, then its tables (each tracker, each torrent client), folded away one
+  // level down so a section of eighteen trackers stays short.
   import type { Snippet } from 'svelte'
   import type { SettingGroup as Group } from '$lib/api'
   import SettingGroup from './SettingGroup.svelte'
@@ -28,36 +28,35 @@
 </script>
 
 {#if group.fields.length}
-  <div class="grid gap-x-6 gap-y-3 sm:grid-cols-2">
-    {#each group.fields as field (field.path)}
-      <div class={{ 'sm:col-span-2': field.kind === 'json' || field.kind === 'order' || Boolean(field.browse) }}>
-        <SettingInput {field} bind:edits />
-      </div>
-    {/each}
+  <div class={['divide-y', depth === 0 && 'overflow-clip rounded-lg border bg-card']}>
+    {#each group.fields as field (field.path)}<SettingInput {field} bind:edits />{/each}
   </div>
 {/if}
-{#each group.groups as child (child.path)}
-  {#if depth === 0}
-    <details
-      class="rounded-lg border bg-card"
-      open={filtering || (unfolded[child.path] ?? group.groups.length === 1)}
-      ontoggle={(e) => {
-        if (!filtering) unfolded[child.path] = e.currentTarget.open
-      }}
-    >
-      <summary class="cursor-pointer px-4 py-2.5 font-medium select-none">
-        {child.title}
-        {@render summary?.(child)}
-        {#if edited(child)}<span class="ml-2 text-xs text-primary">{edited(child)} changed</span>{/if}
-      </summary>
-      <div class="space-y-4 border-t px-4 py-4">
-        <SettingGroup group={child} bind:edits depth={depth + 1} {filtering} />
-      </div>
-    </details>
-  {:else}
-    <fieldset class="space-y-3 rounded-md border px-4 pt-1 pb-4">
-      <legend class="px-1 text-sm font-medium">{child.title}</legend>
+{#if depth === 0 && group.groups.length}
+  <div class="divide-y overflow-clip rounded-lg border bg-card">
+    {#each group.groups as child (child.path)}
+      <details
+        open={filtering || (unfolded[child.path] ?? group.groups.length === 1)}
+        ontoggle={(e) => {
+          if (!filtering) unfolded[child.path] = e.currentTarget.open
+        }}
+      >
+        <summary class="cursor-pointer px-4 py-2.5 font-medium select-none hover:bg-accent">
+          {child.title}
+          {@render summary?.(child)}
+          {#if edited(child)}<span class="ml-2 text-xs text-primary">{edited(child)} changed</span>{/if}
+        </summary>
+        <div class="border-t bg-background/40">
+          <SettingGroup group={child} bind:edits depth={depth + 1} {filtering} />
+        </div>
+      </details>
+    {/each}
+  </div>
+{:else}
+  {#each group.groups as child (child.path)}
+    <section aria-label={child.title}>
+      <h4 class="border-y bg-muted/50 px-4 py-1.5 text-xs font-medium text-muted-foreground">{child.title}</h4>
       <SettingGroup group={child} bind:edits depth={depth + 1} {filtering} />
-    </fieldset>
-  {/if}
-{/each}
+    </section>
+  {/each}
+{/if}

@@ -1,11 +1,15 @@
 <script lang="ts">
-  // One profile setting. Writes into `edits` only when it differs from what the profile holds, so `edits` is always
+  // One profile setting: its name and what it does on the left, its input on the right (one above the other when it
+  // needs the width). Writes into `edits` only when it differs from what the profile holds, so `edits` is always
   // exactly what Save would send.
-  import { Button } from '$lib/components/ui/button'
   import { Input } from '$lib/components/ui/input'
-  import type { SettingField } from '$lib/api'
+  import type { Rule, SettingField, Site, UserToken } from '$lib/api'
   import OrderInput from './OrderInput.svelte'
   import PathInput from './PathInput.svelte'
+  import RulesInput from './RulesInput.svelte'
+  import SecretInput from './SecretInput.svelte'
+  import SitesInput from './SitesInput.svelte'
+  import UserTokensInput from './UserTokensInput.svelte'
 
   let { field, edits = $bindable() }: { field: SettingField; edits: Record<string, unknown> } = $props()
 
@@ -13,12 +17,17 @@
   const describedby = $derived(field.help ? `${id}-help` : undefined)
   const edited = $derived(field.path in edits)
   const current = $derived(edited ? edits[field.path] : field.value)
-
-  const same = (a: unknown, b: unknown) =>
-    a === b || (Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((item, i) => item === b[i]))
+  // a list of its own has no one input for its name to point at
+  const list = $derived(['order', 'rules', 'tokens', 'sites'].includes(field.kind))
+  const wide = $derived(
+    list ||
+      field.kind === 'json' ||
+      Boolean(field.browse) ||
+      (field.kind === 'text' && String(field.value).length > 60),
+  )
 
   function put(value: unknown) {
-    if (field.kind !== 'secret' && same(value, field.value)) delete edits[field.path]
+    if (JSON.stringify(value) === JSON.stringify(field.value)) delete edits[field.path]
     else edits[field.path] = value
   }
 
@@ -28,35 +37,49 @@
     put(raw.trim() === '' || Number.isNaN(parsed) ? raw : parsed)
   }
 
-  function putSecret(raw: string) {
-    if (raw === '') delete edits[field.path]
-    else edits[field.path] = raw
+  function putSecret(typed: string | undefined) {
+    if (typed === undefined) delete edits[field.path]
+    else edits[field.path] = typed
   }
 </script>
 
-{#if field.kind === 'bool'}
-  <label class="flex items-center gap-2 py-1">
-    <input
-      type="checkbox"
-      class="size-4 accent-primary"
-      aria-describedby={describedby}
-      checked={Boolean(current)}
-      onchange={(e) => put(e.currentTarget.checked)}
-    />
-    <span class={{ 'font-medium': edited }}>{field.label}</span>
-  </label>
-{:else if field.kind === 'order'}
-  <OrderInput value={current as string[]} label={field.label} onchange={put} />
-{:else}
-  <div class="space-y-1.5">
-    <label for={id} class={['text-sm', edited ? 'font-medium' : 'text-muted-foreground']}>
-      {field.label}{edited ? ' •' : ''}
-    </label>
-    {#if field.kind === 'choice'}
+<div
+  class={[
+    'grid gap-x-8 gap-y-2 py-3',
+    !wide && 'sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] sm:items-center',
+    edited && 'shadow-[inset_2px_0_0_var(--primary)]',
+    'px-4',
+  ]}
+>
+  <div class="min-w-0">
+    <svelte:element this={list ? 'p' : 'label'} for={list ? undefined : id} class={['block', edited && 'font-medium']}>
+      {field.label}{#if edited}<span class="sr-only">, changed</span>{/if}
+    </svelte:element>
+    {#if field.help}<p id={describedby} class="mt-0.5 text-xs text-muted-foreground">{field.help}</p>{/if}
+  </div>
+  <div class="min-w-0">
+    {#if field.kind === 'bool'}
+      <input
+        {id}
+        type="checkbox"
+        class="block size-4 accent-primary"
+        aria-describedby={describedby}
+        checked={Boolean(current)}
+        onchange={(e) => put(e.currentTarget.checked)}
+      />
+    {:else if field.kind === 'order'}
+      <OrderInput value={current as string[]} label={field.label} onchange={put} />
+    {:else if field.kind === 'rules'}
+      <RulesInput value={current as Rule[]} initial={field.default as Rule[]} label={field.label} onchange={put} />
+    {:else if field.kind === 'tokens'}
+      <UserTokensInput value={current as UserToken[]} onchange={put} />
+    {:else if field.kind === 'sites'}
+      <SitesInput version={field.path.endsWith('v3') ? 'V3' : 'V4'} value={current as Site[]} onchange={put} />
+    {:else if field.kind === 'choice'}
       <select
         {id}
         aria-describedby={describedby}
-        class="block w-full rounded-md border bg-background px-2 py-1.5"
+        class="block w-full max-w-sm rounded-md border border-input bg-transparent dark:bg-input/30 px-2 py-1.5"
         value={current ?? ''}
         onchange={(e) => put(e.currentTarget.value)}
       >
@@ -68,38 +91,44 @@
     {:else if field.kind === 'integer' || field.kind === 'float'}
       <Input
         {id}
+        class="max-w-32"
         aria-describedby={describedby}
         type="number"
         step={field.kind === 'float' ? 'any' : '1'}
         value={current === null || current === undefined ? '' : String(current)}
         oninput={(e) => putNumber(e.currentTarget.value)}
       />
-    {:else if field.kind === 'secret'}
-      <div class="flex gap-2">
+    {:else if field.kind === 'color'}
+      <div class="flex items-center gap-2">
+        <!-- the picker has no transparency; the text beside it takes any -->
+        <input
+          type="color"
+          class="h-8 w-10 shrink-0 cursor-pointer rounded-md border bg-background p-0.5"
+          aria-label="Pick {field.label}"
+          value={String(current).slice(0, 7)}
+          oninput={(e) => put(e.currentTarget.value)}
+        />
         <Input
           {id}
+          class="max-w-32 font-mono"
           aria-describedby={describedby}
-          type="password"
-          autocomplete="off"
-          placeholder={edited && edits[field.path] === ''
-            ? 'Will be cleared on save'
-            : field.set
-              ? 'Set. Type to replace it'
-              : 'Not set'}
-          value={edited ? String(edits[field.path]) : ''}
-          oninput={(e) => putSecret(e.currentTarget.value)}
+          value={String(current ?? '')}
+          oninput={(e) => put(e.currentTarget.value)}
         />
-        {#if field.set && !edited}
-          <Button variant="ghost" size="sm" onclick={() => (edits[field.path] = '')}>Clear</Button>
-        {:else if edited}
-          <Button variant="ghost" size="sm" onclick={() => delete edits[field.path]}>Undo</Button>
-        {/if}
       </div>
+    {:else if field.kind === 'secret'}
+      <SecretInput
+        {id}
+        {describedby}
+        set={Boolean(field.set)}
+        value={edited ? String(edits[field.path]) : undefined}
+        onchange={putSecret}
+      />
     {:else if field.kind === 'json'}
       <textarea
         {id}
         aria-describedby={describedby}
-        class="block w-full rounded-md border bg-background px-2 py-1.5 font-mono text-sm"
+        class="block w-full rounded-md border border-input bg-transparent dark:bg-input/30 px-2 py-1.5 font-mono text-sm"
         rows={Math.min(12, Math.max(2, String(current).split('\n').length))}
         spellcheck="false"
         value={String(current ?? '')}
@@ -116,5 +145,4 @@
       />
     {/if}
   </div>
-{/if}
-{#if field.help}<p id={describedby} class="mt-1 text-xs text-muted-foreground">{field.help}</p>{/if}
+</div>

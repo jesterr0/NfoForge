@@ -14,13 +14,22 @@
     type SettingGroup as Group,
     type SettingsForm,
     type Tracker,
+    type UserToken,
   } from '$lib/api'
   import { drafts } from '$lib/drafts.svelte'
+  import { fieldsOf, valueOf } from '$lib/form'
   import { router } from '$lib/router.svelte'
   import LoginSettings from '../components/LoginSettings.svelte'
   import PluginList from '../components/PluginList.svelte'
   import ProfileCheck from '../components/ProfileCheck.svelte'
   import SettingGroup from '../components/SettingGroup.svelte'
+  import SettingsCard from '../components/SettingsCard.svelte'
+  import UserTokensInput from '../components/UserTokensInput.svelte'
+  import ImageHostSettings from '../components/settings/ImageHostSettings.svelte'
+  import NameSettings from '../components/settings/NameSettings.svelte'
+  import NamingRules from '../components/settings/NamingRules.svelte'
+  import TemplateSettings from '../components/settings/TemplateSettings.svelte'
+  import TrackerSettings from '../components/settings/TrackerSettings.svelte'
 
   let { name, info, auth = $bindable() }: { name: string | null; info: Profiles | null; auth: AuthStatus } = $props()
 
@@ -29,17 +38,9 @@
     { title: 'Uploading', sections: ['tracker', 'torrent_client', 'watch_folder', 'image_hosts', 'screenshots'] },
     {
       title: 'Names and NFOs',
-      sections: [
-        'movie_management',
-        'series_management',
-        'disc_management',
-        'global_management',
-        'template_settings',
-        'user_tokens',
-        'release_notes',
-      ],
+      sections: ['movie_management', 'series_management', 'global_management', 'template_settings', 'user_tokens'],
     },
-    { title: 'NfoForge', sections: ['general', 'api_keys', 'dependencies', 'plugins', 'desktop'] },
+    { title: 'NfoForge', sections: ['general', 'dependencies', 'plugins'] },
   ]
 
   let form = $state<SettingsForm | null>(null)
@@ -153,30 +154,29 @@
     router.go('settings', id)
   }
 
-  const credentials: Record<string, string> = { set: 'ready', none: 'not set up' }
+  // what the sections with a layout of their own are given
+  const edit = {
+    get: () => (name ? drafts.for(name) : {}),
+    set: (next: Record<string, unknown>) => {
+      if (name) drafts.set(name, next)
+    },
+  }
+  const ownTokens = $derived(
+    form?.sections.find((s) => s.path === 'user_tokens')?.fields.find((f) => f.kind === 'tokens'),
+  )
+  const own = $derived((valueOf(ownTokens, edits) ?? []) as UserToken[])
+  const assigned = $derived(
+    Object.fromEntries(
+      (form?.sections.find((s) => s.path === 'tracker')?.groups ?? []).flatMap((g) =>
+        fieldsOf(g)
+          .filter((f) => f.key === 'nfo_template')
+          .map((f) => [g.title, f]),
+      ),
+    ),
+  )
 </script>
 
 <svelte:window {onkeydown} />
-
-{#snippet trackerState(group: Group)}
-  {const tracker = $derived(trackers.find((t) => t.name === group.title))}
-  {#if tracker}
-    <span class="ml-2 font-mono text-xs font-normal text-muted-foreground">{tracker.code}</span>
-    <span
-      class={[
-        'ml-2 text-xs font-normal',
-        tracker.credentials === 'set'
-          ? 'text-success'
-          : tracker.credentials === 'none'
-            ? 'text-muted-foreground'
-            : 'text-warning',
-      ]}
-    >
-      {credentials[tracker.credentials] ?? `${tracker.credentials} credentials`}
-    </span>
-    {#if !tracker.uploads}<span class="ml-2 text-xs font-normal text-warning">uploads off</span>{/if}
-  {/if}
-{/snippet}
 
 {#snippet fields(group: Group)}
   {#if name}
@@ -184,20 +184,26 @@
       {group}
       bind:edits={() => drafts.for(name), (next) => drafts.set(name, next)}
       filtering={Boolean(needle)}
-      summary={group.path === 'tracker' ? trackerState : undefined}
     />
   {/if}
 {/snippet}
 
-<div class="grid gap-x-8 gap-y-4 md:grid-cols-[12rem_minmax(0,1fr)]">
-  <div
-    class="md:sticky md:top-0 md:max-h-dvh md:self-start md:overflow-y-auto md:p-1 md:pb-6 md:[scrollbar-width:thin]"
-  >
+<div class="grid items-start gap-6 md:grid-cols-[13rem_minmax(0,1fr)]">
+  <div class="flex flex-col overflow-hidden rounded-lg border bg-card md:sticky md:top-4 md:max-h-[calc(100dvh-2rem)]">
     {#if form}
-      <Input data-find type="search" aria-label="Find a setting" placeholder="Find a setting" bind:value={filter} />
+      <div class="border-b bg-muted/50 p-2.5">
+        <Input
+          data-find
+          type="search"
+          class="bg-background"
+          aria-label="Find a setting"
+          placeholder="Find a setting"
+          bind:value={filter}
+        />
+      </div>
     {/if}
     <select
-      class="mt-2 w-full rounded-md border bg-background px-2 py-1.5 md:hidden"
+      class="m-2.5 rounded-md border border-input bg-transparent dark:bg-input/30 px-2 py-1.5 md:hidden"
       aria-label="Section"
       value={section}
       onchange={(e) => goTo(e.currentTarget.value)}
@@ -208,7 +214,10 @@
         </optgroup>
       {/each}
     </select>
-    <nav class="mt-3 hidden space-y-4 md:block" aria-label="Settings sections">
+    <nav
+      class="hidden min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-2.5 py-3 [scrollbar-gutter:stable] [scrollbar-width:thin] md:block"
+      aria-label="Settings sections"
+    >
       {#each areas as area (area.title)}
         <div>
           <h2 class="mb-1 px-2 text-xs font-medium text-muted-foreground">{area.title}</h2>
@@ -268,12 +277,40 @@
     {:else if section === 'check' && name && info}
       <ProfileCheck {name} {info} />
     {:else if open}
-      <section class="space-y-4" aria-label={open.title}>
+      <section class="space-y-6" aria-label={open.title}>
         <h2 class="text-base font-semibold">{open.title}</h2>
-        {#if section === 'desktop'}
-          <p class="text-muted-foreground">Only the desktop app uses these.</p>
+        {#if !name}<!-- there is no form without a profile -->
+        {:else if section === 'tracker'}
+          <TrackerSettings profile={name} group={open} bind:edits={edit.get, edit.set} {trackers} />
+        {:else if section === 'image_hosts'}
+          <ImageHostSettings profile={name} group={open} bind:edits={edit.get, edit.set} />
+        {:else if section === 'movie_management' || section === 'series_management'}
+          {#key section}<NameSettings profile={name} group={open} bind:edits={edit.get, edit.set} {own} />{/key}
+        {:else if section === 'global_management'}
+          <NamingRules profile={name} group={open} bind:edits={edit.get, edit.set} />
+        {:else if section === 'template_settings'}
+          <TemplateSettings
+            profile={name}
+            group={open}
+            bind:edits={edit.get, edit.set}
+            {own}
+            {assigned}
+            {trackers}
+            onchanged={load}
+          />
+        {:else if section === 'user_tokens' && ownTokens}
+          <SettingsCard title="Your tokens" note="Text you use in many names or NFOs, written once and kept here.">
+            <UserTokensInput
+              value={own}
+              onchange={(value) => {
+                if (JSON.stringify(value) === JSON.stringify(ownTokens.value)) delete edits[ownTokens.path]
+                else edits[ownTokens.path] = value
+              }}
+            />
+          </SettingsCard>
+        {:else}
+          {@render fields(open)}
         {/if}
-        {@render fields(open)}
       </section>
       {#if section === 'plugins' && name}
         <!-- read again once a save may have turned plugins on -->
@@ -286,7 +323,9 @@
     {/if}
 
     {#if changed || error}
-      <div class="sticky bottom-0 -mx-2 flex flex-wrap items-center gap-3 border-t bg-background px-2 py-3">
+      <div
+        class="sticky bottom-4 z-20 flex flex-wrap items-center gap-3 rounded-lg border border-primary/40 bg-card px-4 py-3 shadow-lg"
+      >
         <Button onclick={save} disabled={busy || !changed || !form}>
           {busy ? 'Saving…' : `Save ${changed} change${changed === 1 ? '' : 's'}`}
         </Button>

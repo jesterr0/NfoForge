@@ -54,15 +54,11 @@ GROUP_TITLES: Mapping[str, str] = {
 }
 
 LABELS: Mapping[str, str] = {
-    "general.ui_suffix": "Title suffix",
-    "general.ui_scale_factor": "Scale",
-    "general.nfo_forge_theme": "Theme",
+    "api_keys.tmdb_api_key": "TMDB API key",
     "general.releasers_name": "Releaser's name",
     "general.release_group": "Release group",
     "general.media_search_mode": "Search for",
     "general.timeout": "Network timeout (seconds)",
-    "general.enable_prompt_overview": "Review titles and NFOs before uploading",
-    "general.auto_upload_no_dupes": "Upload without asking when no dupes are found",
     "general.log_total": "Log files to keep",
     "general.working_dir": "Working folder",
     "dependencies.ffmpeg": "FFmpeg",
@@ -83,6 +79,34 @@ LABELS: Mapping[str, str] = {
     "tracker.*.alt_2_fa_token": "Alternative 2FA token",
     "tracker.*.totp": "TOTP secret",
     "watch_folder.path": "Folder",
+    **{
+        f"{section}_parse_claim{key}": text
+        for section in ("movie_management.mvr", "series_management.tvr")
+        for key, text in (
+            ("s", "Read claims from the file name"),
+            ("_edition", "Edition and cut"),
+            ("_frame_size", "Frame size (IMAX, Open Matte)"),
+            ("_localization", "Subbed or dubbed"),
+            ("_re_release", "PROPER or REPACK"),
+            ("_remux", "REMUX"),
+            ("_hybrid", "HYBRID"),
+            ("_release_group", "Release group"),
+        )
+    },
+    **{
+        f"{section}_colon_replace_{key}": text
+        for section in ("movie_management.mvr", "series_management.tvr")
+        for key, text in (
+            ("filename", "Colons in file names"),
+            ("title", "Colons in titles"),
+        )
+    },
+    "series_management.tvr_multi_episode_style": "Files with several episodes",
+    **{
+        f"series_management.tvr_{name}_{kind}_token": text
+        for name in ("standard", "daily", "anime", "dvd")
+        for kind, text in (("episode", "File name"), ("title", "Title"))
+    },
     "movie_management.mvr_enabled": "Rename movies",
     "movie_management.mvr_token": "File name",
     "movie_management.mvr_title_token": "Title",
@@ -93,7 +117,6 @@ LABELS: Mapping[str, str] = {
     "series_management.tvr_season_folder_token": "Season folder",
     "series_management.tvr_season_subfolder_token": "Season subfolder",
     "global_management.title_clean_rules": "Title clean-up rules",
-    "global_management.title_clean_rules_modified": "Rules changed from the default",
     "screenshots.screenshots_enabled": "Take screenshots",
     "screenshots.screen_shot_count": "Screenshots to take",
     "screenshots.ss_mode": "Default mode",
@@ -110,13 +133,20 @@ LABELS: Mapping[str, str] = {
     "screenshots.comparison_subtitle_encode_name": "Encode label",
     "screenshots.optimize_generated_images": "Optimize generated images",
     "screenshots.optimize_dl_url_images": "Optimize opened images",
+    "image_hosts.chevereto_v3": "Chevereto V3 sites",
+    "image_hosts.chevereto_v4": "Chevereto V4 sites",
+    "user_tokens.tokens": "User tokens",
     "plugins.wizard_page": "Input",
+    "template_settings.block_syntax_color": "Blocks",
+    "template_settings.variable_syntax_color": "Tokens",
+    "template_settings.comment_syntax_color": "Comments",
+    "template_settings.warning_syntax_color": "Unknown tokens",
+    "template_settings.newline_sequence": "Line ending",
     "template_settings.trim_blocks": "Trim blocks",
     "template_settings.lstrip_blocks": "Strip space before blocks",
 }
 
 HELP: Mapping[str, str] = {
-    "general.ui_scale_factor": "0.5 to 3.",
     "general.releasers_name": "As shown in NFOs.",
     "general.release_group": (
         "Your group tag, printed by {release_group} in file names, titles and "
@@ -128,6 +158,8 @@ HELP: Mapping[str, str] = {
     "general.enable_plugins": "Off keeps the picks, but loads no plugin.",
     "dependencies.enable_mkbrr": "Falls back to the built-in maker if it fails.",
     "api_keys.tmdb_api_key": "Optional. Blank uses the key that comes with NfoForge.",
+    "image_hosts.chevereto_v3": "Chevereto V3 logs in with a user name and password.",
+    "image_hosts.chevereto_v4": "Chevereto V4 uploads with an API key.",
     "tracker.settings.tracker_order": "Uploads go to them in this order.",
     "disc_management.rename_root_folder": (
         "Or its .iso. Files inside a disc are never renamed."
@@ -163,7 +195,7 @@ HELP: Mapping[str, str] = {
     "template_settings.keep_trailing_newline": "Keep the template's last line break.",
 }
 
-# read by the desktop app's own windows and nothing else
+# read by the desktop app's own windows and nothing else, so not on the form
 DESKTOP_ONLY = (
     "general.ui_suffix",
     "general.ui_scale_factor",
@@ -171,10 +203,6 @@ DESKTOP_ONLY = (
     "general.auto_upload_no_dupes",
     "general.enable_prompt_overview",
     "general.check_for_updates",
-    "template_settings.block_syntax_color",
-    "template_settings.variable_syntax_color",
-    "template_settings.comment_syntax_color",
-    "template_settings.warning_syntax_color",
     "template_settings.enable_sandbox_prompt_tokens",
     "widget_settings.prompt_token_editor_warn_on_missing",
 )

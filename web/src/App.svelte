@@ -13,7 +13,7 @@
   import { Toaster } from '$lib/components/ui/sonner'
   import * as Tooltip from '$lib/components/ui/tooltip'
   import { api, type AuthStatus, type Health } from '$lib/api'
-  import { drafts } from '$lib/drafts.svelte'
+  import { drafts, templateDrafts } from '$lib/drafts.svelte'
   import { layout } from '$lib/layout.svelte'
   import { profile } from '$lib/profile.svelte'
   import { router, type Page } from '$lib/router.svelte'
@@ -86,7 +86,7 @@
 {#snippet profilePicker(width: string)}
   <select
     id="profile-select"
-    class={['rounded-md border bg-background px-2 py-1.5', width]}
+    class={['rounded-md border border-input bg-transparent dark:bg-input/30 px-2 py-1.5', width]}
     value={profile.current}
     onchange={(e) => profile.choose(e.currentTarget.value)}
   >
@@ -94,7 +94,7 @@
   </select>
 {/snippet}
 
-<svelte:window onbeforeunload={(e) => drafts.any && e.preventDefault()} />
+<svelte:window onbeforeunload={(e) => (drafts.any || templateDrafts.any) && e.preventDefault()} />
 <ModeWatcher />
 <Toaster richColors closeButton position="bottom-right" />
 

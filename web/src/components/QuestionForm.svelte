@@ -180,7 +180,11 @@
         {#if question.episodes}
           <Input id="row-{i}" placeholder="S01E02" bind:value={rows[row.value]} />
         {:else}
-          <select id="row-{i}" class="rounded-md border bg-background px-2 py-1.5" bind:value={rows[row.value]}>
+          <select
+            id="row-{i}"
+            class="rounded-md border border-input bg-transparent dark:bg-input/30 px-2 py-1.5"
+            bind:value={rows[row.value]}
+          >
             <option value="">{question.optional ? 'none' : 'Choose…'}</option>
             {#each question.options as option (option.value)}<option value={option.value}>{option.label}</option>{/each}
           </select>

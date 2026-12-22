@@ -17,11 +17,13 @@ from nfoforge.config.paths import default_paths
 from nfoforge.core.profile_settings import (
     SettingsConflict,
     SettingsError,
+    draft_settings,
     label,
     read_form,
     save_changes,
 )
 from nfoforge.core.settings_text import DESKTOP_ONLY, HELP, LABELS, PATHS
+from nfoforge.enums.theme import NfoForgeTheme
 from nfoforge.enums.tracker_selection import TrackerSelection
 
 
@@ -63,12 +65,12 @@ def test_the_form_follows_the_default(profile: Path) -> None:
     form = read_form("config", profile)
     assert form.problem is None
     titles = [section.title for section in form.sections]
-    assert titles[:3] == ["General", "Tools", "API keys"]
+    assert titles[:3] == ["General", "Tools", "Trackers"]
     fields = form.fields()
     assert "schema_version" not in fields
     assert "tracker.settings.last_used_img_host" not in fields
     assert fields["general.timeout"].kind == "integer"
-    assert fields["general.ui_scale_factor"].kind == "float"
+    assert fields["screenshots.optimize_dl_url_images_percentage"].kind == "float"
     assert fields["general.enable_plugins"].kind == "bool"
     assert fields["template_settings.trim_blocks"].kind == "bool"
     # named choices are names, text choices their text
@@ -80,8 +82,19 @@ def test_the_form_follows_the_default(profile: Path) -> None:
     assert (
         fields["torrent_client.qbittorrent.specific_params.auth_mode"].kind == "choice"
     )
-    # a table of the user's own keys is JSON text
-    assert fields["release_notes.notes"].kind == "json"
+    assert fields["screenshots.subtitle_color"].kind == "color"
+    assert fields["template_settings.newline_sequence"].value == "\n"
+    # nothing is left to be typed as JSON
+    assert not [path for path, found in fields.items() if found.kind == "json"]
+
+
+def test_small_sections_are_part_of_another(profile: Path) -> None:
+    sections = {
+        section.path: section for section in read_form("config", profile).sections
+    }
+    assert not {"api_keys", "disc_management", "release_notes"} & set(sections)
+    assert "api_keys.tmdb_api_key" in [f.path for f in sections["general"].fields]
+    assert [g.path for g in sections["movie_management"].groups] == ["disc_management"]
 
 
 def test_every_tracker_has_its_name(profile: Path) -> None:
@@ -97,19 +110,28 @@ def test_the_text_names_settings_that_exist(profile: Path) -> None:
     form = read_form("config", profile)
     paths = set(form.fields())
     groups = {f".{path}".rpartition(".")[0].removeprefix(".") for path in paths}
-    for text in (LABELS, HELP, PATHS, dict.fromkeys(DESKTOP_ONLY, "")):
+    for text in (LABELS, HELP, PATHS):
         for name in text:
             pattern = re.compile(re.escape(name).replace(r"\*", r"[^.]+"))
             assert any(pattern.fullmatch(path) for path in paths), name
     assert groups
 
 
-def test_desktop_only_settings_are_shown_once(profile: Path) -> None:
+def test_desktop_only_settings_are_kept_but_not_shown(profile: Path) -> None:
+    _set(profile, "general.nfo_forge_theme", "LIGHT")
     form = read_form("config", profile)
     every = [field.path for section in form.sections for field in section.walk()]
     assert len(every) == len(set(every))
-    assert form.sections[-1].path == "desktop"
-    assert {f.path for f in form.sections[-1].fields} == set(DESKTOP_ONLY)
+    assert not set(every) & set(DESKTOP_ONLY)
+    default = tomlkit.parse(
+        default_paths().default_config.read_text(encoding="utf-8")
+    ).unwrap()
+    for path in DESKTOP_ONLY:
+        table, key = path.split(".")
+        assert key in default[table], path
+    _save(profile, {"general.timeout": 90})
+    settings = ConfigManager("config", read_only=True).settings
+    assert settings.general.theme is NfoForgeTheme.LIGHT
 
 
 def test_the_tracker_order_is_every_tracker_once(profile: Path) -> None:
@@ -156,13 +178,11 @@ def test_save_writes_the_change_and_keeps_a_copy(profile: Path) -> None:
             "screenshots.crop_mode": "MANUAL",
             "general.media_search_mode": "TV only",
             "torrent_client.qbittorrent.specific_params.category": "movies",
-            "release_notes.notes": json.dumps({"first": "a note"}),
         },
     )
     assert sorted(outcome.changed) == [
         "general.media_search_mode",
         "general.timeout",
-        "release_notes.notes",
         "screenshots.crop_mode",
         "torrent_client.qbittorrent.specific_params.category",
     ]
@@ -197,13 +217,118 @@ def test_a_secret_is_kept_unless_sent(profile: Path) -> None:
     )
 
 
+RULES = "global_management.title_clean_rules"
+TOKENS = "user_tokens.tokens"
+SITES = "image_hosts.chevereto_v4"
+
+
+def _token(name: str, value: str = "x", kind: str = "FileToken") -> dict[str, str]:
+    return {"name": name, "value": value, "type": kind}
+
+
+def _site(**values: object) -> dict[str, object]:
+    return {"label": "Pics", "enabled": True, "base_url": "https://pics.test/"} | values
+
+
+def test_changed_rules_are_marked_as_the_users_own(profile: Path) -> None:
+    form = read_form("config", profile)
+    rules = form.fields()[RULES]
+    assert rules.kind == "rules" and rules.value == rules.default
+    changed = [*rules.value, ["\\bpart\\b", "Pt[space]"]]
+    saved = _save(profile, {RULES: changed})
+    assert saved.form.fields()[RULES].value == changed
+    management = ConfigManager("config", read_only=True).settings.global_management
+    assert management.title_clean_rules_modified is True
+    # back to what NfoForge comes with, they follow it again
+    _save(profile, {RULES: rules.default})
+    management = ConfigManager("config", read_only=True).settings.global_management
+    assert management.title_clean_rules_modified is False
+
+
+def test_user_tokens_are_rows(profile: Path) -> None:
+    rows = [_token("usr_sig", "me"), _token("usr_thanks", "a\nb", "NfoToken")]
+    saved = _save(profile, {TOKENS: rows})
+    assert saved.form.fields()[TOKENS].value == rows
+    tokens = ConfigManager("config", read_only=True).settings.user_tokens.tokens
+    assert tokens["usr_thanks"][0] == "a\nb"
+    assert _save(profile, {TOKENS: rows}).changed == []
+    assert _save(profile, {TOKENS: []}).form.fields()[TOKENS].value == []
+
+
+def test_a_sites_credentials_are_kept_but_never_sent(profile: Path) -> None:
+    v3 = "image_hosts.chevereto_v3"
+    _save(profile, {SITES: [_site(api_key="very-secret")]})
+    _save(profile, {v3: [_site(label="Old", user="me", **{"password": "hunter2"})]})
+    form = read_form("config", profile)
+    site, old = form.fields()[SITES].value[0], form.fields()[v3].value[0]
+    assert site["set"] == ["api_key"] and "api_key" not in site
+    assert old["user"] == "me" and old["set"] == ["password"]
+    text = json.dumps(form.as_dict()) + repr(form)
+    assert "very-secret" not in text and "hunter2" not in text
+    # changed without its key, which stays
+    saved = _save(profile, {SITES: [{**site, "label": "New name"}]})
+    assert saved.changed == [SITES]
+    hosts = ConfigManager("config", read_only=True).settings.image_hosts
+    assert hosts.chevereto_v4[0].label == "New name"
+    assert hosts.chevereto_v4[0].api_key == "very-secret"
+    assert hosts.chevereto_v4[0].instance_id == site["id"]
+    # and cleared only when that is asked for
+    _save(profile, {SITES: [{**site, "api_key": "", "enabled": False}]})
+    hosts = ConfigManager("config", read_only=True).settings.image_hosts
+    assert hosts.chevereto_v4[0].api_key == ""
+
+
+def test_a_removed_site_is_forgotten_by_the_trackers(profile: Path) -> None:
+    _save(profile, {SITES: [_site(api_key="k"), _site(label="Two", api_key="k")]})
+    gone, stays = read_form("config", profile).fields()[SITES].value
+    _set(
+        profile,
+        "tracker.settings.last_used_img_host",
+        {
+            "Aither": f"CHEVERETO_V4:{gone['id']}",
+            "Blutopia": f"CHEVERETO_V4:{stays['id']}",
+        },
+    )
+    _save(profile, {SITES: [stays]})
+    document = tomlkit.parse(profile.read_text(encoding="utf-8")).unwrap()
+    assert document["tracker"]["settings"]["last_used_img_host"] == {
+        "Blutopia": f"CHEVERETO_V4:{stays['id']}"
+    }
+
+
+def test_a_draft_is_the_profile_with_its_changes_and_saves_nothing(
+    profile: Path,
+) -> None:
+    before = profile.read_bytes()
+    settings = draft_settings(
+        "config", profile, {"movie_management.mvr_token": "{title_clean} test"}
+    )
+    assert settings.movie.filename_token.endswith(" test")
+    assert profile.read_bytes() == before
+    with pytest.raises(SettingsError):
+        draft_settings(
+            "config", profile, {"series_management.tvr_standard_episode_token": ""}
+        )
+
+
 @pytest.mark.parametrize(
     ("change", "message"),
     [
         ({"general.timeout": "ninety"}, "whole number"),
         ({"general.enable_plugins": 1}, "true or false"),
         ({"screenshots.crop_mode": "SIDEWAYS"}, "not one of"),
-        ({"release_notes.notes": "{not json"}, "not valid JSON"),
+        ({"screenshots.subtitle_color": "yellow"}, "expected a color"),
+        ({RULES: {"not": "a list"}}, "a pattern and a replacement"),
+        ({RULES: [["a", "b"], ["(", "x"]]}, "rule 2: not a valid regular"),
+        ({RULES: [["(a)", "\\2"]]}, "rule 1: not a valid regular"),
+        ({RULES: [["", "x"]]}, "rule 1: fill in what to find"),
+        ({TOKENS: [_token("mine")]}, "starts with usr_"),
+        ({TOKENS: [_token("usr_a"), _token("usr_a")]}, "there twice"),
+        ({TOKENS: [_token("usr_a", "one\ntwo")]}, "one line"),
+        ({TOKENS: [_token("usr_a", "")]}, "has no value"),
+        ({SITES: [{"id": "nope", "label": "x"}]}, "no site 'nope'"),
+        ({SITES: [_site(base_url="ftp://x")]}, "starts with https://"),
+        ({SITES: [_site()]}, "needs its API key"),
         ({"general.nope": 1}, "Unknown settings"),
     ],
 )
@@ -221,7 +346,7 @@ def test_a_change_that_would_not_load_is_refused(profile: Path) -> None:
     with pytest.raises(SettingsError, match="would not load"):
         _save(
             profile,
-            {"global_management.title_clean_rules": json.dumps({"not": "a list"})},
+            {"series_management.tvr_standard_episode_token": ""},
         )
     assert profile.read_bytes() == before
 

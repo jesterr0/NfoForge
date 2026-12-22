@@ -23,4 +23,26 @@ class Drafts {
   }
 }
 
+/** Templates being edited and not saved, by name: they are files of their own, shared by every profile. */
+class TemplateDrafts {
+  #texts = $state<Record<string, string>>({})
+
+  get(name: string): string | undefined {
+    return this.#texts[name]
+  }
+
+  set(name: string, text: string): void {
+    this.#texts[name] = text
+  }
+
+  drop(name: string): void {
+    delete this.#texts[name]
+  }
+
+  get any(): boolean {
+    return Object.keys(this.#texts).length > 0
+  }
+}
+
 export const drafts = new Drafts()
+export const templateDrafts = new TemplateDrafts()

@@ -28,6 +28,7 @@
   let preset = $state('')
   let picked = $state<string[]>([])
   let more = $state(false)
+  let noting = $state(false)
   let tmdb = $state('')
   let imdb = $state('')
   let tvdb = $state('')
@@ -42,6 +43,7 @@
   let skipDupes = $state(false)
   let noInject = $state(false)
   let dryRun = $state(false)
+  let notes = $state('')
   let pluginOptions = $state<Record<string, string>>({})
   let error = $state('')
   let busy = $state(false)
@@ -100,6 +102,7 @@
       rename: rename === '' ? null : rename === 'yes',
       screenshot_count: shots === 'count' ? number(shotCount) : null,
       no_screenshots: shots === 'none' ? true : null,
+      release_notes: text(notes),
       comparison_source: text(source),
       comparison_script: text(script),
       review_screenshots: pickShots || null,
@@ -158,7 +161,11 @@
         {#if presets.length}
           <div class="space-y-1.5">
             <label for="upload-preset" class="text-sm font-medium">Preset</label>
-            <select id="upload-preset" class="w-full rounded-md border bg-background px-2 py-1.5" bind:value={preset}>
+            <select
+              id="upload-preset"
+              class="w-full rounded-md border border-input bg-transparent dark:bg-input/30 px-2 py-1.5"
+              bind:value={preset}
+            >
               <option value="">None: the profile's settings</option>
               {#each presets as item (item.name)}<option value={item.name}>{item.name}</option>{/each}
             </select>
@@ -202,6 +209,22 @@
           <input type="checkbox" class="size-4 accent-primary" bind:checked={pickShots} />
           <span>Pick the screenshots myself</span>
         </label>
+
+        <details class="rounded-md border p-3" bind:open={noting}>
+          <summary class="flex cursor-pointer items-center gap-1 font-medium">
+            <ChevronRightIcon class={['size-4 transition-transform', noting && 'rotate-90']} />Release notes
+            {#if notes.trim() && !noting}<span class="ml-2 text-xs font-normal text-primary">added</span>{/if}
+          </summary>
+          <label for="upload-notes" class="mt-3 mb-1.5 block text-sm text-muted-foreground">
+            For this release only. They go where the NFO template has
+            <code class="font-mono">{'{{ release_notes }}'}</code>.
+          </label>
+          <textarea
+            id="upload-notes"
+            class="field-sizing-content block max-h-96 min-h-24 w-full rounded-md border border-input bg-transparent dark:bg-input/30 px-2.5 py-1.5 font-mono text-sm"
+            rows="4"
+            bind:value={notes}></textarea>
+        </details>
 
         {#if pluginInput?.problem}
           <p class="text-warning" role="alert">{pluginInput.problem}</p>
@@ -251,7 +274,7 @@
                 <label for="upload-rename" class="text-sm font-medium">Rename the files</label>
                 <select
                   id="upload-rename"
-                  class="w-full rounded-md border bg-background px-2 py-1.5"
+                  class="w-full rounded-md border border-input bg-transparent dark:bg-input/30 px-2 py-1.5"
                   bind:value={rename}
                 >
                   <option value="">As the profile says</option>
@@ -264,7 +287,7 @@
                 <div class="flex gap-2">
                   <select
                     id="upload-shots"
-                    class="flex-1 rounded-md border bg-background px-2 py-1.5"
+                    class="flex-1 rounded-md border border-input bg-transparent dark:bg-input/30 px-2 py-1.5"
                     bind:value={shots}
                   >
                     <option value="">As the profile says</option>

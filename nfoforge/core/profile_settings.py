@@ -2,11 +2,10 @@
 
 What the web UI's Settings page edits, without the desktop app's dialogs. The
 form follows the packaged default profile: every table there is a group, every
-value a field typed by the default's value, except that the settings only the
-desktop app reads are gathered in a section of their own. A table the default
-leaves empty (release notes, user tokens, Chevereto instances) and any array
-but the tracker order is one field of JSON text: their contents are the user's
-own keys, which no form knows.
+value a field typed by the default's value. The lists a user adds to have
+kinds of their own, sent and saved whole: the title clean-up rules ("rules"),
+the user tokens ("tokens") and the Chevereto sites ("sites"). Settings only
+the desktop app reads are left out, and stay in the file as they are.
 
 Credentials are write-only: a form says whether one is filled in, never what
 it is, and a save leaves it alone unless it sends a new one. The same way the
@@ -29,15 +28,18 @@ import json
 from pathlib import Path
 import re
 from typing import Any
+from uuid import uuid4
 
 import tomlkit
 from tomlkit.exceptions import ParseError
 from tomlkit.items import InlineTable
 
+from nfoforge.backend.tokens import TITLE_CLEAN_REPLACE_DEF, TokenSelection
 from nfoforge.config.choices import FLAG_SETTINGS, choice_for, find_choice
 from nfoforge.config.codec import TomlConfigCodec
 from nfoforge.config.config import ConfigManager
 from nfoforge.config.migrations import document_version
+from nfoforge.config.models import AppConfig
 from nfoforge.config.persistence import atomic_write_text
 from nfoforge.core.settings_text import (
     DESKTOP_ONLY,
@@ -49,6 +51,7 @@ from nfoforge.core.settings_text import (
     text_for,
 )
 from nfoforge.enums.media_search_mode import MediaSearchMode
+from nfoforge.enums.token_replacer import FILENAME_COLON_OPTIONS
 from nfoforge.enums.torrent_client import QBittorrentAuthMode, QBittorrentSavePathMode
 from nfoforge.enums.tracker_selection import TrackerSelection
 from nfoforge.utils.secret_redaction import CREDENTIAL_FIELD_NAMES
@@ -80,7 +83,15 @@ HIDDEN = frozenset(
         "schema_version",
         "urls",
         "tracker.settings.last_used_img_host",
-        "release_notes.last_used_release_note",
+        # follows from the rules: see `_place_change`
+        "global_management.title_clean_rules_modified",
+        # each host's own address, not one to change
+        *(
+            f"image_hosts.{host}.base_url"
+            for host in ("image_bb", "image_box", "only_image", "pixhost", "lensdump")
+        ),
+        # notes for one release: given to the run that uploads it
+        "release_notes",
     }
 )
 
@@ -90,6 +101,30 @@ _URL_LOGIN_FIELDS = frozenset({"host", "base_url"})
 _URL_LOGIN_PLACEHOLDER = "<user>:<password>"
 
 _TRACKER_ORDER = "tracker.settings.tracker_order"
+_LAST_IMAGE_HOSTS = "tracker.settings.last_used_img_host"
+_TITLE_RULES = "global_management.title_clean_rules"
+_TITLE_RULES_MODIFIED = "global_management.title_clean_rules_modified"
+_USER_TOKENS = "user_tokens.tokens"
+_NEWLINE = "template_settings.newline_sequence"
+# what Jinja takes
+_LINE_ENDINGS = {"\n": "LF (Linux, macOS)", "\r\n": "CRLF (Windows)", "\r": "CR"}
+
+# the sites a user adds: what each one logs in with, and which of that is secret
+_SITES: Mapping[str, tuple[str, ...]] = {
+    "image_hosts.chevereto_v3": ("user", "password"),
+    "image_hosts.chevereto_v4": ("api_key",),
+}
+_SITE_LABELS = {"user": "user name", "password": "password", "api_key": "API key"}
+
+_USER_TOKEN_NAME = re.compile(r"usr_[a-z_]+")
+_COLOR = re.compile(r"#(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{8})")
+
+# sections too small to stand alone, shown as part of another: its fields after
+# the other's own, or as a group there
+_FOLDED: Mapping[str, tuple[str, bool]] = {
+    "api_keys": ("general", False),
+    "disc_management": ("movie_management", True),
+}
 
 SECTION_TITLES: Mapping[str, str] = {
     "general": "General",
@@ -101,15 +136,12 @@ SECTION_TITLES: Mapping[str, str] = {
     "movie_management": "Movies",
     "disc_management": "Discs",
     "series_management": "Series",
-    "global_management": "Naming",
+    "global_management": "Naming rules",
     "user_tokens": "User tokens",
     "screenshots": "Screenshots",
     "image_hosts": "Image hosts",
     "plugins": "Plugins",
     "template_settings": "Templates",
-    "release_notes": "Release notes",
-    "widget_settings": "Editor",
-    "desktop": "Desktop app",
 }
 
 # kept in capitals when a key becomes a label
@@ -157,7 +189,8 @@ class Field:
     key: str
     label: str
     kind: str
-    """bool, integer, float, text, choice, secret, order or json."""
+    """bool, integer, float, text, choice, secret, color, order, rules,
+    tokens, sites or json."""
     value: Any = None
     choices: list[dict[str, str]] | None = None
     set: bool | None = None
@@ -165,6 +198,11 @@ class Field:
     help: str | None = None
     browse: str | None = None
     """For a path on the server: "file" or "folder"."""
+    default: Any = None
+    """For the clean-up rules: the ones NfoForge comes with."""
+    stored: Any = field(default=None, repr=False)
+    """For the sites: the table as the file holds it, credentials and all.
+    Never sent."""
 
     def as_dict(self) -> dict[str, Any]:
         out: dict[str, Any] = {
@@ -182,6 +220,8 @@ class Field:
             out["help"] = self.help
         if self.browse is not None:
             out["browse"] = self.browse
+        if self.default is not None:
+            out["default"] = self.default
         return out
 
 
@@ -241,6 +281,13 @@ def _plain(value: Any) -> Any:
 
 
 def _choice_list(path: str) -> tuple[list[dict[str, str]], Sequence[Enum]] | None:
+    if path.endswith("_colon_replace_filename"):
+        # what each does to a file name, where a space becomes a dot
+        members = [member for member, _ in FILENAME_COLON_OPTIONS]
+        return [
+            {"value": member.name, "label": text}
+            for member, text in FILENAME_COLON_OPTIONS
+        ], members
     if (named := choice_for(path)) is not None:
         return [{"value": m.name, "label": str(m)} for m in named], named
     if (text := TEXT_CHOICES.get(path)) is not None:
@@ -285,13 +332,23 @@ def _field(path: str, key: str, default: Any, value: Any) -> Field:
     default = _plain(default)
     value = _plain(value)
     found = _new_field(path, key, "text")
-    if (listed := _choice_list(path)) is not None:
+    if path == _NEWLINE:
+        found.kind = "choice"
+        found.choices = [
+            {"value": text, "label": name} for text, name in _LINE_ENDINGS.items()
+        ]
+        found.value = value if value in _LINE_ENDINGS else None
+    elif (listed := _choice_list(path)) is not None:
         found.kind = "choice"
         found.choices = listed[0]
         found.value = _choice_value(path, value)
     elif path == _TRACKER_ORDER:
         found.kind = "order"
         found.value = _whole_order(value)
+    elif path == _TITLE_RULES:
+        found.kind = "rules"
+        found.value = _rules(value)
+        found.default = _rules(TITLE_CLEAN_REPLACE_DEF)
     elif path in FLAG_SETTINGS or isinstance(default, bool):
         found.kind = "bool"
         found.value = bool(value) if isinstance(value, (bool, int)) else value
@@ -307,6 +364,8 @@ def _field(path: str, key: str, default: Any, value: Any) -> Field:
         found.value = ""
         found.set = bool(value)
     elif isinstance(default, str):
+        if key.endswith("_color"):
+            found.kind = "color"
         found.value = value
     else:
         found.kind = "json"
@@ -323,15 +382,68 @@ def _whole_order(value: Any) -> list[str]:
     return [*known, *(name for name in names if name not in known)]
 
 
+def _rules(value: Any) -> list[list[str]]:
+    rows = value if isinstance(value, list) else []
+    return [
+        [str(row[0]), str(row[1])]
+        for row in rows
+        if isinstance(row, (list, tuple)) and len(row) == 2
+    ]
+
+
+def _user_tokens(value: Any) -> list[dict[str, str]]:
+    table = value if isinstance(value, Mapping) else {}
+    return [
+        {"name": str(name), "value": str(row[0]), "type": str(row[1])}
+        for name, row in table.items()
+        if isinstance(row, (list, tuple)) and len(row) == 2
+    ]
+
+
+def _sites(path: str, value: Any) -> list[dict[str, Any]]:
+    """The sites without their credentials: `set` names the ones filled in."""
+    found = []
+    for site_id, table in (value if isinstance(value, Mapping) else {}).items():
+        if not isinstance(table, Mapping):
+            continue
+        site: dict[str, Any] = {
+            "id": str(site_id),
+            "label": str(table.get("label", "")),
+            "enabled": bool(table.get("enabled", False)),
+            "base_url": str(table.get("base_url", "")),
+        }
+        secrets = [key for key in _SITES[path] if key in SECRET_KEYS]
+        for key in _SITES[path]:
+            if key not in secrets:
+                site[key] = str(table.get(key, ""))
+        site["set"] = [key for key in secrets if table.get(key)]
+        found.append(site)
+    return found
+
+
+def _own_table(path: str, key: str, value: Any) -> Field:
+    """A table the default leaves empty: its keys are the user's own."""
+    plain = _plain(value) if isinstance(value, Mapping) else {}
+    if path == _USER_TOKENS:
+        found = _new_field(path, key, "tokens")
+        found.value = _user_tokens(plain)
+    elif path in _SITES:
+        found = _new_field(path, key, "sites")
+        found.value = _sites(path, plain)
+        found.stored = plain
+    else:
+        found = _new_field(path, key, "json")
+        found.value = json.dumps(plain, indent=2, ensure_ascii=False, default=str)
+    return found
+
+
 def _group(
     path: str, title: str, defaults: Mapping[str, Any], current: Mapping[str, Any]
 ) -> Group:
     group = Group(path=path, title=title)
     for key, default in defaults.items():
         child = f"{path}.{key}" if path else key
-        if child in HIDDEN:
-            continue
-        if child in DESKTOP_ONLY and path != "":
+        if child in HIDDEN or child in DESKTOP_ONLY:
             continue
         value = current.get(key, default) if isinstance(current, Mapping) else default
         if isinstance(default, Mapping) and default:
@@ -344,24 +456,25 @@ def _group(
                 )
             )
         elif isinstance(default, Mapping):
-            # the user's own keys: JSON text
-            found = _new_field(child, key, "json")
-            plain = _plain(value) if isinstance(value, Mapping) else {}
-            found.value = json.dumps(plain, indent=2, ensure_ascii=False, default=str)
-            group.fields.append(found)
+            group.fields.append(_own_table(child, key, value))
         else:
             group.fields.append(_field(child, key, default, value))
     return group
 
 
-def _desktop_section(defaults: Mapping[str, Any], current: Mapping[str, Any]) -> Group:
-    section = Group(path="desktop", title=SECTION_TITLES["desktop"])
-    for path in DESKTOP_ONLY:
-        table, key = path.split(".")
-        default = defaults[table][key]
-        value = current.get(table, {}).get(key, default)
-        section.fields.append(_field(path, key, default, value))
-    return section
+def _fold(sections: list[Group]) -> list[Group]:
+    by_path = {section.path: section for section in sections}
+    for path, (into, as_group) in _FOLDED.items():
+        small, target = by_path.get(path), by_path.get(into)
+        if small is None or target is None:
+            continue
+        if as_group:
+            target.groups.append(small)
+        else:
+            target.fields.extend(small.fields)
+            target.groups.extend(small.groups)
+        sections.remove(small)
+    return sections
 
 
 def _defaults(validator: ConfigManager) -> MutableMapping[str, Any]:
@@ -422,12 +535,11 @@ def read_form(
         section = _group(key, SECTION_TITLES.get(key, label(key)), default, current)
         if section.fields or section.groups:
             sections.append(section)
-    sections.append(_desktop_section(defaults, merged))
     return SettingsForm(
         profile=profile,
         path=path,
         version=version_of(data),
-        sections=sections,
+        sections=_fold(sections),
         problem=problem,
     )
 
@@ -452,6 +564,116 @@ def offer_plugins(
             found.choices.append(
                 {"value": found.value, "label": f"{found.value} (not loaded)"}
             )
+
+
+def offer_templates(form: SettingsForm, names: Sequence[str]) -> None:
+    """Turn each tracker's NFO template from text into a pick of the template
+    files. One that is picked but gone stays listed, named as missing."""
+    for path, found in form.fields().items():
+        if not path.endswith(".nfo_template"):
+            continue
+        found.kind = "choice"
+        found.choices = [
+            {"value": "", "label": "None"},
+            *({"value": name, "label": name} for name in names),
+        ]
+        if found.value and found.value not in names:
+            found.choices.append(
+                {"value": found.value, "label": f"{found.value} (no such template)"}
+            )
+
+
+def _convert_rules(name: str, value: Any) -> list[list[str]]:
+    if not isinstance(value, list) or not all(
+        isinstance(row, list)
+        and len(row) == 2
+        and all(isinstance(cell, str) for cell in row)
+        for row in value
+    ):
+        raise SettingsError(f"{name}: expected a pattern and a replacement in each row")
+    for number, (pattern, replacement) in enumerate(value, 1):
+        if replacement == "[unidecode]":
+            continue
+        if not pattern:
+            raise SettingsError(f"{name}, rule {number}: fill in what to find")
+        try:
+            re.sub(
+                pattern,
+                replacement.replace("[remove]", "").replace("[space]", " "),
+                "",
+            )
+            re.compile(pattern)
+        except re.error as error:
+            raise SettingsError(
+                f"{name}, rule {number}: not a valid regular expression ({error})"
+            ) from None
+    return value
+
+
+def _convert_user_tokens(name: str, value: Any) -> dict[str, list[str]]:
+    if not isinstance(value, list) or not all(isinstance(row, dict) for row in value):
+        raise SettingsError(f"{name}: expected a list of tokens")
+    tokens: dict[str, list[str]] = {}
+    for row in value:
+        token, text, kind = (str(row.get(key, "")) for key in ("name", "value", "type"))
+        if not _USER_TOKEN_NAME.fullmatch(token):
+            raise SettingsError(
+                f"{name}: {token or 'a token with no name'}: a name starts with usr_ "
+                "and has only lowercase letters and underscores"
+            )
+        if token in tokens:
+            raise SettingsError(f"{name}: {token} is there twice")
+        if not text:
+            raise SettingsError(f"{name}: {token} has no value")
+        if kind not in [str(member.value) for member in TokenSelection]:
+            raise SettingsError(f"{name}: {token}: {kind!r} is not a kind of token")
+        if kind == TokenSelection.FILE_TOKEN.value and len(text.splitlines()) > 1:
+            raise SettingsError(
+                f"{name}: {token} is used in file names, so its value is one line"
+            )
+        tokens[token] = [text, kind]
+    return tokens
+
+
+def _convert_sites(found: Field, value: Any) -> dict[str, dict[str, Any]]:
+    """The sites as the file holds them. A credential that is not sent stays
+    as it is; a site without an id is new."""
+    name = found.label
+    stored: Mapping[str, Any] = found.stored or {}
+    if not isinstance(value, list) or not all(isinstance(row, dict) for row in value):
+        raise SettingsError(f"{name}: expected a list of sites")
+    sites: dict[str, dict[str, Any]] = {}
+    for row in value:
+        site_id = str(row.get("id") or "")
+        if site_id and (site_id not in stored or site_id in sites):
+            raise SettingsError(f"{name}: there is no site {site_id!r} to change")
+        before = stored.get(site_id, {})
+        site: dict[str, Any] = {
+            "label": str(row.get("label", "")).strip(),
+            "enabled": bool(row.get("enabled", False)),
+            "base_url": str(row.get("base_url", "")).strip(),
+        }
+        for key in _SITES[found.path]:
+            site[key] = str(row[key] if key in row else before.get(key, ""))
+        shown = site["label"] or site["base_url"] or "the new site"
+        if site["base_url"] and not re.match(r"(?i)https?://[^/\s]+", site["base_url"]):
+            raise SettingsError(f"{name}: {shown}: the address starts with https://")
+        if site["enabled"]:
+            missing = [
+                text
+                for key, text in (
+                    ("label", "name"),
+                    ("base_url", "address"),
+                    *((key, _SITE_LABELS[key]) for key in _SITES[found.path]),
+                )
+                if not site[key]
+            ]
+            if missing:
+                raise SettingsError(
+                    f"{name}: {shown} needs its {', '.join(missing)}, or turning off"
+                )
+        sites[site_id or uuid4().hex[:12]] = site
+    return sites
 
 
 def _convert(found: Field, value: Any) -> Any:
@@ -486,6 +708,16 @@ def _convert(found: Field, value: Any) -> Any:
         ):
             raise SettingsError(f"{name}: expected every tracker once")
         return value
+    if found.kind == "color":
+        if not isinstance(value, str) or not _COLOR.fullmatch(value):
+            raise SettingsError(f"{name}: expected a color such as #f5c70a")
+        return value
+    if found.kind == "rules":
+        return _convert_rules(name, value)
+    if found.kind == "tokens":
+        return _convert_user_tokens(name, value)
+    if found.kind == "sites":
+        return _convert_sites(found, value)
     # json
     if not isinstance(value, str):
         raise SettingsError(f"{name}: expected JSON text")
@@ -535,6 +767,70 @@ def _place(
         table[key] = value
 
 
+def _place_change(
+    document: MutableMapping[str, Any],
+    defaults: Mapping[str, Any],
+    found: Field,
+    value: Any,
+) -> None:
+    """Put a field's new value in the profile, with what follows from it."""
+    _place(document, defaults, found.path, value)
+    if found.kind == "rules":
+        # rules nobody changed follow the ones NfoForge comes with
+        _place(document, defaults, _TITLE_RULES_MODIFIED, value != found.default)
+    elif found.kind == "sites":
+        # no tracker is left pointing at a site that is gone
+        gone = set(found.stored or {}) - set(value)
+        hosts = (
+            document.get("tracker", {}).get("settings", {}).get("last_used_img_host")
+        )
+        if gone and isinstance(hosts, Mapping):
+            kept = {
+                tracker: host
+                for tracker, host in _plain(hosts).items()
+                if str(host).rpartition(":")[2] not in gone
+            }
+            _place(document, defaults, _LAST_IMAGE_HOSTS, kept)
+
+
+def _apply(
+    form: SettingsForm,
+    document: MutableMapping[str, Any],
+    defaults: Mapping[str, Any],
+    changes: Mapping[str, Any],
+) -> list[str]:
+    """Put `changes` in `document`; the paths whose value really changed."""
+    fields = form.fields()
+    unknown = sorted(set(changes) - set(fields))
+    if unknown:
+        raise SettingsError("Unknown settings: " + ", ".join(unknown))
+    changed = []
+    for dotted, value in changes.items():
+        found = fields[dotted]
+        converted = _convert(found, value)
+        if found.kind != "secret" and converted == _sent_value(found):
+            continue
+        _place_change(document, defaults, found, converted)
+        changed.append(dotted)
+    return changed
+
+
+def draft_settings(profile: str, path: Path, changes: Mapping[str, Any]) -> AppConfig:
+    """The settings the profile would have with `changes` saved, for showing
+    what they do. Nothing is written. Raises `SettingsError` as a save would."""
+    validator = ConfigManager.validator()
+    form = read_form(profile, path, validator)
+    _, document = _read(path)
+    _apply(form, document, _defaults(validator), changes)
+    try:
+        validator.validate_profile_document(
+            tomlkit.parse(TomlConfigCodec.dumps(document)), dry_run=False
+        )
+    except Exception as error:
+        raise SettingsError(str(error) or type(error).__name__) from error
+    return validator.settings
+
+
 @dataclass(slots=True)
 class SaveOutcome:
     form: SettingsForm
@@ -565,21 +861,8 @@ def save_changes(
             "app or config edit may have saved it). Reload to see it, then "
             "make your changes again."
         )
-    fields = form.fields()
-    unknown = sorted(set(changes) - set(fields))
-    if unknown:
-        raise SettingsError("Unknown settings: " + ", ".join(unknown))
-
     data, document = _read(path)
-    defaults = _defaults(validator)
-    changed = []
-    for dotted, value in changes.items():
-        found = fields[dotted]
-        converted = _convert(found, value)
-        if found.kind != "secret" and converted == _sent_value(found):
-            continue
-        _place(document, defaults, dotted, converted)
-        changed.append(dotted)
+    changed = _apply(form, document, _defaults(validator), changes)
     if not changed:
         return SaveOutcome(form=form, backup=None, changed=[])
 
@@ -605,6 +888,10 @@ def _sent_value(found: Field) -> Any:
             return json.loads(found.value)
         except (TypeError, json.JSONDecodeError):
             return None
+    if found.kind == "tokens":
+        return {row["name"]: [row["value"], row["type"]] for row in found.value}
+    if found.kind == "sites":
+        return found.stored
     if (
         found.kind == "float"
         and isinstance(found.value, int)

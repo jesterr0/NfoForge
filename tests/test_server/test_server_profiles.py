@@ -260,7 +260,10 @@ def _install_plugin(module: str, code: str = _PLUGIN) -> None:
 
 
 def _field(body: dict[str, Any], path: str) -> dict[str, Any]:
-    fields = [f for section in body["sections"] for f in section["fields"]]
+    def walk(group: dict[str, Any]) -> list[dict[str, Any]]:
+        return group["fields"] + [f for g in group["groups"] for f in walk(g)]
+
+    fields = [f for section in body["sections"] for f in walk(section)]
     return next(f for f in fields if f["path"] == path)
 
 
@@ -331,3 +334,71 @@ def test_plugin_settings_are_a_pick_of_the_loaded_plugins(
     found = _field(saved.json(), "plugins.wizard_page")
     assert found["kind"] == "choice" and found["value"] == "web-demo-pick"
     assert "gone" not in [choice["value"] for choice in found["choices"]]
+
+
+def test_examples_follow_unsaved_changes(client: TestClient, profile: Path) -> None:
+    before = profile.read_bytes()
+    url = "/api/profiles/config/settings/examples"
+    path = "movie_management.mvr_title_token"
+    body = client.post(
+        url, json={"changes": {path: "{title_clean} here"}, "title": "It's & more"}
+    ).json()
+    assert body["names"][path] == "Movie Name here"
+    assert body["clean_title"] == "Its and more"
+    assert profile.read_bytes() == before
+    refused = client.post(
+        url, json={"changes": {"series_management.tvr_standard_episode_token": ""}}
+    )
+    assert refused.status_code == 422 and refused.json()["detail"]
+
+
+def test_templates_are_edited_and_picked(client: TestClient, profile: Path) -> None:
+    made = client.post("/api/templates", json={"name": "mine", "kind": "series"})
+    assert made.status_code == 200 and "episode_title" in made.json()["text"]
+    assert client.post("/api/templates", json={"name": "mine"}).status_code == 409
+    assert client.post("/api/templates", json={"name": "../x"}).status_code == 422
+    assert client.get("/api/templates/nope").status_code == 404
+
+    form = client.get("/api/profiles/config/settings").json()
+    picked = _field(form, "tracker.aither.nfo_template")
+    assert [c["value"] for c in picked["choices"]] == ["", "mine"]
+    _edit(profile, {"tracker.aither.nfo_template": "mine"})
+    listed = client.get("/api/templates").json()["templates"]
+    assert listed == [
+        {"name": "mine", "used_by": [{"profile": "config", "tracker": "Aither"}]}
+    ]
+
+    text = {"text": "{{ title }}", "version": made.json()["version"]}
+    assert client.put("/api/templates/mine", json=text).json()["text"] == "{{ title }}"
+    assert client.put("/api/templates/mine", json=text).status_code == 409
+
+    shown = client.post(
+        "/api/profiles/config/templates/preview",
+        json={
+            "text": "{{ usr_me }}",
+            "changes": {
+                "user_tokens.tokens": [
+                    {"name": "usr_me", "value": "hi", "type": "NfoToken"}
+                ]
+            },
+        },
+    ).json()
+    assert shown["output"] == "hi" and shown["error"] is None
+
+
+def test_a_deleted_template_leaves_no_tracker_with_it(
+    client: TestClient, profile: Path
+) -> None:
+    client.post("/api/templates", json={"name": "mine"})
+    _edit(profile, {"tracker.aither.nfo_template": "mine"})
+    other = profile.with_name("other.toml")
+    other.write_bytes(profile.read_bytes())
+    url = "/api/profiles/config/templates/mine"
+    refused = client.delete(url)
+    assert refused.status_code == 409 and "other" in refused.json()["detail"]
+    other.unlink()
+    gone = client.delete(url)
+    assert gone.status_code == 200 and Path(gone.json()["kept"]).is_file()
+    form = client.get("/api/profiles/config/settings").json()
+    assert _field(form, "tracker.aither.nfo_template")["value"] == ""
+    assert client.delete(url).status_code == 404

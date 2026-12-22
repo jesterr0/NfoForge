@@ -72,6 +72,7 @@ class UploadBody(BaseModel):
     screenshot_count: int | None = None
     no_screenshots: bool | None = None
     image_host: str | None = None
+    release_notes: str | None = None
     comparison_source: str | None = None
     comparison_script: str | None = None
     review_screenshots: bool | None = None

@@ -273,7 +273,12 @@ def test_upload_runs_interactively_and_answers_in_the_browser(
     release = tmp_path / "Movie.2024.mkv"
     response = client.post(
         "/api/profiles/config/upload",
-        json={"path": f'"{release}"', "trackers": ["AITH"], "dry_run": True},
+        json={
+            "path": f'"{release}"',
+            "trackers": ["AITH"],
+            "dry_run": True,
+            "release_notes": "New audio.",
+        },
     )
     assert response.status_code == 200, response.text
     run_id = response.json()["id"]
@@ -283,6 +288,7 @@ def test_upload_runs_interactively_and_answers_in_the_browser(
     assert request.mode is AutomationMode.INTERACTIVE
     assert request.trackers == ("AITH",)
     assert request.dry_run is True
+    assert request.release_notes == "New audio."
     assert body["question"]["id"] == CHOICE.id
 
     busy = client.post("/api/profiles/config/upload", json={"path": str(release)})

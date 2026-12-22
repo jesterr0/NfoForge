@@ -173,6 +173,7 @@ export type UploadOptions = {
   screenshot_count?: number | null
   no_screenshots?: boolean | null
   image_host?: string | null
+  release_notes?: string | null
   comparison_source?: string | null
   comparison_script?: string | null
   review_screenshots?: boolean | null
@@ -205,19 +206,51 @@ export type SearchResult = {
   }[]
 }
 
+/** A title clean-up rule: a regular expression, and what replaces it. */
+export type Rule = [pattern: string, replacement: string]
+
+export type UserToken = { name: string; value: string; type: 'FileToken' | 'NfoToken' }
+
+// A Chevereto site. Its password or API key is never sent: `set` names the ones filled in. Leaving one out of a save
+// keeps it.
+export type Site = {
+  id?: string
+  label: string
+  enabled: boolean
+  base_url: string
+  set?: string[]
+  user?: string
+  password?: string
+  api_key?: string
+}
+
 // A profile's settings as a form (nfoforge/core/profile_settings.py). A secret's value is never sent: `set` says whether
 // it is filled in.
 export type SettingField = {
   path: string
   key: string
   label: string
-  kind: 'bool' | 'integer' | 'float' | 'text' | 'choice' | 'secret' | 'order' | 'json'
+  kind:
+    | 'bool'
+    | 'integer'
+    | 'float'
+    | 'text'
+    | 'choice'
+    | 'secret'
+    | 'color'
+    | 'order'
+    | 'rules'
+    | 'tokens'
+    | 'sites'
+    | 'json'
   value: unknown
   choices?: Choice[]
   set?: boolean
   help?: string
   /** A path on the server, and what it is. */
   browse?: 'file' | 'folder'
+  /** For the clean-up rules: the ones NfoForge comes with. */
+  default?: unknown
 }
 
 export type SettingGroup = { path: string; title: string; fields: SettingField[]; groups: SettingGroup[] }
@@ -228,6 +261,35 @@ export type SettingsForm = {
   version: string
   problem: string | null
   sections: SettingGroup[]
+}
+
+// What the name settings make of an example release (nfoforge/core/name_examples.py), by setting path.
+export type Examples = {
+  files: Record<string, string>
+  names: Record<string, string>
+  title: string
+  clean_title: string
+}
+
+export type Token = { name: string; description: string; type: UserToken['type'] }
+
+export type TemplateList = {
+  folder: string
+  templates: { name: string; used_by: { profile: string; tracker: string }[] }[]
+}
+
+export type Template = { name: string; text: string; version: string }
+
+export type TemplateKind = 'movie' | 'series'
+
+export type TemplatePreview = {
+  output: string
+  error: string | null
+  line: number | null
+  /** Names no token has: they come out as nothing. */
+  unknown: string[]
+  /** The prompt_ tokens it asks for at upload. */
+  prompts: string[]
 }
 
 export type SettingsSaved = SettingsForm & { changed: string[]; backup: string | null }
@@ -289,6 +351,21 @@ export const api = {
   settings: (profile: string) => request<SettingsForm>('GET', `${base(profile)}/settings`),
   saveSettings: (profile: string, version: string, changes: Record<string, unknown>) =>
     request<SettingsSaved>('PUT', `${base(profile)}/settings`, { version, changes }),
+  examples: (profile: string, changes: Record<string, unknown>, title?: string) =>
+    request<Examples>('POST', `${base(profile)}/settings/examples`, { changes, title }),
+  tokens: () => request<Token[]>('GET', '/api/tokens'),
+  templates: () => request<TemplateList>('GET', '/api/templates'),
+  template: (template: string) => request<Template>('GET', `/api/templates/${encodeURIComponent(template)}`),
+  createTemplate: (template: { name: string; kind?: TemplateKind; text?: string }) =>
+    request<Template>('POST', '/api/templates', template),
+  saveTemplate: (template: string, text: string, version: string) =>
+    request<Template>('PUT', `/api/templates/${encodeURIComponent(template)}`, { text, version }),
+  deleteTemplate: (profile: string, template: string) =>
+    request<{ kept: string; cleared: number }>('DELETE', `${base(profile)}/templates/${encodeURIComponent(template)}`),
+  previewTemplate: (
+    profile: string,
+    body: { text: string; kind: TemplateKind; prompts?: Record<string, string>; changes?: Record<string, unknown> },
+  ) => request<TemplatePreview>('POST', `${base(profile)}/templates/preview`, body),
   saveLogin: (settings: LoginSettings) => request<AuthStatus>('PUT', '/api/auth/settings', settings),
   upload: (profile: string, options: UploadOptions) => request<RunView>('POST', `${base(profile)}/upload`, options),
   resume: (profile: string, job: string, answers: Record<string, unknown> = {}) =>

@@ -144,6 +144,7 @@ Before any work starts, the run checks everything it can without reading the rel
 | `--override NAME=VALUE` | Force a file/title token's value (repeatable) |
 | `--token NAME=VALUE` | Answer an NFO template's prompt token (repeatable) |
 | `--screenshots N` / `--screenshot-dir DIR` / `--no-screenshots` | Generate N, use existing images, or none |
+| `--release-notes TEXT` | Notes for the `release_notes` token of its NFOs; `@FILE` reads them from a file |
 | `--image-host NAME` | Upload every tracker's screenshots here, e.g. `Pixhost` (`Disabled` for none) |
 | `--source FILE` | The source the release was encoded from: screenshots become source/encode comparisons |
 | `--script FILE` | The encode's script, for the comparison's crop and resize (needs `--source`) |
@@ -300,7 +301,17 @@ Serves NfoForge's web UI, on `http://127.0.0.1:8766` unless told otherwise (`--h
 
 One run goes at a time, in the server: closing the tab leaves it waiting at its question until the page is opened again. The side menu shows it from every page, and the browser tab's title follows its progress. Press `?` for the keyboard shortcuts.
 
-In Settings, Save writes only what changed, keeps the previous file in `old_configs`, and refuses a change that would stop the profile loading, saying why. Changes not saved yet are kept while you look at other pages, but not when the tab is closed or reloaded. If the desktop app or `config edit` saved the file since the page read it, Save refuses and asks for a reload, which keeps your changes. Credentials are never shown, only whether each is filled in; type a new one to replace it. The trackers' upload order is dragged into place, or moved with the arrow buttons. Settings the form has no fields for (release notes, user tokens) are edited as JSON. A profile that does not load opens there too, to be fixed. Installing a plugin is still done by copying it into the plugins folder and restarting the server.
+In Settings, Save writes only what changed, keeps the previous file in `old_configs`, and refuses a change that would stop the profile loading, saying why. Changes not saved yet are kept while you look at other pages, but not when the tab is closed or reloaded. If the desktop app or `config edit` saved the file since the page read it, Save refuses and asks for a reload, which keeps your changes. Credentials are never shown, only whether each is filled in; type a new one to replace it. What only the desktop app uses is left out. A profile that does not load opens there too, to be fixed. Installing a plugin is still done by copying it into the plugins folder and restarting the server.
+
+Some sections do more than list settings:
+
+- **Trackers** are split into yours and those not set up. Their upload order is dragged into place, or moved with the arrow buttons.
+- **Movies** and **Series** show what each name comes out as while you change it, made from an example release. **Naming rules** does the same for the title clean-up rules, on a title you type.
+- **Image hosts** also holds your Chevereto sites: V4 sites take an API key, V3 sites a login.
+- **Templates** edits the NFO templates themselves: their text with its tokens and blocks in color, a list of tokens to insert, a preview filled in from an example, and which trackers use each. A template is saved with its own button, as every profile shares it. A deleted one is moved to `deleted` inside the templates folder.
+- **User tokens** are your own `usr_` tokens, for names or for NFOs.
+
+Templates run in Jinja's sandbox: a template can use its tokens, filters and blocks, but cannot reach into Python.
 
 From a source checkout the web UI needs the `server` extra (`uv sync --extra server`) and a build of the page (`npm ci` and `npm run build` in `web/`); the [Docker image](docker.md#the-web-ui) has both.
 
