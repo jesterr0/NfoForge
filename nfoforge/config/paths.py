@@ -10,6 +10,7 @@ import tomlkit
 
 from nfoforge.backend.utils.working_dir import (
     IS_FROZEN,
+    PORTABLE_ROOT,
     WORKSPACE_DIR_NAME,
     asset_root,
 )
@@ -251,6 +252,8 @@ def overrides_allowed() -> bool:
     -- is this a development process -- and a release that refused one while
     honouring the other would be a release with a hole in it.
     """
+    if PORTABLE_ROOT is not None:
+        return False
     if not IS_FROZEN:
         return True
     return "debug" in Path(sys.executable).name.casefold()
@@ -328,12 +331,14 @@ def use_data_dir(path: Path | None) -> None:
 
 
 def release_dir() -> Path | None:
-    """The folder a frozen release was unpacked into, or None from source.
+    """The folder a release was unpacked into, or None from source.
 
     The executable's own folder on Windows and Linux. On macOS the executable
     sits inside `NfoForge.app/Contents/MacOS`, and the release is the folder
     holding the `.app`.
     """
+    if PORTABLE_ROOT is not None:
+        return PORTABLE_ROOT
     if not IS_FROZEN:
         return None
     executable = Path(sys.executable).resolve()
@@ -409,7 +414,7 @@ def default_data_root() -> Path:
     Where the location file lives, and where data goes when the user has not
     moved it.
     """
-    appname = "nfoforge" if IS_FROZEN else "nfoforge-dev"
+    appname = "nfoforge" if IS_FROZEN or PORTABLE_ROOT else "nfoforge-dev"
     return Path(user_data_dir(appname=appname, appauthor=False))
 
 

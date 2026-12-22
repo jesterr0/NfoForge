@@ -30,6 +30,9 @@
 - **Web UI: templates can be renamed,** and every profile and draft that uses one follows.
 - **Web UI: a template's preview can use one of your drafts** instead of an example, and shows the NFO a tracker would get.
 - **Command line and web UI: failures during the upload are asked about.** When a tracker's upload fails after its automatic retries, an interactive run asks whether to try again, skip that tracker or stop. When screenshots do not reach their image host, it offers to send them again, wait longer, or use another host, instead of failing the run. PassThePopcorn's two-factor code is asked for too. A retry that could upload the release twice says so and is never the one selected. Safe and unattended runs behave as before.
+- **Windows: the web UI as a download.** `NfoForge-Web-<version>-windows.zip` runs from any folder with nothing to install: Python, FFmpeg, FrameForge, bdinfo-rs and mkbrr are inside. **NfoForge.exe** puts an icon in the tray and opens the page. The icon opens it again, lets other devices in, and quits, asking first during an upload. Started twice, it opens the page of the one running. Its settings are the desktop app's.
+- **`nfoforge serve --tray`** does the same from a source checkout, with the new `tray` extra.
+- **Web UI: set up from the page.** A first start, in Docker too, offers to make the first profile or bring settings over from an older NfoForge, and an update that has to upgrade profiles asks to. It took `nfoforge setup` before.
 - **Web UI: notifications.** Put a Discord webhook, or any address that takes JSON, in **Webhook for notifications** in Settings, and NfoForge posts there when a release waits for your review, has a question, was uploaded or failed. **Send a test notification** checks it. The address is a credential: it is never shown again or logged.
 - **Web UI: an upload cut off by a restart can be opened again.** Its page lists the trackers it was being sent to. Tick the ones that have it, and it opens again for the others, to be looked over and uploaded as usual. Nothing is sent by itself.
 - **Web UI: what plugins add to templates is in the template editor's token list,** functions and filters both, next to the tokens.
@@ -38,6 +41,7 @@
 
 ### Changed
 
+- **`nfoforge serve` runs once per data folder.** A second one says where the first is, instead of both writing to the same drafts.
 - **Profiles move to schema 15** for the two above. A profile is upgraded when it is opened, after a copy is put in `old_configs`; an older NfoForge refuses an upgraded one.
 - **Web UI: the trackers ticked for a new upload** are the ones ticked for new uploads in Settings, as in the desktop app. With none ticked there, all that are set up.
 - **NFO templates run in Jinja's sandbox.** A template can use its tokens, filters and blocks as before, but can no longer reach into Python's internals, now that templates can be edited from a browser.

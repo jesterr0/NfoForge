@@ -14,6 +14,7 @@ nav:
       - Series Support: view/getting-started/series-support.md
       - Command Line: view/cli/command-line.md
       - Docker: view/cli/docker.md
+  - Web UI: view/web-ui/web-ui.md
   - TokenReplacer:
       - Introduction: view/token-replacer/introduction.md
       - Tokens: view/token-replacer/tokens.md

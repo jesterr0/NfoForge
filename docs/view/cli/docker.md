@@ -37,7 +37,7 @@ docker run -d --name nfoforge \
   ghcr.io/jesterr0/nfoforge:latest
 ```
 
-Open `http://SERVER:8766`, with SERVER being your server's address. The web UI is new. It uploads (questions and the screenshot pick are answered on the page, so port 8765 is not needed for it), answers and resumes saved jobs, shows each profile's check, trackers, presets and saved jobs, searches TMDB, edits profiles, and holds the login settings. Its file browser shows the container's folders: the release is picked from where you mounted it, e.g. `/data`.
+Open `http://SERVER:8766`, with SERVER being your server's address. The web UI is new. The first time, the page offers to set NfoForge up, so the commands under [First Run](#first-run) are not needed for it. The [Web UI](../web-ui/web-ui.md) page says what it does. Its file browser shows the container's folders: the release is picked from where you mounted it, e.g. `/data`.
 
 Open it by address, or name the host in `NFOFORGE_ALLOW_HOST` (e.g. `tower.local`): a host name the server does not know is refused, which keeps other web pages from reaching it through your browser.
 

@@ -120,18 +120,18 @@ Trackers are never inferred from the profile: name them with `--trackers` or a [
 
 Name a tracker by its short code or its full name, in any case: `--trackers tl,bhd` and `--trackers TorrentLeech,BeyondHD` are the same. Presets and `config check --trackers` take them too.
 
-| Code | Tracker | Code | Tracker |
-| --- | --- | --- | --- |
-| `ATH` | Aither | `OE` | OnlyEncodes |
-| `BHD` | BeyondHD | `PTP` | PassThePopcorn |
-| `BLU` | Blutopia | `RFX` (or `RF`) | ReelFliX |
-| `DP` | DarkPeers | `SHRI` | ShareIsland |
-| `FNP` | FearNoPeer | `SP` | SeedPool |
-| `HDB` | HDBits | `SPD` | SpeedApp |
-| `HUNO` | HUNO | `TL` | TorrentLeech |
-| `LST` | LST | `ULCX` | UploadCX |
-| | | `UTP` | UTP |
-| | | `YUS` | Yu-scene |
+| Code   | Tracker    | Code            | Tracker        |
+| ------ | ---------- | --------------- | -------------- |
+| `ATH`  | Aither     | `OE`            | OnlyEncodes    |
+| `BHD`  | BeyondHD   | `PTP`           | PassThePopcorn |
+| `BLU`  | Blutopia   | `RFX` (or `RF`) | ReelFliX       |
+| `DP`   | DarkPeers  | `SHRI`          | ShareIsland    |
+| `FNP`  | FearNoPeer | `SP`            | SeedPool       |
+| `HDB`  | HDBits     | `SPD`           | SpeedApp       |
+| `HUNO` | HUNO       | `TL`            | TorrentLeech   |
+| `LST`  | LST        | `ULCX`          | UploadCX       |
+|        |            | `UTP`           | UTP            |
+|        |            | `YUS`           | Yu-scene       |
 
 Before any work starts, the run checks everything it can without reading the release: that the trackers exist, are enabled and have an NFO template, and that `--image-host` and `--screenshot-dir` are usable. An unattended run also checks that every prompt token the templates ask for has a `--token`. Every problem found is reported at once, and nothing is renamed, generated or uploaded.
 
@@ -328,68 +328,23 @@ Lists TMDB's results for the release, marking the one an upload would take.
 ## The Web UI
 
 ```bash
-nfoforge serve [--host ADDRESS] [--port PORT] [--allow-host NAME] [--allow-origin ORIGIN] [--open]
+nfoforge serve [--host ADDRESS] [--port PORT] [--allow-host NAME] [--allow-origin ORIGIN] [--open] [--tray [--no-open]]
 ```
 
-Serves NfoForge's web UI, on `http://127.0.0.1:8766` unless told otherwise (`--host 0.0.0.0` serves it on every address). The web UI is new, and will replace the desktop app over time. It has four pages, with a picker for the profile when there are several:
+Serves the [web UI](../web-ui/web-ui.md), on `http://127.0.0.1:8766` unless told otherwise.
 
-- **Upload** starts a release: pick it from the server's folders (or paste its path), a preset and the trackers. **Start** opens it on [a page of its own](#the-release-page). Several can be started at once with the same preset and trackers: tick them in the browser, or **Add another** path. Each gets its own page, listed on Releases, and one that can't start is named without holding up the others. When a plugin reads the release, its options (`--plugin-opt`) are offered too, and an input plugin that only works in the desktop app is named before anything starts. A saved job that is carried on shows its stages, progress and log here, and its questions are asked on the page, [the review](#reviewing-an-upload) among them. **Stop and save the job** at a question saves it. An upload or image host that fails [is asked about](#when-an-upload-fails) here too.
-- **Releases** lists the run going on and the saved jobs, to filter by state or find by name. A draft opens on its release page. **Upload approved** sends [the approved ones](#approving-releases). Opening one that has a question answers it and carries it on (`jobs answer`, `jobs resume`).
-- **Presets** makes, changes and deletes [presets](#presets). A release's page can also be saved as one, without what fits that release alone. Picking a preset with trackers on Upload ticks them.
-- **Settings** edits the profile, a section at a time (or find a setting by name). It also holds the profile's check and where its files are (`config check`, `config path`), whether each tracker is set up, the plugins that loaded or why one did not, and the page's login.
+| Option | Variable | Does |
+| --- | --- | --- |
+| `--host` | `NFOFORGE_HOST` | The address to listen on. `0.0.0.0` is every address |
+| `--port` | `NFOFORGE_PORT` | The port |
+| `--allow-host` | `NFOFORGE_ALLOW_HOST` | A host name the page may be opened by (an address needs none). Repeat the option, or separate names with commas in the variable |
+| `--allow-origin` |  | A proxy's address, when it rewrites the host |
+| `--open` |  | Opens the page in a browser |
+| `--tray` |  | Runs behind a [tray icon](../web-ui/web-ui.md#the-tray-icon) and opens the page; `--no-open` leaves that out |
 
-One run goes at a time, in the server: closing the tab leaves it waiting at its question until the page is opened again. The side menu shows it from every page, and the browser tab's title follows its progress. Press `?` for the keyboard shortcuts.
+One server runs per data folder: a second one says where the first is, and with `--tray` opens its page.
 
-In Settings, Save writes only what changed, keeps the previous file in `old_configs`, and refuses a change that would stop the profile loading, saying why. Changes not saved yet are kept while you look at other pages, but not when the tab is closed or reloaded. If the desktop app or `config edit` saved the file since the page read it, Save refuses and asks for a reload, which keeps your changes. Credentials are never shown, only whether each is filled in; type a new one to replace it. What only the desktop app uses is left out. A profile that does not load opens there too, to be fixed. Installing a plugin is still done by copying it into the plugins folder and restarting the server.
-
-Some sections do more than list settings:
-
-- **Trackers** are split into yours and those not set up. Their upload order is dragged into place, or moved with the arrow buttons.
-- **Movies** and **Series** show what each name comes out as while you change it, made from an example release. **Naming rules** does the same for the title clean-up rules, on a title you type.
-- **Image hosts** also holds your Chevereto sites: V4 sites take an API key, V3 sites a login.
-- **Templates** edits the NFO templates themselves: their text with its tokens and blocks in color, a list of tokens to insert, a preview filled in from an example or from one of your drafts, and which trackers use each. A draft's preview is the NFO its tracker would get, with stand-ins for screenshots not uploaded yet; it goes by the saved settings. **Rename** changes the name in every profile and draft that uses the template. A template is saved with its own button, as every profile shares it. A deleted one is moved to `deleted` inside the templates folder.
-- **User tokens** are your own `usr_` tokens, for names or for NFOs. Each can say what it is for, which is shown wherever tokens are listed, in the desktop app too.
-
-Templates run in Jinja's sandbox: a template can use its tokens, filters and blocks, but cannot reach into Python.
-
-From a source checkout the web UI needs the `server` extra (`uv sync --extra server`) and a build of the page (`npm ci` and `npm run build` in `web/`); the [Docker image](docker.md#the-web-ui) has both.
-
-There is no login until you set one on the page, so serve beyond this machine only on your own network. A page opened by a host name rather than an address needs that name in `--allow-host` (or `NFOFORGE_ALLOW_HOST`, comma-separated); `NFOFORGE_HOST` and `NFOFORGE_PORT` set the address and port. Deleting `auth.json` from the data folder while NfoForge is stopped turns the login off.
-
-### The release page
-
-A release started on the Upload page gets a page with a card for each of its parts. A card shows one line of what it holds and whether it is ready, and opens by itself when it needs you.
-
-- **Match** is what TMDB found. **Not this one** searches again, or takes an ID. **Title to use** offers the other titles TMDB has for it, and a Blu-ray with several playlists can be switched to another one.
-- **Episodes**, for a series, says which episode each file is. Change a season, its episodes (`1-2` or `1,3` for a file with several) or a title in the list; the arrow takes a file back to how it was matched. **Numbered in** picks which of TVDB's orderings the files follow, with how well each fits them, and **Named as** the pattern their names use. A file with no episode, two files on the same one, and a file name with another episode's title are pointed out. **Look an episode up on TVDB** searches the show's episodes. Choosing another match clears what was changed here.
-- **Names** has the new file names and the values they are made of. Each says where it came from (the file name, the profile, or you), and one you set can go back to what was found. For a pack these are the folder's and the title's; under **Each episode** every file has its own edition, repack, service and so on, set one at a time or for all.
-- **Screenshots** shows the picked ones. Pick others, make new ones or another number of them, compare with the source, or use none. **Where they come from** also takes your own: a folder of images on the server, or the links an image host gave you, which are used as they are. For a comparison, the page says how the source is cropped when it differs in size from the encode, and lets you set the crop yourself and move the source by some frames when the two are out of step.
-- **Trackers** has the possible dupes, and an image host and NFO template for each tracker. These are for this release only. A tracker that may already have the release is left out until you tick **Upload anyway**. With qBittorrent in use, the folder it finds the release in can be changed here too.
-- **Notes** holds the release notes, which can be kept under a name and used again, the encode logs (the `encode_logs` token), and whatever the NFO templates ask for.
-- **Review** shows each tracker's title, NFO and screenshots. An NFO can be edited there. If the release changes after that, the page says so and lets you keep yours or take the new one.
-
-Every change is saved at once, and only the parts that depend on it are worked out again, so a release can be left and opened later from **Releases**. Nothing is sent and no file is renamed until you press **Upload**, which lists what it is about to do. With **Review each upload before it goes out** turned off in Settings (General), or `review = false` in the preset, a release uploads by itself once it is ready. It still waits when something needs you, when a tracker may already have it, or once you change anything on its page. The page then shows how each tracker goes, with a failure's question on its tracker. An upload that fails before it reaches a tracker leaves the release as it was, to change and upload again. **Give the files their old names back** undoes the rename.
-
-### A folder for new releases
-
-Set **Folder for new releases** in Settings (General) and, while `nfoforge serve` runs, each release that appears in it becomes a draft on the Releases page. **Preset for new releases** fills them in; without one they go to the trackers ticked for new uploads.
-
-- A release is taken once nothing in it has changed for a minute, and not while a file has an unfinished download's name (`.!qB`, `.part` and the like).
-- What was in the folder when it was first looked at is left alone.
-- Only what is directly in the folder counts: a file, or a folder as one release.
-- These drafts always wait for you. Turning the review off, in Settings or in the preset, does not make them upload by themselves.
-
-### Approving releases
-
-**Approve**, next to **Upload**, says a release is fine as it is without sending it yet. **Upload approved** on the Releases page then uploads every approved one, one after the other in the order they were approved. Nobody is asked anything meanwhile: a release with a possible dupe that was not there before, or a tracker that could not be checked, is left as a draft that says why, and the next one goes. A tracker that fails is tried again by itself, then reported. **Stop after this one** leaves the rest approved.
-
-Changing an approved release takes its approval back. So does anything else that makes its review come out differently, a changed profile for one. Approvals outlast a restart of the server, but the uploads do not start again by themselves.
-
-### Sending a release to more trackers
-
-**Send to more trackers**, on the page of a release that was uploaded, opens it again with only its trackers, notes and review. The files, names and screenshots stay as they were uploaded, and it goes out with the torrent saved with it, so the files themselves may be gone. Trackers that have the release are not offered. The **X** leaves it as it was.
-
-When nobody could tell whether an upload went through, the release's page asks: look on the tracker, then say whether it is there. Until then it is not sent there again. A release can also be renamed there, or deleted from NfoForge, which forgets which trackers it went to.
+From a source checkout this needs the `server` extra (`uv sync --extra server`, and `--extra tray` for the icon) and a build of the page (`npm ci` and `npm run build` in `web/`).
 
 ## Exit codes
 

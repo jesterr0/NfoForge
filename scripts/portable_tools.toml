@@ -1,0 +1,46 @@
+# The programs that come with the web UI's Windows release (scripts/build_portable.py), each in a folder of its
+# own under tools/. The Dockerfile pins the same FrameForge, bdinfo-rs and mkbrr for Linux: change both together.
+
+[[tool]]
+name = "FFmpeg"
+version = "9.0.2"
+folder = "ffmpeg"
+license = "GPL-3.0-or-later"
+source = "https://github.com/GyanD/codexffmpeg/releases/tag/9.0.2"
+url = "https://github.com/GyanD/codexffmpeg/releases/download/9.0.2/ffmpeg-9.0.2-essentials_build.zip"
+sha256 = "60f467265b1e312373dbcd92200c2618a74850f98d3d078e94296bb3fa2047ba"
+files = ["bin/ffmpeg.exe", "bin/ffprobe.exe", "LICENSE", "README.txt"]
+check = [["ffmpeg", "-version"], ["ffprobe", "-version"]]
+
+[[tool]]
+name = "FrameForge"
+version = "3.0.0"
+folder = "frame_forge"
+license = "MIT"
+source = "https://github.com/jessielw/FrameForge/releases/tag/3.0.0"
+url = "https://github.com/jessielw/FrameForge/releases/download/3.0.0/FrameForge-3.0.0-windows-x64.zip"
+sha256 = "cc64d45f2bb232bb944f02aee3c054df8eebac94d557324e7b8dac589f597dd0"
+files = ["frameforge.exe", "LICENSE", "README.md"]
+check = [["frameforge", "--version"]]
+
+[[tool]]
+name = "bdinfo-rs"
+version = "5.0.0"
+folder = "bdinfo-rs"
+license = "see its LICENSE"
+source = "https://github.com/agentjp/bdinfo-rs/releases/tag/v5.0.0"
+url = "https://github.com/agentjp/bdinfo-rs/releases/download/v5.0.0/bdinfo-rs-x86_64-pc-windows-msvc.zip"
+sha256 = "a791bf8de42a6717f44c63bacebf4edd346f050012e45ddc9a56b20a022eaac9"
+files = ["bdinfo-rs.exe", "LICENSE", "README.md"]
+check = [["bdinfo-rs", "--version"]]
+
+[[tool]]
+name = "mkbrr"
+version = "1.30.0"
+folder = "mkbrr"
+license = "GPL-2.0-or-later"
+source = "https://github.com/autobrr/mkbrr/releases/tag/v1.30.0"
+url = "https://github.com/autobrr/mkbrr/releases/download/v1.30.0/mkbrr_1.30.0_windows_x86_64.zip"
+sha256 = "dd2b88338b7d1b73bd76cddb9c3a391bf9f07b991d43666d3098a73fd48fd29b"
+files = ["mkbrr.exe", "LICENSE", "README.md"]
+check = [["mkbrr", "version"]]

@@ -35,6 +35,16 @@ ASSET_DIR_NAME = "assets"
 
 _PROJECT_ROOT = Path(__file__).resolve().parents[3]
 
+PORTABLE_MARKER = "portable-release"
+"""An empty file `scripts/build_portable.py` puts beside the package."""
+
+PORTABLE_ROOT = (
+    _PROJECT_ROOT.parent if (_PROJECT_ROOT / PORTABLE_MARKER).is_file() else None
+)
+"""The folder of the web UI's Windows release, or None. That release runs on a
+Python of its own rather than a frozen executable, so nothing else tells it from
+a source checkout; it is a release in every other way."""
+
 
 def asset_root() -> Path:
     """Where the files shipped with this release live.

@@ -51,9 +51,11 @@ tui = ["textual>=8.2.8"]
 # The web UI's server (`nfoforge serve`). Without it the command line runs as
 # before; only `serve` asks for it.
 server = ["fastapi>=0.168.3", "uvicorn>=0.58.0"]
+# The web UI behind a tray icon (`nfoforge serve --tray`).
+tray = ["pystray>=0.19.5"]
 dev = [
     # the suite covers the desktop app and the web UI's server too
-    "nfoforge[gui,tui,server]",
+    "nfoforge[gui,tui,server,tray]",
     "httpx>=0.28.1",  # fastapi.testclient
     "basedpyright",
     "ruff>=0.16.2",

@@ -14,6 +14,7 @@ from typing import Any
 from fastapi import APIRouter, HTTPException, Request
 
 from nfoforge.backend.jobs import JobListing, JobStoreError, load_job
+from nfoforge.cli.setup import setup_needed
 from nfoforge.config.config import ConfigManager
 from nfoforge.config.paths import (
     data_location_problems,
@@ -72,6 +73,7 @@ def profiles(request: Request) -> dict[str, Any]:
         "profiles": names,
         "default": names[0] if len(names) == 1 else None,
         "problems": list(data_location_problems()),
+        "setup": setup_needed(paths),
         "paths": {
             "data_folder": str(paths.state_root),
             "profiles": str(paths.user_configs),

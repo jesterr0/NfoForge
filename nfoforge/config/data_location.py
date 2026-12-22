@@ -22,6 +22,7 @@ from tomlkit.items import String
 
 from nfoforge.backend.utils.working_dir import (
     IS_FROZEN,
+    PORTABLE_ROOT,
     PROCESSING_DIR_NAME,
     WORKSPACE_DIR_NAME,
     asset_root,
@@ -112,6 +113,8 @@ def _installation() -> Path:
     Not derived from `asset_root` in a frozen build, because that sits inside
     PyInstaller's contents folder, one level below what a user would choose.
     """
+    if PORTABLE_ROOT is not None:
+        return normalise_path(PORTABLE_ROOT)
     if IS_FROZEN:
         return normalise_path(Path(sys.executable).parent)
     return normalise_path(asset_root().parent)

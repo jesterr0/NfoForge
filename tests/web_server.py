@@ -4,10 +4,11 @@ The real server and page, on a throwaway data folder, with what reaches outside
 replaced: TMDB, dupe checks, making NFOs, uploading and the webhook. Names not
 of this machine do not resolve either, so nothing can leave it by mistake.
 
-    python tests/web_server.py [--port 8799]
+    python tests/web_server.py [--port 8799] [--fresh]
 
 What a release's file name holds decides what happens to it: "Remake" has two
 matches on TMDB, HUNO already has a "Dupe", and a "Broken" one fails to upload.
+With --fresh there is no profile yet.
 """
 
 from __future__ import annotations
@@ -93,7 +94,9 @@ def _profile() -> None:
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--port", type=int, default=8799)
-    port = parser.parse_args().port
+    parser.add_argument("--fresh", action="store_true")
+    args = parser.parse_args()
+    port = args.port
 
     import uvicorn
 
@@ -103,7 +106,8 @@ def main() -> None:
         "nfoforge.config.config.FindDependencies.update_dependencies",
         lambda self, dependencies: None,
     ):
-        _profile()
+        if not args.fresh:
+            _profile()
         _serve(uvicorn, media, port)
 
 
@@ -186,6 +190,12 @@ def _serve(uvicorn: Any, media: Path, port: int) -> None:
     def record() -> dict[str, Any]:
         return {"media": str(media), "uploads": uploads, "notices": notices}
 
+    def cut_off(draft: str) -> None:
+        """Leave the draft as a restart in the middle of its upload would."""
+        drafts = app.state.drafts
+        drafts._open[draft].prepare_upload(["AITHER", "HUNO"])
+        del drafts._open[draft]
+
     with (
         patch("nfoforge.server.drafts.Workflow", workflow),
         patch("nfoforge.core.workflow.steps.MediaInputBackEnd", MediaInput),
@@ -193,7 +203,10 @@ def _serve(uvicorn: Any, media: Path, port: int) -> None:
     ):
         app = create_app(ServerSettings(data_dir=SANDBOX / "data", port=port))
         # ahead of the page's own route, which takes every address left
-        app.router.routes.insert(0, APIRoute("/api/tests/record", record))
+        app.router.routes[:0] = [
+            APIRoute("/api/tests/record", record),
+            APIRoute("/api/tests/cut-off/{draft}", cut_off, methods=["POST"]),
+        ]
         print(json.dumps({"sandbox": str(SANDBOX)}), flush=True)
         uvicorn.run(app, host="127.0.0.1", port=port, log_level="warning")
 

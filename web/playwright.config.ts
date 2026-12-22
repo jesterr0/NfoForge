@@ -5,6 +5,14 @@ import { existsSync } from 'node:fs'
 const venv = process.platform === 'win32' ? '../.venv/Scripts/python.exe' : '../.venv/bin/python'
 const python = process.env.NFOFORGE_PYTHON || (existsSync(venv) ? venv : 'python')
 const port = 8799
+// one with no profile yet, as NfoForge is first started
+export const fresh = `http://127.0.0.1:${port + 1}`
+const server = (at: number, options = '') => ({
+  command: `"${python}" ../tests/web_server.py --port ${at} ${options}`,
+  url: `http://127.0.0.1:${at}/api/health`,
+  reuseExistingServer: false,
+  timeout: 60_000,
+})
 
 export default defineConfig({
   testDir: './tests',
@@ -21,10 +29,5 @@ export default defineConfig({
     screenshot: 'only-on-failure',
     trace: 'retain-on-failure',
   },
-  webServer: {
-    command: `"${python}" ../tests/web_server.py --port ${port}`,
-    url: `http://127.0.0.1:${port}/api/health`,
-    reuseExistingServer: false,
-    timeout: 60_000,
-  },
+  webServer: [server(port), server(port + 1, '--fresh')],
 })

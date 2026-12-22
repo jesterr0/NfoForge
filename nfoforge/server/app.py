@@ -21,6 +21,7 @@ from nfoforge.server.routes import (
     profiles,
     runs,
     settings as settings_routes,
+    setup,
     system,
     templates,
 )
@@ -69,6 +70,7 @@ def create_app(settings: ServerSettings) -> FastAPI:
     app.state.watcher = Watcher(app.state.profiles, app.state.drafts, app.state.runs)
     for module in (
         system,
+        setup,
         auth_routes,
         jobs_routes,
         profiles,

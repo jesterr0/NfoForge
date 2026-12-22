@@ -1,6 +1,21 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test } from '@playwright/test'
+import { fresh } from '../playwright.config.ts'
 import { record, start, ready } from './helpers.ts'
+
+test('a first start is set up on the page', async ({ page }) => {
+  await page.goto(`${fresh}/#/upload`)
+  await expect(page.getByRole('heading', { name: 'Welcome to NfoForge' })).toBeVisible()
+  await page.getByLabel('Bring my settings from an older NfoForge').check()
+  await page.getByLabel('Folder it is in').fill('/nothing/here')
+  await page.getByRole('button', { name: 'Set up NfoForge' }).click()
+  await expect(page.getByRole('alert')).toContainText('No previous NfoForge installation')
+  await page.getByLabel('Bring my settings from an older NfoForge').uncheck()
+  await page.getByRole('button', { name: 'Set up NfoForge' }).click()
+  await expect(page).toHaveURL(/#\/settings\/tracker$/)
+  await page.goto(`${fresh}/#/upload`)
+  await expect(page.getByLabel('Release', { exact: true })).toBeVisible()
+})
 
 test('a preset is made, used, changed and deleted', async ({ page }) => {
   await page.goto('/#/presets')

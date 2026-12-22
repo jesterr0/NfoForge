@@ -59,6 +59,19 @@ test('an upload that fails is a draft again and says why', async ({ page }) => {
   expect(await sentTo(page, 'Broken')).toEqual([])
 })
 
+test('an upload cut off by a restart is opened again for the trackers without it', async ({ page }) => {
+  await start(page, 'Cut.Off')
+  await ready(page)
+  const id = decodeURIComponent(page.url().split('/').at(-1)!)
+  expect((await page.request.post(`/api/tests/cut-off/${encodeURIComponent(id)}`)).ok()).toBe(true)
+  await page.reload()
+  await page.getByRole('group', { name: 'Tick the ones that have it' }).getByLabel('Aither').check()
+  await page.getByRole('button', { name: 'Open it again' }).click()
+  await ready(page)
+  await expect(page.getByRole('button', { name: 'Upload to 1 tracker' })).toBeEnabled()
+  expect(await sentTo(page, 'Cut.Off')).toEqual([])
+})
+
 test('approved releases go out together', async ({ page }) => {
   for (const release of ['Approve.One', 'Approve.Two']) {
     await start(page, release)

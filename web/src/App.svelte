@@ -27,6 +27,7 @@
   import PresetsPage from './pages/PresetsPage.svelte'
   import ReleasesPage from './pages/ReleasesPage.svelte'
   import SettingsPage from './pages/SettingsPage.svelte'
+  import SetupPage from './pages/SetupPage.svelte'
   import UploadPage from './pages/UploadPage.svelte'
 
   let health = $state<Health | null>(null)
@@ -234,8 +235,8 @@
             <p class="text-destructive" role="alert">{profile.error}</p>
           {:else if !profile.info}
             <p class="text-muted-foreground" role="status">Loading…</p>
-          {:else if !profile.current}
-            <p>No config profile exists yet. Create one on the server with <code>nfoforge setup</code>.</p>
+          {:else if profile.info.setup || !profile.current}
+            <SetupPage info={profile.info} onready={() => profile.load()} />
           {:else}
             {#key profile.current}
               {#if router.page === 'upload'}

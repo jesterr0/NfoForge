@@ -1,0 +1,153 @@
+# Web UI
+
+NfoForge in a browser: start releases, look over exactly what each tracker will get, and upload. It is new, and will replace the desktop app over time.
+
+## Start It
+
+| You have | Do this |
+| --- | --- |
+| Windows | [Download the web UI](#windows) and run **NfoForge.exe** |
+| A server or NAS with Docker | [Run the image](../cli/docker.md#the-web-ui) and open `http://SERVER:8766` |
+| A source checkout | [`nfoforge serve --open`](../cli/command-line.md#the-web-ui) |
+
+### Windows
+
+1. Download `NfoForge-Web-<version>-windows.zip` from the [releases](https://github.com/jesterr0/NfoForge/releases) and extract it to a folder of your own.
+2. Run **NfoForge.exe**. It adds an icon to the tray and opens the page in your browser.
+
+Python, FFmpeg, FrameForge, bdinfo-rs and mkbrr are in the folder, so nothing else has to be installed. Your settings are kept in [the same place](../getting-started/install.md#where-your-settings-are-kept) as the desktop app's; a folder named `data` beside **NfoForge.exe** keeps them there instead.
+
+To update, quit NfoForge, extract the new version into a new folder and move your `data` folder over if you made one.
+
+`nfoforge.cmd` in the folder is the [command line](../cli/command-line.md): `.\nfoforge.cmd --help`.
+
+## First Start
+
+The first time, the page offers to set NfoForge up. That makes your first profile, or brings your settings over from an older NfoForge's folder. Then:
+
+1. **Settings → Trackers:** fill in the credentials of the trackers you upload to.
+2. **Settings → Templates:** make a template with **New template**, and tick the trackers that use it. A tracker without one uploads with no NFO.
+3. **Settings → Image hosts:** set one up if you upload screenshots.
+4. **Settings → Check** says what is still missing.
+
+After an update that changes how profiles are kept, the page asks to bring them up to date first. A copy of each is kept in `old_configs`; an older NfoForge cannot open them after that.
+
+## Upload a Release
+
+1. On **Upload**, pick the release and press **Start**. It opens on [a page of its own](#the-release-page).
+2. Answer what needs you. Those cards are open already.
+3. Look at **Review**: each tracker's title, NFO and screenshots.
+4. Press **Upload to … trackers**.
+
+Nothing is sent and no file is renamed before that last step.
+
+## The Pages
+
+The page has four parts, with a picker for the profile when there are several:
+
+- **Upload** starts a release: pick it from the server's folders (or paste its path), a preset and the trackers. **Start** opens it on [a page of its own](#the-release-page). Several can be started at once with the same preset and trackers: tick them in the browser, or **Add another** path. Each gets its own page, listed on Releases, and one that can't start is named without holding up the others. When a plugin reads the release, its options (`--plugin-opt`) are offered too, and an input plugin that only works in the desktop app is named before anything starts. A saved job that is carried on shows its stages, progress and log here, and its questions are asked on the page, [the review](../cli/command-line.md#reviewing-an-upload) among them. **Stop and save the job** at a question saves it. An upload or image host that fails [is asked about](../cli/command-line.md#when-an-upload-fails) here too.
+- **Releases** lists the run going on and the saved jobs, to filter by state or find by name. A draft opens on its release page. **Upload approved** sends [the approved ones](#approving-releases). Opening one that has a question answers it and carries it on (`jobs answer`, `jobs resume`).
+- **Presets** makes, changes and deletes [presets](../cli/command-line.md#presets). A release's page can also be saved as one, without what fits that release alone. Picking a preset with trackers on Upload ticks them.
+- **Settings** edits the profile, a section at a time (or find a setting by name). It also holds the profile's check and where its files are (`config check`, `config path`), whether each tracker is set up, the plugins that loaded or why one did not, and the page's login.
+
+One run goes at a time, in the server: closing the tab leaves it waiting at its question until the page is opened again. The side menu shows it from every page, and the browser tab's title follows its progress. Press `?` for the keyboard shortcuts.
+
+In Settings, Save writes only what changed, keeps the previous file in `old_configs`, and refuses a change that would stop the profile loading, saying why. Changes not saved yet are kept while you look at other pages, but not when the tab is closed or reloaded. If the desktop app or `config edit` saved the file since the page read it, Save refuses and asks for a reload, which keeps your changes. Credentials are never shown, only whether each is filled in; type a new one to replace it. What only the desktop app uses is left out. A profile that does not load opens there too, to be fixed. Installing a plugin is still done by copying it into the plugins folder and restarting the server.
+
+Some sections do more than list settings:
+
+- **Trackers** are split into yours and those not set up. Their upload order is dragged into place, or moved with the arrow buttons.
+- **Movies** and **Series** show what each name comes out as while you change it, made from an example release. **Naming rules** does the same for the title clean-up rules, on a title you type.
+- **Image hosts** also holds your Chevereto sites: V4 sites take an API key, V3 sites a login.
+- **Templates** edits the NFO templates themselves: their text with its tokens and blocks in color, a list of tokens to insert, a preview filled in from an example or from one of your drafts, and which trackers use each. A draft's preview is the NFO its tracker would get, with stand-ins for screenshots not uploaded yet; it goes by the saved settings. **Rename** changes the name in every profile and draft that uses the template. A template is saved with its own button, as every profile shares it. A deleted one is moved to `deleted` inside the templates folder.
+- **User tokens** are your own `usr_` tokens, for names or for NFOs. Each can say what it is for, which is shown wherever tokens are listed, in the desktop app too.
+
+Templates run in Jinja's sandbox: a template can use its tokens, filters and blocks, but cannot reach into Python.
+
+## The Release Page
+
+A release started on the Upload page gets a page with a card for each of its parts. A card shows one line of what it holds and whether it is ready, and opens by itself when it needs you.
+
+- **Match** is what TMDB found. **Not this one** searches again, or takes an ID. **Title to use** offers the other titles TMDB has for it, and a Blu-ray with several playlists can be switched to another one.
+- **Episodes**, for a series, says which episode each file is. Change a season, its episodes (`1-2` or `1,3` for a file with several) or a title in the list; the arrow takes a file back to how it was matched. **Numbered in** picks which of TVDB's orderings the files follow, with how well each fits them, and **Named as** the pattern their names use. A file with no episode, two files on the same one, and a file name with another episode's title are pointed out. **Look an episode up on TVDB** searches the show's episodes. Choosing another match clears what was changed here.
+- **Names** has the new file names and the values they are made of. Each says where it came from (the file name, the profile, or you), and one you set can go back to what was found. For a pack these are the folder's and the title's; under **Each episode** every file has its own edition, repack, service and so on, set one at a time or for all.
+- **Screenshots** shows the picked ones. Pick others, make new ones or another number of them, compare with the source, or use none. **Where they come from** also takes your own: a folder of images on the server, or the links an image host gave you, which are used as they are. For a comparison, the page says how the source is cropped when it differs in size from the encode, and lets you set the crop yourself and move the source by some frames when the two are out of step.
+- **Trackers** has the possible dupes, and an image host and NFO template for each tracker. These are for this release only. A tracker that may already have the release is left out until you tick **Upload to … anyway**. Ticks are remembered in this browser until the duplicate check finds something else. With qBittorrent in use, the folder it finds the release in can be changed here too.
+- **Notes** holds the release notes, which can be kept under a name and used again, the encode logs (the `encode_logs` token), and whatever the NFO templates ask for.
+- **Review** shows each tracker's title, NFO and screenshots. An NFO can be edited there. If the release changes after that, the page says so and lets you keep yours or take the new one.
+
+Every change is saved at once, and only the parts that depend on it are worked out again, so a release can be left and opened later from **Releases**. Nothing is sent and no file is renamed until you press **Upload**, which lists what it is about to do. With **Review each upload before it goes out** turned off in Settings (General), or `review = false` in the preset, a release uploads by itself once it is ready. It still waits when something needs you, when a tracker may already have it, or once you change anything on its page. The page then shows how each tracker goes, with a failure's question on its tracker. An upload that fails before it reaches a tracker leaves the release as it was, to change and upload again. **Give the files their old names back** undoes the rename.
+
+## A Folder for New Releases
+
+Set **Folder for new releases** in Settings (General) and, while `nfoforge serve` runs, each release that appears in it becomes a draft on the Releases page. **Preset for new releases** fills them in; without one they go to the trackers ticked for new uploads.
+
+- A release is taken once nothing in it has changed for a minute, and not while a file has an unfinished download's name (`.!qB`, `.part` and the like).
+- What was in the folder when it was first looked at is left alone.
+- Only what is directly in the folder counts: a file, or a folder as one release.
+- These drafts always wait for you. Turning the review off, in Settings or in the preset, does not make them upload by themselves.
+
+## Approving Releases
+
+**Approve**, next to **Upload**, says a release is fine as it is without sending it yet. **Upload approved** on the Releases page then uploads every approved one, one after the other in the order they were approved. Nobody is asked anything meanwhile: a release with a possible dupe that was not there before, or a tracker that could not be checked, is left as a draft that says why, and the next one goes. A tracker that fails is tried again by itself, then reported. **Stop after this one** leaves the rest approved.
+
+Changing an approved release takes its approval back. So does anything else that makes its review come out differently, a changed profile for one. Approvals outlast a restart of the server, but the uploads do not start again by themselves.
+
+## Sending a Release to More Trackers
+
+**Send to more trackers**, on the page of a release that was uploaded, opens it again with only its trackers, notes and review. The files, names and screenshots stay as they were uploaded, and it goes out with the torrent saved with it, so the files themselves may be gone. Trackers that have the release are not offered. The **X** leaves it as it was.
+
+When nobody could tell whether an upload went through, the release's page asks: look on the tracker, then say whether it is there. Until then it is not sent there again. A release can also be renamed there, or deleted from NfoForge, which forgets which trackers it went to.
+
+## When NfoForge Stops During an Upload
+
+If NfoForge is closed while it sends a release, nobody can tell from here which trackers got it. The release's page lists the ones it was going to:
+
+1. Look on each tracker for the release.
+2. Tick the ones that have it.
+3. Press **Open it again**.
+
+The release opens for the others, with its duplicate check done again. Nothing is sent until you press **Upload**.
+
+## Notifications
+
+NfoForge can tell you when a release needs you, so the page does not have to stay open. Put an address in **Settings → General → Webhook for notifications**, save, and press **Send a test notification**.
+
+- **Discord:** in the channel's settings, make a webhook under **Integrations** and copy its URL.
+- **Anything else** that takes JSON (Home Assistant, n8n, your own script) gets a `POST` with `event`, `release`, `title` (both in one line), `text` and `profile`.
+
+| Event      | When                                             |
+| ---------- | ------------------------------------------------ |
+| `review`   | A release is ready to look over                  |
+| `question` | A release has a question                         |
+| `uploaded` | An upload finished                               |
+| `failed`   | An upload failed, or did not reach every tracker |
+
+The address works like a password: anyone who has it can post there. It is never shown again after saving, nor written to the log. Leave it empty for no notifications.
+
+## The Tray Icon
+
+On Windows, closing the browser tab leaves NfoForge running with its uploads. Right-click its icon for:
+
+- **Open NfoForge** opens the page (a double-click does too). Running **NfoForge.exe** again does the same.
+- **Enable network access…** lets your other devices open the page. See below.
+- **Quit** stops NfoForge. During an upload it asks first.
+
+If port 8766 is taken, the next free one is used.
+
+## From Another Device
+
+1. Set a login first, under **Settings → Login**. Without one, anyone who can reach the port can use NfoForge with your trackers.
+2. Right-click the tray icon and choose **Enable network access…**.
+3. Quit NfoForge and start it again. If Windows Firewall asks, allow it on **private networks** only.
+4. On the other device, open the address the tray menu shows, such as `http://my-pc:8766`.
+
+With `nfoforge serve` or Docker, `--host 0.0.0.0` does the same (the image has it set). A page opened by a host name NfoForge does not know is refused, which keeps other web pages from reaching it through your browser: add the name to `--allow-host` or `NFOFORGE_ALLOW_HOST`.
+
+## Login
+
+There is none until you set one under **Settings → Login**. **Only away from home** skips it for this machine and your local network; **Always** asks everyone.
+
+Plain HTTP sends the password as it is. To reach NfoForge from outside your network, put it behind a proxy with HTTPS rather than opening its port on your router.
+
+Forgot the password? Quit NfoForge, delete `auth.json` from the data folder, and start it again.

@@ -17,7 +17,8 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TextIO
+import tomllib
+from typing import Literal, TextIO
 
 import tomlkit
 
@@ -68,6 +69,26 @@ def run_setup(
     _upgrade_profiles(paths, out)
     _update_templates(options, paths, out, ask)
     out.write("Setup is complete.\n")
+
+
+def setup_needed(paths: AppPaths) -> Literal["", "new", "upgrade"]:
+    """What `run_setup` is needed for: a folder NfoForge has not been used
+    with yet ("new"), or one an older NfoForge left ("upgrade")."""
+    try:
+        if migration_pending(paths.state_root):
+            return "upgrade" if _profiles(paths) else "new"
+    except LayoutRecordError:
+        return "upgrade"  # which setup then explains
+    if not _profiles(paths):
+        return "new"
+    for profile in _profiles(paths):
+        try:
+            version = document_version(tomllib.loads(profile.read_text("utf-8")))
+        except Exception:  # noqa: S112 - opening it says what is wrong with it
+            continue
+        if version < TomlConfigCodec.SCHEMA_VERSION:
+            return "upgrade"
+    return ""
 
 
 # --------------------------------------------------------------------------

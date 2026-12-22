@@ -21,6 +21,8 @@ export type Profiles = {
   profiles: string[]
   default: string | null
   problems: string[]
+  /** Whether NfoForge has to be set up before anything else: nothing here yet, or left by an older one. */
+  setup: '' | 'new' | 'upgrade'
   paths: { data_folder: string; profiles: string; templates: string; plugins: string; logs: string }
 }
 
@@ -648,6 +650,8 @@ export const api = {
   login: (username: string, password: string) =>
     request<{ ok: true }>('POST', '/api/auth/login', { username, password }),
   logout: () => request<{ ok: true }>('POST', '/api/auth/logout'),
+  setup: (importFrom: string) =>
+    request<{ said: string; needed: Profiles['setup'] }>('POST', '/api/setup', { import_from: importFrom }),
   profiles: () => request<Profiles>('GET', '/api/profiles'),
   check: (profile: string, trackers?: string) =>
     request<ProfileCheck>('GET', `${base(profile)}/check${query({ trackers })}`),

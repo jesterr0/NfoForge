@@ -8,6 +8,8 @@ Run from [Release](#run-from-release) or [Run From Source](#run-from-source).
 2. Extract the contents of the release.
 3. Execute **NfoForge**.
 
+There are three downloads for Windows: the desktop app (`NfoForge-<version>-windows.zip`), the command line (`NfoForge-CLI-…`) and the new [web UI](../web-ui/web-ui.md#windows) (`NfoForge-Web-…`), which runs in your browser.
+
 !!! info "Already using an older version?" From 1.2.0 onward your settings and data live outside the application folder, so replacing a release leaves them alone. The first launch offers to bring your existing settings across. See [Upgrading](upgrading.md).
 
 ## Run From Source

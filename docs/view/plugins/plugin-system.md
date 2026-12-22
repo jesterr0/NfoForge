@@ -56,7 +56,7 @@ plugin = PluginDefinition(
 
 Plugin code should import its public contracts from `nfoforge.plugins.api`. Assigning a function with the wrong signature to `PluginDefinition` is reported by BasedPyright without requiring NfoForge to inspect annotations at runtime.
 
-The current runtime contract is plugin API version 2. Version 2 replaces the live `ProcessingContext` previously exposed to metadata transformers with the isolated `MetadataTransformContext` snapshot documented under Metadata Transformers.
+The current runtime contract is plugin API version 3, and a plugin made for another one is not loaded. Version 2 replaced the live `ProcessingContext` previously exposed to metadata transformers with the isolated `MetadataTransformContext` snapshot documented under Metadata Transformers.
 
 ## Working from a checkout
 
@@ -82,7 +82,7 @@ Name more than one folder by separating them with your platform's path separator
 Two mistakes are reported rather than passed over, in **Settings -> Plugins**, because the path was typed on purpose and it has taken the real folder out of the run:
 
 - naming a path that does not exist, or a folder with no plugins in it
-- naming **a plugin** where a folder *of* plugins belongs -- that is, a directory with `nfoforge-plugin.toml` at its own root. NfoForge recognises this one and tells you to name the folder containing it.
+- naming **a plugin** where a folder _of_ plugins belongs -- that is, a directory with `nfoforge-plugin.toml` at its own root. NfoForge recognises this one and tells you to name the folder containing it.
 
 While the variable is set, **Settings -> Plugins** names the folders in force, and each loaded plugin's row shows the directory it came from. The plugins folder is still named there, and **Install** still writes to it, because that is where a plugin belongs once the variable is gone.
 
@@ -195,10 +195,10 @@ def prepare_input(request: InputPrepareRequest) -> None:
 
 | Shape | Answer `ask` returns | What the decision gives |
 | --- | --- | --- |
-| `CONFIRM` | `bool` | |
+| `CONFIRM` | `bool` |  |
 | `CHOICE` | one of `options` | labels in `context["labels"]` |
 | `MULTI` | list of `options` | `context["minimum"]`, `["maximum"]` |
-| `TEXT` | `str`, or `int` with `context["numeric"]`; `None` if `context["optional"]` and empty | |
+| `TEXT` | `str`, or `int` with `context["numeric"]`; `None` if `context["optional"]` and empty |  |
 | `FIELDS` | `dict` of field name to `str` | `context["fields"]`: a list of `Field(...).to_dict()` (`nfoforge.core.workflow.answers`); a `FieldKind.SECRET` field is never shown or saved |
 | `MAPPING` | `dict` of row to one of `options` (or `None` if `context["optional"]`) | `context["rows"]`, labels in `context["row_labels"]` |
 
