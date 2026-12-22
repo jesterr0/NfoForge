@@ -9,7 +9,7 @@ dependencies = [
     # the token engine, in packages/nfotokens
     "nfotokens",
     "flatbencode",
-    "pymediainfo>=7.0.1",
+    "pymediainfo==8.0.0",  # with MediaInfo 26.12 in its wheel,
     "tomlkit>=0.15.2",
     "guessit>=4.5.4",
     "lxml>=6.1.3",

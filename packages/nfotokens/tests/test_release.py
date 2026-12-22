@@ -1,6 +1,7 @@
 from collections.abc import Callable
 from pathlib import Path
 
+from pymediainfo import MediaInfo
 import pytest
 
 from nfotokens import Credits, MediaSearch, NfoTokensError, Overrides, open_release
@@ -131,3 +132,17 @@ def test_without_mediainfo(make: Make) -> None:
 
 def test_line_tokens() -> None:
     assert line_tokens("{a}.S{b|zfill(2)}{:opt=-:c}") == ["a", "b", "c"]
+
+
+def test_languages_are_in_the_order_of_the_tracks(make: Make) -> None:
+    release = open_release(make(MOVIE))
+    tracks = "".join(
+        f'<track type="Audio"><Language>{code}</Language></track>'
+        for code in ("ja", "en", "ja", "fr", "de")
+    )
+    report = MediaInfo(f"<Mediainfo><File>{tracks}</File></Mediainfo>")
+    media = release.media
+    media.file_list_mediainfo = dict.fromkeys(media.file_list_mediainfo, report)
+    assert release.title(
+        "{audio_language_2_iso_639_1} {audio_language_all_iso_639_2} {audio_language_all_full}"
+    ) == ("JA+EN JPN+ENG+FRE+GER Japanese English French German")

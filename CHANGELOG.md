@@ -4,6 +4,7 @@
 
 ### Added
 
+- **Dolby Vision tokens**: `{dv_enhancement_layer}` (FEL or MEL), `{dv_layers}` (BL+FEL+RPU), `{dv_base_layer}` (what it is by itself: HDR10, HLG or SDR), `{dv_profile}` (7.6, 8.1, 5) and `{dv_cm_version}`. For NFOs also `{{ dv_target_displays }}`, `{{ hdr_format }}`, `{{ max_cll }}`, `{{ max_fall }}`, `{{ mastering_display_luminance }}` and `{{ mastering_display_primaries }}`.
 - **Web UI: themes.** **Settings → Appearance** has eight color sets for the light and dark theme, an accent color of your own, pure black for OLED screens, the size of everything and how round the corners are. It is remembered in the browser.
 - **Web UI: unsaved changes outlive a reload.** Settings and templates you changed and did not save are still there after the tab is reloaded or closed, so the browser no longer asks before you leave. Passwords and keys are not kept.
 - **Plugin repositories.** Add the address of a plugin repository, and its plugins are installed and updated from **Settings → Plugins** in the web UI or with `nfoforge plugins`. None comes with NfoForge, and nothing is installed or updated by itself. Plugins can also be installed from a ZIP, turned off and removed there. Changes happen at the next start, which **Restart now** does from the page. `nfoforge plugins index` writes the file for a repository of your own.
@@ -46,6 +47,7 @@
 
 ### Changed
 
+- **MediaInfo 26.12**, which tells FEL from MEL. It comes with NfoForge (`pymediainfo` 8.0.0, pinned), so there is nothing to install.
 - **The desktop app is in a folder of its own**, `desktop/`, with everything only it uses. Plugins find it under its old name too. In a source checkout, run `uv sync` again.
 - **Web UI: tooltips and the message at a missing field** are in the page's own style instead of the browser's.
 - **Names and NFOs are filled in much faster:** about 30 times in a test of every token. The list of tokens was put together again for each one.
@@ -60,6 +62,7 @@
 
 ### Fixed
 
+- **Audio language tokens** name the languages in the order of the tracks. Before, `{audio_language_all_iso_639_1}` and the like could say `JA+EN` one time and `EN+JA` the next.
 - **`{audio_format_info}` gave the number of channels** instead of the format's full name, such as "Audio Coding 3". `{audio_channel_s}` has the channels.
 - **`{shared_with_html}` left its link open,** without the last `>`.
 - **Command line and web UI: a run no longer needs a TMDB key in the profile.** NfoForge comes with one, and the search used it, but the check before a run (and `config check`) refused any profile that left its own key blank, as a new one does.

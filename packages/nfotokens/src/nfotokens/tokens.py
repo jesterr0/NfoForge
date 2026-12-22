@@ -143,6 +143,38 @@ class Tokens:
         "{video_dynamic_range_type_inc_sdr_over_1080}",
         "Video dynamic range type (DV, DV HDR, HDR, HDR10Plus, HLG, PQ), plus SDR only above 1080p",
     )
+    DV_PROFILE = FileToken("{dv_profile}", "Dolby Vision profile (7.6, 8.1, 5)")
+    DV_LAYERS = FileToken(
+        "{dv_layers}", "Dolby Vision layers (BL+FEL+RPU, BL+MEL+RPU, BL+RPU)"
+    )
+    DV_BASE_LAYER = FileToken(
+        "{dv_base_layer}",
+        "What the Dolby Vision base layer is by itself (HDR10/HLG/SDR), blank for profile 5",
+    )
+    DV_ENHANCEMENT_LAYER = FileToken(
+        "{dv_enhancement_layer}",
+        "Type of the Dolby Vision enhancement layer (FEL/MEL), blank without one",
+    )
+    DV_CM_VERSION = FileToken(
+        "{dv_cm_version}", "Dolby Vision content mapping version (2.9/4.0)"
+    )
+    DV_TARGET_DISPLAYS = NfoToken(
+        "{dv_target_displays}",
+        "Displays the Dolby Vision trims are for (100-nit / 600-nit / 1000-nit)",
+    )
+    HDR_FORMAT = NfoToken("{hdr_format}", "HDR formats in full, as MediaInfo has them")
+    MAX_CLL = NfoToken("{max_cll}", "Maximum content light level in cd/m2 (1015)")
+    MAX_FALL = NfoToken(
+        "{max_fall}", "Maximum frame-average light level in cd/m2 (214)"
+    )
+    MASTERING_DISPLAY_LUMINANCE = NfoToken(
+        "{mastering_display_luminance}",
+        "Mastering display luminance (min: 0.0001 cd/m2, max: 1000 cd/m2)",
+    )
+    MASTERING_DISPLAY_PRIMARIES = NfoToken(
+        "{mastering_display_primaries}",
+        "Mastering display color primaries (Display P3/BT.2020)",
+    )
     VIDEO_FORMAT = FileToken("{video_format}", "Video format (AVC/HEVC/MPEG Video)")
     FILE_VIDEO_HEIGHT = FileToken("{video_height}", "Video height (1040)")
     VIDEO_LANGUAGE_FULL = FileToken("{video_language_full}", "Video language (English)")

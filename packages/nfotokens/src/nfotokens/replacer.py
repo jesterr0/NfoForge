@@ -45,6 +45,7 @@ from nfotokens.utils.audio_channels import ParseAudioChannels
 from nfotokens.utils.audio_codecs import AudioCodecs
 from nfotokens.utils.episode_matching import shared_span_title
 from nfotokens.utils.guessit_helpers import get_guessit_title, guessit
+from nfotokens.utils.hdr import dolby_vision, enhancement_layer, light_level
 from nfotokens.utils.language import (
     get_full_language_str,
     get_language_mi,
@@ -843,6 +844,15 @@ class TokenReplacer:
                 token_data, include_sdr=True, uhd_only=True
             )
 
+        elif token_data.bracket_token in (
+            Tokens.DV_PROFILE.token,
+            Tokens.DV_LAYERS.token,
+            Tokens.DV_BASE_LAYER.token,
+            Tokens.DV_ENHANCEMENT_LAYER.token,
+            Tokens.DV_CM_VERSION.token,
+        ):
+            return self._hdr(token_data)
+
         elif token_data.bracket_token == Tokens.VIDEO_FORMAT.token:
             return self._video_format(token_data)
 
@@ -1040,6 +1050,16 @@ class TokenReplacer:
 
         elif token_data.bracket_token == Tokens.MEDIA_INFO_SHORT.token:
             return self._media_info_short(token_data)
+
+        elif token_data.bracket_token in (
+            Tokens.DV_TARGET_DISPLAYS.token,
+            Tokens.HDR_FORMAT.token,
+            Tokens.MAX_CLL.token,
+            Tokens.MAX_FALL.token,
+            Tokens.MASTERING_DISPLAY_LUMINANCE.token,
+            Tokens.MASTERING_DISPLAY_PRIMARIES.token,
+        ):
+            return self._hdr(token_data)
 
         elif token_data.bracket_token == Tokens.VIDEO_BIT_RATE.token:
             return self._video_bit_rate(token_data, False)
@@ -1502,72 +1522,34 @@ class TokenReplacer:
     def _audio_language_2_all_iso_639_x(
         self, char_code: int, all_languages: bool, token_data: TokenData
     ) -> str:
-        language = ""
-        guess_lang = self.guessit_language
-        if isinstance(guess_lang, list):
-            language_s = {
-                lang for x in guess_lang if (lang := get_language_str(x, char_code))
-            }
-            if language_s:
-                if len(language_s) == 1:
-                    language = next(iter(language_s))
-                elif len(language_s) >= 2:
-                    if not all_languages:
-                        language = "+".join(list(language_s)[:2])
-                    else:
-                        language = "+".join(language_s)
-        else:
-            language = get_language_str(guess_lang, char_code) or ""
-
-        if self.media_info_obj and self.media_info_obj.audio_tracks:
-            language_list = {
-                lang
-                for track in self.media_info_obj.audio_tracks
-                if (lang := get_language_mi(track, char_code))
-            }
-
-            if language_list:
-                if len(language_list) == 1:
-                    language = next(iter(language_list))
-                else:
-                    if not all_languages:
-                        language = "+".join(list(language_list)[:2])
-                    else:
-                        language = "+".join(language_list)
-
+        languages = self._audio_languages(
+            lambda code: get_language_str(code, char_code),
+            lambda track: get_language_mi(track, char_code),
+        )
+        language = "+".join(languages if all_languages else languages[:2])
         return self._optional_user_input(language, token_data)
 
     def _audio_language_all_full(self, token_data: TokenData) -> str:
-        all_lang = ""
-        guess_lang = self.guessit_language
-        if isinstance(guess_lang, list):
-            language_s = {
-                lang for x in guess_lang if (lang := get_full_language_str(x))
-            }
-            if language_s:
-                if len(language_s) == 1:
-                    all_lang = next(iter(language_s))
-                else:
-                    all_lang = " ".join(language_s)
-        else:
-            all_lang = get_full_language_str(guess_lang) or ""
+        languages = self._audio_languages(
+            get_full_language_str,
+            lambda track: get_full_language_str(get_language_mi(track) or ""),
+        )
+        return self._optional_user_input(" ".join(languages), token_data)
 
-        if self.media_info_obj and self.media_info_obj.audio_tracks:
-            language_set = {
-                lang
-                for track in self.media_info_obj.audio_tracks
-                if (lang := get_language_mi(track))
-            }
-
-            if language_set:
-                if len(language_set) == 1:
-                    all_lang = get_full_language_str(next(iter(language_set))) or ""
-                else:
-                    all_lang = " ".join(
-                        [get_full_language_str(x) or "" for x in language_set]
-                    )
-
-        return self._optional_user_input(all_lang, token_data)
+    def _audio_languages(
+        self,
+        of_code: Callable[[str], str | None],
+        of_track: Callable[[Track], str | None],
+    ) -> list[str]:
+        """Each language once, in the order of the tracks; the name's languages
+        where the file does not say."""
+        tracks = self.media_info_obj.audio_tracks if self.media_info_obj else []
+        guessed = self.guessit_language
+        codes = guessed if isinstance(guessed, list) else [guessed]
+        for found in (map(of_track, tracks), map(of_code, codes)):
+            if languages := list(dict.fromkeys(filter(None, found))):
+                return languages
+        return []
 
     def _audio_language_dual(self, token_data: TokenData) -> str:
         dual = ""
@@ -1930,6 +1912,36 @@ class TokenReplacer:
                 dynamic_range_type = ""
 
         return self._optional_user_input(dynamic_range_type, token_data)
+
+    def _hdr(self, token_data: TokenData) -> str:
+        value = None
+        if self.media_info_obj and self.media_info_obj.video_tracks:
+            track = self.media_info_obj.video_tracks[0]
+            dv = dolby_vision(track)
+            match token_data.bracket_token:
+                case Tokens.DV_PROFILE.token:
+                    value = dv.get("profile")
+                case Tokens.DV_LAYERS.token:
+                    value = dv.get("layers")
+                case Tokens.DV_BASE_LAYER.token:
+                    value = dv.get("base")
+                case Tokens.DV_ENHANCEMENT_LAYER.token:
+                    value = enhancement_layer(track)
+                case Tokens.DV_CM_VERSION.token:
+                    value = track.cm_version
+                case Tokens.DV_TARGET_DISPLAYS.token:
+                    value = track.cm_40_targets or track.cm_29_targets
+                case Tokens.HDR_FORMAT.token:
+                    value = (track.other_hdr_format or [""])[0]
+                case Tokens.MAX_CLL.token:
+                    value = light_level(track, "cll")
+                case Tokens.MAX_FALL.token:
+                    value = light_level(track, "fall")
+                case Tokens.MASTERING_DISPLAY_LUMINANCE.token:
+                    value = track.mastering_display_luminance
+                case Tokens.MASTERING_DISPLAY_PRIMARIES.token:
+                    value = track.mastering_display_color_primaries
+        return self._optional_user_input(str(value or ""), token_data)
 
     def _video_format(self, token_data: TokenData) -> str:
         v_format = ""

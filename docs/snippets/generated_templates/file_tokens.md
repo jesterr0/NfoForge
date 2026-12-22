@@ -26,6 +26,11 @@
 | `{cut}` | Cut, e.g. Director's Cut/Extended/Unrated (subset of {edition}) |
 | `{disc_size}` | Disc size class (BD25/BD50/BD66/BD100/DVD5/DVD9) |
 | `{distributor}` | Disc distributor (Criterion), full discs only |
+| `{dv_base_layer}` | What the Dolby Vision base layer is by itself (HDR10/HLG/SDR), blank for profile 5 |
+| `{dv_cm_version}` | Dolby Vision content mapping version (2.9/4.0) |
+| `{dv_enhancement_layer}` | Type of the Dolby Vision enhancement layer (FEL/MEL), blank without one |
+| `{dv_layers}` | Dolby Vision layers (BL+FEL+RPU, BL+MEL+RPU, BL+RPU) |
+| `{dv_profile}` | Dolby Vision profile (7.6, 8.1, 5) |
 | `{dvd_standard}` | DVD video standard (PAL/NTSC) |
 | `{edition}` | Edition |
 | `{end_episode_number}` | End episode number for a multi-episode file (blank for single episodes). |

@@ -8,6 +8,7 @@
 | `{{ duration_long }}` | Duration (2 h 14 min 34 s 65 ms) |
 | `{{ duration_milliseconds }}` | Duration in milliseconds (8469985859) |
 | `{{ duration_short }}` | Duration (2 h 14 min) |
+| `{{ dv_target_displays }}` | Displays the Dolby Vision trims are for (100-nit / 600-nit / 1000-nit) |
 | `{{ dvd_ifo_mediainfo }}` | MediaInfo of the main title set's IFO (DVD) |
 | `{{ dvd_vob_mediainfo }}` | MediaInfo of the main title set's first VOB (DVD) |
 | `{{ encode_logs }}` | Encode logs supplied by plugins or edited during pre-upload review |
@@ -17,8 +18,13 @@
 | `{{ file_size }}` | File size (7.89 GiB) |
 | `{{ file_size_bytes }}` | File size in bytes (8469985859) |
 | `{{ format_profile }}` | Format Profile (Main@L4) |
+| `{{ hdr_format }}` | HDR formats in full, as MediaInfo has them |
 | `{{ imdb_url }}` | Full IMDb URL (https://www.imdb.com/title/tt.../) |
 | `{{ is_anime }}` | Returns 'Anime' if the release is anime |
+| `{{ mastering_display_luminance }}` | Mastering display luminance (min: 0.0001 cd/m2, max: 1000 cd/m2) |
+| `{{ mastering_display_primaries }}` | Mastering display color primaries (Display P3/BT.2020) |
+| `{{ max_cll }}` | Maximum content light level in cd/m2 (1015) |
+| `{{ max_fall }}` | Maximum frame-average light level in cd/m2 (214) |
 | `{{ media_file }}` | Media filename with extension |
 | `{{ media_file_no_ext }}` | Media filename without extension |
 | `{{ media_info }}` | Mediainfo output with filepath cleansed |
