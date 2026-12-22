@@ -76,10 +76,52 @@ _FAILED_OUTCOMES = {
     TrackerRunOutcome.MAY_HAVE_UPLOADED,
 }
 
+CONFIG_ENV_VAR = "NFOFORGE_CONFIG"
+REVIEW_PORT_ENV_VAR = "NFOFORGE_REVIEW_PORT"
+SWITCH_ENV_VARS = {
+    "quiet": "NFOFORGE_QUIET",
+    "no_input": "NFOFORGE_NO_INPUT",
+    "plain": "NFOFORGE_PLAIN",
+}
+"""The options that are only on or off, and the variable that turns each on."""
+
+_SWITCH_VALUES = {
+    "1": True,
+    "true": True,
+    "yes": True,
+    "on": True,
+    "0": False,
+    "false": False,
+    "no": False,
+    "off": False,
+}
+
 
 # --------------------------------------------------------------------------
 # arguments
 # --------------------------------------------------------------------------
+def _apply_environment(args: argparse.Namespace) -> None:
+    """Fill the global options not given on the command line from their
+    variables."""
+    if args.config is None:
+        args.config = os.environ.get(CONFIG_ENV_VAR, "").strip() or None
+    if args.review_port is None:
+        value = os.environ.get(REVIEW_PORT_ENV_VAR, "").strip()
+        try:
+            args.review_port = int(value) if value else DEFAULT_PORT
+        except ValueError:
+            raise CliError(
+                f"{REVIEW_PORT_ENV_VAR} must be a port number, not {value!r}"
+            ) from None
+    for option, name in SWITCH_ENV_VARS.items():
+        value = os.environ.get(name, "").strip()
+        if getattr(args, option) or not value:
+            continue
+        if value.lower() not in _SWITCH_VALUES:
+            raise CliError(f"{name} must be true or false, not {value!r}")
+        setattr(args, option, _SWITCH_VALUES[value.lower()])
+
+
 def _pairs(values: Sequence[str] | None, option: str) -> dict[str, str]:
     """`NAME=VALUE` arguments as a dict."""
     pairs: dict[str, str] = {}
@@ -137,7 +179,10 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--version", action="version", version=str(__version__))
     parser.add_argument(
-        "-c", "--config", metavar="PROFILE", help="Config profile to use."
+        "-c",
+        "--config",
+        metavar="PROFILE",
+        help=f"Config profile to use (or ${CONFIG_ENV_VAR}).",
     )
     # read by the launcher before anything is imported; declared here for help
     # and so it is accepted
@@ -148,25 +193,30 @@ def build_parser() -> argparse.ArgumentParser:
         "of the usual one.",
     )
     parser.add_argument(
-        "-q", "--quiet", action="store_true", help="Report only the outcome."
+        "-q",
+        "--quiet",
+        action="store_true",
+        help=f"Report only the outcome (or ${SWITCH_ENV_VARS['quiet']}=true).",
     )
     parser.add_argument(
         "--no-input",
         action="store_true",
-        help="Never ask anything, even at a terminal (rehearses a scheduled run).",
+        help="Never ask anything, even at a terminal: rehearses a scheduled run "
+        f"(or ${SWITCH_ENV_VARS['no_input']}=true).",
     )
     parser.add_argument(
         "--plain",
         action="store_true",
-        help="Ask questions line by line instead of in the full-screen interface.",
+        help="Ask questions line by line instead of in the full-screen interface "
+        f"(or ${SWITCH_ENV_VARS['plain']}=true).",
     )
     parser.add_argument(
         "--review-port",
         type=int,
-        default=DEFAULT_PORT,
         metavar="PORT",
         help="Serve the screenshot review page on this local port when it cannot "
-        f"be opened here, e.g. over SSH (default {DEFAULT_PORT}).",
+        f"be opened here, e.g. over SSH (default {DEFAULT_PORT}, or "
+        f"${REVIEW_PORT_ENV_VAR}).",
     )
     commands = parser.add_subparsers(dest="command", metavar="COMMAND", required=True)
 
@@ -944,6 +994,7 @@ def main(
         stderr.write(f"warning: {text}\n")
 
     try:
+        _apply_environment(args)
         if problems := data_location_problems():
             raise CliError(
                 "Data folder unavailable: "

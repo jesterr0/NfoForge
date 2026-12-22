@@ -42,7 +42,7 @@ Open `http://SERVER:8766`, with SERVER being your server's address. The web UI i
 
 Open it by address, or name the host in `NFOFORGE_ALLOW_HOST` (e.g. `tower.local`): a host name the server does not know is refused, which keeps other web pages from reaching it through your browser.
 
-There is no login until you set one on the page. Until then, anyone who can reach the port can use NfoForge, so keep the port on your own network. **Only away from home** skips the login for this machine and the local network; **Always** asks everyone. Plain HTTP sends the password as it is: to reach NfoForge from outside, put it behind a proxy with HTTPS (and pass its address with `--allow-origin` if the proxy rewrites the host). Deleting `/config/auth.json` while the container is stopped turns the login off.
+There is no login until you set one on the page. Until then, anyone who can reach the port can use NfoForge, so keep the port on your own network. **Only away from home** skips the login for this machine and the local network; **Always** asks everyone. Plain HTTP sends the password as it is: to reach NfoForge from outside, put it behind a proxy with HTTPS (and put its address in `NFOFORGE_ALLOW_ORIGIN` if the proxy rewrites the host). Deleting `/config/auth.json` while the container is stopped turns the login off.
 
 ## First Run
 
@@ -76,13 +76,18 @@ If NfoForge hands torrents to a client running in another container, mount the m
 | `NFOFORGE_HOST` | `0.0.0.0` | The address the web UI is served on |
 | `NFOFORGE_PORT` | `8766` | The web UI's port |
 | `NFOFORGE_ALLOW_HOST` |  | Host names the web UI may be opened by, comma-separated. An address needs no entry |
+| `NFOFORGE_ALLOW_ORIGIN` |  | A proxy's address, when it rewrites the host, e.g. `https://nfoforge.example.com`. Comma-separated |
 | `NFOFORGE_REVIEW_HOST` | `0.0.0.0` | The address the screenshot review page is served on |
+| `NFOFORGE_REVIEW_PORT` | `8765` | The screenshot review page's port |
+| `NFOFORGE_CONFIG` |  | The profile the command line uses, as `--config` does |
+
+The [other variables](command-line.md#environment-variables) work here too.
 
 Running with `--user UID:GID` skips `PUID`/`PGID`.
 
 ## Reviewing Screenshots
 
-With `--review-screenshots`, the review page is served on port 8765 while the question is open. Publish the port (`-p 8765:8765`) and open `http://SERVER:8765/review.html`, with SERVER being your server's address. The run prints the page's URL with `localhost`; put the server's address in its place. If port 8765 is already in use, the page cannot be served. Publish a different port, e.g. `-p 9000:9000`, and pass `--review-port 9000`.
+With `--review-screenshots`, the review page is served on port 8765 while the question is open. Publish the port (`-p 8765:8765`) and open `http://SERVER:8765/review.html`, with SERVER being your server's address. The run prints the page's URL with `localhost`; put the server's address in its place. If port 8765 is already in use, the page cannot be served. Publish a different port, e.g. `-p 9000:9000`, and pass `--review-port 9000` or set `NFOFORGE_REVIEW_PORT`.
 
 The page is served to anyone who can reach the published port. On a server open to the internet, publish it only to the machine itself (`-p 127.0.0.1:8765:8765`) and reach it through an SSH tunnel.
 

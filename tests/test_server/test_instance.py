@@ -44,7 +44,12 @@ def started(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, Any]]:
 
     monkeypatch.setattr(tray, "run_tray", run_tray)
     monkeypatch.setitem(sys.modules, "pystray", SimpleNamespace())
-    for name in (serve.HOST_ENV_VAR, serve.PORT_ENV_VAR, serve.ALLOW_HOST_ENV_VAR):
+    for name in (
+        serve.HOST_ENV_VAR,
+        serve.PORT_ENV_VAR,
+        serve.ALLOW_HOST_ENV_VAR,
+        serve.ALLOW_ORIGIN_ENV_VAR,
+    ):
         monkeypatch.delenv(name, raising=False)
     return calls
 
@@ -53,6 +58,24 @@ def _serve(*options: str) -> str:
     out = io.StringIO()
     serve.cmd_serve(build_parser().parse_args(["serve", *options]), out)
     return out.getvalue()
+
+
+def test_allowed_names_from_the_environment(
+    started: list[dict[str, Any]], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv(
+        serve.ALLOW_ORIGIN_ENV_VAR, "https://a.example, https://b.example"
+    )
+    monkeypatch.setenv(serve.ALLOW_HOST_ENV_VAR, "nas.local")
+    _serve("--tray", "--no-open", "--allow-origin", "https://c.example")
+
+    settings = started[0]["app"].state.settings
+    assert settings.allowed_hosts == ["nas.local"]
+    assert settings.allowed_origins == [
+        "https://a.example",
+        "https://b.example",
+        "https://c.example",
+    ]
 
 
 def test_a_data_folder_is_held_once(tmp_path: Path) -> None:

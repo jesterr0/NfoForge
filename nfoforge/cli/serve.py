@@ -31,6 +31,8 @@ HOST_ENV_VAR = "NFOFORGE_HOST"
 PORT_ENV_VAR = "NFOFORGE_PORT"
 ALLOW_HOST_ENV_VAR = "NFOFORGE_ALLOW_HOST"
 """Comma-separated, added to `--allow-host`."""
+ALLOW_ORIGIN_ENV_VAR = "NFOFORGE_ALLOW_ORIGIN"
+"""Comma-separated, added to `--allow-origin`."""
 
 SERVER_MISSING = (
     "The web UI needs the `server` extra, which is not installed. Install it "
@@ -84,7 +86,8 @@ def add_parser(commands: argparse._SubParsersAction) -> None:
         default=[],
         metavar="ORIGIN",
         help="Also accept requests from this browser origin, e.g. "
-        "https://nfoforge.example.com behind a proxy (repeatable).",
+        "https://nfoforge.example.com behind a proxy (repeatable; also "
+        f"${ALLOW_ORIGIN_ENV_VAR}).",
     )
     serve.add_argument(
         "--open", action="store_true", help="Open the page in a browser."
@@ -112,6 +115,12 @@ def _port(args: argparse.Namespace) -> int:
         return int(value)
     except ValueError:
         raise CliError(f"{PORT_ENV_VAR} must be a port number, not {value!r}") from None
+
+
+def _listed(name: str) -> list[str]:
+    """The comma-separated values of the variable `name`."""
+    values = os.environ.get(name, "").split(",")
+    return [value.strip() for value in values if value.strip()]
 
 
 def _url(host: str, port: int) -> str:
@@ -186,16 +195,12 @@ def cmd_serve(args: argparse.Namespace, out: TextIO) -> ExitCode:
         network_preference = data_dir / NETWORK_PREFERENCE
         if network_preference.is_file():
             host = "0.0.0.0"  # noqa: S104 (turned on in the tray)
-    env_hosts = os.environ.get(ALLOW_HOST_ENV_VAR, "")
     settings = ServerSettings(
         data_dir=data_dir,
         host=host or "127.0.0.1",
         port=_port(args),
-        allowed_hosts=[
-            *(h.strip() for h in env_hosts.split(",") if h.strip()),
-            *args.allow_host,
-        ],
-        allowed_origins=list(args.allow_origin),
+        allowed_hosts=[*_listed(ALLOW_HOST_ENV_VAR), *args.allow_host],
+        allowed_origins=[*_listed(ALLOW_ORIGIN_ENV_VAR), *args.allow_origin],
     )
 
     instance = Instance(data_dir)
@@ -220,7 +225,7 @@ def cmd_serve(args: argparse.Namespace, out: TextIO) -> ExitCode:
                 network_url = _url(named[0], settings.port) if named else None
         try:
             app = create_app(settings)
-        except ValueError as error:  # an --allow-origin that is not an origin
+        except ValueError as error:  # an allowed origin that is not an origin
             raise CliError(str(error)) from None
         url = _url(settings.host, settings.port)
         everywhere = (

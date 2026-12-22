@@ -18,6 +18,8 @@ services:
       UMASK: "022"
       # opening the web UI by a host name rather than an address needs the name here, e.g. tower.local
       # NFOFORGE_ALLOW_HOST: "tower.local"
+      # behind a proxy that rewrites the host, its address
+      # NFOFORGE_ALLOW_ORIGIN: "https://nfoforge.example.com"
       # secrets your profile reads from the environment go here
     volumes:
       # profiles, credentials, plugins, templates, jobs, logs

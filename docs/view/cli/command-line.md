@@ -344,13 +344,28 @@ Serves the [web UI](../web-ui/web-ui.md), on `http://127.0.0.1:8766` unless told
 | `--host` | `NFOFORGE_HOST` | The address to listen on. `0.0.0.0` is every address |
 | `--port` | `NFOFORGE_PORT` | The port |
 | `--allow-host` | `NFOFORGE_ALLOW_HOST` | A host name the page may be opened by (an address needs none). Repeat the option, or separate names with commas in the variable |
-| `--allow-origin` |  | A proxy's address, when it rewrites the host |
+| `--allow-origin` | `NFOFORGE_ALLOW_ORIGIN` | A proxy's address, when it rewrites the host, e.g. `https://nfoforge.example.com`. Repeat the option, or separate them with commas in the variable |
 | `--open` |  | Opens the page in a browser |
 | `--tray` |  | Runs behind a [tray icon](../web-ui/web-ui.md#the-tray-icon) and opens the page; `--no-open` leaves that out |
 
 One server runs per data folder: a second one says where the first is, and with `--tray` opens its page.
 
 From a source checkout this needs the `server` extra (`uv sync --extra server`, and `--extra tray` for the icon) and a build of the page (`npm ci` and `npm run build` in `web/`).
+
+## Environment Variables
+
+The options that go before the command can be set once, for a container or a scheduled run:
+
+| Option | Variable |
+| --- | --- |
+| `--config` | `NFOFORGE_CONFIG` |
+| `--data-dir` | `NFOFORGE_DATA_DIR` (from source and in Docker; the packaged Windows release ignores it) |
+| `--review-port` | `NFOFORGE_REVIEW_PORT` |
+| `--no-input` | `NFOFORGE_NO_INPUT` |
+| `--plain` | `NFOFORGE_PLAIN` |
+| `--quiet` | `NFOFORGE_QUIET` |
+
+The last three take `true` or `false`. An option on the command line wins over its variable. Those of `serve` are listed [above](#the-web-ui). What belongs to one release, such as its IDs, is only an option.
 
 ## Exit codes
 

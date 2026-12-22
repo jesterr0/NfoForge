@@ -72,6 +72,38 @@ def test_upload_arguments() -> None:
     assert args.token == ["prompt_notes=hi"]
 
 
+def _with_environment(*argv: str) -> Any:
+    args = build_parser().parse_args([*argv, "trackers"])
+    cli_main._apply_environment(args)
+    return args
+
+
+def test_global_options_from_the_environment(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv(cli_main.CONFIG_ENV_VAR, "main")
+    monkeypatch.setenv(cli_main.REVIEW_PORT_ENV_VAR, "9000")
+    monkeypatch.setenv("NFOFORGE_PLAIN", "true")
+    monkeypatch.setenv("NFOFORGE_NO_INPUT", "0")
+    monkeypatch.setenv("NFOFORGE_QUIET", "")
+
+    args = _with_environment()
+    assert (args.config, args.review_port) == ("main", 9000)
+    assert (args.plain, args.no_input, args.quiet) == (True, False, False)
+
+    args = _with_environment("-c", "other", "--review-port", "9001", "--no-input")
+    assert (args.config, args.review_port) == ("other", 9001)
+    assert args.no_input is True
+
+
+@pytest.mark.parametrize("name", ["NFOFORGE_REVIEW_PORT", "NFOFORGE_PLAIN"])
+def test_an_unreadable_variable_is_named(
+    monkeypatch: pytest.MonkeyPatch, name: str
+) -> None:
+    monkeypatch.setenv(name, "maybe")
+    err = io.StringIO()
+    assert main(["trackers"], io.StringIO(), err) == ExitCode.FAILED
+    assert name in err.getvalue()
+
+
 def test_several_profiles_need_a_choice(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(cli_app, "available_profiles", lambda: ["a", "b"])
 

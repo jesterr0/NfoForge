@@ -4,6 +4,7 @@
 
 ### Added
 
+- **More options as environment variables.** `NFOFORGE_ALLOW_ORIGIN` for `nfoforge serve`, and `NFOFORGE_CONFIG`, `NFOFORGE_REVIEW_PORT`, `NFOFORGE_NO_INPUT`, `NFOFORGE_PLAIN` and `NFOFORGE_QUIET` for every command. An option on the command line wins.
 - **Groups a tracker does not take.** Each tracker in Settings has a list of them, empty until you fill it in. A release by one is left out for that tracker until you tick it, and a run without a review asks (`banned_group`). `*` stands for any text.
 - **Look twice: a pack's files and a movie's length.** The release page and the log point out a special or another season's file in a pack, episodes missing from the middle of a season, and a movie that is much longer or shorter than TMDB lists it, which is how a longer cut without its edition shows. None of these stops anything.
 - **Updates from the page and the tray.** NfoForge says when a newer version is out and what is new in it. The Windows release with the tray icon also installs it: it downloads the release, compares it with GitHub's checksum, tries it, and starts again in the new version. When a file is in use, the version you had is put back. **Look for new versions** in Settings turns the check off.
