@@ -67,6 +67,7 @@ LABELS: Mapping[str, str] = {
     "general.webhook_url": "Webhook for notifications",
     "torrent_client.*.specific_params.check_seeding": "Check that it seeds",
     "general.link_folder": "Seed hard links from",
+    "general.check_for_updates": "Look for new versions",
     "general.check_scene": "Look scene releases up on srrDB",
     "dependencies.ffmpeg": "FFmpeg",
     "dependencies.ffprobe": "FFprobe",
@@ -189,6 +190,7 @@ HELP: Mapping[str, str] = {
         "names from hard links here, which take no space. The folder has to be on "
         "the same drive or share. Blank renames the files themselves."
     ),
+    "general.check_for_updates": "Asks GitHub, at most twice a day.",
     "general.check_scene": (
         "Says on the release page when a file has a scene release's name. "
         "Sends that name to srrdb.com."
@@ -245,7 +247,6 @@ DESKTOP_ONLY = (
     "general.nfo_forge_theme",
     "general.auto_upload_no_dupes",
     "general.enable_prompt_overview",
-    "general.check_for_updates",
     "template_settings.enable_sandbox_prompt_tokens",
     "widget_settings.prompt_token_editor_warn_on_missing",
 )

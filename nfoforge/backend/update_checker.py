@@ -1,4 +1,4 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 import platform
 from typing import Any
@@ -23,6 +23,27 @@ _HEADERS = {
 }
 
 
+_DOWNLOADS = "https://github.com/jesterr0/NfoForge/releases/download/"
+
+
+@dataclass(frozen=True, slots=True)
+class Asset:
+    """A file of a release. `sha256` is blank when GitHub names none."""
+
+    name: str
+    url: str
+    size: int
+    sha256: str
+
+
+@dataclass(frozen=True, slots=True)
+class Release:
+    version: str
+    url: str
+    notes: str = ""
+    assets: tuple[Asset, ...] = field(default=())
+
+
 @dataclass(slots=True)
 class UpdateCheckResult:
     update_available: bool
@@ -42,11 +63,33 @@ def _parse_version(value: str) -> semver.VersionInfo | None:
         return None
 
 
-def fetch_latest_release() -> tuple[str, str] | None:
+def is_newer(version: str) -> bool:
+    """Whether `version` is a later one than this."""
+    current = _parse_version(str(__version__))
+    latest = _parse_version(version)
+    return current is not None and latest is not None and latest > current
+
+
+def _assets(payload: dict[str, Any]) -> tuple[Asset, ...]:
+    assets = []
+    for item in payload.get("assets") or []:
+        name, url = item.get("name"), item.get("browser_download_url")
+        digest = str(item.get("digest") or "")
+        if (
+            isinstance(name, str)
+            and isinstance(url, str)
+            and url.startswith(_DOWNLOADS)
+            and isinstance(item.get("size"), int)
+        ):
+            sha256 = digest.removeprefix("sha256:") if ":" in digest else ""
+            assets.append(Asset(name, url, item["size"], sha256))
+    return tuple(assets)
+
+
+def fetch_release() -> Release | None:
     """Fetch the latest published NfoForge release from GitHub.
 
-    Never raises. Returns ``(version_str, html_url)`` on success, else
-    ``None`` -- any network failure, non-ok response, or unparseable payload
+    Never raises. Returns it on success, else ``None`` -- any network failure, non-ok response, or unparseable payload
     is logged and swallowed, since this is a best-effort background check
     that must never disrupt startup.
     """
@@ -78,7 +121,18 @@ def fetch_latest_release() -> tuple[str, str] | None:
     if not isinstance(html_url, str) or not html_url.strip():
         LOG.warning(LOG.LOG_SOURCE.BE, "Update check failed: missing html_url")
         return None
-    return _strip_v_prefix(tag_name), html_url.strip()
+    return Release(
+        _strip_v_prefix(tag_name),
+        html_url.strip(),
+        str(payload.get("body") or "").replace("\r\n", "\n")[:20_000],
+        _assets(payload),
+    )
+
+
+def fetch_latest_release() -> tuple[str, str] | None:
+    """The latest release's version and page, or None."""
+    release = fetch_release()
+    return (release.version, release.url) if release else None
 
 
 def check_for_updates_job(config: ConfigManager) -> UpdateCheckResult | None:
@@ -121,9 +175,7 @@ def check_for_updates_job(config: ConfigManager) -> UpdateCheckResult | None:
     if not latest_version or not release_url:
         return None
 
-    current = _parse_version(str(__version__))
-    latest = _parse_version(latest_version)
-    if current is None or latest is None or latest <= current:
+    if not is_newer(latest_version):
         return None
 
     return UpdateCheckResult(

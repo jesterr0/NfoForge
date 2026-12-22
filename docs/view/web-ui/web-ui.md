@@ -78,6 +78,20 @@ A release started on the Upload page gets a page with a card for each of its par
 
 Every change is saved at once, and only the parts that depend on it are worked out again, so a release can be left and opened later from **Releases**. Nothing is sent and no file is renamed until you press **Upload**, which lists what it is about to do. With **Review each upload before it goes out** turned off in Settings (General), or `review = false` in the preset, a release uploads by itself once it is ready. It still waits when something needs you, when a tracker may already have it, or once you change anything on its page. The page then shows how each tracker goes, with a failure's question on its tracker. An upload that fails before it reaches a tracker leaves the release as it was, to change and upload again. **Give the files their old names back** undoes the rename.
 
+## Updating
+
+When a newer NfoForge is out, the side menu and the tray icon's menu say so. Click it to read what is new.
+
+The Windows release with the tray icon installs it for you: press **Install and restart**. It downloads the release, compares it with GitHub's checksum and starts it once to see that it runs. Then NfoForge closes, swaps the program's folders and starts again, and the open page comes back by itself. An upload in progress is finished first.
+
+- Your data folder is not touched, nor is anything of yours in the NfoForge folder, such as `data` or your own programs in `tools`.
+- If a file is in use, for example by a command line still running from that folder, the version you had is put back and the page says so.
+- From another device, set a login first (**Settings > Login**).
+
+Docker and source installs show the new version only. Update those with `docker pull` or `git pull`.
+
+NfoForge asks GitHub at most twice a day. **Look for new versions** in Settings turns that off.
+
 ## Keeping Your Files as They Are
 
 With a folder picked for **Seed hard links from** in Settings, uploading does not rename your files. It makes hard links with the new names in that folder and seeds those. A hard link is a second name for the same data, so it takes no space, and deleting one name leaves the other.

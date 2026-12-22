@@ -14,6 +14,7 @@
     type Plugins,
     type ZipDetails,
   } from '$lib/api'
+  import { comesBack } from '$lib/restart'
   import { router } from '$lib/router.svelte'
   import Modal from './Modal.svelte'
   import PluginRepositories from './PluginRepositories.svelte'
@@ -103,14 +104,7 @@
     })
     if (before === undefined) return
     restarting = true
-    for (let tries = 0; tries < 60; tries++) {
-      await new Promise((done) => setTimeout(done, 1000))
-      const now = await api.health().catch(() => null)
-      if (now && now.started !== before) {
-        location.reload()
-        return
-      }
-    }
+    if (await comesBack(before)) return
     restarting = false
     error = 'NfoForge did not come back within a minute. Start it again where you started it.'
   }

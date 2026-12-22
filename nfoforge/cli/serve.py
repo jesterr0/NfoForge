@@ -17,7 +17,7 @@ import time
 from typing import TYPE_CHECKING, Any, TextIO
 import webbrowser
 
-from nfoforge.backend.utils.working_dir import IS_FROZEN
+from nfoforge.backend.utils.working_dir import IS_FROZEN, PORTABLE_ROOT
 from nfoforge.cli.app import CliError
 from nfoforge.cli.exit_codes import ExitCode
 from nfoforge.config.paths import default_paths
@@ -238,6 +238,11 @@ def cmd_serve(args: argparse.Namespace, out: TextIO) -> ExitCode:
 
         app.state.plugin_problems = problems
         app.state.restart = restart
+        if args.tray and PORTABLE_ROOT is not None:
+            # its launcher, which starts the tray again, is what swaps the folders
+            app.state.updates.root = PORTABLE_ROOT
+            app.state.updates.restart = restart
+            app.state.updates.tidy()
         try:
             if args.tray:
                 from nfoforge.server.tray import run_tray
@@ -280,6 +285,13 @@ def _start_again(args: argparse.Namespace) -> ExitCode:
         # the same process: what started it (systemd, Docker) still has it
         os.execv(command[0], command)  # noqa: S606
     if args.tray:
+        from nfoforge.server.updates import update_ready
+
+        if PORTABLE_ROOT is not None and update_ready(PORTABLE_ROOT):
+            given = [
+                part for part in sys.argv[1:] if part not in ("--open", "--no-open")
+            ]
+            command = [str(PORTABLE_ROOT / "NfoForge.exe"), *given, "--no-open"]
         subprocess.Popen(command)  # noqa: S603
         return ExitCode.OK
     # kept in this console, which would otherwise be taken back

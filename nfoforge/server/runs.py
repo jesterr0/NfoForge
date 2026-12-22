@@ -124,6 +124,11 @@ class Runs:
     def current(self) -> Run | None:
         return self._current
 
+    def busy(self) -> bool:
+        """Whether a run is going on."""
+        run = self._current
+        return run is not None and not run.ended
+
     def all(self) -> list[Run]:
         """Newest first."""
         return sorted(self._runs.values(), key=lambda run: run.started_at, reverse=True)

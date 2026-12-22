@@ -11,17 +11,22 @@ from collections.abc import Callable
 from pathlib import Path
 import sys
 import threading
-from typing import Any
+import time
+from typing import Any, cast
 import webbrowser
 
 from PIL import Image
 import uvicorn
 
+from nfoforge.backend.update_checker import Release
 from nfoforge.backend.utils.working_dir import asset_root
 from nfoforge.logger.nfo_forge_logger import LOG
+from nfoforge.server.profiles import ProfileNotFound, ProfileUnavailable
+from nfoforge.server.updates import CHECK_SECONDS
 
 NETWORK_TITLE = "NfoForge network access"
 QUIT_TITLE = "Quit NfoForge"
+UPDATE_TITLE = "NfoForge update"
 
 
 def app_icon() -> Image.Image:
@@ -145,9 +150,72 @@ def _steady_menu(icon: Any) -> None:
     handlers[win32.WM_NOTIFY] = on_notify
 
 
-def uploading(app: Any) -> bool:
-    run = app.state.runs.current()
-    return run is not None and not run.ended
+class _UpdateItem:
+    """The menu's line for a newer version: absent until there is one."""
+
+    def __init__(self, app: Any, dialogs: _Dialogs) -> None:
+        self._app = app
+        self._dialogs = dialogs
+        self.found: Release | None = None
+
+    def watch(self, icon: Any) -> None:
+        """Look now and then, for as long as the program runs."""
+
+        def run() -> None:
+            while True:
+                try:
+                    found = self._look()
+                    if found and found != self.found:
+                        icon.notify(f"NfoForge {found.version} is out", "NfoForge")
+                    self.found = found
+                    icon.update_menu()
+                except Exception as error:  # a notification is not worth more
+                    LOG.warning(LOG.LOG_SOURCE.BE, f"Looking for updates: {error}")
+                time.sleep(CHECK_SECONDS)
+
+        threading.Thread(target=run, name="nfoforge-updates", daemon=True).start()
+
+    def _look(self) -> Release | None:
+        """The newer release, when a profile wants to know."""
+        profiles = self._app.state.profiles
+        for name in profiles.names():
+            try:
+                if profiles.load(name).settings.general.check_for_updates:
+                    return self._app.state.updates.check()
+            except (ProfileNotFound, ProfileUnavailable):
+                continue
+        return None
+
+    def text(self) -> str:
+        updates, found = self._app.state.updates, self.found
+        if updates.installing:
+            return "Installing the new version…"
+        return f"Update to NfoForge {found.version}…" if found else ""
+
+    def clicked(self) -> None:
+        updates, found = self._app.state.updates, self.found
+        if found is None or updates.installing:
+            return
+        if not updates.installable(found):
+            webbrowser.open(found.url)
+            return
+
+        def ask() -> None:
+            if not _message_box(
+                UPDATE_TITLE,
+                f"NfoForge {found.version} is out. Install it now?\n\nIt is "
+                "downloaded first, which takes a minute or two. NfoForge then "
+                "starts again by itself, once no release is being uploaded.",
+                confirm=True,
+            ):
+                return
+            updates.install(found.version)
+            while updates.installing:
+                time.sleep(0.5)
+            if error := updates.progress.error:
+                _message_box(UPDATE_TITLE, f"It was not installed.\n\n{error}")
+
+        self._dialogs.show(UPDATE_TITLE, ask)
 
 
 def run_tray(
@@ -168,7 +236,7 @@ def run_tray(
         webbrowser.open(url)
 
     def quit_app() -> None:
-        if not uploading(app):
+        if not app.state.runs.busy():
             server.should_exit = True
             return
 
@@ -204,11 +272,20 @@ def run_tray(
                 ),
             )
         )
+    update = _UpdateItem(app, dialogs)
+    items.append(
+        pystray.MenuItem(
+            lambda _item: update.text(),
+            lambda: update.clicked(),
+            visible=cast(Any, lambda _item: update.found is not None),
+        )
+    )
     items += [pystray.Menu.SEPARATOR, pystray.MenuItem("Quit", quit_app)]
     icon: Any = pystray.Icon("NfoForge", app_icon(), "NfoForge", pystray.Menu(*items))
     _steady_menu(icon)
     try:
         icon.run_detached()
+        update.watch(icon)
     except Exception as error:  # some Linux desktops have no tray
         LOG.warning(LOG.LOG_SOURCE.BE, f"No tray icon ({error}); Ctrl+C stops it")
         icon = None

@@ -25,6 +25,7 @@
   import RunStatus from './components/RunStatus.svelte'
   import ThemeToggle from './components/ThemeToggle.svelte'
   import Tip from './components/Tip.svelte'
+  import UpdateNotice from './components/UpdateNotice.svelte'
   import PresetsPage from './pages/PresetsPage.svelte'
   import ReleasesPage from './pages/ReleasesPage.svelte'
   import SettingsPage from './pages/SettingsPage.svelte'
@@ -144,6 +145,8 @@
             {/if}
           </div>
         {/if}
+
+        {#if profile.current}<UpdateNotice profile={profile.current} compact={layout.collapsed} />{/if}
 
         <nav aria-label="Pages">
           <ul class="flex flex-col gap-0.5 px-2">

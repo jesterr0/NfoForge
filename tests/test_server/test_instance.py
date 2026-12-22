@@ -8,7 +8,7 @@ from pathlib import Path
 import socket
 import sys
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, cast
 
 from fastapi.testclient import TestClient
 import pytest
@@ -22,6 +22,7 @@ from nfoforge.config.paths import use_data_dir
 from nfoforge.server import instance as instance_module, tray
 from nfoforge.server.app import create_app
 from nfoforge.server.instance import Instance, find_free_port
+from nfoforge.server.runs import Runs
 from nfoforge.server.settings import ServerSettings
 
 
@@ -124,13 +125,14 @@ def test_network_access_is_saved_only_after_a_yes(
 
 
 def test_quitting_during_an_upload_is_asked_about() -> None:
-    def app(run: Any) -> Any:
-        runs = SimpleNamespace(current=lambda: run)
-        return SimpleNamespace(state=SimpleNamespace(runs=runs))
-
-    assert not tray.uploading(app(None))
-    assert not tray.uploading(app(SimpleNamespace(ended=True)))
-    assert tray.uploading(app(SimpleNamespace(ended=False)))
+    runs = Runs()
+    for run, busy in (
+        (None, False),
+        (SimpleNamespace(ended=True), False),
+        (SimpleNamespace(ended=False), True),
+    ):
+        runs._current = cast(Any, run)
+        assert runs.busy() is busy
 
 
 def test_the_portable_release_is_a_release(

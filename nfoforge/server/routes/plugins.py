@@ -206,8 +206,7 @@ def restart(request: Request) -> dict[str, Any]:
     state = request.app.state
     if state.restart is None:
         raise HTTPException(409, "Restart NfoForge where it was started")
-    run = state.runs.current()
-    if run is not None and not run.ended:
+    if state.runs.busy():
         raise HTTPException(409, "A release is being uploaded; restart once it is done")
     state.restart()
     return {"restarting": True}

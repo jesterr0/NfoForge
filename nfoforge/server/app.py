@@ -31,6 +31,7 @@ from nfoforge.server.routes import (
 )
 from nfoforge.server.runs import Runs
 from nfoforge.server.settings import ServerSettings
+from nfoforge.server.updates import Updates
 from nfoforge.server.watcher import Watcher
 from nfoforge.version import __version__, program_name
 
@@ -77,6 +78,8 @@ def create_app(settings: ServerSettings) -> FastAPI:
     """Those turned off as this server started: what it goes by until the next."""
     app.state.plugin_problems = []
     """Changes to plugins that failed as this server started."""
+    app.state.updates = Updates()
+    app.state.updates.busy = app.state.runs.busy
     app.state.restart = None
     """Starts NfoForge again; None where nothing can."""
     for module in (

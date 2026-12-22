@@ -117,6 +117,7 @@ def _serve(uvicorn: Any, media: Path, port: int) -> None:
     from fastapi.routing import APIRoute
     from pymediainfo import MediaInfo
 
+    from nfoforge.backend.update_checker import Release
     from nfoforge.core.workflow.engine import Workflow
     from nfoforge.enums.tracker_selection import TrackerSelection
     from nfoforge.payloads.tracker_search_result import TrackerSearchResult
@@ -221,6 +222,12 @@ def _serve(uvicorn: Any, media: Path, port: int) -> None:
         drafts._open[draft].prepare_upload(["AITHER", "HUNO"])
         del drafts._open[draft]
 
+    def new_version(version: str) -> None:
+        """Have GitHub's latest release be this one."""
+        app.state.updates.release = Release(
+            version, "https://github.com/jesterr0/NfoForge/releases", "## Fixed\n- It"
+        )
+
     with (
         patch("nfoforge.server.drafts.Workflow", workflow),
         patch("nfoforge.core.workflow.steps.MediaInputBackEnd", MediaInput),
@@ -232,6 +239,7 @@ def _serve(uvicorn: Any, media: Path, port: int) -> None:
             APIRoute("/api/tests/record", record),
             APIRoute("/api/tests/plugins.json", repository),
             APIRoute("/api/tests/plugin.zip", repository_file),
+            APIRoute("/api/tests/new-version/{version}", new_version, methods=["POST"]),
             APIRoute("/api/tests/cut-off/{draft}", cut_off, methods=["POST"]),
         ]
         print(json.dumps({"sandbox": str(SANDBOX)}), flush=True)

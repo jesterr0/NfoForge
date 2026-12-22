@@ -99,6 +99,21 @@ export type Plugins = {
   input: { name: string | null; problem: string | null; options: PluginOption[] } | null
 }
 
+/** A newer NfoForge, and how far installing it is. */
+export type Update = {
+  current: string
+  /** Null when there is none, or nobody wants to know. */
+  latest: string | null
+  url: string
+  notes: string
+  /** Only the Windows release with the tray icon replaces itself. */
+  can_install: boolean
+  step: '' | 'downloading' | 'checking' | 'waiting' | 'restarting'
+  percent: number | null
+  /** Why the last one was not installed. */
+  error: string
+}
+
 /** One in the plugins folder, or on its way there. */
 export type InstalledPlugin = {
   plugin_id: string
@@ -728,6 +743,8 @@ function query(params: Record<string, string | undefined>): string {
 
 export const api = {
   health: () => request<Health>('GET', '/api/health'),
+  update: (profile: string) => request<Update>('GET', `/api/update${query({ profile })}`),
+  installUpdate: (version: string) => request<Update>('POST', '/api/update/install', { version }),
   authStatus: () => request<AuthStatus>('GET', '/api/auth/status'),
   login: (username: string, password: string) =>
     request<{ ok: true }>('POST', '/api/auth/login', { username, password }),

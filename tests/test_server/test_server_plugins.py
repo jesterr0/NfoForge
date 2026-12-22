@@ -149,9 +149,6 @@ def test_a_restart_is_asked_of_what_started_it(app: FastAPI) -> None:
 def test_no_restart_during_an_upload(
     app: FastAPI, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    class Run:
-        ended = False
-
     app.state.restart = lambda: pytest.fail("restarted during an upload")
-    monkeypatch.setattr(app.state.runs, "current", lambda: Run())
+    monkeypatch.setattr(app.state.runs, "busy", lambda: True)
     assert _client(app).post("/api/restart").status_code == 409
