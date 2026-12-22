@@ -65,7 +65,7 @@ A file's name is one line of `{tokens}`:
 
 An NFO is a Jinja template, where tokens are plain variables: `{{ title }}`, `{% if hybrid %}...{% endif %}`.
 
-NfoForge's documentation has [every token](https://jesterr0.github.io/NfoForge/view/token-replacer/tokens/) and [all of the filters](https://jesterr0.github.io/NfoForge/view/token-replacer/flat/).
+NfoForge's documentation has [every token](https://jesterr0.github.io/NfoForge/view/token-replacer/tokens.html) and [all of the filters](https://jesterr0.github.io/NfoForge/view/token-replacer/flat.html).
 
 ## From Python
 

@@ -1,9 +1,13 @@
 name: Publish nfotokens
 
-# Puts packages/nfotokens on PyPI. Only ever started by hand, and it needs a
+# Puts packages/nfotokens on PyPI. Only ever started by hand: by pushing a tag
+# like nfotokens-v0.1.0, or with the button once this file is on main. It needs a
 # "trusted publisher" set up on PyPI first: owner jesterr0, repository NfoForge,
 # workflow publish-nfotokens.yml, environment pypi. No token is stored here.
 on:
+  push:
+    tags:
+      - "nfotokens-v*"
   workflow_dispatch:
     inputs:
       version:
@@ -34,8 +38,8 @@ jobs:
 
       - name: Check the version
         env:
-          VERSION: ${{ inputs.version }}
-        run: test -f "dist/nfotokens-${VERSION}-py3-none-any.whl"
+          VERSION: ${{ inputs.version || github.ref_name }}
+        run: test -f "dist/nfotokens-${VERSION#nfotokens-v}-py3-none-any.whl"
 
       - name: Test what was built, on its own
         run: |

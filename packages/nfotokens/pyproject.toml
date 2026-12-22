@@ -31,7 +31,8 @@ dependencies = [
 ]
 
 [project.urls]
-Repository = "https://github.com/jesterr0/NfoForge/tree/main/packages/nfotokens"
+Repository = "https://github.com/jesterr0/NfoForge"
+Documentation = "https://jesterr0.github.io/NfoForge/view/token-replacer/tokens.html"
 Issues = "https://github.com/jesterr0/NfoForge/issues"
 
 [project.scripts]
@@ -46,6 +47,9 @@ path = "src/nfotokens/version.py"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/nfotokens"]
+# what every index and installer reads
+core-metadata-version = "2.4"
 
 [tool.hatch.build.targets.sdist]
 include = ["src", "tests", "README.md", "LICENSE"]
+core-metadata-version = "2.4"
