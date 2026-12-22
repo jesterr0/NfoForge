@@ -130,3 +130,26 @@ def test_a_folder_that_is_gone_is_said(client: TestClient, folder: Path) -> None
     watched = watcher.watched("config")
     assert watched is not None and "There is no folder" in watched.problem
     assert client.get("/api/profiles/config/watching").json() is None
+
+
+def test_a_release_is_kept_for_when_its_preset_is_back(
+    client: TestClient, process: NamedProcess, movie: Path, folder: Path, profile: Path
+) -> None:
+    clock = Clock()
+    watcher = _watcher(client, clock)
+    watcher.look()
+    text = profile.read_text(encoding="utf-8")
+    profile.write_text(text.replace("[presets.new]", "[presets.other]"), "utf-8")
+    (folder / movie.name).write_bytes(movie.read_bytes())
+    for _ in range(3):
+        clock.now += SETTLED_SECONDS + 1
+        watcher.look()
+    watched = watcher.watched("config")
+    assert watched is not None and "new" in watched.problem
+    assert _names(client) == []
+
+    profile.write_text(text, "utf-8")
+    for _ in range(2):
+        clock.now += SETTLED_SECONDS + 1
+        watcher.look()
+    assert _names(client) == [movie.name]

@@ -35,7 +35,7 @@
 <div class="flex gap-2">
   <Input {id} aria-label={label} class="font-mono" {placeholder} {required} aria-describedby={describedby} bind:value />
   <Button type="button" variant="outline" onclick={() => (browsing = true)}>
-    <FolderOpenIcon />Browse
+    <FolderOpenIcon /><span class="max-sm:sr-only">Browse</span>
   </Button>
 </div>
 {#if browsing}

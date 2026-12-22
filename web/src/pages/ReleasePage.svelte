@@ -117,7 +117,7 @@
     <div class="top-0 z-20 sm:sticky space-y-2 rounded-lg border bg-card p-4 shadow-sm">
       <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
         <h2 class="min-w-0 flex-1 basis-60 text-base font-semibold wrap-anywhere">{heading}</h2>
-        <div class="flex items-center gap-2">
+        <div class="flex flex-wrap items-center gap-2">
           {#if !view.archive}
             <Button
               variant="ghost"

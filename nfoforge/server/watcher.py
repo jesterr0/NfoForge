@@ -29,6 +29,7 @@ from nfoforge.config.persistence import atomic_write_text, read_text
 from nfoforge.core.disc import is_disc_image
 from nfoforge.core.listings import profile_jobs, usual_trackers
 from nfoforge.core.workflow.presets import PresetError, build_request, find_preset
+from nfoforge.core.workflow.request import ReleaseRequest
 from nfoforge.enums.automation import AutomationMode
 from nfoforge.logger.nfo_forge_logger import LOG
 from nfoforge.server.drafts import Drafts
@@ -188,29 +189,32 @@ class Watcher:
             elif now - since < SETTLED_SECONDS:
                 watched.waiting.append(name)
             else:
+                # a preset that is gone is said, and the release kept for later
+                wanted = _request(config, path)
                 # written first: should the start fail, it is not tried forever
                 seen.add(name)
                 _write_seen(store, {**everything, key: sorted(seen)})
                 before = set(seen)
-                self._begin(config, path)
+                self._drafts.create(config, wanted)
+                LOG.info(LOG.LOG_SOURCE.BE, f"Started a draft of {name}, found new")
         for mark in list(self._shapes):
             if mark[0] == key and mark[1] not in watched.waiting:
                 del self._shapes[mark]
         if seen != before:
             _write_seen(store, {**everything, key: sorted(seen)})
 
-    def _begin(self, config: ConfigManager, path: Path) -> None:
-        name = config.settings.general.release_folder_preset or None
-        preset = find_preset(config.settings, name) if name else None
-        given: dict[str, Any] = {
-            "path": path,
-            "mode": AutomationMode.INTERACTIVE,
-            "review": True,
-        }
-        if preset is None or not preset.trackers:
-            given["trackers"] = tuple(usual_trackers(config))
-        self._drafts.create(config, build_request(given, preset, preset_name=name))
-        LOG.info(LOG.LOG_SOURCE.BE, f"Started a draft of {path.name} from its folder")
+
+def _request(config: ConfigManager, path: Path) -> ReleaseRequest:
+    name = config.settings.general.release_folder_preset or None
+    preset = find_preset(config.settings, name) if name else None
+    given: dict[str, Any] = {
+        "path": path,
+        "mode": AutomationMode.INTERACTIVE,
+        "review": True,
+    }
+    if preset is None or not preset.trackers:
+        given["trackers"] = tuple(usual_trackers(config))
+    return build_request(given, preset, preset_name=name)
 
 
 def _folder_of(profile: str) -> Path | None:
