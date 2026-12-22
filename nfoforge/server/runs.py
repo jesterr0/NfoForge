@@ -66,6 +66,8 @@ class Run:
     id: str
     profile: str
     title: str
+    saved_job: str = ""
+    """The saved job it carries on or uploads, by its folder's name."""
     started_at: str = field(default_factory=_now)
     ended_at: str | None = None
     state: str = "running"
@@ -99,14 +101,19 @@ class Runs:
         being worked on (`drafts.Drafts`), which a run waits for."""
 
     # -- the page's side ---------------------------------------------------
-    def start(self, profile: str, title: str, job: Job) -> Run:
+    def start(self, profile: str, title: str, job: Job, saved_job: str = "") -> Run:
         """Start `job` on its own thread; RunBusy while another is going."""
         with self._lock:
             if self._current is not None and not self._current.ended:
                 raise RunBusy(
                     f"{self._current.title} is still running; finish or stop it first"
                 )
-            run = Run(id=uuid.uuid4().hex[:12], profile=profile, title=title)
+            run = Run(
+                id=uuid.uuid4().hex[:12],
+                profile=profile,
+                title=title,
+                saved_job=saved_job,
+            )
             self._runs[run.id] = run
             self._current = run
         threading.Thread(

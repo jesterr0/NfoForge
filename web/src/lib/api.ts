@@ -37,6 +37,8 @@ export type ProfileCheck = {
 }
 
 export type Tracker = {
+  /** Its name in a saved release. */
+  key: string
   code: string
   name: string
   uploads: boolean
@@ -92,6 +94,8 @@ export type JobListing = {
   summary: JobSummary
   prepared: boolean
   media_available: boolean
+  /** It went to a tracker, or may have. */
+  archived: boolean
 }
 
 export type Choice = { value: string; label: string }
@@ -413,6 +417,8 @@ export type DraftView = {
   approved: string[] | null
   /** The review is turned off: it uploads once it is ready, unless something is changed first. */
   by_itself: boolean
+  /** It is out already and being sent to more trackers: who has it, or may, by name. */
+  archive: { uploaded: string[]; uncertain: string[] } | null
   /** On its way out, behind the ones before it. */
   queued: boolean
 }
@@ -646,6 +652,16 @@ export const api = {
     request<{ notes: Record<string, string> }>('DELETE', `${base(profile)}/release-notes/${encodeURIComponent(note)}`),
   createDraft: (profile: string, options: StartOptions) =>
     request<DraftView>('POST', `${base(profile)}/drafts`, options),
+  extendJob: (profile: string, id: string) =>
+    request<DraftView>('POST', `${base(profile)}/jobs/${encodeURIComponent(id)}/extend`),
+  renameJob: (profile: string, id: string, name: string) =>
+    request<{ name: string }>('PUT', `${base(profile)}/jobs/${encodeURIComponent(id)}/name`, { name }),
+  settleJob: (profile: string, id: string, trackers: Record<string, boolean>) =>
+    request<{ uncertain_trackers: string[] }>('POST', `${base(profile)}/jobs/${encodeURIComponent(id)}/settle`, {
+      trackers,
+    }),
+  deleteJob: (profile: string, id: string) =>
+    request<{ deleted: string }>('DELETE', `${base(profile)}/jobs/${encodeURIComponent(id)}`),
   drafts: (profile: string) => request<DraftRow[]>('GET', `${base(profile)}/drafts`),
   uploadApproved: (profile: string) => request<{ added: number }>('POST', `${base(profile)}/drafts/approved/upload`),
   stopApproved: (profile: string) => request<{ stopped: true }>('POST', `${base(profile)}/drafts/approved/stop`),

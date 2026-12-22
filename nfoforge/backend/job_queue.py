@@ -30,8 +30,7 @@ from nfoforge.backend.jobs import (
     JobCodecError,
     JobStoreError,
     SavedJob,
-    archived_base_is_valid,
-    base_torrent_path,
+    attach_archived_base,
     context_from_dict,
     delete_job,
     filter_context_document,
@@ -51,6 +50,7 @@ from nfoforge.core.workflow.upload import (
     check_dupes_blocking,
     run_tracker_data,
 )
+from nfoforge.enums.automation import JobState
 from nfoforge.enums.tracker_selection import TrackerSelection
 from nfoforge.logger.nfo_forge_logger import LOG
 from nfoforge.utils.secret_redaction import scrub_secrets
@@ -175,6 +175,13 @@ class JobQueueRunner:
             )
 
         self._job_started(index, job.name)
+        if job.state is JobState.DRAFT:
+            return QueuedJobOutcome(
+                job_name=job.name,
+                path=path,
+                result=QueuedJobResult.SKIPPED_NOT_PREPARED,
+                detail="it is being worked on in the web UI",
+            )
         self._text_update(f"<br /><span>Loaded <b>{escape(job.name)}</b></span>")
 
         context = self._restore(job, path)
@@ -270,22 +277,8 @@ class JobQueueRunner:
                 LOG.LOG_SOURCE.BE, f"Queue could not restore '{job.name}': {error}"
             )
             return str(error)
-        if job.archived:
-            stored = base_torrent_path(path)
-            details = job.context.get("base_torrent")
-            snapshot = details.get("snapshot") if isinstance(details, dict) else None
-            if stored is None or not archived_base_is_valid(stored, snapshot):
-                return "saved base torrent is missing, corrupt, or invalid"
-            if isinstance(snapshot, dict):
-                content_size = snapshot.get("content_size")
-                if isinstance(content_size, int):
-                    context.media_input.content_size = content_size
-                mode = snapshot.get("mode")
-                if mode in {"singlefile", "multifile"}:
-                    context.media_input.input_kind = (
-                        "directory" if mode == "multifile" else "file"
-                    )
-            context.shared_data.base_torrent = stored
+        if job.archived and not attach_archived_base(job, path, context):
+            return "saved base torrent is missing, corrupt, or invalid"
         return context
 
     @staticmethod

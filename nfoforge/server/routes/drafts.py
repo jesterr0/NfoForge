@@ -37,7 +37,7 @@ _PING_SECONDS = 10.0
 
 
 @contextmanager
-def _refusals() -> Iterator[None]:
+def refusals() -> Iterator[None]:
     """What a draft refuses, as the page is told it."""
     try:
         yield
@@ -51,13 +51,13 @@ def _refusals() -> Iterator[None]:
         raise HTTPException(422, str(error)) from None
 
 
-def _drafts(request: Request) -> Drafts:
+def drafts_of(request: Request) -> Drafts:
     return request.app.state.drafts
 
 
 def _draft(request: Request, name: str, draft: str) -> ReleaseDraft:
-    with _refusals():
-        return _drafts(request).get(_config(request, name), draft)
+    with refusals():
+        return drafts_of(request).get(_config(request, name), draft)
 
 
 def _show(request: Request, draft: ReleaseDraft, after: int = 0) -> dict[str, Any]:
@@ -70,15 +70,15 @@ def _show(request: Request, draft: ReleaseDraft, after: int = 0) -> dict[str, An
                 question, file_link(files_of(question), base)
             )
     view["blocked_by"] = (
-        _drafts(request).blocked_by() if view["state"] == "working" else None
+        drafts_of(request).blocked_by() if view["state"] == "working" else None
     )
-    view["queued"] = _drafts(request).queued(draft)
+    view["queued"] = drafts_of(request).queued(draft)
     return view
 
 
 @router.get("")
 def listing(request: Request, name: str) -> list[dict[str, Any]]:
-    return _drafts(request).listing(_config(request, name))
+    return drafts_of(request).listing(_config(request, name))
 
 
 @router.post("")
@@ -86,20 +86,20 @@ def create(request: Request, name: str, body: UploadBody) -> dict[str, Any]:
     """Start a draft from a path, a preset and any of an upload's options."""
     config = _config(request, name)
     release = release_request(config, body)
-    with _refusals():
-        return _show(request, _drafts(request).create(config, release))
+    with refusals():
+        return _show(request, drafts_of(request).create(config, release))
 
 
 @router.post("/approved/upload")
 def upload_approved(request: Request, name: str) -> dict[str, int]:
     """Upload every approved draft, one after the other."""
-    return {"added": _drafts(request).upload_approved(_config(request, name))}
+    return {"added": drafts_of(request).upload_approved(_config(request, name))}
 
 
 @router.post("/approved/stop")
 def stop_approved(request: Request, name: str) -> dict[str, bool]:
     """Leave the approved drafts that have not started uploading."""
-    _drafts(request).stop_queue(_config(request, name))
+    drafts_of(request).stop_queue(_config(request, name))
     return {"stopped": True}
 
 
@@ -186,9 +186,9 @@ def change(
     missing = set((body.tracker_templates or {}).values()) - set(template_names())
     if missing:
         raise HTTPException(422, f"No template named {min(missing)!r}")
-    with _refusals():
+    with refusals():
         found.change(changes, body.answers)
-    _drafts(request).wake()
+    drafts_of(request).wake()
     return _show(request, found)
 
 
@@ -196,8 +196,8 @@ def change(
 def delete(request: Request, name: str, draft: str) -> dict[str, Any]:
     """Delete the draft, and what was made for it. Not the release's files."""
     found = _draft(request, name, draft)
-    with _refusals():
-        _drafts(request).delete(found)
+    with refusals():
+        drafts_of(request).delete(found)
     return {"deleted": found.path.name}
 
 
@@ -205,9 +205,9 @@ def delete(request: Request, name: str, draft: str) -> dict[str, Any]:
 def redo(request: Request, name: str, draft: str, part: Part) -> dict[str, Any]:
     """Work a part out again; for screenshots, make new ones."""
     found = _draft(request, name, draft)
-    with _refusals():
+    with refusals():
         found.redo(part)
-    _drafts(request).wake()
+    drafts_of(request).wake()
     return _show(request, found)
 
 
@@ -215,9 +215,9 @@ def redo(request: Request, name: str, draft: str, part: Part) -> dict[str, Any]:
 def undo_rename(request: Request, name: str, draft: str) -> dict[str, Any]:
     """Give the files back the names a failed upload changed."""
     found = _draft(request, name, draft)
-    with _refusals():
+    with refusals():
         found.undo_rename()
-    _drafts(request).wake()
+    drafts_of(request).wake()
     return _show(request, found)
 
 
@@ -245,7 +245,7 @@ def edit_nfo(
     request: Request, name: str, draft: str, tracker: str, body: NfoBody
 ) -> dict[str, Any]:
     found = _draft(request, name, draft)
-    with _refusals():
+    with refusals():
         found.edit_nfo(tracker, body.nfo)
     return found.nfo(tracker)
 
@@ -272,7 +272,7 @@ def approve(
 ) -> dict[str, Any]:
     """Say it may go out as it is, with the other approved ones."""
     found = _draft(request, name, draft)
-    with _refusals():
+    with refusals():
         found.approve(body.trackers)
     return _show(request, found)
 
@@ -280,7 +280,7 @@ def approve(
 @router.delete("/{draft}/approve")
 def take_back(request: Request, name: str, draft: str) -> dict[str, Any]:
     found = _draft(request, name, draft)
-    with _refusals():
+    with refusals():
         found.take_back()
     return _show(request, found)
 
@@ -291,8 +291,8 @@ def upload(
 ) -> dict[str, Any]:
     """Rename the files and send the release. Returns the run to follow."""
     found = _draft(request, name, draft)
-    with _refusals():
-        run = _drafts(request).upload(_config(request, name), found, body.trackers)
+    with refusals():
+        run = drafts_of(request).upload(_config(request, name), found, body.trackers)
     return _view(_runs(request), run)
 
 

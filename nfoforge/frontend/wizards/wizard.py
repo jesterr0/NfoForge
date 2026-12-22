@@ -17,12 +17,13 @@ from nfoforge.backend.jobs import (
     JobStoreError,
     MediaFingerprint,
     SavedJob,
-    archived_base_is_valid,
+    attach_archived_base,
     base_torrent_path,
     context_from_dict,
     fingerprints_match,
     load_job,
     read_job_asset,
+    tracker_members,
 )
 from nfoforge.backend.template_selector import TemplateSelectorBackEnd
 from nfoforge.backend.utils.media_info_utils import clear_restored_mediainfo
@@ -33,7 +34,6 @@ from nfoforge.core.trackers.validate import job_profile_problems
 from nfoforge.core.workflow.stages import RoutingOptions, Stage, next_stage
 from nfoforge.enums.automation import JobState
 from nfoforge.enums.media_type import MediaType
-from nfoforge.enums.tracker_selection import TrackerSelection
 from nfoforge.enums.wizard import WizardPages
 from nfoforge.exceptions import ConfigSchemaError
 from nfoforge.frontend.custom_widgets.job_queue_dialog import JobQueueDialog
@@ -331,12 +331,8 @@ class MainWindowWizard(QWizard):
         context.loaded_job_id = job.job_id
         context.loaded_job_name = job.name
         context.loaded_job_archived = job.archived
-        context.loaded_uploaded_trackers = self._tracker_names_to_members(
-            job.uploaded_trackers
-        )
-        context.loaded_uncertain_trackers = self._tracker_names_to_members(
-            job.uncertain_trackers
-        )
+        context.loaded_uploaded_trackers = tracker_members(job.uploaded_trackers)
+        context.loaded_uncertain_trackers = tracker_members(job.uncertain_trackers)
         start_page = self._resume_start_page(
             context, adding_trackers=dialog.add_trackers_requested
         )
@@ -363,16 +359,6 @@ class MainWindowWizard(QWizard):
         if adding_trackers or not context.shared_data.is_prepared():
             return WizardPages.TRACKERS_PAGE
         return WizardPages.PROCESS_PAGE
-
-    @staticmethod
-    def _tracker_names_to_members(names: list[str]) -> set[TrackerSelection]:
-        restored: set[TrackerSelection] = set()
-        for name in names:
-            try:
-                restored.add(TrackerSelection[name])
-            except KeyError:
-                continue
-        return restored
 
     def _switch_config_profile(self, profile: str) -> bool:
         """Activate `profile`, reporting failure without changing anything.
@@ -485,23 +471,11 @@ class MainWindowWizard(QWizard):
             return
 
         if getattr(job, "archived", False):
-            snapshot = details.get("snapshot")
-            if not archived_base_is_valid(stored, snapshot):
+            if not attach_archived_base(job, directory, context):
                 LOG.warning(
                     LOG.LOG_SOURCE.FE,
                     f"Not reusing archived torrent for '{job.name}': validation failed",
                 )
-                return
-            if isinstance(snapshot, dict):
-                content_size = snapshot.get("content_size")
-                if isinstance(content_size, int):
-                    context.media_input.content_size = content_size
-                mode = snapshot.get("mode")
-                if mode in {"singlefile", "multifile"}:
-                    context.media_input.input_kind = (
-                        "directory" if mode == "multifile" else "file"
-                    )
-            context.shared_data.base_torrent = stored
             return
 
         recorded = details.get("fingerprints")

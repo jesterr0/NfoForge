@@ -95,10 +95,12 @@ def _path(text: str | None) -> Path | None:
     return Path(text).expanduser() if text else None
 
 
-def _start(request: Request, profile: str, title: str, job: Any) -> dict[str, Any]:
+def _start(
+    request: Request, profile: str, title: str, job: Any, saved_job: str = ""
+) -> dict[str, Any]:
     runs = _runs(request)
     try:
-        run = runs.start(profile, title, job)
+        run = runs.start(profile, title, job, saved_job)
     except RunBusy as error:
         raise HTTPException(409, str(error)) from None
     return _view(runs, run)
@@ -178,7 +180,7 @@ def resume(request: Request, name: str, job: str, body: ResumeBody) -> dict[str,
             path, answers
         )
 
-    return _start(request, name, saved.name, run_job)
+    return _start(request, name, saved.name, run_job, path.name)
 
 
 @router.get("/runs")

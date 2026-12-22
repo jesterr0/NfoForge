@@ -31,8 +31,10 @@ from nfoforge.backend.jobs import (
     build_job_document,
     context_from_dict,
     default_job_name,
+    load_archived,
     load_job,
     read_job_asset,
+    rebuild_job_document,
     save_new_job,
     write_job_document,
 )
@@ -90,6 +92,12 @@ class WorkflowResult:
     decision: Decision | None = None
     """The question a waiting or refused run stopped at."""
     outcomes: dict[TrackerSelection, TrackerRunOutcome] = field(default_factory=dict)
+
+
+NO_BASE_TORRENT = (
+    "The torrent saved with this release is missing or damaged, so it cannot be "
+    "sent to more trackers."
+)
 
 
 class _RecordingPolicy:
@@ -192,16 +200,19 @@ class Workflow:
             job = load_job(job_path)
         except _SAVE_ERRORS as error:
             return WorkflowResult(JobState.FAILED, Stage.INPUT, job_path, str(error))
-        if job.archived:
+        extending = (
+            job.archived and job.draft is not None and job.state is JobState.RUNNING
+        )
+        if job.archived and not extending:
             # an archive's trackers are settled per tracker, which the desktop
-            # app's Add Trackers does; carrying on from its stage here would
+            # app's Add Trackers and the web UI do; carrying on from its stage here would
             # send the release again
             return WorkflowResult(
                 JobState.FAILED,
                 Stage.INPUT,
                 job_path,
                 "This job already uploaded to a tracker, so it is kept as an "
-                "archive. Add trackers to it in NfoForge instead.",
+                "archive. Add trackers to it in NfoForge or the web UI instead.",
             )
         if job.state is JobState.DRAFT:
             return WorkflowResult(
@@ -252,6 +263,8 @@ class Workflow:
         context.loaded_job_path = job_path
         context.loaded_job_id = job.job_id
         context.loaded_job_name = job.name
+        if extending and not load_archived(job, job_path, context):
+            return WorkflowResult(JobState.FAILED, stage, job_path, NO_BASE_TORRENT)
 
         return self._run(
             request,
@@ -493,13 +506,19 @@ class Workflow:
                 )
             else:
                 job = load_job(job_path)
-                job.context = build_job_document(context, job_path)
+                job.context = (
+                    rebuild_job_document(job, job_path, context)
+                    if job.archived  # its files may be gone
+                    else build_job_document(context, job_path)
+                )
             job.state = state
             job.stage = str(run.stage)
             job.request = run.request.to_dict()
             job.pending_decision = decision.to_dict() if decision else None
             job.decision_answers = dict(answers)
             job.error = error
+            if state is JobState.COMPLETE:
+                job.draft = None
             write_job_document(job, job_path)
         except _SAVE_ERRORS as save_error:
             self.sink.emit(

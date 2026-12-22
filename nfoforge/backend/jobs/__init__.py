@@ -10,6 +10,16 @@ without launching the application, the same convention `nfoforge/config`
 follows.
 """
 
+from nfoforge.backend.jobs.archive import (
+    attach_archived_base,
+    forget_kept_archive,
+    hold_uncertain,
+    keep_archive,
+    load_archived,
+    restore_archive,
+    settle_uncertain,
+    tracker_members,
+)
 from nfoforge.backend.jobs.assets import (
     JobAssetError,
     MediaFingerprint,
@@ -73,6 +83,14 @@ __all__ = [
     "MediaFingerprint",
     "SavedJob",
     "UnencodableValue",
+    "attach_archived_base",
+    "forget_kept_archive",
+    "hold_uncertain",
+    "keep_archive",
+    "load_archived",
+    "restore_archive",
+    "settle_uncertain",
+    "tracker_members",
     "archive_completed_run",
     "archived_base_is_valid",
     "base_torrent_path",

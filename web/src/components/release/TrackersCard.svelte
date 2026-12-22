@@ -27,8 +27,11 @@
     ),
   )
   let all = $state(false)
-  const others = $derived(release.trackers.filter((t) => !asked.includes(t) && (all || t.credentials === 'set')))
-  const hidden = $derived(release.trackers.filter((t) => !asked.includes(t) && t.credentials !== 'set').length)
+  // a release that is out already does not go there again
+  const settled = $derived([...(release.view.archive?.uploaded ?? []), ...(release.view.archive?.uncertain ?? [])])
+  const free = $derived(release.trackers.filter((t) => !asked.includes(t) && !settled.includes(t.key)))
+  const others = $derived(free.filter((t) => all || t.credentials === 'set'))
+  const hidden = $derived(free.filter((t) => t.credentials !== 'set').length)
 
   const warned = $derived(rows.filter((row) => row.problem))
   const warning = $derived(
@@ -51,7 +54,11 @@
   {warning}
   attention={warned.length > 0}
 >
-  <PartProblem {release} part="trackers" />
+  {#if release.view.archive && !asked.length}
+    <p>Pick the trackers to send it to.</p>
+  {:else}
+    <PartProblem {release} part="trackers" />
+  {/if}
 
   {#if rows.length}
     <ul class="divide-y rounded-md border">

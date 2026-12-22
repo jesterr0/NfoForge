@@ -38,7 +38,7 @@ from nfoforge.backend.jobs import (
     delete_job,
     list_jobs,
     load_job,
-    reselect_trackers,
+    settle_uncertain,
     write_job_document,
 )
 from nfoforge.backend.utils.file_utilities import (
@@ -1192,14 +1192,8 @@ class LoadJobDialog(QDialog):
         except JobStoreError as error:
             QMessageBox.critical(self, "Update Failed", str(error))
             return
-        uploaded = set(job.uploaded_trackers)
         unresolved = list(job.uncertain_trackers)
-        # "it never landed" has to make the tracker runnable again, not just
-        # move its name between two lists. Its title, NFO and image host were
-        # kept in the context for exactly this moment (see
-        # `codec.filter_context_document`), so putting it back in
-        # `selected_trackers` restores the release the user already reviewed.
-        runnable: list[TrackerSelection] = []
+        landed: dict[str, bool] = {}
         for tracker_name in unresolved:
             try:
                 display = str(TrackerSelection[tracker_name])
@@ -1217,41 +1211,8 @@ class LoadJobDialog(QDialog):
             )
             if result is QMessageBox.StandardButton.Cancel:
                 continue
-            job.uncertain_trackers.remove(tracker_name)
-            if result is QMessageBox.StandardButton.Yes:
-                uploaded.add(tracker_name)
-            elif tracker_name in TrackerSelection.__members__:
-                runnable.append(TrackerSelection[tracker_name])
-        job.uploaded_trackers = sorted(uploaded)
-        if runnable:
-            job.context = reselect_trackers(job.context, runnable)
-            # Only what `reselect_trackers` actually took. It refuses a tracker
-            # whose title and NFO are gone, and a summary claiming the job
-            # covers one the context cannot run is the mismatch that makes the
-            # picker offer a job the wizard then builds no row for.
-            #
-            # `JobSummary.trackers` holds display values while the context
-            # holds member names -- mixing the two fails silently.
-            shared = job.context.get("shared_data")
-            selected = (
-                shared.get("selected_trackers") if isinstance(shared, dict) else []
-            )
-            accepted = {
-                str(tracker)
-                for tracker in runnable
-                if isinstance(selected, list) and tracker.name in selected
-            }
-            job.summary.trackers = sorted(set(job.summary.trackers) | accepted)
-        job.summary.uncertain_trackers = [
-            str(TrackerSelection[name])
-            for name in job.uncertain_trackers
-            if name in TrackerSelection.__members__
-        ]
-        job.summary.uploaded_trackers = [
-            str(TrackerSelection[name])
-            for name in job.uploaded_trackers
-            if name in TrackerSelection.__members__
-        ]
+            landed[tracker_name] = result is QMessageBox.StandardButton.Yes
+        settle_uncertain(job, landed)
         try:
             write_job_document(job, listing.path)
         except JobStoreError as error:

@@ -376,6 +376,12 @@ Every change is saved at once, and only the parts that depend on it are worked o
 
 Changing an approved release takes its approval back. So does anything else that makes its review come out differently, a changed profile for one. Approvals outlast a restart of the server, but the uploads do not start again by themselves.
 
+### Sending a release to more trackers
+
+**Send to more trackers**, on the page of a release that was uploaded, opens it again with only its trackers, notes and review. The files, names and screenshots stay as they were uploaded, and it goes out with the torrent saved with it, so the files themselves may be gone. Trackers that have the release are not offered. The **X** leaves it as it was.
+
+When nobody could tell whether an upload went through, the release's page asks: look on the tracker, then say whether it is there. Until then it is not sent there again. A release can also be renamed there, or deleted from NfoForge, which forgets which trackers it went to.
+
 ## Exit codes
 
 | Code | Meaning                                                      |

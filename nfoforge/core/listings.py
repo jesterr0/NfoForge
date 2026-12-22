@@ -25,6 +25,8 @@ from nfoforge.plugins.api import PluginDefinition
 
 @dataclass(frozen=True, slots=True)
 class TrackerRow:
+    key: str
+    """Its name in a saved job."""
     code: str
     name: str
     uploads: bool
@@ -60,6 +62,7 @@ def tracker_rows(config: ConfigManager) -> list[TrackerRow]:
         info = tracker_map[tracker]
         rows.append(
             TrackerRow(
+                key=tracker.name,
                 code=tracker.short_name,
                 name=str(tracker),
                 uploads=bool(info.upload_enabled),

@@ -23,7 +23,7 @@ page's side reads `view` and changes the request, under the draft's lock.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import MISSING, dataclass, field, fields, replace
 from datetime import UTC, datetime
 from enum import StrEnum
@@ -41,6 +41,7 @@ from nfoforge.backend.jobs import (
     JobStoreError,
     JobSummary,
     SavedJob,
+    attach_archived_base,
     build_job,
     build_job_document,
     context_from_dict,
@@ -48,10 +49,15 @@ from nfoforge.backend.jobs import (
     decode_value,
     default_job_name,
     delete_job,
+    forget_kept_archive,
+    hold_uncertain,
     job_summary,
+    keep_archive,
+    load_archived,
     load_job,
     read_job_asset,
     rebuild_job_document,
+    restore_archive,
     save_job,
     write_job_document,
 )
@@ -96,7 +102,7 @@ from nfoforge.core.workflow.decisions import (
     Refused,
     Resolution,
 )
-from nfoforge.core.workflow.engine import Workflow, routing_for
+from nfoforge.core.workflow.engine import NO_BASE_TORRENT, Workflow, routing_for
 from nfoforge.core.workflow.events import Event, LogLevel, LogLine, ProgressEvent
 from nfoforge.core.workflow.request import ReleaseRequest
 from nfoforge.core.workflow.review import dupes_shown, overview_decision, renames_shown
@@ -215,6 +221,10 @@ _FIELD_PARTS: Mapping[str, Part | None] = {
 }
 """The request's fields a draft can change, and the part each belongs to. None
 is for a field only the upload reads."""
+
+_ARCHIVE_PARTS = (Part.TRACKERS, Part.NOTES, Part.REVIEW)
+"""The parts of a release that is out already which are worked out again to send
+it to more trackers. The others are as they were uploaded."""
 
 _KEEPS_ANSWERS = {"picks", "alt_title"}
 """Fields whose change leaves their own part's answers standing."""
@@ -346,6 +356,14 @@ def _made_at(choice: ScreenshotChoice | None) -> int:
     return max((image.stat().st_mtime_ns // 1_000_000 for image in images), default=0)
 
 
+def _drop_release_data(shared: dict[str, Any], keep: Iterable[str]) -> None:
+    """Take the titles and NFOs made before out of a saved context, so new ones
+    are made, but for the trackers in `keep`."""
+    for key in ("tracker_release_data", "template_fingerprints"):
+        if isinstance(saved := shared.get(key), dict):
+            shared[key] = {name: saved[name] for name in saved if name in keep}
+
+
 def _tracker(name: str) -> TrackerSelection:
     try:
         return TrackerSelection[name]
@@ -411,6 +429,8 @@ class ReleaseDraft:
         self.events: list[dict[str, Any]] = []
         self.progress: dict[str, Any] | None = None
         self.uploading = False
+        self.archive = job.archived
+        """It is out already, and being sent to more trackers."""
         self.closed = False
         """Uploaded or deleted: nothing can change it any more."""
         self.save_error = ""
@@ -427,6 +447,8 @@ class ReleaseDraft:
         """Make them again, though they were made already."""
         self.run_id = ""
         """The run that uploads it, or did last."""
+        self._sending: list[str] = []
+        """The trackers its upload goes to, on disk only while it runs."""
         self._plan: RenamePlan | None = None
         """The rename the review was made with."""
         self._shown: dict[str, Any] | None = None
@@ -453,6 +475,82 @@ class ReleaseDraft:
         job.request = request.to_dict()
         job.draft = {"by_itself": by_itself}
         path = save_job(job, workflow.config.settings.general.working_dir)
+        return cls(workflow, job, path)
+
+    @classmethod
+    def extend(cls, workflow: Workflow, path: Path) -> ReleaseDraft:
+        """Open the uploaded release at `path` to send it to more trackers.
+
+        It is worked on in place, so there is one job for it throughout, and
+        the archive it was is kept beside it until then (`delete` goes back).
+        """
+        job = load_job(path)
+        if job.archived and job.state is JobState.DRAFT:
+            return cls.open(workflow, path)
+        if not job.archived:
+            raise DraftError("This release has not been uploaded anywhere yet")
+        profile = workflow.config.program.current_config
+        if job.config_profile and job.config_profile != profile:
+            raise DraftError(
+                f"It was uploaded with the profile {job.config_profile!r}; open it there"
+            )
+        if job.state is JobState.RUNNING and job.draft:
+            # the server stopped while it was being sent to these
+            hold_uncertain(job, job.draft.get("sending") or ())
+            job.state, job.draft = JobState.COMPLETE, None
+            write_job_document(job, path)
+        context = create_processing_context(
+            workflow.config.settings, workflow.config.plugin_manager
+        )
+        if not attach_archived_base(job, path, context):
+            raise DraftError(NO_BASE_TORRENT)
+
+        shared = dict(job.context.get("shared_data") or {})
+        settled = {*job.uploaded_trackers, *job.uncertain_trackers}
+        left = [
+            name
+            for name in shared.get("selected_trackers") or ()
+            if name not in settled and name in TrackerSelection.__members__
+        ]
+        # none when it was uploaded from the desktop app
+        given = {"path": job.name, **(job.request or {})}
+        if job.summary.input_path:  # its upload can have renamed it
+            given["path"] = job.summary.input_path
+        request = ReleaseRequest.from_dict(given)
+        request = replace(
+            request,
+            trackers=tuple(left),
+            nfo_edits={
+                name: text for name, text in request.nfo_edits.items() if name in left
+            },
+        )
+        keep_archive(path)
+        job.state = JobState.DRAFT
+        job.request = drafted(request).to_dict()
+        job.pending_decision = job.error = None
+        job.decision_answers = {}
+        _drop_release_data(shared, keep=job.uncertain_trackers)
+        job.context = {**job.context, "shared_data": shared}
+        overrides = (job.context.get("torrent_client_options") or {}).get(
+            "save_path_overrides"
+        ) or {}
+        images = bool(shared.get("loaded_images") or shared.get("url_data"))
+        details = {Part.SCREENSHOTS: {"enabled": images}}
+        job.draft = {
+            "parts": {
+                str(part): _Record(
+                    PartState.READY, details=details.get(part, {})
+                ).to_dict()
+                for part in Part
+                if part not in _ARCHIVE_PARTS
+            },
+            "baseline": {
+                "release_notes": shared.get("release_notes"),
+                "encode_logs": shared.get("encode_logs"),
+                "save_path": overrides.get(TorrentClientSelection.QBITTORRENT.name),
+            },
+        }
+        write_job_document(job, path)
         return cls(workflow, job, path)
 
     @classmethod
@@ -513,6 +611,7 @@ class ReleaseDraft:
             "fresh_screenshots": self._fresh_screenshots,
             "approval": self._approval,
             "by_itself": self.by_itself,
+            "sending": self._sending,
         }
         try:
             write_job_document(job, self.path)
@@ -529,6 +628,13 @@ class ReleaseDraft:
             document = build_job_document(context, self.path)
         with self.lock:
             job.context = document
+            if self.archive:
+                uploaded = job.summary.uploaded_trackers
+                uncertain = job.summary.uncertain_trackers
+                job.summary = job_summary(context)
+                job.summary.uploaded_trackers = uploaded
+                job.summary.uncertain_trackers = uncertain
+                return
             job.name = default_job_name(context)
             job.summary = job_summary(context)
 
@@ -549,6 +655,10 @@ class ReleaseDraft:
             raise DraftError("This draft was uploaded or deleted")
         if self.uploading:
             raise DraftError("This draft is being uploaded")
+
+    def _changeable(self, part: Part | None) -> None:
+        if self.archive and part is not None and part not in _ARCHIVE_PARTS:
+            raise DraftError("This release is uploaded already, so that is settled")
 
     def _invalidate(self, part: Part, *, drop_answers: bool = True) -> None:
         """Make `part` and all that depends on it stale. The lock is held."""
@@ -585,6 +695,7 @@ class ReleaseDraft:
         for name in changes:
             if name not in _FIELD_PARTS:
                 raise ValueError(f"A draft cannot change {name!r}")
+            self._changeable(_FIELD_PARTS[name])
         with self.lock:
             self._editable()
             try:
@@ -705,6 +816,7 @@ class ReleaseDraft:
         new screenshots."""
         with self.lock:
             self._editable()
+            self._changeable(part)
             if part is Part.SCREENSHOTS:
                 self._fresh_screenshots = True
                 # the numbers were of the old ones
@@ -723,17 +835,22 @@ class ReleaseDraft:
                 before.settings, release_notes=after.settings.release_notes
             ):
                 return  # only the notes kept for reuse, which no draft reads
-            for part in (Part.MATCH, Part.SCREENSHOTS):
+            remade = (Part.MATCH, Part.SCREENSHOTS)
+            for part in (Part.TRACKERS,) if self.archive else remade:
                 self._invalidate(part, drop_answers=False)
             self._write()
 
     def delete(self) -> None:
-        """Delete the draft. The release's own files are not touched."""
+        """Delete the draft. The release's own files are not touched, and one
+        that was uploaded already is what it was again."""
         with self.lock:
             self._editable()
             self.closed = True
             self._touch()
-            delete_job(self.path)
+            if self.archive:
+                restore_archive(self.path)
+            else:
+                delete_job(self.path)
 
     # -- working it out ----------------------------------------------------
     def _next(self) -> Part | None:
@@ -819,7 +936,8 @@ class ReleaseDraft:
                 self._fresh_screenshots = True  # none were made
             if self.closed:
                 # deleted meanwhile, and this may have written to it since
-                shutil.rmtree(self.path, ignore_errors=True)
+                if not self.archive:
+                    shutil.rmtree(self.path, ignore_errors=True)
                 return True
             self._touch()
             record.seq = self.seq
@@ -851,6 +969,8 @@ class ReleaseDraft:
                 context,
                 lambda name: read_job_asset(self.path, name),
             )
+            if self.archive and not load_archived(self._job, self.path, context):
+                raise WorkflowError(NO_BASE_TORRENT)
             self._context = context
         return self._context
 
@@ -1033,11 +1153,13 @@ class ReleaseDraft:
             )
             self._job.state = JobState.RUNNING
             self._job.error = None
+            sending = overview["trackers"]  # in doubt if the server stops
+            self._sending = list(sending)
             asked = self.request
             if not attended:
                 self.request = replace(asked, mode=AutomationMode.UNATTENDED)
             self._write()
-            self.request = asked
+            self.request, self._sending = asked, []
             if self.save_error:
                 self._job.state = JobState.DRAFT
                 raise DraftError(self.save_error)
@@ -1074,14 +1196,23 @@ class ReleaseDraft:
                 self.closed = True
                 self.save_error = f"The draft's job could not be read: {problem}"
                 return
-            if job.archived or job.state is JobState.COMPLETE:
+            if job.draft is None or job.state is JobState.COMPLETE:
                 self.closed = True
+                if self.archive:
+                    forget_kept_archive(self.path)
                 return
             self._job = job
             job.state = JobState.DRAFT
             job.error = error or job.error
             job.pending_decision = None
             self._context = None
+            if self.archive:
+                _drop_release_data(
+                    job.context.get("shared_data") or {}, keep=job.uncertain_trackers
+                )
+                self._invalidate(Part.TRACKERS, drop_answers=False)
+                self._write()
+                return
             moved = bool(job.context) and self._forget_upload(job.context)
             # the episodes are listed by their files' names
             part = Part.EPISODES if moved and self._is_series() else Part.NAMES
@@ -1223,6 +1354,12 @@ class ReleaseDraft:
                 "renamed": renames_shown(self._renamed),
                 "approved": self.approved,
                 "by_itself": self.by_itself,
+                "archive": {
+                    "uploaded": list(self._job.uploaded_trackers),
+                    "uncertain": list(self._job.uncertain_trackers),
+                }
+                if self.archive
+                else None,
             }
 
     def tvdb_episodes(self) -> list[dict[str, Any]]:

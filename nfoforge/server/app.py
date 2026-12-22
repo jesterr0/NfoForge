@@ -14,6 +14,7 @@ from nfoforge.server.routes import (
     auth as auth_routes,
     browse,
     drafts,
+    jobs as jobs_routes,
     profiles,
     runs,
     settings as settings_routes,
@@ -57,6 +58,7 @@ def create_app(settings: ServerSettings) -> FastAPI:
     for module in (
         system,
         auth_routes,
+        jobs_routes,
         profiles,
         settings_routes,
         templates,

@@ -110,6 +110,7 @@ def check(request: Request, name: str, trackers: str | None = None) -> dict[str,
 def trackers(request: Request, name: str) -> list[dict[str, Any]]:
     return [
         {
+            "key": row.key,
             "code": row.code,
             "name": row.name,
             "uploads": row.uploads,
@@ -212,6 +213,7 @@ def _listing(job: JobListing) -> dict[str, Any]:
         "summary": job.summary.to_dict(),
         "prepared": job.prepared,
         "media_available": job.media_available,
+        "archived": job.archived,
     }
 
 

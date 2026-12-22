@@ -56,6 +56,33 @@ class Drafts:
         self.wake()
         return draft
 
+    def extend(self, config: ConfigManager, name: str) -> ReleaseDraft:
+        """Open an uploaded release to send it to more trackers. JobNotFound
+        when there is none, DraftError when it cannot be."""
+        path = find_job(profile_jobs(config), name).path
+        with self._lock:
+            draft = self._open.get(path.name)
+            if draft is None or draft.closed:
+                draft = ReleaseDraft.extend(Workflow(config), path)
+                self._open[path.name] = draft
+        self.wake()
+        return draft
+
+    def idle_job(self, config: ConfigManager, name: str) -> Path:
+        """Where the saved job `name` is, for changing it there. DraftError
+        while it is open as a draft, which would write over the change."""
+        path = find_job(profile_jobs(config), name).path
+        with self._lock:
+            draft = self._open.get(path.name)
+            if draft is not None and not draft.closed:
+                raise DraftError("This release is being worked on")
+        if load_job(path).state is JobState.DRAFT:
+            raise DraftError("This release is being worked on")
+        run = self._runs.current()
+        if run is not None and not run.ended and run.saved_job == path.name:
+            raise DraftError("This release is being uploaded")
+        return path
+
     def get(self, config: ConfigManager, name: str) -> ReleaseDraft:
         """The profile's draft `name`, going on with the profile as it is now.
         JobNotFound when there is none, DraftError when it is not a draft."""
@@ -201,7 +228,7 @@ class Drafts:
                 self.wake()
 
         try:
-            run = self._runs.start(draft.profile, draft.name, job)
+            run = self._runs.start(draft.profile, draft.name, job, draft.path.name)
         except BaseException:
             draft.cancel_upload()
             raise

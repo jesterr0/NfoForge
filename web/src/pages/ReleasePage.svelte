@@ -4,6 +4,7 @@
   import CheckIcon from '@lucide/svelte/icons/check'
   import CloudUploadIcon from '@lucide/svelte/icons/cloud-upload'
   import Trash2Icon from '@lucide/svelte/icons/trash-2'
+  import XIcon from '@lucide/svelte/icons/x'
   import { onDestroy, untrack } from 'svelte'
   import { Button } from '$lib/components/ui/button'
   import { api, type DraftView } from '$lib/api'
@@ -69,6 +70,9 @@
   // told once it settles, not at every step on the way
   const settled = $derived(['Saving', 'Working it out'].includes(status) ? '' : status)
 
+  const labels = (keys: string[]) =>
+    keys.map((key) => release.trackers.find((tracker) => tracker.key === key)?.name ?? key).join(', ')
+
   let deleting = $state(false)
   async function remove() {
     try {
@@ -98,11 +102,11 @@
           <Button
             variant="ghost"
             size="icon"
-            title="Delete this draft"
-            aria-label="Delete this draft"
-            onclick={() => (deleting = true)}
+            title={view.archive ? 'Send it nowhere else' : 'Delete this draft'}
+            aria-label={view.archive ? 'Send it nowhere else' : 'Delete this draft'}
+            onclick={() => (view.archive ? void remove() : (deleting = true))}
           >
-            <Trash2Icon />
+            {#if view.archive}<XIcon />{:else}<Trash2Icon />{/if}
           </Button>
           {#if view.approved}
             <Button size="lg" variant="outline" onclick={() => void release.takeBack()}>Take back</Button>
@@ -170,10 +174,20 @@
       </div>
     {/if}
 
-    <MatchCard {release} />
-    {#if release.series}<EpisodesCard {release} />{/if}
-    <NamesCard {release} />
-    <ScreenshotsCard {release} />
+    {#if view.archive}
+      <p class="rounded-lg border bg-card p-4">
+        {#if view.archive.uploaded.length}It is on {labels(view.archive.uploaded)} already.{/if}
+        {#if view.archive.uncertain.length}
+          It may be on {labels(view.archive.uncertain)}, which is settled on its page once you leave this one.
+        {/if}
+        Its files, names and screenshots stay as they were uploaded.
+      </p>
+    {:else}
+      <MatchCard {release} />
+      {#if release.series}<EpisodesCard {release} />{/if}
+      <NamesCard {release} />
+      <ScreenshotsCard {release} />
+    {/if}
     <TrackersCard {release} />
     <NotesCard {release} />
     <ReviewCard {release} />

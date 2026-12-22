@@ -1528,6 +1528,7 @@ def check_trackers(run: Run) -> list[TrackerSelection]:
     """The run's trackers, held to what each of them takes and needs."""
     context = run.context
     trackers = resolve_trackers(run)
+    _refuse_settled(run, trackers)
 
     unsupported = series_unsupported_trackers(trackers, context.media_search.media_type)
     if unsupported:
@@ -1553,6 +1554,21 @@ def check_trackers(run: Run) -> list[TrackerSelection]:
 
     context.shared_data.selected_trackers = trackers
     return trackers
+
+
+def _refuse_settled(run: Run, trackers: list[TrackerSelection]) -> None:
+    """An uploaded release never goes to a tracker again that has it, or may."""
+    context = run.context
+    for settled, reason in (
+        (context.loaded_uploaded_trackers, "This release is already on"),
+        (
+            context.loaded_uncertain_trackers,
+            "Its upload could not be confirmed either way, which has to be settled "
+            "first, on",
+        ),
+    ):
+        if again := [str(tracker) for tracker in trackers if tracker in settled]:
+            raise WorkflowError(f"{reason}: {', '.join(again)}")
 
 
 def check_templates(run: Run, trackers: list[TrackerSelection]) -> None:
@@ -1734,6 +1750,7 @@ def upload(run: Run) -> None:
         if tracker in shared.tracker_image_hosts
     ]
 
+    _refuse_settled(run, trackers)
     if request.dry_run:
         run.log("Dry run: stopping before anything is uploaded")
         return

@@ -355,3 +355,30 @@ def test_a_profile_can_upload_without_a_review(
     _wait(lambda: bool(runs.all()) and all(run.ended for run in runs.all()), 20)
     assert process.uploaded == ["Aither"]
     assert client.get(DRAFTS).json() == []
+
+
+def test_an_uploaded_release_is_extended_settled_renamed_and_deleted(
+    client: TestClient, movie: Path
+) -> None:
+    jobs = DRAFTS.replace("/drafts", "/jobs")
+    draft = _create(client, movie, tmdb_id="2")
+    # not while it is a draft
+    assert client.post(f"{jobs}/{draft}/extend").json()["archive"] is None
+    assert client.put(f"{jobs}/{draft}/name", json={"name": "x"}).status_code == 409
+    assert client.delete(f"{jobs}/{draft}").status_code == 409
+    assert _settled(client, draft)["ready"]
+    client.post(f"{DRAFTS}/{draft}/upload", json={})
+    _wait(lambda: client.get(f"{jobs}/{draft}").json()["state"] == "complete", 20)
+
+    assert client.get(f"{jobs}/{draft}").json()["archived"]
+    named = client.put(f"{jobs}/{draft}/name", json={"name": "  My  release "})
+    assert named.json() == {"name": "My release"}
+    assert client.put(f"{jobs}/{draft}/name", json={"name": " "}).status_code == 422
+    nothing = client.post(f"{jobs}/{draft}/settle", json={"trackers": {"HUNO": True}})
+    assert nothing.status_code == 422
+    # this process leaves no torrent to send on
+    refused = client.post(f"{jobs}/{draft}/extend")
+    assert refused.status_code == 409 and "torrent" in refused.json()["detail"]
+    assert client.delete(f"{jobs}/{draft}").status_code == 200
+    assert client.get(jobs).json() == []
+    assert client.delete(f"{jobs}/{draft}").status_code == 404

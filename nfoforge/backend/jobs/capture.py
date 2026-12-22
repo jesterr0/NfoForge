@@ -14,7 +14,6 @@ import shutil
 from typing import Any, cast
 
 from nfoforge.backend.jobs.assets import (
-    JobAssetError,
     base_torrent_snapshot,
     capture_mediainfo,
     capture_nfos,
@@ -130,6 +129,28 @@ def job_summary(
     )
 
 
+def _capture_base_torrent(
+    context: ProcessingContext, directory: Path
+) -> dict[str, Any] | None:
+    """Copy the run's base torrent beside the job. Returns what the job says of
+    it, or None when the run made none."""
+    base_torrent = first_generated_torrent(context)
+    if base_torrent is None:
+        return None
+    media_input = context.media_input
+    input_path = media_input.require_input_path()
+    copy_base_torrent(directory, base_torrent)
+    snapshot = base_torrent_snapshot(base_torrent)
+    media_input.content_size = cast(int, snapshot["content_size"])
+    return {
+        "media": str(input_path),
+        "snapshot": snapshot,
+        # every file, not just the first: the torrent is built from
+        # `input_path`, so one file of a pack cannot vouch for the rest
+        "fingerprints": fingerprint_files(torrent_content_files(input_path)),
+    }
+
+
 def build_job_document(
     context: ProcessingContext,
     directory: Path,
@@ -168,12 +189,7 @@ def build_job_document(
         [Path(image) for image in (context.shared_data.loaded_images or ())],
     )
 
-    base_torrent = first_generated_torrent(context)
-    snapshot: dict[str, Any] | None = None
-    if base_torrent:
-        copy_base_torrent(directory, base_torrent)
-        snapshot = base_torrent_snapshot(base_torrent)
-        media_input.content_size = cast(int, snapshot["content_size"])
+    base_details = _capture_base_torrent(context, directory)
 
     # a prepared job's NFOs are the ones that get uploaded, so they cannot
     # be left in `processing/` where Clean Up would take them -- and a
@@ -192,16 +208,8 @@ def build_job_document(
         document["shared_data"]["loaded_images"] = [
             str(image) for image in copied_images
         ]
-    if base_torrent:
-        if snapshot is None:
-            raise JobAssetError("Could not capture the base torrent snapshot")
-        document["base_torrent"] = {
-            "media": str(input_path),
-            "snapshot": snapshot,
-            # every file, not just the first: the torrent is built from
-            # `input_path`, so one file of a pack cannot vouch for the rest
-            "fingerprints": fingerprint_files(torrent_content_files(input_path)),
-        }
+    if base_details:
+        document["base_torrent"] = base_details
     if keep_trackers is not None:
         document = filter_context_document(document, keep_trackers)
     return document
@@ -308,7 +316,12 @@ def archive_completed_run(
         if created_directory is not None:
             document = build_job_document(context, directory, None)
         else:
+            # a job that was saved before it uploaded has no torrent yet; an
+            # archive's own must stay as it is
+            base = None if job.archived else _capture_base_torrent(context, directory)
             document = rebuild_job_document(job, directory, context)
+            if base:
+                document["base_torrent"] = base
 
         # An uncertain tracker keeps its title, NFO and image state while
         # staying out of `selected_trackers`, so nothing can resume into a
