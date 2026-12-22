@@ -26,6 +26,7 @@ from nfoforge.server.updates import UpdateError, Updates, as_public
 CSC = Path(r"C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe")
 LAUNCHER = Path(__file__).parents[2] / "scripts" / "launcher" / "NfoForge.cs"
 NEW = "999.0.0"
+PYTHONW = "pythonw.exe"
 
 
 def _zip(tmp_path: Path) -> Path:
@@ -196,6 +197,13 @@ def launcher(tmp_path_factory: pytest.TempPathFactory) -> Path:
     subprocess.run(  # noqa: S603
         [CSC, "/nologo", "/target:winexe", f"/out:{exe}", quick], check=True
     )
+    # like the real one it has no console, which would flash up at each start
+    ends = exe.with_name("ends.cs")
+    ends.write_text("static class Ends { static void Main() { } }", "utf-8")
+    subprocess.run(  # noqa: S603
+        [CSC, "/nologo", "/target:winexe", f"/out:{exe.with_name(PYTHONW)}", ends],
+        check=True,
+    )
     return exe
 
 
@@ -204,7 +212,7 @@ def _release(folder: Path, launcher: Path, text: str) -> None:
     for name in ("app/one.py", "runtime/python313.dll", "tools/ffmpeg/ffmpeg.exe"):
         (folder / name).parent.mkdir(parents=True, exist_ok=True)
         (folder / name).write_text(text)
-    shutil.copy2(r"C:\Windows\System32\where.exe", folder / "runtime" / "pythonw.exe")
+    shutil.copy2(launcher.with_name(PYTHONW), folder / "runtime" / PYTHONW)
     shutil.copy2(launcher, folder / "NfoForge.exe")
 
 
