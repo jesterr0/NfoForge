@@ -5,30 +5,19 @@ from typing import Any
 from nfoforge.enums.media_type import MediaType
 from nfoforge.enums.tmdb_genres import TMDBGenreIDsMovies, TMDBGenreIDsSeries
 from nfoforge.plugins.api import MetadataMediaKind
-from nfoforge.utils.super_sub import normalize_super_sub
+from nfotokens.search import MediaSearch
 
 
 @dataclass(slots=True)
-class MediaSearchPayload:
-    media_type: MediaType | None = None
-    imdb_id: str | None = None
-    tmdb_id: str | None = None
-    tmdb_data: dict[str, Any] | None = None
-    tvdb_id: str | None = None
-    tvdb_data: dict[str, Any] | None = None
-    anilist_id: str | None = None
-    anilist_data: dict[str, Any] | None = None
-    mal_id: str | None = None
-    title: str | None = None
-    year: int | None = None
-    original_title: str | None = None
+class MediaSearchPayload(MediaSearch):
+    """The engine's metadata, with what NfoForge and its plugins add."""
+
     # A title the user picked by hand on the search page, out of TMDB's
     # `alternative_titles`. It outranks whatever TMDB calls the record, so it
     # has to survive `populate_from_tmdb` rebuilding `title` from `tmdb_data`.
     # UI-owned: a plugin that wants to change the title sets `title` itself.
     title_override: str | None = None
     genres: list[TMDBGenreIDsMovies | TMDBGenreIDsSeries] = field(default_factory=list)
-    plot: str | None = None
     poster_url: str | None = None
     genre_names: tuple[str, ...] = ()
     media_kind: MetadataMediaKind | None = None
@@ -44,39 +33,10 @@ class MediaSearchPayload:
         """
 
         tmdb_data = self.tmdb_data or {}
-
-        self.title = self._normalized_title(
-            self._first_string(
-                self.title_override,
-                tmdb_data.get("title"),
-                tmdb_data.get("name"),
-                self.title,
-            )
-        )
-        self.original_title = self._normalized_title(
-            self._first_string(
-                tmdb_data.get("original_title"),
-                tmdb_data.get("original_name"),
-                self.original_title,
-            )
-        )
-        self.year = self._tmdb_year(tmdb_data) or self.year
-        self.plot = self._first_string(tmdb_data.get("overview"))
+        self.fill_from_tmdb(self.title_override)
         self.poster_url = self._tmdb_poster_url(tmdb_data)
         self.genre_names = self._tmdb_genre_names(tmdb_data)
         self.media_kind = None
-
-    @staticmethod
-    def _normalized_title(value: str | None) -> str | None:
-        """Fold TMDB's superscript/subscript digits down to plain digits.
-
-        Callers normalize the title they hand in, but this method rebuilds
-        both title fields from `tmdb_data`, so it has to normalize as well
-        or the raw API string silently wins and reaches filenames and NFO
-        output.
-        """
-
-        return normalize_super_sub(value) if value else value
 
     def validate(self) -> None:
         """Validate fields plugins can alter before accepting transformed data."""
@@ -177,21 +137,6 @@ class MediaSearchPayload:
         }
         for payload_field in fields(self):
             setattr(self, payload_field.name, copied_values[payload_field.name])
-
-    @staticmethod
-    def _first_string(*values: object) -> str | None:
-        for value in values:
-            if isinstance(value, str) and value.strip():
-                return value.strip()
-        return None
-
-    @staticmethod
-    def _tmdb_year(tmdb_data: dict[str, Any]) -> int | None:
-        date = tmdb_data.get("release_date") or tmdb_data.get("first_air_date")
-        if isinstance(date, str):
-            year = date.split("-", maxsplit=1)[0]
-            return int(year) if year.isdigit() else None
-        return None
 
     @staticmethod
     def _tmdb_poster_url(tmdb_data: dict[str, Any]) -> str | None:

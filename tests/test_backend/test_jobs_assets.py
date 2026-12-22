@@ -23,7 +23,7 @@ from nfoforge.backend.jobs.assets import (
     read_job_asset,
     torrent_content_files,
 )
-from nfoforge.backend.utils.media_info_utils import (
+from nfotokens.utils.media_info_utils import (
     MinimalMediaInfo,
     cache_full_mi_str,
     clear_full_mi_str_cache,

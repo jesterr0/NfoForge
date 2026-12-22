@@ -12,16 +12,16 @@ import re
 from typing import Any
 
 from nfoforge.backend.token_replacer import TokenReplacer
-from nfoforge.backend.tokens import FileToken, TokenSelection
 from nfoforge.backend.utils import (
     example_parsed_movie_data as movie_data,
     example_parsed_series_data as series_data,
 )
-from nfoforge.backend.utils.filename_claims import detect_filename_claims
 from nfoforge.config.models import AppConfig, ClaimSwitches
 from nfoforge.config.tv_tokens import resolve_season_subfolder_token
 from nfoforge.enums.token_replacer import ColonReplace, UnfilledTokenRemoval
 from nfoforge.plugins.manager import PluginManager
+from nfotokens.tokens import FileToken, TokenSelection
+from nfotokens.utils.filename_claims import detect_filename_claims
 
 EXAMPLE_TITLE = "Amélie & the Collector's Cut: Part 2"
 

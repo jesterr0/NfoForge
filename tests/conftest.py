@@ -46,7 +46,6 @@ from nfoforge.backend.utils.example_parsed_movie_data import (
 from nfoforge.backend.utils.example_parsed_series_data import (
     EXAMPLE_MEDIA_INPUT_PAYLOAD as SERIES_EXAMPLE_PAYLOAD,
 )
-from nfoforge.backend.utils.media_info_utils import clear_restored_mediainfo
 from nfoforge.config.paths import (
     DATA_DIR_ENV_VAR,
     DEV_PLUGINS_ENV_VAR,
@@ -57,6 +56,7 @@ from nfoforge.enums.image_host import ImageHost, ImageSource
 from nfoforge.enums.media_type import MediaType
 from nfoforge.enums.tracker_selection import TrackerSelection
 from nfoforge.packages.custom_types import ImageUploadData, ImageUploadFromTo
+from nfotokens.utils.media_info_utils import clear_restored_mediainfo
 
 QT_AVAILABLE = find_spec("PySide6") is not None
 """Whether the optional `gui` extra is installed."""

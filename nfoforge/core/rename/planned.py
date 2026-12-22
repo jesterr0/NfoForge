@@ -13,8 +13,8 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 import copy
 
-from nfoforge.backend.utils.media_info_utils import planned_mediainfo_names
 from nfoforge.payloads.media_inputs import MediaInputPayload
+from nfotokens.utils.media_info_utils import planned_mediainfo_names
 
 
 @contextmanager

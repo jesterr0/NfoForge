@@ -8,7 +8,6 @@ from PySide6.QtWidgets import QDialog, QMessageBox
 import pytest
 
 from nfoforge.backend.rename_encode_series import RenameEncodeSeriesBackEnd
-from nfoforge.backend.utils.filename_claims import PER_FILE_CLAIM_KEYS
 from nfoforge.config.config import ConfigManager
 from nfoforge.config.paths import ConfigPaths
 from nfoforge.context.processing_context import ProcessingContext
@@ -24,6 +23,7 @@ from nfoforge.frontend.custom_widgets.episode_claims_table import (
 from nfoforge.frontend.wizards.rename_encode_series import RenameEncodeSeries
 from nfoforge.payloads.media_inputs import MediaInputPayload
 from nfoforge.payloads.media_search import MediaSearchPayload
+from nfotokens.utils.filename_claims import PER_FILE_CLAIM_KEYS
 from tests.repo_paths import build_app_paths
 
 # a token template that exercises the same "{token|filter}" shape used by the

@@ -6,7 +6,6 @@ import pytest
 
 from nfoforge.backend.process import ProcessBackEnd
 from nfoforge.backend.token_replacer import TokenReplacer
-from nfoforge.backend.tokens import FileToken
 from nfoforge.core.series.match import match_by_absolute, match_by_air_date
 from nfoforge.enums.media_type import MediaType
 from nfoforge.enums.multi_episode_style import MultiEpisodeStyle
@@ -24,6 +23,7 @@ from nfoforge.payloads.series import (
     describe_missing_upload_fields,
     describe_multi_season_pack,
 )
+from nfotokens.tokens import FileToken
 
 
 def _make_mapper_with_files(file_list: list[Path]) -> SeriesEpisodeMapper:

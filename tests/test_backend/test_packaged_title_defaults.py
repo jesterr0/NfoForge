@@ -16,7 +16,6 @@ from pathlib import Path
 import pytest
 
 from nfoforge.backend.token_replacer import TokenReplacer
-from nfoforge.backend.tokens import FileToken
 from nfoforge.backend.utils.example_parsed_movie_data import (
     EXAMPLE_MEDIA_INPUT_PAYLOAD as MOVIE_PAYLOAD,
     EXAMPLE_SEARCH_PAYLOAD as MOVIE_SEARCH,
@@ -25,6 +24,7 @@ from nfoforge.config.config import ConfigManager
 from nfoforge.config.tv_tokens import SUPPORTED_TVR_FORMATS, get_tvr_title_token
 from nfoforge.enums.series import EpisodeFormat
 from nfoforge.enums.token_replacer import ColonReplace, UnfilledTokenRemoval
+from nfotokens.tokens import FileToken
 from tests.test_config.config_tree import build_config_paths
 
 

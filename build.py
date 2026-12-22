@@ -209,6 +209,11 @@ def build_app(folder_name: str, include_std_lib: bool, debug: bool = False):
         f"--add-data={assets}:assets",
         f"--add-data={babel_fish}:./babelfish",
         f"--add-data={guessit}:./guessit",
+        # all of the token engine: a plugin may import a part NfoForge does not
+        "--collect-submodules",
+        "nfotokens",
+        "--collect-data",
+        "nfotokens",
         # setuptools is in the build environment, so pkg_resources gets
         # collected and a PyInstaller startup hook imports it at every
         # launch, printing a deprecation warning to the command line's

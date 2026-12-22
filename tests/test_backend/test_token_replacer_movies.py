@@ -4,21 +4,21 @@ from pymediainfo import MediaInfo
 import pytest
 
 from nfoforge.backend.token_replacer import TokenReplacer
-from nfoforge.backend.tokens import FileToken, TokenData
-from nfoforge.backend.utils.audio_codecs import AudioCodecs
 from nfoforge.backend.utils.example_parsed_movie_data import (
     EXAMPLE_MEDIA_INPUT_PAYLOAD,
     EXAMPLE_SEARCH_PAYLOAD,
 )
-from nfoforge.backend.utils.filename_claims import detect_filename_claims
-from nfoforge.backend.utils.resolution import VideoResolutionAnalyzer
 from nfoforge.config.models import ClaimSwitches
 from nfoforge.enums.media_type import MediaType
 from nfoforge.enums.token_replacer import UnfilledTokenRemoval
-from nfoforge.nf_jinja2 import Jinja2TemplateEngine
 from nfoforge.packages.custom_types import RenameNormalization
 from nfoforge.payloads.media_inputs import MediaInputPayload
 from nfoforge.payloads.media_search import MediaSearchPayload
+from nfotokens.nf_jinja2 import Jinja2TemplateEngine
+from nfotokens.tokens import FileToken, TokenData
+from nfotokens.utils.audio_codecs import AudioCodecs
+from nfotokens.utils.filename_claims import detect_filename_claims
+from nfotokens.utils.resolution import VideoResolutionAnalyzer
 
 
 def _td() -> TokenData:
@@ -80,7 +80,7 @@ def _movie_replacer() -> TokenReplacer:
 
 def _detected_claims_for(stem: str) -> str:
     """The frame size stage 1 reads from a filename."""
-    from nfoforge.backend.utils.filename_claims import detect_filename_claims
+    from nfotokens.utils.filename_claims import detect_filename_claims
 
     return detect_filename_claims(
         [stem],
@@ -277,8 +277,8 @@ def test_custom_edition_is_recognized_by_the_detector() -> None:
     before the token engine, so a plugin's entry has to be handed to the
     detector or it becomes invisible to every caller.
     """
-    from nfoforge.backend.utils.filename_claims import detect_filename_claims
     from nfoforge.config.models import ClaimSwitches
+    from nfotokens.utils.filename_claims import detect_filename_claims
 
     claims = detect_filename_claims(
         ["Movie.2024.Fan.Edit.1080p.BluRay.x264-GRP"],
@@ -322,7 +322,7 @@ def test_title_tokens_use_first_guessit_title_when_list_shaped(
     monkeypatch,
 ) -> None:
     monkeypatch.setattr(
-        "nfoforge.backend.token_replacer.guessit",
+        "nfotokens.replacer.guessit",
         lambda *_args, **_kwargs: {"title": ["Primary Title", "Alternative"]},
     )
     replacer = TokenReplacer(
@@ -534,9 +534,9 @@ def test_audio_codec_reads_the_conventions_file_once_per_instance(monkeypatch) -
     calls: list[object] = []
     original = AudioCodecs.get_codec
 
-    def counting_get_codec(self, mi_obj, json_path):
-        calls.append(json_path)
-        return original(self, mi_obj, json_path)
+    def counting_get_codec(self, mi_obj):
+        calls.append(mi_obj)
+        return original(self, mi_obj)
 
     monkeypatch.setattr(AudioCodecs, "get_codec", counting_get_codec)
 
@@ -1052,8 +1052,8 @@ def test_settings_preview_and_rename_render_the_same_claims() -> None:
     output for the same input. Both now resolve claims through one
     detector over one set of tables, fed in as override_tokens.
     """
-    from nfoforge.backend.utils.filename_claims import detect_filename_claims
     from nfoforge.config.models import ClaimSwitches
+    from nfotokens.utils.filename_claims import detect_filename_claims
 
     switches = ClaimSwitches(
         enabled=True,

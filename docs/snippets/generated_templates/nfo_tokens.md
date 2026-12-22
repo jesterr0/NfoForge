@@ -1,11 +1,15 @@
 | Token | Description |
-| --- | --- |
+|-------|-------------|
 | `{{ aspect_ratio }}` | Aspect ratio (2.40:1) |
+| `{{ bdinfo_full }}` | Full BDInfo report of the selected playlist (Blu-ray) |
+| `{{ bdinfo_summary }}` | BDInfo quick summary of the selected playlist (Blu-ray) |
 | `{{ chapter_type }}` | Chapter type (Named / Numbered (1 - 10) / Tagged) |
 | `{{ duration_detailed }}` | Duration (02:14:34.065) |
 | `{{ duration_long }}` | Duration (2 h 14 min 34 s 65 ms) |
 | `{{ duration_milliseconds }}` | Duration in milliseconds (8469985859) |
 | `{{ duration_short }}` | Duration (2 h 14 min) |
+| `{{ dvd_ifo_mediainfo }}` | MediaInfo of the main title set's IFO (DVD) |
+| `{{ dvd_vob_mediainfo }}` | MediaInfo of the main title set's first VOB (DVD) |
 | `{{ encode_logs }}` | Encode logs supplied by plugins or edited during pre-upload review |
 | `{{ episode_mediainfo }}` | Synopsis of all episodes mediainfo |
 | `{{ episode_metadata }}` | Synopsis of all episodes metadata |
@@ -21,7 +25,7 @@
 | `{{ media_info_short }}` | Shortened Mediainfo output with filepath cleansed |
 | `{{ media_type }}` | Media type (Movie/Series) |
 | `{{ plot }}` | Plot/overview text (already follows the selected TMDB language) |
-| `{{ program_info }}` | NfoForge vx.x.x |
+| `{{ program_info }}` | Program and version (NfoForge v2.0.1) |
 | `{{ proper }}` | Returns 'PROPER' if proper was detected |
 | `{{ proper_n }}` | Proper and proper number if exists (PROPER2) |
 | `{{ proper_reason }}` | Reason for PROPER if provided |
@@ -35,9 +39,9 @@
 | `{{ screen_shots_even_str }}` | Even screenshot URLs as strings (medium_url if available, else url) |
 | `{{ screen_shots_odd_obj }}` | Odd screenshot URLs in a list with both obj.url and obj.medium_url (both are not guaranteed) |
 | `{{ screen_shots_odd_str }}` | Odd screenshot URLs as strings (medium_url if available, else url) |
-| `{{ shared_with }}` | Shared with NfoForge vx.x.x |
-| `{{ shared_with_bbcode }}` | Shared with NfoForge vx.x.x (hyperlink) |
-| `{{ shared_with_html }}` | Shared with NfoForge vx.x.x (hyperlink) |
+| `{{ shared_with }}` | Shared with NfoForge v2.0.1 |
+| `{{ shared_with_bbcode }}` | Shared with NfoForge v2.0.1 (hyperlink) |
+| `{{ shared_with_html }}` | Shared with NfoForge v2.0.1 (hyperlink) |
 | `{{ source_file }}` | Source filename with extension |
 | `{{ source_file_no_ext }}` | Source filename without extension |
 | `{{ subtitle_s }}` | English, French, ... |

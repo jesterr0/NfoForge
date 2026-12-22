@@ -2,7 +2,7 @@ import re
 
 from pymediainfo import Track
 
-from nfoforge.enums.audio_channels import AudioChannels
+from nfotokens.enums import AudioChannels
 
 
 class ParseAudioChannels:

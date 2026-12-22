@@ -17,16 +17,11 @@ from PySide6.QtWidgets import (
 )
 
 from nfoforge.backend.token_replacer import TokenReplacer
-from nfoforge.backend.tokens import FileToken, Tokens, TokenSelection, TokenType
 from nfoforge.backend.utils.example_parsed_movie_data import (
     EXAMPLE_FILE_NAME,
     EXAMPLE_MEDIA_INPUT_PAYLOAD,
     EXAMPLE_MEDIAINFO_OUTPUT_STR,
     EXAMPLE_SEARCH_PAYLOAD,
-)
-from nfoforge.backend.utils.filename_claims import (
-    FilenameClaims,
-    detect_filename_claims,
 )
 from nfoforge.config.config import ConfigManager
 from nfoforge.config.models import (
@@ -45,6 +40,11 @@ from nfoforge.frontend.global_signals import GSigs
 from nfoforge.frontend.stacked_windows.settings.base import BaseSettings
 from nfoforge.frontend.utils import build_h_line, set_top_parent_geometry
 from nfoforge.frontend.utils.qtawesome_theme_swapper import QTAThemeSwap
+from nfotokens.tokens import FileToken, Tokens, TokenSelection, TokenType
+from nfotokens.utils.filename_claims import (
+    FilenameClaims,
+    detect_filename_claims,
+)
 
 if TYPE_CHECKING:
     from nfoforge.frontend.stacked_windows.settings.settings import Settings

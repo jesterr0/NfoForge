@@ -7,7 +7,7 @@ import os
 from pathlib import Path
 import re
 import sys
-from typing import Any, TextIO
+from typing import Any, TextIO, override
 
 import shortuuid
 
@@ -268,8 +268,27 @@ def default_log_file() -> Path:
     return default_paths().logs / name
 
 
+class _EngineHandler(logging.Handler):
+    """What the token engine (`packages/nfotokens`) logs, in NfoForge's log."""
+
+    @override
+    def emit(self, record: logging.LogRecord) -> None:
+        name = logging.getLevelName(record.levelno).lower()
+        getattr(LOG, name, LOG.info)(LogSource.BE, record.getMessage())
+
+
+def _take_engine_log() -> None:
+    engine = logging.getLogger("nfotokens")
+    # `LOG` has the level the user chose, and decides
+    engine.setLevel(logging.DEBUG)
+    engine.propagate = False
+    if not any(isinstance(handler, _EngineHandler) for handler in engine.handlers):
+        engine.addHandler(_EngineHandler())
+
+
 debug_env = str(os.environ.get("LOG_LEVEL", "")).lower()
 LOG = Logger(
     default_log_file(),
     to_console="debug" in sys.executable.lower() or debug_env == "debug",
 )
+_take_engine_log()

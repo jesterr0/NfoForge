@@ -28,24 +28,24 @@ from nfoforge.backend.template_selector import (
     TemplateSelectorBackEnd,
 )
 from nfoforge.backend.token_replacer import TokenReplacer
-from nfoforge.backend.tokens import NfoToken, Tokens, TokenType
 from nfoforge.backend.utils import (
     example_parsed_movie_data as movie_data,
     example_parsed_series_data as series_data,
 )
-from nfoforge.backend.utils.filename_claims import detect_filename_claims
-from nfoforge.backend.utils.media_info_utils import (
-    cache_full_mi_str,
-    cache_mediainfo_obj,
-)
-from nfoforge.backend.utils.token_utils import get_prompt_tokens
-from nfoforge.backend.utils.token_validation import find_unknown_tokens
 from nfoforge.config.models import AppConfig
 from nfoforge.config.persistence import atomic_write_text
 from nfoforge.context.factory import create_processing_context
 from nfoforge.core.settings_text import TRACKER_TABLES
 from nfoforge.enums.media_type import MediaType
 from nfoforge.plugins.manager import PluginManager
+from nfotokens.tokens import NfoToken, Tokens, TokenType
+from nfotokens.utils.filename_claims import detect_filename_claims
+from nfotokens.utils.media_info_utils import (
+    cache_full_mi_str,
+    cache_mediainfo_obj,
+)
+from nfotokens.utils.token_utils import get_prompt_tokens
+from nfotokens.utils.token_validation import find_unknown_tokens
 
 STARTERS: Mapping[MediaType, str] = {
     MediaType.MOVIE: DEF_MV_TEMPLATE,

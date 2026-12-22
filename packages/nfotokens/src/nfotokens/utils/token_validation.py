@@ -17,7 +17,7 @@ import re
 from jinja2 import Environment, meta, nodes
 from jinja2.exceptions import TemplateSyntaxError
 
-from nfoforge.backend.tokens import Tokens
+from nfotokens.tokens import Tokens
 
 # Supplied per run rather than declared in `Tokens`: user tokens are always
 # `usr_` prefixed (see `TokenReplacer._parse_user_input`) and sandbox prompt

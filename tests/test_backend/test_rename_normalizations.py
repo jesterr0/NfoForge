@@ -1,6 +1,6 @@
 import pytest
 
-from nfoforge.backend.utils.rename_normalizations import is_imax
+from nfotokens.utils.rename_normalizations import is_imax
 
 
 @pytest.mark.parametrize(

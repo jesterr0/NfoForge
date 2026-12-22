@@ -28,8 +28,8 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from nfoforge.backend.tokens import TokenSelection
 from nfoforge.frontend.custom_widgets.basic_code_editor import CodeEditor
+from nfotokens.tokens import TokenSelection
 
 
 class ComboBoxDelegate(QStyledItemDelegate):

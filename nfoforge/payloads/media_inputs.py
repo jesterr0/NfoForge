@@ -1,17 +1,15 @@
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
 
 from pymediainfo import MediaInfo
 
-from nfoforge.backend.rename_files import RenamePlan
-from nfoforge.core.disc.model import Disc, DiscError
 from nfoforge.core.disc.mount import MOUNTS, MountRegistry
 from nfoforge.enums.media_type import MediaType
 from nfoforge.enums.series import EpisodeFormat
-from nfoforge.packages.custom_types import ComparisonPair
-from nfoforge.payloads.media_analysis_cache import MediaAnalysisCache
+from nfotokens.disc.model import DiscError
+from nfotokens.media import MediaInput
+from nfotokens.rename_files import RenamePlan
 
 
 def _moved_tree(old_root: Path, new_root: Path) -> Callable[[Path], Path]:
@@ -29,31 +27,11 @@ def _moved_tree(old_root: Path, new_root: Path) -> Callable[[Path], Path]:
 
 
 @dataclass(slots=True)
-class MediaInputPayload:
-    # original user selection (file or dir)
-    input_path: Path | None = None
-    # updated in MediaSearch after the input page
-    media_type: MediaType | None = None
+class MediaInputPayload(MediaInput):
+    """The engine's input, with what a run needs beside it."""
+
     working_dir: Path | None = None
-    file_list: list[Path] = field(default_factory=list)  # all relevant files found
-    file_list_mediainfo: dict[Path, MediaInfo] = field(default_factory=dict)
-    # Persisted release facts used when a saved archive is processed after the
-    # original paths have disappeared.  Paths remain useful lexical identifiers
-    # (title parsing and MediaInfo cache keys), but these facts must not be
-    # re-derived with ``Path.is_dir()``/``stat()`` in source-less mode.
-    input_kind: str | None = None
     content_size: int | None = None
-    comparison_pair: ComparisonPair | None = None
-
-    # A full-disc release (Blu-ray / DVD folder). When set, `file_list` holds
-    # only the disc's primary media file -- the one clip MediaInfo and
-    # screenshots work on -- and the release is named after `input_path`, never
-    # after that clip. A list, because a release can be a set of discs.
-    discs: list[Disc] = field(default_factory=list)
-
-    # series stuff
-    series_episode_map: dict[Path, dict[str, Any]] | None = None
-    series_episode_format: EpisodeFormat = EpisodeFormat.STANDARD
 
     # A rename agreed on but not carried out: a reviewed run renames once its
     # review is answered. Until then every path here is where the files still
@@ -63,15 +41,6 @@ class MediaInputPayload:
         default=None, init=False, repr=False, compare=False
     )
     """What `source_available` answers while the paths are planned ones."""
-
-    # Derived facts are scoped to this payload so every renderer that sees the
-    # same media input naturally shares them without passing a cache around.
-    analysis_cache: MediaAnalysisCache = field(
-        default_factory=MediaAnalysisCache,
-        init=False,
-        repr=False,
-        compare=False,
-    )
 
     def has_basic_data(self) -> bool:
         """Check if essential data is present."""
@@ -95,62 +64,12 @@ class MediaInputPayload:
             raise RuntimeError("Working directory not set")
         return self.working_dir
 
-    def get_first_file(self, raise_error: bool = False) -> Path | None:
-        """Get the first file from file_list.
-
-        Returns None on any error or when no files are available.
-        """
-        try:
-            if self.file_list:
-                return self.file_list[0]
-        except Exception:
-            if raise_error:
-                raise
-        return None
-
     def require_first_file(self) -> Path:
         """Wraps `get_first_file` but requires the first file strictly to make it easier on static type checkers."""
         first = self.get_first_file(True)
         if not first:
             raise RuntimeError("No input file available")
         return first
-
-    def is_disc(self) -> bool:
-        """Whether the release is a full disc rather than loose media files."""
-        return bool(self.discs)
-
-    def primary_media_file(self) -> Path | None:
-        """The file that stands for the release where one file is needed.
-
-        For a disc this is the selected playlist's main clip, not whichever
-        clip happens to sort first.
-        """
-        if self.discs:
-            return self.discs[0].primary_media_file()
-        return self.get_first_file()
-
-    def release_name_path(self) -> Path | None:
-        """The path the release's name is read from.
-
-        A disc's clips are called `00001.m2ts` or `VTS_01_1.VOB`; everything
-        the name can say about the release is on the disc's folder.
-        """
-        if self.discs:
-            return self.input_path
-        return self.get_first_file() or self.input_path
-
-    def release_name(self) -> str:
-        """`release_name_path` as text, without a file's extension.
-
-        A disc folder's name is kept whole: "Movie.2020.BluRay" has no
-        extension. A disc image's `.iso` is one.
-        """
-        path = self.release_name_path()
-        if not path:
-            return ""
-        if self.discs and not self.discs[0].is_image:
-            return path.name
-        return path.stem
 
     def mount_disc_images(self, mounts: MountRegistry | None = None) -> None:
         """Mount each disc image, again if need be, and follow it if it moved.
@@ -246,12 +165,6 @@ class MediaInputPayload:
         except (FileNotFoundError, RuntimeError):
             return False
         return True
-
-    def input_is_directory(self) -> bool:
-        """Return the saved input kind without requiring the path to exist."""
-        if self.input_kind in {"file", "directory"}:
-            return self.input_kind == "directory"
-        return bool(self.input_path and self.input_path.is_dir())
 
     def apply_rename_mapping(
         self,

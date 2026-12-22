@@ -1,8 +1,9 @@
 from collections.abc import Iterable
 from dataclasses import asdict, dataclass, field, make_dataclass
+from functools import cache
 from typing import Any, NamedTuple
 
-from nfoforge.enums import CaseInsensitiveStrEnum
+from nfotokens.enums import CaseInsensitiveStrEnum
 
 TITLE_CLEAN_REPLACE_DEF = [
     (r"", r"[unidecode]"),
@@ -355,13 +356,13 @@ class Tokens:
     )
 
     # nfo forge specific tokens
-    PROGRAM_INFO = NfoToken("{program_info}", "NfoForge vx.x.x")
-    SHARED_WITH = NfoToken("{shared_with}", "Shared with NfoForge vx.x.x")
+    PROGRAM_INFO = NfoToken("{program_info}", "Program and version (NfoForge v2.0.1)")
+    SHARED_WITH = NfoToken("{shared_with}", "Shared with NfoForge v2.0.1")
     SHARED_WITH_BBCODE = NfoToken(
-        "{shared_with_bbcode}", "Shared with NfoForge vx.x.x (hyperlink)"
+        "{shared_with_bbcode}", "Shared with NfoForge v2.0.1 (hyperlink)"
     )
     SHARED_WITH_HTML = NfoToken(
-        "{shared_with_html}", "Shared with NfoForge vx.x.x (hyperlink)"
+        "{shared_with_html}", "Shared with NfoForge v2.0.1 (hyperlink)"
     )
 
     @classmethod
@@ -384,6 +385,8 @@ class Tokens:
         token_type: Iterable[TokenType] | type[TokenType] | None = None,
     ) -> set[str]:
         """Returns a set of tokens without the brackets based on the specified token type"""
+        if token_type is None or isinstance(token_type, type):
+            return set(_token_names(token_type))
         return {token.token[1:-1] for token in Tokens.get_token_objects(token_type)}
 
     @staticmethod
@@ -391,14 +394,20 @@ class Tokens:
         token_type: Iterable[TokenType] | type[TokenType] | None = None,
     ) -> Any:
         """This dynamically creates a data class for the tokens above"""
-        fields = [
-            (token, str | None, field(default=None))
-            for token in Tokens.get_tokens(token_type)
-        ]
+        return _token_class(frozenset(Tokens.get_tokens(token_type)))()
 
-        TokenDataClass = make_dataclass(
-            cls_name="TokenInfo",
-            fields=fields,
-            namespace={"get_dict": lambda self: asdict(self)},
-        )
-        return TokenDataClass()
+
+@cache
+def _token_names(token_type: type[TokenType] | None) -> frozenset[str]:
+    return frozenset(
+        token.token[1:-1] for token in Tokens.get_token_objects(token_type)
+    )
+
+
+@cache
+def _token_class(names: frozenset[str]) -> type:
+    return make_dataclass(
+        cls_name="TokenInfo",
+        fields=[(name, str | None, field(default=None)) for name in names],
+        namespace={"get_dict": lambda self: asdict(self)},
+    )

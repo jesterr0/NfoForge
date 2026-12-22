@@ -25,7 +25,7 @@ from typing import Any
 
 from guessit import guessit
 
-from nfoforge.logger.nfo_forge_logger import LOG
+from nfotokens.log import LOG
 
 # A handful of well-known services, used only to prove the derived table
 # actually loaded. Not a fallback: shipping five services where guessit offers
@@ -75,7 +75,6 @@ def _load() -> dict[str, str]:
         }
     except Exception as error:
         LOG.warning(
-            LOG.LOG_SOURCE.BE,
             "Could not read guessit's streaming-service table, so the "
             f"{{streaming_service}} token will stay empty: {error}",
         )
@@ -84,7 +83,6 @@ def _load() -> dict[str, str]:
     missing = [name for name in _SANITY_CHECK if name not in mapping]
     if missing:
         LOG.warning(
-            LOG.LOG_SOURCE.BE,
             "guessit's streaming-service table loaded but is missing expected "
             f"entries ({', '.join(missing)}); its format may have changed.",
         )

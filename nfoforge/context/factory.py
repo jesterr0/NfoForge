@@ -1,7 +1,7 @@
 from nfoforge.config.models import AppConfig
 from nfoforge.context.processing_context import ProcessingContext
-from nfoforge.nf_jinja2 import Jinja2TemplateEngine
 from nfoforge.plugins.manager import PluginManager
+from nfotokens.nf_jinja2 import Jinja2TemplateEngine
 
 
 def create_processing_context(

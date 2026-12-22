@@ -30,7 +30,7 @@ from nfoforge.plugins.api import (
     MetadataTransformContext,
     MetadataTransformRequest,
 )
-from nfoforge.utils.super_sub import normalize_super_sub
+from nfotokens.utils.super_sub import normalize_super_sub
 
 if TYPE_CHECKING:
     from nfoforge.config.config import ConfigManager

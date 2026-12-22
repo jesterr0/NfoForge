@@ -3,11 +3,11 @@ from typing import TYPE_CHECKING
 from PySide6.QtCore import Slot
 from PySide6.QtWidgets import QLabel
 
-from nfoforge.backend.tokens import TokenSelection
 from nfoforge.config.config import ConfigManager
 from nfoforge.frontend.custom_widgets.custom_token_editor import CustomTokenEditor
 from nfoforge.frontend.global_signals import GSigs
 from nfoforge.frontend.stacked_windows.settings.base import BaseSettings
+from nfotokens.tokens import TokenSelection
 
 if TYPE_CHECKING:
     from nfoforge.frontend.stacked_windows.settings.settings import Settings

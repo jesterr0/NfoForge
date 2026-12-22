@@ -27,17 +27,6 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from nfoforge.backend.utils.episode_matching import (
-    TITLE_DISAGREEMENT_FLOOR,
-    ParsedFile,
-    TitleCheck,
-    claimed_season_episodes,
-    episode_designator,
-    episode_spec_text,
-    expand_mapping_episodes,
-    parse_episode_spec,
-    rank_episode_orderings,
-)
 from nfoforge.config.tv_tokens import SUPPORTED_TVR_FORMATS
 from nfoforge.core.series.match import (
     UNVERIFIED_PARSE_CONFIDENCE,
@@ -54,6 +43,17 @@ from nfoforge.frontend.utils.qtawesome_theme_swapper import QTAThemeSwap
 from nfoforge.logger.nfo_forge_logger import LOG
 from nfoforge.payloads.media_inputs import MediaInputPayload
 from nfoforge.payloads.media_search import MediaSearchPayload
+from nfotokens.utils.episode_matching import (
+    TITLE_DISAGREEMENT_FLOOR,
+    ParsedFile,
+    TitleCheck,
+    claimed_season_episodes,
+    episode_designator,
+    episode_spec_text,
+    expand_mapping_episodes,
+    parse_episode_spec,
+    rank_episode_orderings,
+)
 
 NO_TVDB_EPISODE_DATA_MESSAGE = (
     "TVDB returned no episode data for this series; enter season/episode manually."

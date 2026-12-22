@@ -16,7 +16,6 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
-from nfoforge.backend.rename_files import RenamePlan
 from nfoforge.core.workflow.decisions import Decision, DecisionKind
 from nfoforge.core.workflow.upload import DupeCheckResult
 from nfoforge.enums.tracker_selection import TrackerSelection
@@ -26,6 +25,7 @@ from nfoforge.packages.custom_types import (
     ImageUploadData,
     ImageUploadFromTo,
 )
+from nfotokens.rename_files import RenamePlan
 
 
 def dupes_shown(tracker: TrackerSelection, dupes: DupeCheckResult) -> dict[str, Any]:

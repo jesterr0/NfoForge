@@ -12,7 +12,7 @@ from collections import Counter
 from pathlib import Path
 import struct
 
-from nfoforge.core.disc.model import DiscPlaylist, PlaylistItem
+from nfotokens.disc.model import DiscPlaylist, PlaylistItem
 
 #: Playlist times are counted in ticks of a 45 kHz clock.
 _TICKS_PER_SECOND = 45000.0

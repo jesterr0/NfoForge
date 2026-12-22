@@ -69,7 +69,8 @@ ENV UV_COMPILE_BYTECODE=1 \
 WORKDIR /app
 # dependencies first, so a code change does not reinstall them
 COPY pyproject.toml uv.lock ./
-RUN uv sync --locked --no-dev --extra tui --extra server --no-install-project
+COPY packages/nfotokens/pyproject.toml packages/nfotokens/
+RUN uv sync --locked --no-dev --extra tui --extra server --no-install-workspace
 COPY . .
 COPY --from=web /web/dist /app/web/dist
 RUN uv sync --locked --no-dev --extra tui --extra server \

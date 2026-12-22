@@ -20,10 +20,6 @@ from nfoforge.backend.jobs.codec import (
     reselect_trackers,
 )
 from nfoforge.backend.jobs.store import load_job
-from nfoforge.backend.utils.media_info_utils import (
-    MinimalMediaInfo,
-    clear_restored_mediainfo,
-)
 from nfoforge.context.factory import create_processing_context
 from nfoforge.context.processing_context import ProcessingContext
 from nfoforge.enums.image_host import ImageHost, ImageSource
@@ -40,6 +36,10 @@ from nfoforge.packages.custom_types import (
 )
 from nfoforge.plugins.api import MetadataMediaKind
 from nfoforge.plugins.manager import PluginManager
+from nfotokens.utils.media_info_utils import (
+    MinimalMediaInfo,
+    clear_restored_mediainfo,
+)
 from tests.conftest import SourceLessBundle, write_sample_media
 from tests.disc_helpers import make_dvd
 

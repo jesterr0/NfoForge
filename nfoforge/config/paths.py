@@ -105,10 +105,6 @@ class AppPaths:
         return self.asset_root / "config" / "defaults" / "default_program_conf.toml"
 
     @property
-    def audio_conventions(self) -> Path:
-        return self.asset_root / "config" / "audio_conventions"
-
-    @property
     def program(self) -> Path:
         """Program preferences. One file, no longer in a directory of its own."""
         return self.config_dir / "program.toml"

@@ -22,7 +22,6 @@ import time
 import tomllib
 from typing import Any
 
-from nfoforge.backend.utils.media_files import filter_media_files
 from nfoforge.config.config import ConfigManager
 from nfoforge.config.paths import default_paths
 from nfoforge.config.persistence import atomic_write_text, read_text
@@ -35,6 +34,7 @@ from nfoforge.logger.nfo_forge_logger import LOG
 from nfoforge.server.drafts import Drafts
 from nfoforge.server.profiles import ProfileNotFound, Profiles, ProfileUnavailable
 from nfoforge.server.runs import Runs
+from nfotokens.utils.media_files import filter_media_files
 
 LOOK_SECONDS = 15.0
 SETTLED_SECONDS = 60.0

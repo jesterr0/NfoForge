@@ -19,7 +19,6 @@ from nfoforge.backend.trackers.utils import TRACKER_HEADERS
 from nfoforge.backend.upload_retry import classify_upload_post_error
 from nfoforge.backend.utils.file_utilities import release_stem
 from nfoforge.backend.utils.http_client import new_http_session
-from nfoforge.backend.utils.resolution import VideoResolutionAnalyzer
 from nfoforge.core.disc import DiscRelease, DiscSize
 from nfoforge.enums.media_type import MediaType
 from nfoforge.enums.tracker_selection import TrackerSelection
@@ -36,6 +35,7 @@ from nfoforge.payloads.media_search import MediaSearchPayload
 from nfoforge.payloads.tracker_search_result import TrackerSearchResult
 from nfoforge.plugins.api import MetadataMediaKind
 from nfoforge.utils.secret_redaction import scrub_secrets
+from nfotokens.utils.resolution import VideoResolutionAnalyzer
 
 # Asks a person for a 2FA code, returning `None` if they declined. Only used
 # once the code generated from the stored TOTP secret has been rejected.

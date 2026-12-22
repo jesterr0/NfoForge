@@ -1,7 +1,7 @@
 from collections.abc import Sequence
 import re
 
-from nfoforge.packages.custom_types import RenameNormalization
+from nfotokens.media import RenameNormalization
 
 IMAX_REGEX = r"(?<![A-Za-z0-9])imax(?![A-Za-z0-9])"
 

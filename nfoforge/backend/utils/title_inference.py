@@ -9,10 +9,10 @@ from typing import Any
 
 from guessit import guessit
 
-from nfoforge.backend.utils import media_files
-from nfoforge.backend.utils.guessit_helpers import get_guessit_title
 from nfoforge.core.disc.detect import holds_disc
 from nfoforge.exceptions import MediaParsingError
+from nfotokens.utils import media_files
+from nfotokens.utils.guessit_helpers import get_guessit_title
 
 
 class TitleWeight(IntEnum):

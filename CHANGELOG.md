@@ -4,6 +4,7 @@
 
 ### Added
 
+- **nfotokens: the token engine on its own.** What fills in names and NFO templates is now a package, in `packages/nfotokens`, that works without NfoForge, as a command and from Python. `nfotokens rename` names a file or a folder's files (it only shows the names until `--apply`, takes subtitles along, and has an `undo`), `render` fills in an NFO template, and `tokens` lists what is known about a file. It is not on PyPI yet.
 - **Web UI, first step: `nfoforge serve`.** Serves NfoForge's new web UI, on `http://127.0.0.1:8766` by default (`--host`, `--port`, `--allow-host`, `--allow-origin`, `--open`; `NFOFORGE_HOST`, `NFOFORGE_PORT`, `NFOFORGE_ALLOW_HOST`). For now the page holds an optional login (off until set; "only away from home" skips it for this machine and the local network), and uploads stay on the command line. The web UI will replace the desktop app over time. Source installs need the new `server` extra and a build of `web/` (`npm ci`, `npm run build`).
 - **Web UI: profiles, trackers, presets, jobs and search.** The web UI shows what the read-only commands do: a profile's check and where NfoForge keeps its files, its trackers (never a credential), its presets, its saved jobs with the question a waiting job stopped at, and what TMDB matches a release. With several profiles, a picker chooses which; a profile edited on disk is read again on the next page.
 - **Web UI: uploads.** The new Upload page starts an upload from a path on the server, picked with a file browser, with a preset, trackers and the command line's options. The run's stages, progress and log show live, and its questions are answered on the page, the screenshot pick with the screenshots shown. The run lives in the server, so a closed tab finds it again, still waiting. Stopping at a question saves the job, and the Releases page answers a saved job's question and carries it on.
@@ -41,6 +42,7 @@
 
 ### Changed
 
+- **Names and NFOs are filled in much faster:** about 30 times in a test of every token. The list of tokens was put together again for each one.
 - **`nfoforge serve` runs once per data folder.** A second one says where the first is, instead of both writing to the same drafts.
 - **Profiles move to schema 15** for the two above. A profile is upgraded when it is opened, after a copy is put in `old_configs`; an older NfoForge refuses an upgraded one.
 - **Web UI: the trackers ticked for a new upload** are the ones ticked for new uploads in Settings, as in the desktop app. With none ticked there, all that are set up.
@@ -52,6 +54,8 @@
 
 ### Fixed
 
+- **`{audio_format_info}` gave the number of channels** instead of the format's full name, such as "Audio Coding 3". `{audio_channel_s}` has the channels.
+- **`{shared_with_html}` left its link open,** without the last `>`.
 - **Command line and web UI: a run no longer needs a TMDB key in the profile.** NfoForge comes with one, and the search used it, but the check before a run (and `config check`) refused any profile that left its own key blank, as a new one does.
 - **PassThePopcorn: two-factor login with no TOTP secret.** The upload failed with "Missing TOTP" instead of asking for a code, in the desktop app too.
 - **Command line and web UI: an episode given by hand keeps its title.** A file whose episode was answered at the question got the numbers but not TVDB's title, so names and NFOs left it out. Two files with the same name in different season folders can now both be answered; the question shows them with their folder.

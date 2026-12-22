@@ -10,9 +10,7 @@ import pytest
 from nfoforge.backend.jobs import load_job
 from nfoforge.backend.jobs.codec import context_from_dict, context_to_dict
 from nfoforge.backend.process import ProcessBackEnd
-from nfoforge.backend.rename_files import RenameExecutor, RenamePlan, RenameResult
 from nfoforge.backend.token_replacer import TokenReplacer
-from nfoforge.backend.utils.media_info_utils import MinimalMediaInfo
 from nfoforge.config.config import ConfigManager
 from nfoforge.context.processing_context import ProcessingContext
 from nfoforge.core.rename.planned import planned_names
@@ -26,6 +24,8 @@ from nfoforge.exceptions import ProcessError
 from nfoforge.payloads.media_inputs import MediaInputPayload
 from nfoforge.payloads.series import build_series_release_info
 from nfoforge.server.questions import question_payload
+from nfotokens.rename_files import RenameExecutor, RenamePlan, RenameResult
+from nfotokens.utils.media_info_utils import MinimalMediaInfo
 from tests.job_helpers import write_sample_media
 from tests.test_core.test_upload_review import ReviewedProcess, _reviewed
 from tests.test_core.test_workflow_engine import (

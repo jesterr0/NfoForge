@@ -6,7 +6,6 @@ from typing import Any, TypeVar, cast
 import tomlkit
 from tomlkit.items import AbstractTable
 
-from nfoforge.backend.tokens import TokenSelection
 from nfoforge.config.codec import TomlConfigCodec
 from nfoforge.config.models import (
     DEFAULT_BLURAY_NAME_TEMPLATE,
@@ -90,6 +89,7 @@ from nfoforge.payloads.trackers import (
 )
 from nfoforge.payloads.watch_folder import WatchFolder
 from nfoforge.utils.announce_url import ensure_torrentleech_announce_url
+from nfotokens.tokens import TokenSelection
 
 PayloadT = TypeVar("PayloadT", bound=CheveretoV3Payload | CheveretoV4Payload)
 

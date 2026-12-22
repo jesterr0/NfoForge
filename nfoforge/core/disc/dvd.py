@@ -13,7 +13,7 @@ from collections.abc import Callable
 from pathlib import Path
 import re
 
-from nfoforge.core.disc.model import DiscPlaylist, PlaylistItem, is_menu_vob
+from nfotokens.disc.model import DiscPlaylist, PlaylistItem, is_menu_vob
 
 _VTS_FILE = re.compile(r"^vts_(\d{2})_(\d+)\.(vob|ifo)$", re.IGNORECASE)
 

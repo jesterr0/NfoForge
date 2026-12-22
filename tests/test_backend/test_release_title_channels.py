@@ -26,7 +26,6 @@ from pathlib import Path
 import pytest
 
 from nfoforge.backend.token_replacer import TokenReplacer
-from nfoforge.backend.tokens import FileToken
 from nfoforge.backend.trackers.title_render import normalise_title
 from nfoforge.backend.trackers.title_rules import TITLE_RULES, Separator
 from nfoforge.backend.trackers.utils import strip_title_dots
@@ -37,9 +36,10 @@ from nfoforge.backend.utils.example_parsed_movie_data import (
 from nfoforge.config.config import ConfigManager
 from nfoforge.enums.token_replacer import ColonReplace, UnfilledTokenRemoval
 from nfoforge.enums.tracker_selection import TrackerSelection
+from nfotokens.tokens import FileToken
 from tests.test_config.config_tree import build_config_paths
 
-# every codec runtime/config/audio_conventions/default.json can emit
+# every codec nfotokens/data/audio_conventions.json can emit
 CODECS = (
     "AAC",
     "DD",

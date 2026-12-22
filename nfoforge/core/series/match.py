@@ -16,7 +16,8 @@ from typing import Any
 
 from guessit import guessit
 
-from nfoforge.backend.utils.episode_matching import (
+from nfoforge.enums.series import EpisodeFormat
+from nfotokens.utils.episode_matching import (
     TITLE_DISAGREEMENT_FLOOR,
     TITLE_SUGGESTION_FLOOR,
     ParsedFile,
@@ -26,7 +27,6 @@ from nfoforge.backend.utils.episode_matching import (
     parse_episode_spec,
     rank_title_candidates,
 )
-from nfoforge.enums.series import EpisodeFormat
 
 EpisodeData = dict[str, Any]
 EpisodeMapping = dict[str, Any]

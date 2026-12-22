@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from enum import StrEnum
 
-from nfoforge.core.disc.model import DiscType
+from nfotokens.disc.model import DiscType
 
 
 class DiscSize(StrEnum):

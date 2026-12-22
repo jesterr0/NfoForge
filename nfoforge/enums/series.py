@@ -1,8 +1,3 @@
-from nfoforge.enums import CaseInsensitiveStrEnum
+from nfotokens.enums import EpisodeFormat
 
-
-class EpisodeFormat(CaseInsensitiveStrEnum):
-    STANDARD = "Standard"
-    DAILY_DATE = "Daily / Date"
-    ANIME_ABSOLUTE = "Anime / Absolute"
-    DVD = "DVD"
+__all__ = ("EpisodeFormat",)

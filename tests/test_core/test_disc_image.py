@@ -11,7 +11,6 @@ from typing import Any, cast
 
 import pytest
 
-from nfoforge.backend.rename_files import RenameExecutor
 from nfoforge.backend.trackers.media_support import (
     TRACKER_SUPPORTED_IMAGES,
     supports_disc,
@@ -37,6 +36,7 @@ from nfoforge.enums.media_type import MediaType
 from nfoforge.enums.tracker_selection import TrackerSelection
 from nfoforge.payloads import media_inputs
 from nfoforge.payloads.media_inputs import MediaInputPayload
+from nfotokens.rename_files import RenameExecutor
 from tests.disc_helpers import make_bluray
 
 FEATURE = [("00001", 0, 7200)]

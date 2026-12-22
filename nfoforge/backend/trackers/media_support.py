@@ -1,6 +1,6 @@
-from nfoforge.core.disc.model import DiscType
 from nfoforge.enums.media_type import MediaType
 from nfoforge.enums.tracker_selection import TrackerSelection
+from nfotokens.disc.model import DiscType
 
 _MOVIE_AND_SERIES = frozenset({MediaType.MOVIE, MediaType.SERIES})
 _MOVIE_ONLY = frozenset({MediaType.MOVIE})

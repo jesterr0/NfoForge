@@ -26,7 +26,6 @@ from nfoforge.backend.jobs import (
     tracker_members,
 )
 from nfoforge.backend.template_selector import TemplateSelectorBackEnd
-from nfoforge.backend.utils.media_info_utils import clear_restored_mediainfo
 from nfoforge.config.config import ConfigManager
 from nfoforge.context.factory import create_processing_context
 from nfoforge.context.processing_context import ProcessingContext
@@ -52,6 +51,7 @@ from nfoforge.frontend.wizards.trackers import TrackersPage
 from nfoforge.frontend.wizards.wizard_base_page import BaseWizardPage, DummyWizardPage
 from nfoforge.logger.nfo_forge_logger import LOG
 from nfoforge.plugins.manager import resolve_wizard_page
+from nfotokens.utils.media_info_utils import clear_restored_mediainfo
 
 if TYPE_CHECKING:
     from nfoforge.frontend.windows.main_window import MainWindow

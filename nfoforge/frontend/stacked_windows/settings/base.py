@@ -13,11 +13,11 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from nfoforge.backend.utils.filename_claims import FilenameClaims
 from nfoforge.config.config import ConfigManager
 from nfoforge.config.models import ClaimSwitches
 from nfoforge.enums.token_replacer import FILENAME_COLON_OPTIONS, ColonReplace
 from nfoforge.frontend.custom_widgets.combo_box import CustomComboBox
+from nfotokens.utils.filename_claims import FilenameClaims
 
 if TYPE_CHECKING:
     from nfoforge.frontend.stacked_windows.settings.settings import Settings

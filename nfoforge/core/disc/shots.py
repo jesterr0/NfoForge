@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from pathlib import Path
 import random
 
-from nfoforge.core.disc.model import Disc, DiscType, PlaylistItem, is_menu_vob
+from nfotokens.disc.model import Disc, DiscType, PlaylistItem, is_menu_vob
 
 #: Never seek into a clip's last seconds: a seek that lands past the final
 #: keyframe returns no frame at all.

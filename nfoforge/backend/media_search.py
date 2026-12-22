@@ -11,7 +11,6 @@ import niquests
 from rapidfuzz import fuzz
 from unidecode import unidecode
 
-from nfoforge.backend.utils.guessit_helpers import get_guessit_title
 from nfoforge.backend.utils.http_client import new_http_session
 from nfoforge.backend.utils.tvdb_client import (
     AsyncTVDBClient,
@@ -25,7 +24,8 @@ from nfoforge.enums.tvdb_season_type import TVDBSeasonType
 from nfoforge.exceptions import MediaSearchError, MediaSearchUnavailableError
 from nfoforge.logger.nfo_forge_logger import LOG
 from nfoforge.utils.secret_redaction import scrub_secrets
-from nfoforge.utils.super_sub import normalize_super_sub
+from nfotokens.utils.guessit_helpers import get_guessit_title
+from nfotokens.utils.super_sub import normalize_super_sub
 
 # Shared by MatchAnilistTitle, which is instantiated fresh per search and so
 # has no long-lived session of its own to attach this to.

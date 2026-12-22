@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from nfoforge.core.disc.model import Disc, DiscError, DiscPlaylist, DiscType
+from nfotokens.disc.model import Disc, DiscError, DiscPlaylist, DiscType
 
 
 def choose_playlist(disc: Disc, requested: str | None = None) -> DiscPlaylist:

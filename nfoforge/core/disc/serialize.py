@@ -12,8 +12,8 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
-from nfoforge.core.disc.bdinfo_report import BDInfoReportError, parse_bdinfo_report
-from nfoforge.core.disc.model import Disc, DiscPlaylist, DiscType, PlaylistItem
+from nfotokens.disc.bdinfo_report import BDInfoReportError, parse_bdinfo_report
+from nfotokens.disc.model import Disc, DiscPlaylist, DiscType, PlaylistItem
 
 
 def disc_to_dict(disc: Disc) -> dict[str, Any]:

@@ -12,8 +12,8 @@ import re
 
 from pymediainfo import MediaInfo
 
-from nfoforge.core.disc.model import Disc, DiscType
-from nfoforge.enums.rename import QualitySelection
+from nfotokens.disc.model import Disc, DiscType
+from nfotokens.enums import QualitySelection
 
 DISC_REGIONS = (
     "USA",

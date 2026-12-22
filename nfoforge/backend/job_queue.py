@@ -42,7 +42,6 @@ from nfoforge.backend.jobs import (
 )
 from nfoforge.backend.process import ProcessBackEnd
 from nfoforge.backend.upload_retry import TrackerRunOutcome
-from nfoforge.backend.utils.media_info_utils import clear_restored_mediainfo
 from nfoforge.context.factory import create_processing_context
 from nfoforge.context.processing_context import ProcessingContext
 from nfoforge.core.workflow.upload import (
@@ -54,6 +53,7 @@ from nfoforge.enums.automation import JobState
 from nfoforge.enums.tracker_selection import TrackerSelection
 from nfoforge.logger.nfo_forge_logger import LOG
 from nfoforge.utils.secret_redaction import scrub_secrets
+from nfotokens.utils.media_info_utils import clear_restored_mediainfo
 
 
 class QueuedJobResult(Enum):

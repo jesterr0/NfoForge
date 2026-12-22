@@ -3,6 +3,10 @@ revision = 5
 requires-python = ">=3.13.15, <3.14"
 
 [manifest]
+members = [
+    "nfoforge",
+    "nfotokens",
+]
 constraints = [{ name = "requests", specifier = ">=2.32.4" }]
 
 [[package]]
@@ -816,7 +820,6 @@ version = "2.0.1"
 source = { editable = "." }
 dependencies = [
     { name = "aiohttp" },
-    { name = "autoqpf" },
     { name = "beautifulsoup4" },
     { name = "bencode-py" },
     { name = "deluge-web-client" },
@@ -825,6 +828,7 @@ dependencies = [
     { name = "iso639-lang" },
     { name = "jinja2" },
     { name = "lxml" },
+    { name = "nfotokens" },
     { name = "niquests", extra = ["speedups"] },
     { name = "pillow" },
     { name = "platformdirs" },
@@ -900,7 +904,6 @@ tui = [
 [package.metadata]
 requires-dist = [
     { name = "aiohttp", specifier = ">=3.14.5" },
-    { name = "autoqpf", specifier = ">=0.2.5" },
     { name = "basedpyright", marker = "extra == 'dev'" },
     { name = "beautifulsoup4", specifier = ">=4.15.0" },
     { name = "bencode-py", specifier = ">=4.1.0" },
@@ -918,6 +921,7 @@ requires-dist = [
     { name = "mkdocs-material", marker = "extra == 'docs'", specifier = ">=9.6.11" },
     { name = "nfoforge", extras = ["gui", "tui"], marker = "extra == 'build'" },
     { name = "nfoforge", extras = ["gui", "tui", "server", "tray"], marker = "extra == 'dev'" },
+    { name = "nfotokens", editable = "packages/nfotokens" },
     { name = "niquests", extras = ["speedups"], specifier = ">=3.21.3" },
     { name = "pillow", specifier = ">=13.0.0" },
     { name = "platformdirs", specifier = ">=4.14.8" },
@@ -958,6 +962,32 @@ requires-dist = [
     { name = "uvicorn", marker = "extra == 'server'", specifier = ">=0.58.0" },
 ]
 provides-extras = ["gui", "tui", "server", "tray", "dev", "build", "docs"]
+
+[[package]]
+name = "nfotokens"
+source = { editable = "packages/nfotokens" }
+dependencies = [
+    { name = "autoqpf" },
+    { name = "babelfish" },
+    { name = "guessit" },
+    { name = "iso639-lang" },
+    { name = "jinja2" },
+    { name = "pymediainfo" },
+    { name = "rapidfuzz" },
+    { name = "unidecode" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "autoqpf", specifier = ">=0.2.5" },
+    { name = "babelfish", specifier = ">=0.6.1" },
+    { name = "guessit", specifier = ">=4.5.4" },
+    { name = "iso639-lang", specifier = ">=2.6.3" },
+    { name = "jinja2", specifier = ">=3.1.6" },
+    { name = "pymediainfo", specifier = ">=7.0.1" },
+    { name = "rapidfuzz", specifier = ">=3.14.6" },
+    { name = "unidecode", specifier = ">=1.4.0" },
+]
 
 [[package]]
 name = "niquests"

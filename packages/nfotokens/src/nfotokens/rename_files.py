@@ -4,15 +4,14 @@ from dataclasses import dataclass
 import errno
 import os
 from pathlib import Path
+import time
 import traceback
 from uuid import uuid4
 
-from tenacity import Retrying, retry_if_exception, stop_after_attempt
-from tenacity.wait import wait_exponential
-
-from nfoforge.logger.nfo_forge_logger import LOG
+from nfotokens.log import LOG
 
 RENAME_ATTEMPTS = 3
+_RETRY_WAIT = 0.25
 _RETRYABLE_WINERRORS = {5, 32, 33}
 _RETRYABLE_ERRNOS = {errno.EACCES, errno.EBUSY}
 
@@ -254,7 +253,6 @@ class RenameExecutor:
             )
         except Exception as error:
             LOG.error(
-                LOG.LOG_SOURCE.BE,
                 f"Rename operation failed:\n{traceback.format_exc()}",
             )
             cls._replay_journal(journal, current_paths)
@@ -272,8 +270,8 @@ class RenameExecutor:
                 message += "\n\nNo rename changes were kept."
             else:
                 message += (
-                    "\n\nSome completed renames could not be restored. NfoForge "
-                    "updated its paths to the files it could locate; review the "
+                    "\n\nSome completed renames could not be restored. The "
+                    "paths now name the files that could be found; review the "
                     "rename preview before retrying."
                 )
             return RenameResult(
@@ -435,24 +433,22 @@ class RenameExecutor:
             journal.append(_RenameOperation(source, target, is_directory))
 
         kind = "folder" if is_directory else "file"
-        LOG.debug(LOG.LOG_SOURCE.BE, f"Renamed {kind}: {source} -> {target}")
+        LOG.debug(f"Renamed {kind}: {source} -> {target}")
 
     @classmethod
     def _rename_with_retry(cls, source: Path, target: Path) -> None:
-        for attempt in Retrying(
-            retry=retry_if_exception(cls._is_retryable_error),
-            stop=stop_after_attempt(RENAME_ATTEMPTS),
-            wait=wait_exponential(multiplier=0.25, min=0.25, max=0.5),
-            reraise=True,
-        ):
-            with attempt:
-                cls._reject_existing_target(source, target)
+        for attempt in range(1, RENAME_ATTEMPTS + 1):
+            cls._reject_existing_target(source, target)
+            try:
                 source.rename(target)
+                return
+            except OSError as error:
+                if attempt == RENAME_ATTEMPTS or not cls._is_retryable_error(error):
+                    raise
+                time.sleep(_RETRY_WAIT * attempt)
 
     @staticmethod
-    def _is_retryable_error(error: BaseException) -> bool:
-        if not isinstance(error, OSError):
-            return False
+    def _is_retryable_error(error: OSError) -> bool:
         return (
             getattr(error, "winerror", None) in _RETRYABLE_WINERRORS
             or error.errno in _RETRYABLE_ERRNOS
@@ -483,7 +479,6 @@ class RenameExecutor:
             except OSError:
                 rollback_complete = False
                 LOG.error(
-                    LOG.LOG_SOURCE.BE,
                     "Failed to roll back rename "
                     f"{operation.target} -> {operation.source}:\n"
                     f"{traceback.format_exc()}",
@@ -599,8 +594,8 @@ class RenameExecutor:
             )
         if isinstance(error, FileNotFoundError):
             return (
-                f"{error}\n\nThe input may have been moved or renamed outside "
-                "NfoForge. Re-select the media if it is no longer in this location."
+                f"{error}\n\nThe input may have been moved or renamed by "
+                "another program. Re-select the media if it is no longer in this location."
             )
         return f"Could not complete the rename: {error}"
 

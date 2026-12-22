@@ -2,15 +2,14 @@ import errno
 from pathlib import Path
 
 import pytest
-from tenacity.wait import wait_none
 
-from nfoforge.backend import rename_files
-from nfoforge.backend.rename_files import RenameExecutor, RenamePlan
+from nfotokens import rename_files
+from nfotokens.rename_files import RenameExecutor, RenamePlan
 
 
 @pytest.fixture(autouse=True)
 def _disable_rename_retry_wait(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(rename_files, "wait_exponential", lambda **_kwargs: wait_none())
+    monkeypatch.setattr(rename_files, "_RETRY_WAIT", 0)
 
 
 def test_execute_rejects_colliding_targets_without_mutation(tmp_path: Path) -> None:

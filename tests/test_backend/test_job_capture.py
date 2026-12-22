@@ -15,7 +15,6 @@ from nfoforge.backend.jobs import (
     update_prepared_archive,
 )
 from nfoforge.backend.upload_retry import TrackerRunOutcome
-from nfoforge.backend.utils.media_info_utils import clear_full_mi_str_cache
 from nfoforge.context.processing_context import ProcessingContext
 from nfoforge.enums.image_host import ImageHost, ImageSource
 from nfoforge.enums.tracker_selection import TrackerSelection
@@ -24,6 +23,7 @@ from nfoforge.packages.custom_types import (
     ImageUploadData,
     ImageUploadFromTo,
 )
+from nfotokens.utils.media_info_utils import clear_full_mi_str_cache
 from tests.job_helpers import populate_context, write_sample_media
 
 

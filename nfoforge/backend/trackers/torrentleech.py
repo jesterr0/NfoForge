@@ -11,7 +11,6 @@ from nfoforge.backend.trackers.utils import TRACKER_HEADERS
 from nfoforge.backend.upload_retry import classify_upload_post_error
 from nfoforge.backend.utils.file_utilities import release_stem
 from nfoforge.backend.utils.http_client import new_http_session
-from nfoforge.backend.utils.resolution import VideoResolutionAnalyzer
 from nfoforge.backend.utils.tvmaze_client import TVmazeClient, normalize_imdb_id
 from nfoforge.core.disc import DiscRelease
 from nfoforge.enums.media_type import MediaType
@@ -21,6 +20,7 @@ from nfoforge.exceptions import TrackerError
 from nfoforge.logger.nfo_forge_logger import LOG
 from nfoforge.payloads.tracker_search_result import TrackerSearchResult
 from nfoforge.utils.secret_redaction import scrub_mapping
+from nfotokens.utils.resolution import VideoResolutionAnalyzer
 
 
 def tl_upload(

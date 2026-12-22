@@ -14,12 +14,12 @@ import threading
 from typing import Protocol
 
 from nfoforge.backend.utils.subprocess_flags import get_subprocess_creation_flags
-from nfoforge.core.disc.bdinfo_report import (
+from nfotokens.disc.bdinfo_report import (
     BDInfoReport,
     BDInfoReportError,
     parse_bdinfo_report,
 )
-from nfoforge.core.disc.model import Disc, DiscError
+from nfotokens.disc.model import Disc, DiscError
 
 #: A 4K disc on a slow drive is the slow case; a run past this is stuck.
 DEFAULT_TIMEOUT_SECONDS = 60 * 60

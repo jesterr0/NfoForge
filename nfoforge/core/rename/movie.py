@@ -11,9 +11,6 @@ import re
 from typing import TYPE_CHECKING
 
 from nfoforge.backend.rename_encode import RenameEncodeBackEnd
-from nfoforge.backend.rename_files import RenamePlan
-from nfoforge.backend.utils.filename_claims import detect_filename_claims
-from nfoforge.backend.utils.rename_normalizations import is_imax
 from nfoforge.context.processing_context import ProcessingContext
 from nfoforge.core.disc import DiscType, detect_region, disc_quality
 from nfoforge.core.rename.choices import (
@@ -24,6 +21,9 @@ from nfoforge.core.rename.choices import (
     record_reasons,
 )
 from nfoforge.payloads.media_inputs import MediaInputPayload
+from nfotokens.rename_files import RenamePlan
+from nfotokens.utils.filename_claims import detect_filename_claims
+from nfotokens.utils.rename_normalizations import is_imax
 
 if TYPE_CHECKING:
     from nfoforge.config.models import AppConfig

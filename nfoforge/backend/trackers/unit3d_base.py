@@ -25,8 +25,6 @@ from nfoforge.backend.trackers.utils import (
 from nfoforge.backend.upload_retry import RETRY_ATTEMPTS, classify_upload_post_error
 from nfoforge.backend.utils.file_utilities import release_stem
 from nfoforge.backend.utils.http_client import new_http_session
-from nfoforge.backend.utils.media_info_utils import MinimalMediaInfo
-from nfoforge.backend.utils.resolution import VideoResolutionAnalyzer
 from nfoforge.core.disc import DiscRelease
 from nfoforge.enums.media_type import MediaType
 from nfoforge.enums.tracker_selection import TrackerSelection
@@ -82,6 +80,8 @@ from nfoforge.enums.trackers.yuscene import (
 from nfoforge.exceptions import TrackerError
 from nfoforge.logger.nfo_forge_logger import LOG
 from nfoforge.payloads.tracker_search_result import TrackerSearchResult
+from nfotokens.utils.media_info_utils import MinimalMediaInfo
+from nfotokens.utils.resolution import VideoResolutionAnalyzer
 
 type CategoryEnums = (
     ReelFlixCategory

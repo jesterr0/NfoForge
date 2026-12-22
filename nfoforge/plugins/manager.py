@@ -10,7 +10,6 @@ from typing import TYPE_CHECKING, Any
 
 from jinja2 import Environment
 
-from nfoforge.backend.utils.rename_normalizations import EDITION_INFO
 from nfoforge.exceptions import PluginError, PluginExecutionError
 from nfoforge.plugins.api import (
     PLUGIN_API_VERSION,
@@ -32,6 +31,7 @@ from nfoforge.plugins.api import (
     ReleaseNameSeverity,
     TokenReplaceRequest,
 )
+from nfotokens.utils.rename_normalizations import EDITION_INFO
 
 if TYPE_CHECKING:
     from nfoforge.frontend.wizards.wizard_base_page import BaseWizardPage

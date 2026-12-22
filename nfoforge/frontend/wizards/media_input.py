@@ -22,7 +22,6 @@ from PySide6.QtWidgets import (
 )
 
 from nfoforge.backend.media_input import MediaInputBackEnd
-from nfoforge.backend.utils.media_files import filter_media_files
 from nfoforge.backend.utils.working_dir import processing_dir
 from nfoforge.config.config import ConfigManager
 from nfoforge.context.processing_context import ProcessingContext
@@ -51,6 +50,7 @@ from nfoforge.frontend.utils.qtawesome_theme_swapper import QTAThemeSwap
 from nfoforge.frontend.wizards.wizard_base_page import BaseWizardPage
 from nfoforge.logger.nfo_forge_logger import LOG
 from nfoforge.packages.custom_types import ComparisonPair
+from nfotokens.utils.media_files import filter_media_files
 
 
 class MediaInput(BaseWizardPage):

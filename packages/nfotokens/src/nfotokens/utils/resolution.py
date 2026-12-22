@@ -3,8 +3,8 @@ from typing import Any
 
 from pymediainfo import MediaInfo, Track
 
-from nfoforge.exceptions import MissingVideoTrackError
-from nfoforge.logger.nfo_forge_logger import LOG
+from nfotokens.errors import MissingVideoTrackError
+from nfotokens.log import LOG
 
 
 @dataclass(slots=True, frozen=True)
@@ -218,7 +218,6 @@ class VideoResolutionAnalyzer:
 
         # Log confidence and details
         LOG.debug(
-            LOG.LOG_SOURCE.BE,
             f"Resolution detection: {width}x{height} → {result.base_label}p "
             f"(confidence: {result.confidence}, AR: {result.extras.get('observed_ar', 'N/A')})",
         )
@@ -226,7 +225,6 @@ class VideoResolutionAnalyzer:
         # Warn on low confidence matches
         if result.confidence < 0.6:
             LOG.warning(
-                LOG.LOG_SOURCE.BE,
                 f"Low confidence resolution detection for {width}x{height}: {result.notes}",
             )
 
@@ -260,28 +258,27 @@ class VideoResolutionAnalyzer:
     @staticmethod
     def _get_width(track: Track) -> int:
         if not track.width or track.width == 0:
-            LOG.warning(LOG.LOG_SOURCE.BE, "Failed to determine video width")
+            LOG.warning("Failed to determine video width")
             return 0
         return int(track.width)
 
     @staticmethod
     def _get_height(track: Track) -> int:
         if not track.height or track.height == 0:
-            LOG.warning(LOG.LOG_SOURCE.BE, "Failed to determine video height")
+            LOG.warning("Failed to determine video height")
             return 0
         return int(track.height)
 
     @staticmethod
     def _get_fps(track: Track) -> str | None:
         if not track.frame_rate:
-            LOG.warning(LOG.LOG_SOURCE.BE, "Failed to determine video frame rate")
+            LOG.warning("Failed to determine video frame rate")
         return str(track.frame_rate) if track.frame_rate else None
 
     @staticmethod
     def _get_scan(track: Track) -> str | None:
         if not track.scan_type:
             LOG.debug(
-                LOG.LOG_SOURCE.BE,
                 "Video file contains no scan type, assuming Progressive",
             )
         return str(track.scan_type) if track.scan_type else None
@@ -300,5 +297,5 @@ class VideoResolutionAnalyzer:
             return self.media_info_obj.video_tracks[0]
         else:
             error = "Input has no video track"
-            LOG.critical(LOG.LOG_SOURCE.BE, error)
+            LOG.critical(error)
             raise MissingVideoTrackError(error)

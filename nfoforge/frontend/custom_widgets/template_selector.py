@@ -22,12 +22,6 @@ from PySide6.QtWidgets import (
 
 from nfoforge.backend.template_selector import TemplateSelectorBackEnd
 from nfoforge.backend.token_replacer import TokenReplacer
-from nfoforge.backend.tokens import Tokens, TokenType
-from nfoforge.backend.utils.token_utils import get_prompt_tokens
-from nfoforge.backend.utils.token_validation import (
-    build_unknown_token_pattern,
-    find_unknown_tokens,
-)
 from nfoforge.config.config import ConfigManager
 from nfoforge.context.processing_context import ProcessingContext
 from nfoforge.enums.media_type import MediaType
@@ -48,6 +42,12 @@ from nfoforge.frontend.wizards.sandbox_wizard import SandboxMainWindow
 from nfoforge.logger.nfo_forge_logger import LOG
 from nfoforge.payloads.series import build_series_release_info
 from nfoforge.plugins.api import TokenReplaceRequest
+from nfotokens.tokens import Tokens, TokenType
+from nfotokens.utils.token_utils import get_prompt_tokens
+from nfotokens.utils.token_validation import (
+    build_unknown_token_pattern,
+    find_unknown_tokens,
+)
 
 if TYPE_CHECKING:
     from nfoforge.frontend.windows.main_window import MainWindow

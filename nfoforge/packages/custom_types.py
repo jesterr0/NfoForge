@@ -1,8 +1,12 @@
 from dataclasses import dataclass, field
-from pathlib import Path
 from typing import NamedTuple, override
 
 from nfoforge.enums.image_host import ImageHost, ImageSource
+from nfotokens.media import (  # noqa: F401 - the engine's, taken from here too
+    ComparisonPair,
+    ImageUploadData,
+    RenameNormalization,
+)
 
 
 class SubNames(NamedTuple):
@@ -22,11 +26,6 @@ class AdvancedResize(NamedTuple):
     src_top: float
     src_width: float
     src_height: float
-
-
-class ImageUploadData(NamedTuple):
-    url: str | None
-    medium_url: str | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -79,14 +78,3 @@ DISABLED_HOST = ImageHostRef(ImageHost.DISABLED)
 class ImageUploadFromTo(NamedTuple):
     img_from: ImageSource
     img_to: ImageSource | ImageHostRef
-
-
-class RenameNormalization(NamedTuple):
-    normalized: str
-    re_gex: tuple[str, ...]
-
-
-class ComparisonPair(NamedTuple):
-    source: Path
-    media: Path
-    script: Path | None

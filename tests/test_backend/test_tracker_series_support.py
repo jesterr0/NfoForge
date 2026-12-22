@@ -36,7 +36,6 @@ from nfoforge.backend.trackers.unit3d_base import Unit3dBaseUploader
 from nfoforge.backend.trackers.uploadcx import UploadCXUploader
 from nfoforge.backend.trackers.utp import UTPUploader
 from nfoforge.backend.trackers.yuscene import YuSceneUploader
-from nfoforge.backend.utils.anime import is_anime_release
 from nfoforge.context.processing_context import ProcessingContext
 from nfoforge.enums.media_type import MediaType
 from nfoforge.enums.series import EpisodeFormat
@@ -54,6 +53,7 @@ from nfoforge.exceptions import TrackerError
 from nfoforge.payloads.media_inputs import MediaInputPayload
 from nfoforge.payloads.media_search import MediaSearchPayload
 from nfoforge.payloads.series import SeriesReleaseInfo, build_series_release_info
+from nfotokens.utils.anime import is_anime_release
 
 
 @pytest.mark.parametrize(

@@ -25,7 +25,6 @@ from nfoforge.backend.jobs import (
 )
 from nfoforge.backend.jobs.models import JobSummary
 from nfoforge.backend.upload_retry import TrackerRunOutcome
-from nfoforge.backend.utils.media_info_utils import clear_full_mi_str_cache
 from nfoforge.context.processing_context import ProcessingContext
 from nfoforge.enums.image_host import ImageHost, ImageSource
 from nfoforge.enums.tracker_selection import TrackerSelection
@@ -44,6 +43,7 @@ from nfoforge.packages.custom_types import (
     ImageUploadFromTo,
 )
 from nfoforge.payloads.image_hosts import ImagePayloadBase
+from nfotokens.utils.media_info_utils import clear_full_mi_str_cache
 from tests.job_helpers import populate_context, write_sample_media
 
 
@@ -1254,7 +1254,7 @@ def test_starting_over_drops_mediainfo_cached_by_a_loaded_job(
     qapp: Any, sample_media: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """A stale dump would be sent to a tracker as if it described the new file."""
-    from nfoforge.backend.utils import media_info_utils
+    from nfotokens.utils import media_info_utils
 
     media_info_utils.cache_full_mi_str(sample_media, "dump from the previous job")
 

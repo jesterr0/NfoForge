@@ -29,22 +29,6 @@ from PySide6.QtWidgets import (
 )
 
 from nfoforge.backend.rename_encode_series import RenameEncodeSeriesBackEnd
-from nfoforge.backend.rename_files import RenamePlan, RenameResult
-from nfoforge.backend.tokens import FileToken, Tokens, TokenSelection, TokenType
-from nfoforge.backend.utils.filename_claims import (
-    PER_FILE_CLAIM_KEYS,
-    FilenameClaims,
-    detect_filename_claims,
-)
-from nfoforge.backend.utils.rename_normalizations import (
-    EDITION_INFO,
-    FRAME_SIZE_INFO,
-    LOCALIZATION_INFO,
-    RE_RELEASE_INFO,
-)
-from nfoforge.backend.utils.streaming_services import (
-    STREAMING_SERVICE_CHOICES,
-)
 from nfoforge.config.config import ConfigManager
 from nfoforge.context.processing_context import ProcessingContext
 from nfoforge.core.rename.choices import (
@@ -78,6 +62,22 @@ from nfoforge.frontend.utils.release_name_prompt import confirm_release_names
 from nfoforge.frontend.utils.rename_operation import RenameOperationController
 from nfoforge.frontend.wizards.wizard_base_page import BaseWizardPage
 from nfoforge.packages.custom_types import RenameNormalization
+from nfotokens.rename_files import RenamePlan, RenameResult
+from nfotokens.tokens import FileToken, Tokens, TokenSelection, TokenType
+from nfotokens.utils.filename_claims import (
+    PER_FILE_CLAIM_KEYS,
+    FilenameClaims,
+    detect_filename_claims,
+)
+from nfotokens.utils.rename_normalizations import (
+    EDITION_INFO,
+    FRAME_SIZE_INFO,
+    LOCALIZATION_INFO,
+    RE_RELEASE_INFO,
+)
+from nfotokens.utils.streaming_services import (
+    STREAMING_SERVICE_CHOICES,
+)
 
 if TYPE_CHECKING:
     from nfoforge.frontend.windows.main_window import MainWindow

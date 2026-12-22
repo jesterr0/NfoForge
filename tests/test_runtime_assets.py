@@ -27,7 +27,6 @@ EXPECTED_FONTS = {
 }
 
 EXPECTED_PACKAGED_DEFAULTS = {
-    "audio_conventions/default.json",
     "defaults/default_config.toml",
     "defaults/default_program_conf.toml",
 }

@@ -5,29 +5,12 @@ from nfoforge.core.disc.bdinfo import (
     BdinfoRsScanner,
     BDInfoScanner,
 )
-from nfoforge.core.disc.bdinfo_report import (
-    BDAudioStream,
-    BDInfoReport,
-    BDInfoReportError,
-    BDSubtitleStream,
-    BDVideoStream,
-    parse_bdinfo_report,
-)
 from nfoforge.core.disc.detect import (
     detect_disc,
     directory_size,
     find_discs,
     holds_disc,
     mark_main_playlists,
-)
-from nfoforge.core.disc.model import (
-    Disc,
-    DiscError,
-    DiscPlaylist,
-    DiscType,
-    PlaylistItem,
-    disc_warnings,
-    normalize_playlist_id,
 )
 from nfoforge.core.disc.mount import (
     MOUNTS,
@@ -36,13 +19,6 @@ from nfoforge.core.disc.mount import (
     MountError,
     MountRegistry,
     is_disc_image,
-)
-from nfoforge.core.disc.naming import (
-    DISC_REGIONS,
-    DISC_SOURCES,
-    detect_region,
-    disc_quality,
-    dvd_standard,
 )
 from nfoforge.core.disc.release import DiscRelease, disc_release
 from nfoforge.core.disc.report import (
@@ -60,7 +36,31 @@ from nfoforge.core.disc.select import (
 )
 from nfoforge.core.disc.serialize import disc_from_dict, disc_to_dict
 from nfoforge.core.disc.shots import FrameTarget, disc_frame_targets
-from nfoforge.core.disc.size import DiscSize, disc_size_class
+from nfotokens.disc.bdinfo_report import (
+    BDAudioStream,
+    BDInfoReport,
+    BDInfoReportError,
+    BDSubtitleStream,
+    BDVideoStream,
+    parse_bdinfo_report,
+)
+from nfotokens.disc.model import (
+    Disc,
+    DiscError,
+    DiscPlaylist,
+    DiscType,
+    PlaylistItem,
+    disc_warnings,
+    normalize_playlist_id,
+)
+from nfotokens.disc.naming import (
+    DISC_REGIONS,
+    DISC_SOURCES,
+    detect_region,
+    disc_quality,
+    dvd_standard,
+)
+from nfotokens.disc.size import DiscSize, disc_size_class
 
 __all__ = [
     "DISC_REGIONS",

@@ -2,9 +2,9 @@ from pathlib import Path
 
 from PySide6.QtCore import QObject, Signal, Slot
 
-from nfoforge.backend.rename_files import RenameExecutor, RenamePlan, RenameResult
 from nfoforge.frontend.global_signals import GSigs
 from nfoforge.frontend.utils.general_worker import GeneralWorker
+from nfotokens.rename_files import RenameExecutor, RenamePlan, RenameResult
 
 
 class RenameOperationController(QObject):

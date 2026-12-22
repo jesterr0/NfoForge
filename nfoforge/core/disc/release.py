@@ -12,10 +12,10 @@ from dataclasses import dataclass
 
 from pymediainfo import MediaInfo
 
-from nfoforge.core.disc.model import Disc, DiscType
-from nfoforge.core.disc.naming import disc_quality
-from nfoforge.core.disc.size import DiscSize, disc_size_class
 from nfoforge.enums.rename import QualitySelection
+from nfotokens.disc.model import Disc, DiscType
+from nfotokens.disc.naming import disc_quality
+from nfotokens.disc.size import DiscSize, disc_size_class
 
 
 @dataclass(frozen=True, slots=True)

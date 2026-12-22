@@ -3,7 +3,6 @@ import re
 from urllib.parse import urlsplit
 
 from nfoforge.backend.token_replacer import TokenReplacer
-from nfoforge.backend.tokens import FileToken, Tokens, TokenSelection
 from nfoforge.config.models import AppConfig
 from nfoforge.context.processing_context import ProcessingContext
 from nfoforge.enums.media_type import MediaType
@@ -14,6 +13,7 @@ from nfoforge.enums.torrent_client import (
 )
 from nfoforge.exceptions import TrackerClientError
 from nfoforge.payloads.series import build_series_release_info
+from nfotokens.tokens import FileToken, Tokens, TokenSelection
 
 _UNRESOLVED_TOKEN_PATTERN = re.compile(r"{[^{}]+}")
 _FLAT_TOKEN_PATTERN = re.compile(r"{(?::opt=([^:}]*):)?([^}]+?)(?::opt=([^:}]*):)?}")

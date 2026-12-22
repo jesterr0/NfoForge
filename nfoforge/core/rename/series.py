@@ -15,13 +15,6 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from nfoforge.backend.rename_encode_series import RenameEncodeSeriesBackEnd
-from nfoforge.backend.utils.filename_claims import (
-    FilenameClaims,
-    detect_file_claims,
-    detect_filename_claims,
-    resolve_file_claims,
-)
-from nfoforge.backend.utils.media_files import find_sidecars_for
 from nfoforge.config.tv_tokens import (
     get_tvr_episode_token,
     resolve_season_subfolder_token,
@@ -39,6 +32,13 @@ from nfoforge.core.rename.choices import (
 )
 from nfoforge.enums.rename import QualitySelection
 from nfoforge.payloads.series import build_series_release_info
+from nfotokens.utils.filename_claims import (
+    FilenameClaims,
+    detect_file_claims,
+    detect_filename_claims,
+    resolve_file_claims,
+)
+from nfotokens.utils.media_files import find_sidecars_for
 
 if TYPE_CHECKING:
     from nfoforge.config.models import AppConfig

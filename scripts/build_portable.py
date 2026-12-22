@@ -34,6 +34,7 @@ ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "build" / "portable"
 NAME = "NfoForge-Web"
 PYTHON = "3.13"
+ENGINE = "packages/nfotokens/src"
 CSC = Path(r"C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe")
 EXTRAS = ("server", "tray", "tui")
 CHECK_PORT = 8797
@@ -72,7 +73,7 @@ def build_page() -> None:
 def copy_app(app: Path) -> None:
     """Only what git tracks: nothing private lying in the checkout goes along."""
     listed = subprocess.run(
-        ["git", "ls-files", "-z", "nfoforge", "assets"],  # noqa: S607
+        ["git", "ls-files", "-z", "nfoforge", "assets", ENGINE],  # noqa: S607
         cwd=ROOT,
         check=True,
         capture_output=True,
@@ -106,7 +107,7 @@ def install_python(work: Path, runtime: Path) -> Path:
 
     locked = work / "requirements.txt"
     extras = [part for extra in EXTRAS for part in ("--extra", extra)]
-    run("uv", "export", "--locked", "--no-dev", *extras, "--no-emit-project", "--quiet", "--output-file", locked)  # fmt: skip
+    run("uv", "export", "--locked", "--no-dev", *extras, "--no-emit-workspace", "--quiet", "--output-file", locked)  # fmt: skip
     # beside urllib3 instead of over it, as `uv sync` does (pyproject, [tool.uv])
     run(
         "uv", "pip", "install", "--python", python, "--link-mode", "copy",
@@ -123,7 +124,7 @@ def install_python(work: Path, runtime: Path) -> Path:
     for script in (runtime / "Scripts").glob("*.exe"):
         script.unlink()
     (runtime / "Lib" / "site-packages" / "nfoforge.pth").write_text(
-        "../../../app\n", encoding="ascii"
+        f"../../../app\n../../../app/{ENGINE}\n", encoding="ascii"
     )
     return python
 

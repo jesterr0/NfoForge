@@ -28,15 +28,15 @@ import re
 
 from guessit import guessit
 
-from nfoforge.backend.utils.rename_normalizations import (
+from nfotokens.media import RenameNormalization
+from nfotokens.settings import ClaimSwitches
+from nfotokens.utils.rename_normalizations import (
     EDITION_INFO,
     FRAME_SIZE_INFO,
     LOCALIZATION_INFO,
     RE_RELEASE_INFO,
 )
-from nfoforge.backend.utils.streaming_services import abbreviate_streaming_service
-from nfoforge.config.models import ClaimSwitches
-from nfoforge.packages.custom_types import RenameNormalization
+from nfotokens.utils.streaming_services import abbreviate_streaming_service
 
 
 @dataclass(frozen=True, slots=True)

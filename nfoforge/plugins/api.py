@@ -6,6 +6,8 @@ from enum import Enum
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Protocol
 
+from nfotokens.settings import FlatFilter
+
 if TYPE_CHECKING:
     from nfoforge.backend.image_host_uploading.base_image_host import (
         BaseImageHostUploader,
@@ -146,10 +148,6 @@ class MetadataTransformer(Protocol):
     ) -> MediaSearchPayload | None: ...
 
 
-class FlatFilter(Protocol):
-    def __call__(self, value: str, *args: Any) -> str: ...
-
-
 @dataclass(frozen=True, slots=True)
 class DuplicateCheckRequest:
     """Inputs supplied to a duplicate-checker plugin, once per tracker."""
@@ -213,7 +211,7 @@ class CustomEditionContribution:
     """A plugin-contributed entry recognized by the `{edition}`/`{cut}` tokens.
 
     Merged with the built-in `EDITION_INFO`/`CUT_EDITION_NAMES` tables
-    (`nfoforge.backend.utils.rename_normalizations`) that back those two tokens.
+    (`nfotokens.utils.rename_normalizations`) that back those two tokens.
     `entry.normalized` is the display value the token resolves to when this
     entry matches; `entry.re_gex` are case-insensitive regexes checked
     against the filename and guessit's parsed edition field, the same way

@@ -11,7 +11,6 @@ from nfoforge.backend.trackers.media_support import (
 )
 from nfoforge.config.config import ConfigManager
 from nfoforge.config.paths import ConfigPaths
-from nfoforge.core.disc.model import DiscType
 from nfoforge.enums.media_type import MediaType
 from nfoforge.enums.tracker_selection import TrackerSelection
 from nfoforge.frontend.custom_widgets.tracker_management import (
@@ -24,6 +23,7 @@ from nfoforge.frontend.custom_widgets.tracker_settings import (
     TrackerSettingsWidget,
 )
 from nfoforge.frontend.stacked_windows.settings.trackers import TrackersSettings
+from nfotokens.disc.model import DiscType
 from tests.repo_paths import build_app_paths
 
 # Qt's QWIDGETSIZE_MAX: the `maximumWidth` of a widget nobody has capped.

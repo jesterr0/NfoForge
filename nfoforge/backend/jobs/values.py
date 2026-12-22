@@ -52,7 +52,6 @@ from typing import Any
 
 from pymediainfo import MediaInfo, Track
 
-from nfoforge.enums.audio_channels import AudioChannels
 from nfoforge.enums.audio_formats import AudioFormats
 from nfoforge.enums.cropping import Cropping
 from nfoforge.enums.image_host import ImageHost, ImageSource
@@ -79,6 +78,7 @@ from nfoforge.enums.tvdb_season_type import TVDBSeasonType
 from nfoforge.enums.url_type import URLType
 from nfoforge.logger.nfo_forge_logger import LOG
 from nfoforge.plugins.api import MetadataMediaKind, PostUploadOutcome, PreUploadDecision
+from nfotokens.enums import AudioChannels
 
 __all__ = [
     "ENUM_REGISTRY",

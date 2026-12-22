@@ -41,7 +41,6 @@ from nfoforge.backend.jobs import (
 from nfoforge.backend.media_search import MediaSearchBackEnd
 from nfoforge.backend.process import ProcessBackEnd
 from nfoforge.backend.upload_retry import TrackerRunOutcome
-from nfoforge.backend.utils.media_info_utils import clear_restored_mediainfo
 from nfoforge.context.factory import create_processing_context
 from nfoforge.core.workflow.answers import secret_fields
 from nfoforge.core.workflow.decisions import (
@@ -72,6 +71,7 @@ from nfoforge.core.workflow.steps import STEPS, Run, WorkflowError
 from nfoforge.enums.automation import AutomationMode, JobState
 from nfoforge.enums.tracker_selection import TrackerSelection
 from nfoforge.utils.secret_redaction import scrub_secrets
+from nfotokens.utils.media_info_utils import clear_restored_mediainfo
 
 if TYPE_CHECKING:
     from nfoforge.config.config import ConfigManager

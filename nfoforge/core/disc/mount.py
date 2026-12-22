@@ -25,8 +25,8 @@ import time
 from typing import Protocol
 
 from nfoforge.backend.utils.subprocess_flags import get_subprocess_creation_flags
-from nfoforge.core.disc.model import DiscError
 from nfoforge.logger.nfo_forge_logger import LOG
+from nfotokens.disc.model import DiscError
 
 #: A mount is a few seconds; a mounter still running after this is stuck.
 _TIMEOUT_SECONDS = 120

@@ -23,13 +23,13 @@ from nfoforge.backend.trackers.media_support import (
     supports_disc,
 )
 from nfoforge.context.processing_context import ProcessingContext
-from nfoforge.core.disc.model import DiscType
 from nfoforge.enums.media_type import MediaType
 from nfoforge.enums.tracker_selection import TrackerSelection
 from nfoforge.payloads.series import (
     build_series_release_info,
     describe_multi_season_pack,
 )
+from nfotokens.disc.model import DiscType
 
 
 def resolve_tracker_names(

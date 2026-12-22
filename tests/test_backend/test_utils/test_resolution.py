@@ -11,11 +11,11 @@ from unittest.mock import Mock
 from pymediainfo import MediaInfo, Track
 import pytest
 
-from nfoforge.backend.utils.resolution import (
+from nfoforge.exceptions import MissingVideoTrackError
+from nfotokens.utils.resolution import (
     CommercialResolutionInfer,
     VideoResolutionAnalyzer,
 )
-from nfoforge.exceptions import MissingVideoTrackError
 
 
 class TestCommercialResolutionInfer:

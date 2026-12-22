@@ -35,7 +35,6 @@ import tomlkit
 from tomlkit.exceptions import ParseError
 from tomlkit.items import InlineTable
 
-from nfoforge.backend.tokens import TITLE_CLEAN_REPLACE_DEF, TokenSelection
 from nfoforge.config.choices import FLAG_SETTINGS, choice_for, find_choice
 from nfoforge.config.codec import TomlConfigCodec
 from nfoforge.config.config import ConfigManager
@@ -58,6 +57,7 @@ from nfoforge.enums.torrent_client import QBittorrentAuthMode, QBittorrentSavePa
 from nfoforge.enums.tracker_selection import TrackerSelection
 from nfoforge.exceptions import ConfigError
 from nfoforge.utils.secret_redaction import CREDENTIAL_FIELD_NAMES
+from nfotokens.tokens import TITLE_CLEAN_REPLACE_DEF, TokenSelection
 
 
 class SettingsError(Exception):

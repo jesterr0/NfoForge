@@ -1,3 +1,4 @@
+from functools import lru_cache
 import json
 from pathlib import Path
 
@@ -5,13 +6,16 @@ from pymediainfo import Track
 
 AudioConventions = dict[str, str | dict[str, str]]
 
+CONVENTIONS = Path(__file__).parents[1] / "data" / "audio_conventions.json"
+"""How each codec MediaInfo names is written in a release's name."""
+
 
 class AudioCodecs:
-    def get_codec(self, mi_obj: Track, json_path: Path) -> str:
-        audio_conventions = self._read_json(json_path)
-        return self._codec_logic(mi_obj, audio_conventions)
+    def get_codec(self, mi_obj: Track, json_path: Path = CONVENTIONS) -> str:
+        return self._codec_logic(mi_obj, self._read_json(json_path))
 
     @staticmethod
+    @lru_cache(maxsize=4)
     def _read_json(json_path: Path) -> AudioConventions:
         with open(json_path) as json_file:
             loaded_data: object = json.load(json_file)

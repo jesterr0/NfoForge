@@ -15,12 +15,12 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from nfoforge.backend.tokens import TITLE_CLEAN_REPLACE_DEF, TokenType
 from nfoforge.frontend.custom_widgets.dynamic_range_widget import DynamicRangeWidget
 from nfoforge.frontend.custom_widgets.replacement_list_widget import (
     LoadedReplacementListWidget,
 )
 from nfoforge.frontend.utils import build_h_line
+from nfotokens.tokens import TITLE_CLEAN_REPLACE_DEF, TokenType
 
 
 class TokenTable(QWidget):

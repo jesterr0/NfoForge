@@ -5,14 +5,12 @@ too, and `process.py` imports `TokenReplacer` -- importing back the other way
 would be circular.
 """
 
-from nfoforge.enums.series import EpisodeFormat
-from nfoforge.payloads.media_inputs import MediaInputPayload
-from nfoforge.payloads.media_search import MediaSearchPayload
+from nfotokens.enums import EpisodeFormat
+from nfotokens.media import MediaInput
+from nfotokens.search import MediaSearch
 
 
-def is_anime_release(
-    media_input: MediaInputPayload, media_search: MediaSearchPayload
-) -> bool:
+def is_anime_release(media_input: MediaInput, media_search: MediaSearch) -> bool:
     """Return whether confirmed metadata or user-selected mapping marks anime."""
     return bool(
         media_search.anilist_id

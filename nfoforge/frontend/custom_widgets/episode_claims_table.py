@@ -52,16 +52,16 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from nfoforge.backend.utils.filename_claims import FilenameClaims, resolve_file_claims
-from nfoforge.backend.utils.rename_normalizations import (
+from nfoforge.frontend.custom_widgets.custom_token_editor import ComboBoxDelegate
+from nfoforge.packages.custom_types import RenameNormalization
+from nfotokens.utils.filename_claims import FilenameClaims, resolve_file_claims
+from nfotokens.utils.rename_normalizations import (
     EDITION_INFO,
     FRAME_SIZE_INFO,
     LOCALIZATION_INFO,
     RE_RELEASE_INFO,
 )
-from nfoforge.backend.utils.streaming_services import STREAMING_SERVICE_CHOICES
-from nfoforge.frontend.custom_widgets.custom_token_editor import ComboBoxDelegate
-from nfoforge.packages.custom_types import RenameNormalization
+from nfotokens.utils.streaming_services import STREAMING_SERVICE_CHOICES
 
 # Claim key, column heading. Order is the column order after the episode name.
 VALUE_CLAIMS: tuple[tuple[str, str], ...] = (

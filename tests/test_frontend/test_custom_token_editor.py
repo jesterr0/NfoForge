@@ -6,8 +6,8 @@ pytest.importorskip("PySide6")
 
 from PySide6.QtWidgets import QApplication
 
-from nfoforge.backend.tokens import TokenSelection
 from nfoforge.frontend.custom_widgets.custom_token_editor import CustomTokenEditor
+from nfotokens.tokens import TokenSelection
 
 
 def test_descriptions_are_shown_and_saved(qapp: QApplication) -> None:

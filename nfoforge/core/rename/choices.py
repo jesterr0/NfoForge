@@ -13,23 +13,23 @@ from dataclasses import dataclass, fields, replace
 import re
 from typing import TYPE_CHECKING, Any
 
-from nfoforge.backend.tokens import TokenSelection
-from nfoforge.backend.utils.filename_claims import (
+from nfoforge.context.processing_context import ProcessingContext
+from nfoforge.enums.rename import QualitySelection
+from nfoforge.payloads.media_inputs import MediaInputPayload
+from nfotokens.media import RenameNormalization
+from nfotokens.tokens import TokenSelection
+from nfotokens.utils.filename_claims import (
     PER_FILE_CLAIM_KEYS,
     FilenameClaims,
 )
-from nfoforge.backend.utils.rename_normalizations import (
+from nfotokens.utils.rename_normalizations import (
     EDITION_INFO,
     FRAME_SIZE_INFO,
     LOCALIZATION_INFO,
     RE_RELEASE_INFO,
-    RenameNormalization,
 )
-from nfoforge.backend.utils.resolution import VideoResolutionAnalyzer
-from nfoforge.backend.utils.streaming_services import STREAMING_SERVICE_CHOICES
-from nfoforge.context.processing_context import ProcessingContext
-from nfoforge.enums.rename import QualitySelection
-from nfoforge.payloads.media_inputs import MediaInputPayload
+from nfotokens.utils.resolution import VideoResolutionAnalyzer
+from nfotokens.utils.streaming_services import STREAMING_SERVICE_CHOICES
 
 if TYPE_CHECKING:
     from nfoforge.config.models import AppConfig

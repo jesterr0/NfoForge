@@ -13,7 +13,7 @@ from dataclasses import dataclass, field, replace
 from enum import StrEnum
 from pathlib import Path
 
-from nfoforge.core.disc.bdinfo_report import BDInfoReport
+from nfotokens.disc.bdinfo_report import BDInfoReport
 
 
 class DiscError(Exception):

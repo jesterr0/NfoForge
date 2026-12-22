@@ -1,5 +1,11 @@
 from pathlib import Path
 
+from nfotokens.errors import (  # noqa: F401 - raised by the engine, caught as NfoForge's
+    GuessitParsingError,
+    InvalidTokenError,
+    MissingVideoTrackError,
+)
+
 
 class NfoForgeError(Exception):
     """Base exception for NfoForge"""
@@ -30,20 +36,8 @@ class MediaParsingError(NfoForgeError):
     """Exception for media parsing errors"""
 
 
-class GuessitParsingError(NfoForgeError):
-    """Exception for guessing parsing errors"""
-
-
-class MissingVideoTrackError(NfoForgeError):
-    """Error for missing video track"""
-
-
 class ResolutionMappingError(NfoForgeError):
     """Error for missing video resolution map"""
-
-
-class InvalidTokenError(NfoForgeError):
-    """Error for invalid tokens"""
 
 
 class DebugDumpError(NfoForgeError):
