@@ -5,6 +5,8 @@ const PALETTES = ['Forge', 'Gold', 'Indigo', 'Ocean', 'Forest', 'Ember', 'Rose',
 
 for (const colorScheme of ['light', 'dark'] as const) {
   test(`every palette can be read, ${colorScheme}`, async ({ page }) => {
+    // 24 pages, each checked
+    test.slow()
     await page.emulateMedia({ colorScheme })
     for (const palette of PALETTES) {
       await page.goto('/#/settings/appearance')
