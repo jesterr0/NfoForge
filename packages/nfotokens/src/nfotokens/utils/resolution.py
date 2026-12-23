@@ -296,6 +296,6 @@ class VideoResolutionAnalyzer:
         if self.media_info_obj and self.media_info_obj.video_tracks:
             return self.media_info_obj.video_tracks[0]
         else:
-            error = "Input has no video track"
+            error = "This file has no video track"
             LOG.critical(error)
             raise MissingVideoTrackError(error)

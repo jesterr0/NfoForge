@@ -113,9 +113,12 @@ def upload(request: Request, name: str, body: UploadBody) -> dict[str, Any]:
     answers = dict(body.answers or {})
 
     def job(ask: Any, sink: Any) -> Any:
-        return Workflow(config, sink=FanOutSink(sink, LoggingSink()), ask=ask).start(
-            release, answers
-        )
+        return Workflow(
+            config,
+            sink=FanOutSink(sink, LoggingSink()),
+            ask=ask,
+            stopping=_runs(request).stopping,
+        ).start(release, answers)
 
     return _start(request, name, release.path.name or str(release.path), job)
 
@@ -175,9 +178,12 @@ def resume(request: Request, name: str, job: str, body: ResumeBody) -> dict[str,
     path = listing.path
 
     def run_job(ask: Any, sink: Any) -> Any:
-        return Workflow(config, sink=FanOutSink(sink, LoggingSink()), ask=ask).resume(
-            path, answers
-        )
+        return Workflow(
+            config,
+            sink=FanOutSink(sink, LoggingSink()),
+            ask=ask,
+            stopping=_runs(request).stopping,
+        ).resume(path, answers)
 
     return _start(request, name, saved.name, run_job, path.name)
 

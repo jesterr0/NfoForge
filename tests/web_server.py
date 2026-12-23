@@ -49,6 +49,11 @@ RELEASES = (
     "Cut.Off", "Graph", "Claim", "Listed", "Hostless", "Lost",
 )  # fmt: skip
 
+LONG = (
+    "Start.With.a.Very.Long.Name.2024.Directors.Cut.Hybrid.2160p.UHD.BluRay.REMUX."
+    "DV.HDR10P.HEVC.TrueHD.7.1.Atmos-GRP"
+)
+
 _resolve = socket.getaddrinfo
 
 
@@ -75,6 +80,15 @@ def _media() -> Path:
         "Unnumbered.B.Hybrid",
     ):
         write_sample_media(season / f"{name}.mkv")
+    # these too: one that is slow to upload, a long name, and a pack with a gap
+    more = SANDBOX / "more"
+    pack = more / "Season.Gap.S01.1080p.WEB-DL-GRP"
+    pack.mkdir(parents=True)
+    write_sample_media(more / "Slow.2024.1080p.BluRay.x264-GRP.mkv")
+    write_sample_media(more / f"{LONG}.mkv")
+    for number in range(1, 13):
+        if number != 2:
+            write_sample_media(pack / f"Season.Gap.S01E{number:02}.1080p.mkv")
     (folder / "shots").mkdir()
     (folder / "shots" / "1.png").write_bytes(base64.b64decode(PIXEL))
     return folder
@@ -146,6 +160,7 @@ def _serve(uvicorn: Any, media: Path, port: int) -> None:
     from nfoforge.backend.update_checker import Release
     from nfoforge.core.workflow.engine import Workflow
     from nfoforge.enums.tracker_selection import TrackerSelection
+    from nfoforge.exceptions import ProcessCancelled
     from nfoforge.payloads.tracker_search_result import TrackerSearchResult
     from nfoforge.plugins.api import PLUGIN_API_VERSION
     from nfoforge.server import notify
@@ -179,7 +194,11 @@ def _serve(uvicorn: Any, media: Path, port: int) -> None:
                 return {}
             found = {"1": _row("1") | {"title": query, "original_title": query}}
             if "Remake" in query:
-                found["2"] = _row("2") | {"title": query, "original_title": query}
+                found["2"] = _row("2") | {
+                    "title": query,
+                    "original_title": "Das Remake",
+                    "plot": "The same story, told again.",
+                }
             return found
 
     class Process(NamedProcess):
@@ -216,6 +235,10 @@ def _serve(uvicorn: Any, media: Path, port: int) -> None:
             if "Broken" in name:
                 raise RuntimeError("The pretend tracker is down")
             time.sleep(0.2)
+            if "Slow" in name:
+                while not kwargs["stop_requested"]():
+                    time.sleep(0.05)
+                raise ProcessCancelled("Stopped when asked")
             self.uploaded = []
             super().process_trackers(**kwargs)
             uploads.append(

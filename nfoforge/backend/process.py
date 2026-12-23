@@ -1505,11 +1505,15 @@ class ProcessBackEnd:
         | None = None,
         phase: RunPhase = RunPhase.FULL,
         nfo_edits: Mapping[TrackerSelection, str] | None = None,
+        stop_requested: Callable[[], bool] | None = None,
     ) -> None:
         """Upload to every tracker in `process_dict`.
 
         `nfo_edits` are NFOs changed in a review held before this was called;
         stand-in screenshot links in them become the uploaded ones.
+        `stop_requested` is asked before each tracker: once it says so, the
+        rest are left alone and ProcessCancelled is raised. One that is being
+        uploaded to is finished first.
         """
         if getattr(context.media_input, "rename_plan", None) is not None:
             raise ProcessError(
@@ -1682,6 +1686,17 @@ class ProcessBackEnd:
         if not already_prepared:
             self._record_template_fingerprints(process_dict, context)
 
+        def stop_before(remaining: Sequence[str]) -> None:
+            if stop_requested is None or not stop_requested():
+                return
+            for name in remaining:
+                queued_status_update(name, "⏹ Cancelled")
+                record_outcome(TrackerSelection(name), TrackerRunOutcome.NOT_ATTEMPTED)
+            self.disconnect_from_clients()
+            raise ProcessCancelled("Stopped when asked")
+
+        stop_before(list(process_dict))
+
         # Hash once, here, before any tracker is touched, and only when there is
         # at least one tracker to stamp for.
         if process_dict:
@@ -1695,6 +1710,7 @@ class ProcessBackEnd:
 
         # loop from the start and process jobs
         for idx, (tracker_name, path_data) in enumerate(process_dict.items()):
+            stop_before(list(process_dict)[idx:])
             queued_status_update(tracker_name, "▶️ Processing")
             queued_text_update(
                 f'<br /><span>Starting work for <span style="font-weight: bold;">{tracker_name}</span></span>'

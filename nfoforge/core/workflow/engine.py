@@ -70,6 +70,7 @@ from nfoforge.core.workflow.stages import RoutingOptions, Stage, next_stage
 from nfoforge.core.workflow.steps import STEPS, Run, WorkflowError
 from nfoforge.enums.automation import AutomationMode, JobState
 from nfoforge.enums.tracker_selection import TrackerSelection
+from nfoforge.exceptions import plain_error
 from nfoforge.utils.secret_redaction import scrub_secrets
 from nfotokens.utils.media_info_utils import clear_restored_mediainfo
 
@@ -148,12 +149,16 @@ class Workflow:
         process_backend: ProcessBackEnd | None = None,
         search_backend: MediaSearchBackEnd | None = None,
         images_backend: ImagesBackEnd | None = None,
+        stopping: Callable[[], bool] | None = None,
     ) -> None:
-        """`ask` puts a question to a person; interactive runs need it."""
+        """`ask` puts a question to a person; interactive runs need it.
+        `stopping` says whether the run was asked to stop: an upload then
+        leaves the trackers it has not started on."""
         settings = config.settings
         self.config = config
         self.sink = sink or LoggingSink()
         self.ask = ask
+        self.stopping = stopping or (lambda: False)
         self.process_backend = process_backend or ProcessBackEnd(config)
         self.search_backend = search_backend or MediaSearchBackEnd(
             language=settings.general.tmdb_language,
@@ -332,6 +337,7 @@ class Workflow:
             images_backend=self.images_backend,
             earlier_nfos=earlier_nfos or {},
             seen_dupes=seen_dupes,
+            stopping=self.stopping,
         )
         routing = routing_for(request, self.config.settings)
         self.sink.emit(JobStateChanged(JobState.RUNNING))
@@ -350,9 +356,7 @@ class Workflow:
                 self.sink.emit(
                     LogLine(scrub_secrets(traceback.format_exc()), LogLevel.DEBUG)
                 )
-                return self._failed(
-                    run, f"{type(error).__name__}: {error}", answers, job_path
-                )
+                return self._failed(run, plain_error(error), answers, job_path)
             self.sink.emit(StageFinished(str(stage)))
             stage = next_stage(stage, context.media_search.media_type, routing)
 

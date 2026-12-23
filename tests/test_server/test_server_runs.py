@@ -116,8 +116,10 @@ def test_stopping_while_working_declines_the_next_question() -> None:
         return WorkflowResult(JobState.FAILED, Stage.INPUT)
 
     run = runs.start("config", "Movie", job)
+    assert not runs.stopping()
     runs.stop(run)
     assert run.state == "stopping"
+    assert runs.stopping()  # an upload looks at it before each tracker
     go.set()
     _wait(lambda: run.ended)
     assert given == [DECLINED]
@@ -133,7 +135,9 @@ def test_a_run_that_raises_ends_failed() -> None:
     _wait(lambda: run.ended)
     outcome = runs.snapshot(run)["outcome"]
     assert outcome["state"] == "failed"
-    assert outcome["error"] == "RuntimeError: boom"
+    assert outcome["error"] == (
+        "NfoForge ran into an unexpected error: boom. The log has the details."
+    )
 
 
 # --------------------------------------------------------------------------
@@ -214,9 +218,10 @@ class _FakeWorkflow:
 
     seen: dict[str, Any] = {}
 
-    def __init__(self, config: Any, *, sink: Any, ask: Any) -> None:
+    def __init__(self, config: Any, *, sink: Any, ask: Any, stopping: Any) -> None:
         self.sink = sink
         self.ask = ask
+        self.seen["stopping"] = stopping
 
     def _go(self) -> WorkflowResult:
         self.sink.emit(StageStarted("input"))

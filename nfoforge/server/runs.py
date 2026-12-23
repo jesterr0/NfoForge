@@ -22,6 +22,7 @@ from concurrent.futures import Future
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 import threading
+import traceback
 from typing import Any
 import uuid
 
@@ -36,6 +37,8 @@ from nfoforge.core.workflow.events import (
     ProgressEvent,
 )
 from nfoforge.enums.automation import JobState
+from nfoforge.exceptions import plain_error
+from nfoforge.logger.nfo_forge_logger import LOG
 
 type Ask = Callable[[Decision], Any]
 type Job = Callable[[Ask, EventSink], WorkflowResult]
@@ -68,6 +71,8 @@ class Run:
     title: str
     saved_job: str = ""
     """The saved job it carries on or uploads, by its folder's name."""
+    draft: str = ""
+    """The draft it uploads, by the same name. Its own page shows the run."""
     started_at: str = field(default_factory=_now)
     ended_at: str | None = None
     state: str = "running"
@@ -101,7 +106,15 @@ class Runs:
         being worked on (`drafts.Drafts`), which a run waits for."""
 
     # -- the page's side ---------------------------------------------------
-    def start(self, profile: str, title: str, job: Job, saved_job: str = "") -> Run:
+    def start(
+        self,
+        profile: str,
+        title: str,
+        job: Job,
+        saved_job: str = "",
+        *,
+        draft: str = "",
+    ) -> Run:
         """Start `job` on its own thread; RunBusy while another is going."""
         with self._lock:
             if self._current is not None and not self._current.ended:
@@ -113,6 +126,7 @@ class Runs:
                 profile=profile,
                 title=title,
                 saved_job=saved_job,
+                draft=draft,
             )
             self._runs[run.id] = run
             self._current = run
@@ -128,6 +142,11 @@ class Runs:
         """Whether a run is going on."""
         run = self._current
         return run is not None and not run.ended
+
+    def stopping(self) -> bool:
+        """Whether the run going on was asked to stop."""
+        run = self._current
+        return run is not None and run.stopping and not run.ended
 
     def all(self) -> list[Run]:
         """Newest first."""
@@ -146,6 +165,7 @@ class Runs:
                 "id": run.id,
                 "profile": run.profile,
                 "title": run.title,
+                "draft": run.draft or None,
                 "started_at": run.started_at,
                 "ended_at": run.ended_at,
                 "state": run.state,
@@ -178,7 +198,8 @@ class Runs:
             return checked
 
     def stop(self, run: Run) -> None:
-        """Stop at the open question, or at the next one the run asks."""
+        """Stop at the open question, or at the next one the run asks. An
+        upload also stops before the next tracker."""
         with self._lock:
             if run.ended:
                 return
@@ -198,7 +219,8 @@ class Runs:
                 )
         except BaseException as error:
             result = None
-            error_text = f"{type(error).__name__}: {error}"
+            LOG.error(LOG.LOG_SOURCE.BE, f"A run broke: {traceback.format_exc()}")
+            error_text = plain_error(error)
         else:
             error_text = None
         with self._lock:

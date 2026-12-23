@@ -51,6 +51,7 @@ def question_payload(
     the page to show; without it images are left out."""
     shape = decision.answer_shape
     context = decision.context
+    about = context.get("about") or {}
     payload: dict[str, Any] = {
         "id": decision.id,
         "kind": str(decision.kind),
@@ -58,7 +59,12 @@ def question_payload(
         "shape": str(shape),
         "hint": decision.hint,
         "options": [
-            {"value": option, "label": label_of(decision, option)}
+            {
+                "value": option,
+                "label": label_of(decision, option),
+                # its poster, plot and page, when the question has them
+                **({"about": about[option]} if option in about else {}),
+            }
             for option in decision.options
         ],
         "default": decision.default,

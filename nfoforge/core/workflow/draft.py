@@ -147,7 +147,7 @@ from nfoforge.enums.media_type import MediaType
 from nfoforge.enums.series import EpisodeFormat
 from nfoforge.enums.torrent_client import TorrentClientSelection
 from nfoforge.enums.tracker_selection import TrackerSelection
-from nfoforge.exceptions import TrackerClientError
+from nfoforge.exceptions import TrackerClientError, plain_error
 from nfoforge.logger.nfo_forge_logger import LOG
 from nfoforge.packages.custom_types import DISABLED_HOST, ImageHostRef
 from nfoforge.utils.secret_redaction import scrub_secrets
@@ -1026,7 +1026,7 @@ class ReleaseDraft:
             state, problem, details = PartState.ERROR, str(error), self._shown
         except Exception as error:
             self._emit(LogLine(scrub_secrets(traceback.format_exc()), LogLevel.DEBUG))
-            state, problem = PartState.ERROR, f"{type(error).__name__}: {error}"
+            state, problem = PartState.ERROR, plain_error(error)
             details = self._shown
 
         if part is Part.INPUT and state is not PartState.READY:

@@ -10,6 +10,7 @@ import pytest
 from nfoforge.backend.jobs import list_jobs, load_job
 from nfoforge.backend.upload_retry import TrackerRunOutcome
 from nfoforge.config.config import ConfigManager
+from nfoforge.core.workflow.answers import label_of
 from nfoforge.core.workflow.decisions import DecisionKind
 from nfoforge.core.workflow.engine import Workflow
 from nfoforge.core.workflow.events import CollectingSink, DecisionNeeded, StageStarted
@@ -17,12 +18,14 @@ from nfoforge.core.workflow.request import ReleaseRequest
 from nfoforge.core.workflow.stages import Stage
 from nfoforge.enums.automation import AutomationMode, JobState
 from nfoforge.enums.tracker_selection import TrackerSelection
+from nfoforge.exceptions import MissingVideoTrackError, plain_error
 from nfoforge.plugins.api import (
     PluginDefinition,
     ReleaseNameCheckRequest,
     ReleaseNameIssue,
     ReleaseNameSeverity,
 )
+from nfoforge.server.questions import question_payload
 from tests.job_helpers import write_sample_media
 from tests.repo_paths import build_app_paths
 
@@ -200,6 +203,52 @@ def test_the_runs_release_notes_reach_the_nfos(
 
     assert result.state is JobState.COMPLETE, result.error
     assert process.release_notes == "New audio."
+
+
+def test_results_that_read_the_same_are_told_apart(
+    config: ConfigManager, movie: Path
+) -> None:
+    remake = {
+        **_row("2"),
+        "original_title": "Der Film",
+        "plot": "Another one.",
+        "poster_path": "/two.jpg",
+    }
+    workflow, _sink = _workflow(
+        config,
+        FakeSearch({"1": _row("1"), "2": remake, "3": _row("3", year="1999")}),
+        FakeProcess(),
+    )
+
+    decision = workflow.start(_request(movie)).decision
+
+    assert decision is not None
+    # nothing says which of them it is, so none is suggested
+    assert decision.default is None
+    assert [label_of(decision, option) for option in decision.options] == [
+        "The Movie (2024) [movie], TMDB 1",
+        "The Movie (2024) [movie], originally Der Film, TMDB 2",
+        "The Movie (1999) [movie]",
+    ]
+    about = question_payload(decision)["options"][1]["about"]
+    assert about["original"] == "Der Film"
+    assert about["plot"] == "Another one."
+    assert about["poster"] == "https://image.tmdb.org/t/p/w185/two.jpg"
+    assert about["link"] == "https://www.themoviedb.org/movie/2"
+
+
+@pytest.mark.parametrize(
+    ("error", "said"),
+    [
+        (MissingVideoTrackError("This file has no video track"), "This file has no"),
+        (KeyError("tracks"), "unexpected error: 'tracks'. The log has the details."),
+        (ValueError(), "unexpected error: no reason was given. The log has"),
+    ],
+)
+def test_an_error_is_told_without_its_class(error: Exception, said: str) -> None:
+    text = plain_error(error)
+    assert said in text
+    assert type(error).__name__ not in text
 
 
 def test_an_ambiguous_search_is_refused_unattended_naming_the_way_out(

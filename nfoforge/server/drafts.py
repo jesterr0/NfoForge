@@ -298,7 +298,10 @@ class Drafts:
 
             try:
                 result = Workflow(
-                    config, sink=FanOutSink(sink, LoggingSink()), ask=ask_and_tell
+                    config,
+                    sink=FanOutSink(sink, LoggingSink()),
+                    ask=ask_and_tell,
+                    stopping=self._runs.stopping,
                 ).resume(draft.path, answers, seen_dupes=seen)
                 error = result.error
                 return result
@@ -308,7 +311,8 @@ class Drafts:
                 self.wake()
 
         try:
-            run = self._runs.start(draft.profile, draft.name, job, draft.path.name)
+            saved = draft.path.name
+            run = self._runs.start(draft.profile, draft.name, job, saved, draft=saved)
         except BaseException:
             draft.cancel_upload()
             raise

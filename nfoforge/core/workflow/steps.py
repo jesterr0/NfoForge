@@ -8,6 +8,7 @@ from the core functions. Where somebody has to be asked, these raise a
 from __future__ import annotations
 
 import asyncio
+from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 import html
@@ -256,6 +257,8 @@ class Run:
     """The Radarr, Sonarr or Scryer that knew the release, and as what."""
     show_pairs: Callable[[Any], None] = lambda _pairs: None
     """Given each encode and its source by an input plugin, for a page."""
+    stopping: Callable[[], bool] = lambda: False
+    """Whether somebody asked for the run to stop."""
 
     @property
     def settings(self) -> Any:
@@ -639,6 +642,42 @@ def _describe(item: Mapping[str, Any]) -> str:
     return f"{item.get('title')}{f' ({year})' if year else ''} [{kind}]"
 
 
+def _result_labels(results: Mapping[str, Mapping[str, Any]]) -> dict[str, str]:
+    """How each result is listed, those that would read the same told apart."""
+    labels = {name: _describe(item) for name, item in results.items()}
+    alike = Counter(labels.values())
+    for name, item in results.items():
+        if alike[labels[name]] == 1:
+            continue
+        original = str(item.get("original_title") or "")
+        if original and original != item.get("title"):
+            labels[name] += f", originally {original}"
+        labels[name] += f", TMDB {item.get('tmdb_id') or name}"
+    return labels
+
+
+def _about_result(item: Mapping[str, Any]) -> dict[str, str]:
+    """What tells one search result from another, for a page to show."""
+    tmdb_id = str(item.get("tmdb_id") or "")
+    series = item.get("media_type") == "Series"
+    title, original = (str(item.get(key) or "") for key in ("title", "original_title"))
+    poster = str(item.get("poster_path") or "").strip()
+    if poster and not poster.startswith(("http://", "https://")):
+        poster = f"https://image.tmdb.org/t/p/w185/{poster.lstrip('/')}"
+    return {
+        "title": title,
+        "year": str(item.get("year") or ""),
+        "kind": str(item.get("media_type") or ""),
+        "original": original if original != title else "",
+        "plot": str(item.get("plot") or ""),
+        "poster": poster,
+        "source": f"TMDB {tmdb_id}" if tmdb_id else "",
+        "link": f"https://www.themoviedb.org/{'tv' if series else 'movie'}/{tmdb_id}"
+        if tmdb_id
+        else "",
+    }
+
+
 def _equally_good(results: Mapping[str, Mapping[str, Any]], key: str) -> list[str]:
     """Other results sharing the chosen one's title and year -- a remake."""
     chosen = results[key]
@@ -659,7 +698,8 @@ def _choose_result(
 
     The closest title-and-year match is taken when it is unambiguous: the
     search page pre-selects the same one. It is asked about when there is no
-    confident match or when another result shares its title and year.
+    confident match or when another result shares its title and year, and then
+    none is suggested: nothing says which one it is.
     """
     key = MediaSearchBackEnd.best_match_key(query, results)
     if key is not None and not _equally_good(results, key):
@@ -675,9 +715,13 @@ def _choose_result(
                 DecisionKind.SEARCH_RESULT,
                 f"{reason} Which one is this release?",
                 options=tuple(results),
-                default=key,
                 hint="pass --tmdb-id to identify the release directly",
-                context={name: _describe(item) for name, item in results.items()},
+                context={
+                    "labels": _result_labels(results),
+                    "about": {
+                        name: _about_result(item) for name, item in results.items()
+                    },
+                },
             )
         )
     )
@@ -2165,13 +2209,14 @@ def _publish(
             run_outcome_cb=record,
             phase=RunPhase.FULL,
             nfo_edits=nfo_edits,
+            stop_requested=run.stopping,
         )
     except ProcessCancelled as error:
         reason = live.stopped_at if live else ""
         raise WorkflowError(
             f"Stopped when asked, after {reason}"
             if reason
-            else "The upload was stopped"
+            else "The upload was stopped when asked"
         ) from error
     run.uploaded = True
 

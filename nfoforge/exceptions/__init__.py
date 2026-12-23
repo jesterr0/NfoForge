@@ -4,11 +4,22 @@ from nfotokens.errors import (  # noqa: F401 - raised by the engine, caught as N
     GuessitParsingError,
     InvalidTokenError,
     MissingVideoTrackError,
+    NfoTokensError,
 )
 
 
 class NfoForgeError(Exception):
     """Base exception for NfoForge"""
+
+
+def plain_error(error: BaseException) -> str:
+    """`error` for a person. One of ours says what is wrong as it is; any other
+    is not something to act on, and its class is in the log."""
+    text = str(error).strip()
+    if text and isinstance(error, (NfoForgeError, NfoTokensError)):
+        return text
+    text = text.rstrip(".") or "no reason was given"
+    return f"NfoForge ran into an unexpected error: {text}. The log has the details."
 
 
 class ConfigError(NfoForgeError):

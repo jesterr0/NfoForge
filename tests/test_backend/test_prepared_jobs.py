@@ -16,9 +16,11 @@ import nfoforge.backend.process as process_module
 from nfoforge.backend.process import ProcessBackEnd
 from nfoforge.backend.template_selector import TemplateSelectorBackEnd
 from nfoforge.backend.torrents import generate_torrent
+from nfoforge.backend.upload_retry import TrackerRunOutcome
 from nfoforge.context.processing_context import ProcessingContext
 from nfoforge.enums.tracker_selection import TrackerSelection
 from nfoforge.enums.upload_process import RunPhase
+from nfoforge.exceptions import ProcessCancelled
 
 
 def _tracker_info() -> Any:
@@ -181,6 +183,31 @@ def test_a_prepared_job_never_prompts_for_tokens(
 
     assert rebuilt == [TrackerSelection.AITHER]
     token_prompt.assert_not_called()
+
+
+@pytest.mark.parametrize("asked", [[True], [False, True]])
+def test_a_stop_leaves_the_trackers_not_started_on(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, asked: list[bool]
+) -> None:
+    """Before the torrent is made, or right before a tracker's turn."""
+    context = _context(tmp_path)
+    _prepare(context)
+    backend = _backend(monkeypatch)
+    _record_titles(backend, monkeypatch)
+    upload = MagicMock()
+    monkeypatch.setattr(backend, "upload", upload, raising=False)
+    outcomes: dict[TrackerSelection, TrackerRunOutcome] = {}
+
+    with pytest.raises(ProcessCancelled):
+        backend.process_trackers(
+            **_kwargs(context, tmp_path),
+            run_outcome_cb=outcomes.__setitem__,
+            stop_requested=lambda: asked.pop(0),
+        )
+
+    assert asked == []
+    assert outcomes == {TrackerSelection.AITHER: TrackerRunOutcome.NOT_ATTEMPTED}
+    upload.assert_not_called()
 
 
 def test_a_prepared_job_reuses_its_stored_nfo_untouched(
