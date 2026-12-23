@@ -22,6 +22,7 @@ from nfoforge.version import __version__, program_name
 _LOG_FILENAME_PATTERN = re.compile(
     r"^nfoforge_(?P<timestamp>\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2})_[^.]+\.log$"
 )
+_ROTATED_SUFFIX = re.compile(r"(?<=\.log)\.\d+$")
 _LOG_TIMESTAMP_FORMAT = "%Y-%m-%d_%H-%M-%S"
 
 
@@ -140,38 +141,50 @@ class Logger:
         self.logger.setLevel(log_level.value)
 
     def clean_up_logs(self, max_logs: int) -> None:
-        """Remove old per-run logs without touching diagnostic log files.
+        """Remove the logs of old runs, keeping those of `max_logs` runs.
 
-        Session logs are named ``nfoforge_<timestamp>_<id>.log``.  The crash
-        dump is intentionally stored beside them as ``crash.log`` and must not
-        be included in this retention count.  Invalid or incomplete filenames
-        are ignored rather than preventing startup from completing.
+        A run's log is ``nfoforge_<timestamp>_<id>.log``, and once that is full
+        also ``.log.1`` and so on, which count and go together. Anything else
+        beside them, such as ``crash.log``, is left alone.
+
+        Oldest is what was written to the longest ago, not what started first:
+        a server that runs for weeks must not lose its log to a few short
+        commands. This run's own log is always kept.
         """
         if max_logs < 1:
-            # Keep the active log alive even if an old/hand-edited config has a
-            # zero retention value. The settings UI already requires at least
-            # ten files, but this also protects legacy configurations.
+            # a hand-edited config can say zero
             return
 
-        log_files: list[tuple[datetime, Path]] = []
-        for candidate in self.log_file.parent.glob("nfoforge_*.log"):
-            timestamp = self._parse_log_timestamp(candidate)
-            if timestamp is not None:
-                log_files.append((timestamp, candidate))
-
-        log_files.sort(key=lambda item: (item[0], item[1].name))
-        files_to_delete = log_files[:-max_logs]
-
-        for _, log_file in files_to_delete:
+        runs: dict[str, list[Path]] = {}
+        changed: dict[str, float] = {}
+        for candidate in self.log_file.parent.glob("nfoforge_*.log*"):
+            name = _ROTATED_SUFFIX.sub("", candidate.name)
+            if self._parse_log_timestamp(candidate.with_name(name)) is None:
+                continue
             try:
-                log_file.unlink()
-            except OSError as error:
-                # Cleanup is best-effort: another NfoForge instance or an
-                # antivirus scanner may briefly hold a file open on Windows.
-                self.warning(
-                    self.LOG_SOURCE.FE,
-                    f"Could not remove old log file {log_file}: {error}",
-                )
+                stamp = candidate.stat().st_mtime
+            except OSError:
+                continue  # removed meanwhile
+            runs.setdefault(name, []).append(candidate)
+            changed[name] = max(changed.get(name, stamp), stamp)
+
+        keep = max_logs
+        if runs.pop(self.log_file.name, None) is not None:
+            keep -= 1
+        newest_first = sorted(
+            runs, key=lambda name: (changed[name], name), reverse=True
+        )
+        for name in newest_first[keep:]:
+            for log_file in runs[name]:
+                try:
+                    log_file.unlink(missing_ok=True)
+                except OSError as error:
+                    # Another NfoForge or an antivirus scanner may hold a file
+                    # open on Windows.
+                    self.warning(
+                        self.LOG_SOURCE.FE,
+                        f"Could not remove old log file {log_file}: {error}",
+                    )
 
     @staticmethod
     def _parse_log_timestamp(log_file: Path) -> datetime | None:

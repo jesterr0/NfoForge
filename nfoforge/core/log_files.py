@@ -68,6 +68,26 @@ def log_files(folder: Path) -> list[LogFile]:
     return sorted(found, key=lambda log: (log.current, log.changed), reverse=True)
 
 
+def clean_up_old_logs(paths: AppPaths) -> None:
+    """Remove the logs of old runs, as "Log files to keep" says.
+
+    The profiles share one folder of logs, so the one that keeps the most
+    decides. Nothing is removed while a profile cannot be read, as it may be
+    that one, nor when this run logs outside the data folder it uses.
+    """
+    if LOG.log_file.parent != paths.logs:
+        return
+    totals = []
+    for path in paths.user_configs.glob("*.toml"):
+        try:
+            with open(path, "rb") as file:
+                totals.append(int(tomllib.load(file)["general"]["log_total"]))
+        except (OSError, ValueError, KeyError, TypeError):
+            return
+    if totals:
+        LOG.clean_up_logs(max(totals))
+
+
 def read_log(folder: Path, name: str, limit: int | None = SHOWN_BYTES) -> str:
     """The end of the log `name`, whole lines only; all of it without a `limit`.
     LookupError when there is no such log."""

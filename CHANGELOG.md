@@ -117,6 +117,7 @@
 
 ### Fixed
 
+- **Old logs are removed again.** **Log files to keep** did nothing since the desktop app was removed. The web UI and every command now go by it as they start, and with several profiles the highest number counts. The logs written to last are kept, along with the rest of a log that was split for its size.
 - **A claim taken off a whole pack stayed on its episodes.** Turning off HYBRID, or changing anything else that every file name has, now changes the episodes' new names too. What is set for one episode still wins.
 - **Web UI: a progress bar without a known end looked stuck** at a third. It moves now.
 - **Web UI: trackers can be taken off a release right away,** not only once they were checked for dupes.

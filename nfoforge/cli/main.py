@@ -52,6 +52,7 @@ from nfoforge.core.listings import (
     search_release,
     tracker_rows,
 )
+from nfoforge.core.log_files import clean_up_old_logs
 from nfoforge.core.workflow.answers import (
     AnswerError,
     check_answer,
@@ -1072,6 +1073,7 @@ def main(
                 + "; ".join(problems)
                 + ". Restore the folder or use --data-dir PATH."
             )
+        clean_up_old_logs(default_paths())
         if args.command == "setup":
             return int(cmd_setup(args, stdout))
         if args.command == "serve":

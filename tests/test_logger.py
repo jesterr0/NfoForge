@@ -1,4 +1,5 @@
 from datetime import datetime
+import os
 from pathlib import Path
 from unittest.mock import MagicMock
 
@@ -47,6 +48,39 @@ def test_clean_up_logs_keeps_at_least_one_session_log_for_zero_retention(
     logger.clean_up_logs(max_logs=0)
 
     assert current.exists()
+
+
+def test_clean_up_logs_goes_by_the_last_write_and_keeps_this_run(
+    tmp_path: Path,
+) -> None:
+    current = _session_log(tmp_path, "2026-07-01_12-00-00", "current")
+    server = _session_log(tmp_path, "2026-07-02_12-00-00", "server")
+    command = _session_log(tmp_path, "2026-07-03_12-00-00", "command")
+    for age, path in enumerate((server, command, current)):
+        os.utime(path, (1_000_000 - age, 1_000_000 - age))
+
+    Logger(current).clean_up_logs(max_logs=2)
+
+    assert current.exists()
+    assert server.exists()
+    assert not command.exists()
+
+
+def test_clean_up_logs_takes_a_split_log_as_one(tmp_path: Path) -> None:
+    logger = Logger(tmp_path / "nfoforge_2026-07-29_12-00-00_current.log")
+    files: dict[str, list[Path]] = {}
+    for stamp, run in enumerate(("old", "new"), start=1):
+        log = _session_log(tmp_path, f"2026-07-0{stamp}_12-00-00", run)
+        rotated = log.with_name(f"{log.name}.1")
+        rotated.touch()
+        files[run] = [log, rotated]
+        for path in files[run]:
+            os.utime(path, (stamp, stamp))
+
+    logger.clean_up_logs(max_logs=1)
+
+    assert not any(path.exists() for path in files["old"])
+    assert all(path.exists() for path in files["new"])
 
 
 def test_parse_log_timestamp_rejects_unrelated_names(tmp_path: Path) -> None:

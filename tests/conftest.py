@@ -37,8 +37,16 @@ from nfoforge.context.processing_context import ProcessingContext
 from nfoforge.enums.image_host import ImageHost, ImageSource
 from nfoforge.enums.media_type import MediaType
 from nfoforge.enums.tracker_selection import TrackerSelection
+from nfoforge.logger.nfo_forge_logger import LOG
 from nfoforge.packages.custom_types import ImageUploadData, ImageUploadFromTo
 from nfotokens.utils.media_info_utils import clear_restored_mediainfo
+
+# The logger picks its file as it is imported, before any fixture can move the
+# data folder, so it would write to the developer's own logs and push real ones
+# out of those that are kept. pytest shows what a failed test logged anyway.
+# Set here rather than in a fixture to also cover collection, and the
+# `packages/nfotokens` tests when they run along with these.
+LOG.file_logging = False
 
 
 @pytest.fixture(autouse=True)
