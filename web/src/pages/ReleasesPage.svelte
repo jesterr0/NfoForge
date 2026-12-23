@@ -10,6 +10,7 @@
   import { title, when } from '$lib/jobs'
   import { router } from '$lib/router.svelte'
   import { runs } from '$lib/runs.svelte'
+  import { Slide } from '$lib/slide.svelte'
   import ApprovedBar from '../components/ApprovedBar.svelte'
   import BulkBar from '../components/BulkBar.svelte'
   import Loader from '../components/Loader.svelte'
@@ -30,6 +31,17 @@
   let filter = $state('')
   let find = $state('')
   const picked = new SvelteSet<string>()
+  /** The drafts shown, for picking several with the mouse. */
+  let offeredIds: string[] = []
+  const slide = new Slide({
+    shown: () => offeredIds,
+    picked: () => [...picked],
+    set: (next) => {
+      const keep = new Set(next)
+      for (const id of [...picked]) if (!keep.has(id)) picked.delete(id)
+      for (const id of keep) picked.add(id)
+    },
+  })
   /** Those that can be changed from here: drafts that are not on their way out. */
   const free = (rows: DraftRow[]) => rows.filter((row) => !row.queued && row.state !== 'uploading')
 
@@ -69,6 +81,8 @@
     return { job: await api.job(name, id) }
   }
 </script>
+
+<svelte:window onpointermove={slide.move} onpointerup={slide.end} onblur={slide.end} onkeydown={slide.key} />
 
 {#if router.jobId}
   <a
@@ -149,7 +163,15 @@
         />
         <!-- it can scroll, so the keyboard has to reach it -->
         <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-        <div class="overflow-x-auto rounded-lg border bg-card" role="region" aria-label="Saved releases" tabindex="0">
+        <div
+          class={['overflow-x-auto rounded-lg border bg-card', slide.active && 'select-none']}
+          role="region"
+          aria-label="Saved releases"
+          tabindex="0"
+          {@attach () => {
+            offeredIds = offered.map((job) => job.id)
+          }}
+        >
           <table class="w-full text-left">
             <thead class="border-b text-muted-foreground">
               <tr>
@@ -178,17 +200,25 @@
             <tbody>
               {#each shown as job (job.id)}
                 {const draft = $derived(drafts.find((row) => row.id === job.id))}
-                <tr class="border-b last:border-0 hover:bg-accent/50">
+                <tr
+                  class="border-b last:border-0 hover:bg-accent/50"
+                  data-slide={job.id}
+                  onpointerenter={() => slide.over(job.id)}
+                >
                   {#if pickable.size}
-                    <td class="py-2 pl-3">
+                    <td>
                       {#if pickable.has(job.id)}
-                        <input
-                          type="checkbox"
-                          class="block size-4 accent-primary"
-                          aria-label="Pick {file(job)}"
-                          checked={picked.has(job.id)}
-                          onchange={(e) => (e.currentTarget.checked ? picked.add(job.id) : picked.delete(job.id))}
-                        />
+                        <!-- the box is the keyboard's; what is around it only makes it a bigger target -->
+                        <label class="block cursor-pointer py-3 pl-3" onpointerdown={(e) => slide.press(job.id, e)}>
+                          <input
+                            type="checkbox"
+                            class="block size-4 accent-primary"
+                            aria-label="Pick {file(job)}"
+                            checked={picked.has(job.id)}
+                            onclick={(e) => slide.clicked(job.id) && e.preventDefault()}
+                            onchange={() => slide.toggle(job.id)}
+                          />
+                        </label>
                       {/if}
                     </td>
                   {/if}

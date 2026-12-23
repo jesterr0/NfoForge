@@ -440,6 +440,9 @@ def test_browse_lists_folders_first(client: TestClient, tmp_path: Path) -> None:
     names = [entry["name"] for entry in body["entries"]]
     assert names.index("a folder") < names.index("b.mkv")
     assert ".hidden" not in names
+    file = next(entry for entry in body["entries"] if entry["name"] == "b.mkv")
+    assert file["size"] == 2
+    assert file["modified"] == (tmp_path / "b.mkv").stat().st_mtime
     assert body["parent"] == str(tmp_path.resolve().parent)
     from_file = client.get("/api/browse", params={"path": str(tmp_path / "b.mkv")})
     assert from_file.json()["path"] == str(tmp_path.resolve())
@@ -448,3 +451,44 @@ def test_browse_lists_folders_first(client: TestClient, tmp_path: Path) -> None:
         == 404
     )
     assert client.get("/api/browse").json()["entries"]
+
+
+def test_folders_are_remembered_and_pinned(client: TestClient, tmp_path: Path) -> None:
+    for number in range(12):
+        folder = tmp_path / f"f{number}"
+        folder.mkdir()
+        client.post("/api/folders/recent", json={"path": str(folder)})
+    client.post("/api/folders/recent", json={"path": str(tmp_path / "f5")})
+    recent = client.get("/api/folders").json()["recent"]
+    assert recent[:2] == [str(tmp_path / "f5"), str(tmp_path / "f11")]
+    assert len(recent) == len(set(recent)) == 10
+
+    pin = {"path": str(tmp_path / "f1"), "pinned": True}
+    client.put("/api/folders/pinned", json=pin)
+    assert client.put("/api/folders/pinned", json=pin).json()["pinned"] == [pin["path"]]
+    gone = {"path": str(tmp_path / "no"), "pinned": True}
+    assert client.put("/api/folders/pinned", json=gone).status_code == 404
+    (tmp_path / "f1").rmdir()
+    unpin = {**pin, "pinned": False}
+    assert client.put("/api/folders/pinned", json=unpin).json()["pinned"] == []
+
+    (tmp_path / "data" / "folders.json").write_text("[broken", encoding="utf-8")
+    assert client.get("/api/folders").json() == {"recent": [], "pinned": []}
+
+
+def test_known_releases_are_those_in_the_folder(
+    client: TestClient, tmp_path: Path
+) -> None:
+    config = client.app.state.profiles.load("config")  # type: ignore[attr-defined]
+    media = tmp_path / "media"
+    (media / "sub").mkdir(parents=True)
+    for path in (media / "a.mkv", media / "b.mkv", media / "sub" / "b.mkv"):
+        path.write_bytes(b"1")
+    for path in (media / "a.mkv", media / "sub" / "b.mkv", media / "gone.mkv"):
+        job = build_job(name="x", summary=JobSummary(input_path=str(path)), context={})
+        job.state = JobState.COMPLETE
+        save_job(job, Path(config.settings.general.working_dir))
+    known = client.get(
+        "/api/profiles/config/known-releases", params={"path": str(media)}
+    ).json()
+    assert known == {str(media / "a.mkv"): "complete"}

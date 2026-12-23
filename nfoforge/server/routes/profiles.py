@@ -8,6 +8,7 @@ Never a credential's value: trackers say only whether theirs are filled in.
 from __future__ import annotations
 
 from dataclasses import asdict
+import os
 from pathlib import Path
 from typing import Any
 
@@ -233,6 +234,32 @@ def watching(request: Request, name: str) -> dict[str, Any] | None:
     None when there is none, or it was not looked at yet."""
     watched = request.app.state.watcher.watched(name)
     return asdict(watched) if watched else None
+
+
+@router.get("/profiles/{name}/known-releases")
+def known_releases(request: Request, name: str, path: str) -> dict[str, str]:
+    """What is right in the folder `path` and has a saved job, with the state
+    of the newest one: the file browser marks it."""
+    folder = Path(path)
+    found: dict[str, str] = {}
+    for job in profile_jobs(_config(request, name)):
+        media = job.summary.input_path
+        if not media:
+            continue
+        # as the browser spells it, whichever way the release was given
+        entry = folder / Path(media).name
+        if str(entry) in found or not job.media_available:
+            continue
+        if os.path.normcase(media) == os.path.normcase(entry) or _same(media, entry):
+            found[str(entry)] = str(job.state)
+    return found
+
+
+def _same(media: str, entry: Path) -> bool:
+    try:
+        return Path(media).parent.samefile(entry.parent)
+    except OSError:
+        return False
 
 
 @router.get("/profiles/{name}/jobs")

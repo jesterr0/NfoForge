@@ -142,6 +142,7 @@
                   required
                   placeholder="/data/The.Movie.2024.1080p.BluRay.x264-GRP.mkv"
                   bind:value={paths[index]}
+                  profile={name}
                   onmore={(more) => paths.push(...more)}
                 />
               </div>
@@ -158,6 +159,7 @@
             </div>
           {/each}
           <Button variant="outline" size="sm" onclick={() => paths.push('')}><PlusIcon />Add another</Button>
+          <p class="text-sm text-muted-foreground">A list of paths can be pasted, one on each line.</p>
         </div>
 
         {#if presets.length}

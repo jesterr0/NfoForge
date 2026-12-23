@@ -598,8 +598,12 @@ export type ReleaseOptions = {
   notes: Record<string, string>
 }
 
-export type BrowseEntry = { name: string; path: string; dir: boolean; size: number | null }
+/** `modified` is in seconds since 1970. */
+export type BrowseEntry = { name: string; path: string; dir: boolean; size: number | null; modified: number | null }
 export type Listing = { path: string; parent: string | null; entries: BrowseEntry[]; home: string }
+
+/** Folders of the server to go back to: those last picked from, newest first, and those pinned. */
+export type Folders = { recent: string[]; pinned: string[] }
 
 export type JobDetail = JobListing & {
   stage: string | null
@@ -983,6 +987,12 @@ export const api = {
   answer: (run: string, id: string, value: unknown) =>
     request<RunView>('POST', `/api/runs/${run}/answer`, { id, value }),
   stop: (run: string) => request<RunView>('POST', `/api/runs/${run}/stop`),
+  folders: () => request<Folders>('GET', '/api/folders'),
+  usedFolder: (path: string) => request<Folders>('POST', '/api/folders/recent', { path }),
+  pinFolder: (path: string, pinned: boolean) => request<Folders>('PUT', '/api/folders/pinned', { path, pinned }),
+  /** The state of what is in a folder and was worked on already, by its path. */
+  knownReleases: (profile: string, path: string) =>
+    request<Record<string, string>>('GET', `${base(profile)}/known-releases${query({ path })}`),
   browse: (path = '') => request<Listing>('GET', `/api/browse${query({ path })}`),
 }
 
