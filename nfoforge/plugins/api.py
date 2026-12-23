@@ -9,6 +9,8 @@ from typing import TYPE_CHECKING, Any, Protocol
 from nfotokens.settings import FlatFilter
 
 if TYPE_CHECKING:
+    from pymediainfo import MediaInfo
+
     from nfoforge.backend.image_host_uploading.base_image_host import (
         BaseImageHostUploader,
     )
@@ -223,6 +225,31 @@ class CustomEditionContribution:
 
     entry: RenameNormalization
     is_cut: bool = False
+
+
+def read_media_info(path: Path) -> MediaInfo:
+    """A file's `MediaInfo`, with `legacy_stream_display` as in every run.
+
+    It is remembered as long as the file has the same size and modification
+    time, also after it was moved, so a preparer that runs again does not wait
+    for a slow share again. Raises what opening the file raises.
+    """
+    from nfoforge.backend.media_info_reader import MEDIA_INFO
+
+    return MEDIA_INFO.read(path).parsed()
+
+
+def read_media_info_ahead(
+    paths: Sequence[Path], on_read: Callable[[int, int], None] | None = None
+) -> None:
+    """Read several files first, so `read_media_info` has them at hand.
+
+    `on_read` is told how many are done, and of how many. A file that cannot be
+    read is passed over: `read_media_info` says why when it is asked for.
+    """
+    from nfoforge.backend.media_info_reader import MEDIA_INFO
+
+    MEDIA_INFO.read_all(paths, on_read)
 
 
 class PluginInputError(Exception):

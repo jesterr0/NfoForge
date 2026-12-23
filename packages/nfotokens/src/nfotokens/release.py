@@ -7,7 +7,6 @@ way: point it at a file or folder and ask for names, titles, tokens or an NFO.
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 import re
@@ -32,6 +31,7 @@ from nfotokens.utils.filename_claims import (
 )
 from nfotokens.utils.guessit_helpers import get_guessit_title, guessit
 from nfotokens.utils.media_files import filter_media_files, find_sidecars_for
+from nfotokens.utils.media_info_utils import parse_media_info
 from nfotokens.utils.seasons import filename_season, guessed_episodes
 
 _TECH = (
@@ -340,14 +340,12 @@ def _video_files(path: Path) -> list[Path]:
 
 def _read_media_info(files: Sequence[Path]) -> dict[Path, MediaInfo]:
     def read(file: Path) -> MediaInfo:
-        parsed = MediaInfo.parse(file, legacy_stream_display=True)
+        parsed = parse_media_info(file, legacy_stream_display=True)
         if not isinstance(parsed, MediaInfo) or not parsed.video_tracks:
             raise InputError(f"MediaInfo finds no video in {file}")
         return parsed
 
-    # a few at once: more only makes a disk seek
-    with ThreadPoolExecutor(max_workers=4) as pool:
-        return dict(zip(files, pool.map(read, files), strict=True))
+    return {file: read(file) for file in files}
 
 
 def _fill_from_names(media: MediaInput, search: MediaSearch) -> None:

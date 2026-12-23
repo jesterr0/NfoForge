@@ -41,6 +41,7 @@ from nfoforge.backend.jobs.values import (
     encode_value,
     enum_from_name,
 )
+from nfoforge.backend.media_info_reader import MEDIA_INFO
 from nfoforge.context.processing_context import ProcessingContext
 from nfoforge.core.disc import disc_from_dict, disc_to_dict
 from nfoforge.enums.image_host import ImageHost, ImageSource
@@ -238,42 +239,15 @@ def _comparison_pair_from_dict(document: Any) -> ComparisonPair | None:
 def mediainfo_xml(path: Path) -> str:
     """Dump MediaInfo for `path` as XML that `MediaInfo(...)` can read back.
 
-    `MediaInfo` does not retain the XML it was built from, so the dump is
-    taken from the file again here. Parsing only reads container headers, so
-    this stays cheap even for very large files. `legacy_stream_display`
-    matches how a run parses media in the first place
-    (`nfoforge/backend/media_input.py`), keeping the restored object identical to
-    the one it replaces.
-
-    The format matters: `MediaInfo.__init__` expects MediaInfo's *old* XML
-    layout, which libmediainfo renamed to "OLDXML" in 17.10 -- asking a
-    modern library for "XML" yields a document that parses into zero tracks
-    rather than failing outright. Both names are tried, newest first, and the
-    dump is only accepted once it has been proven to round-trip.
+    `MediaInfo` does not retain the XML it was built from, so the dump comes
+    from `MEDIA_INFO`, which read it together with the object the run uses.
     """
-    errors: list[str] = []
-    for option in ("OLDXML", "XML"):
-        try:
-            xml = MediaInfo.parse(path, output=option, legacy_stream_display=True)
-        except Exception as error:
-            errors.append(f"{option}: {error}")
-            continue
-        if not isinstance(xml, str) or not xml.strip():
-            errors.append(f"{option}: empty output")
-            continue
-        try:
-            # every valid dump carries a General track, so its absence means
-            # the document parsed but produced nothing usable
-            if MediaInfo(xml).general_tracks:
-                return xml
-        except Exception as error:
-            errors.append(f"{option}: not readable back ({error})")
-            continue
-        errors.append(f"{option}: produced no tracks when read back")
-    raise JobCodecError(
-        f"Could not capture round-trippable MediaInfo XML for '{path}' "
-        f"({'; '.join(errors)})"
-    )
+    try:
+        return MEDIA_INFO.read(path).xml
+    except Exception as error:
+        raise JobCodecError(
+            f"Could not capture MediaInfo for '{path}': {error}"
+        ) from error
 
 
 def mediainfo_sources(context: ProcessingContext) -> dict[Path, MediaInfo]:
@@ -389,12 +363,7 @@ def _media_input_to_dict(
     if mediainfo_assets is None:
         inline: dict[str, str] = {}
         for path in sources:
-            try:
-                inline[str(path)] = mediainfo_xml(path)
-            except Exception as error:
-                raise JobCodecError(
-                    f"Could not capture MediaInfo for '{path}': {error}"
-                ) from error
+            inline[str(path)] = mediainfo_xml(path)
         mediainfo_section["mediainfo_xml"] = inline
     else:
         mediainfo_section["mediainfo_assets"] = {

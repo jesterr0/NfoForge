@@ -6,8 +6,7 @@ from __future__ import annotations
 from pathlib import Path
 import subprocess
 
-from pymediainfo import MediaInfo
-
+from nfoforge.backend.media_info_reader import MEDIA_INFO, MediaInfoError
 from nfoforge.backend.utils.images import get_ffmpeg_tone_map_str
 from nfoforge.backend.utils.subprocess_flags import get_subprocess_creation_flags
 
@@ -58,10 +57,10 @@ def draw_frame(ffmpeg: Path | None, file: Path, at: float, length: float = 0) ->
 def _read(file: Path) -> tuple[float, bool]:
     """The video's length in seconds, 0 when unknown, and whether it is HDR."""
     try:
-        parsed = MediaInfo.parse(file)
-    except (OSError, RuntimeError) as error:
+        parsed = MEDIA_INFO.read(file).parsed()
+    except (OSError, RuntimeError, MediaInfoError) as error:
         raise VideoFrameError(f"{file.name} cannot be read: {error}") from error
-    if isinstance(parsed, str) or not parsed.video_tracks:
+    if not parsed.video_tracks:
         raise VideoFrameError(f"There is no video in {file.name}")
     video = parsed.video_tracks[0]
     length = video.duration or next(

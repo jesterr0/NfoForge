@@ -9,6 +9,7 @@ import subprocess
 
 from pymediainfo import MediaInfo
 
+from nfoforge.backend.media_info_reader import MEDIA_INFO, MediaInfoError
 from nfoforge.backend.utils.subprocess_flags import get_subprocess_creation_flags
 
 SECONDS = 300
@@ -26,7 +27,8 @@ def audio_tracks(file: Path) -> list[str]:
     labels = []
     for number, track in enumerate(parsed.audio_tracks, 1):
         language = (track.other_language or [""])[0]
-        channels = (track.other_channel_s or [""])[0]
+        # a track with a core lists both: "8 channels / 6 channels"
+        channels = (track.other_channel_s or [""])[0].split(" / ")[0]
         parts = (language, track.commercial_name or track.format, channels, track.title)
         labels.append(f"{number}. " + ", ".join(str(part) for part in parts if part))
     return labels
@@ -34,12 +36,9 @@ def audio_tracks(file: Path) -> list[str]:
 
 def _media_info(file: Path) -> MediaInfo:
     try:
-        parsed = MediaInfo.parse(file)
-    except (OSError, RuntimeError) as error:
+        return MEDIA_INFO.read(file).parsed()
+    except (OSError, RuntimeError, MediaInfoError) as error:
         raise AudioSpectrumError(f"{file.name} cannot be read: {error}") from error
-    if isinstance(parsed, str):  # only when asked for as text
-        raise AudioSpectrumError(f"{file.name} cannot be read")
-    return parsed
 
 
 def _length(file: Path) -> float:

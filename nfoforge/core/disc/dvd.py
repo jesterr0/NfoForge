@@ -27,7 +27,9 @@ def ifo_duration(ifo_path: Path) -> float | None:
     try:
         from pymediainfo import MediaInfo
 
-        media_info = MediaInfo.parse(ifo_path, legacy_stream_display=True)
+        from nfotokens.utils.media_info_utils import parse_media_info
+
+        media_info = parse_media_info(ifo_path, legacy_stream_display=True)
         if not isinstance(media_info, MediaInfo):
             return None
         for track in media_info.general_tracks:

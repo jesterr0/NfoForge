@@ -3,8 +3,23 @@ from contextlib import contextmanager
 from os import PathLike
 from pathlib import Path
 import re
+from threading import Lock
+from typing import Any
 
 from pymediainfo import MediaInfo, Track
+
+_ONE_AT_A_TIME = Lock()
+
+
+def parse_media_info(path: PathLike[str], **options: Any) -> Any:
+    """`MediaInfo.parse`, never two at once.
+
+    libmediainfo keeps the options of a read for the whole process. Another read
+    at the same time with a different `output` changes the form this one comes
+    back in, mostly without an error.
+    """
+    with _ONE_AT_A_TIME:
+        return MediaInfo.parse(path, **options)
 
 
 def calculate_avg_bitrate(mi_track: Track) -> int | None:
@@ -141,7 +156,7 @@ class MinimalMediaInfo:
             cached
             if cached is not None
             else str(
-                MediaInfo.parse(
+                parse_media_info(
                     self.file_input,
                     full=False,
                     output="",
@@ -167,7 +182,7 @@ class MinimalMediaInfo:
         media_info_obj = (
             cached
             if cached is not None
-            else MediaInfo.parse(self.file_input, legacy_stream_display=True)
+            else parse_media_info(self.file_input, legacy_stream_display=True)
         )
 
         if not isinstance(media_info_obj, MediaInfo):

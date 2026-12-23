@@ -4,6 +4,7 @@ from pathlib import Path
 
 from pymediainfo import MediaInfo
 
+from nfoforge.backend.media_info_reader import MEDIA_INFO
 from nfoforge.core.signals import FileProgressSignal
 from nfoforge.logger.nfo_forge_logger import LOG
 
@@ -80,6 +81,5 @@ class MediaInputBackEnd:
         return asyncio.run(self.get_media_info_files_async(files))
 
     @staticmethod
-    def get_media_info(file_input: Path) -> MediaInfo | None:
-        data = MediaInfo.parse(file_input, legacy_stream_display=True)
-        return data if isinstance(data, MediaInfo) else None
+    def get_media_info(file_input: Path) -> MediaInfo:
+        return MEDIA_INFO.read(file_input).parsed()
