@@ -86,7 +86,10 @@ export type PluginInfo = {
   provides: string[]
   picked_for: string[]
   problem: string | null
+  /** Its own buttons (PluginAction in nfoforge/plugins/api.py); `confirm` is asked first when there is any. */
+  actions: PluginAction[]
 }
+export type PluginAction = { name: string; label: string; confirm: string }
 
 // One of an input plugin's options (PluginOption in nfoforge/plugins/api.py), given to a run as text.
 export type PluginOption = { name: string; label: string; kind: 'text' | 'file' | 'folder' | 'flag'; help: string }
@@ -936,6 +939,11 @@ export const api = {
   claimDraft: (profile: string, id: string, site: string) =>
     request<ReleaseClaim>('POST', `${draftBase(profile, id)}/claims/${encodeURIComponent(site)}`),
   plugins: (profile: string) => request<Plugins>('GET', `${base(profile)}/plugins`),
+  runPluginAction: (profile: string, id: string, action: string) =>
+    request<{ message: string }>(
+      'POST',
+      `${base(profile)}/plugins/${encodeURIComponent(id)}/actions/${encodeURIComponent(action)}`,
+    ),
   installedPlugins: () => request<InstalledPlugins>('GET', '/api/plugins'),
   pluginCatalog: (fresh = false) => request<Catalog>('GET', `/api/plugins/catalog${fresh ? '?fresh=true' : ''}`),
   pluginUpdates: (profile: string) => request<CatalogPlugin[]>('GET', `/api/plugins/updates${query({ profile })}`),

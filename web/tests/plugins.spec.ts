@@ -120,3 +120,31 @@ test('a template of a repository is read and added', async ({ page, baseURL }) =
   await page.request.delete('/api/profiles/config/templates/Plain')
   await page.request.delete(`/api/plugins/repositories?url=${encodeURIComponent(url)}`)
 })
+
+test("a plugin's own button asks first when it says so, and tells what it did", async ({ page }) => {
+  const actions = [{ name: 'sign-out', label: 'Sign out', confirm: 'Forget the token?' }]
+  const plugin = { id: 'example.one', name: 'Example One', version: '1.0', description: '', source: 'test' }
+  await page.route('**/api/profiles/*/plugins', async (route) => {
+    const json = await (await route.fetch()).json()
+    json.enabled = true
+    json.plugins = [{ ...plugin, status: 'loaded', provides: [], picked_for: [], problem: null, actions }]
+    await route.fulfill({ json })
+  })
+  let ran = 0
+  await page.route('**/plugins/example.one/actions/sign-out', (route) => {
+    ran += 1
+    return route.fulfill({ json: { message: 'Signed out.' } })
+  })
+  await page.goto('/#/settings/plugins')
+  const row = page.getByRole('listitem').filter({ hasText: 'Example One' })
+  const button = row.getByRole('button', { name: 'Sign out (Example One)' })
+  await button.click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog).toContainText('Forget the token?')
+  await dialog.getByRole('button', { name: 'Cancel' }).click()
+  expect(ran).toBe(0)
+  await button.click()
+  await dialog.getByRole('button', { name: 'Sign out' }).click()
+  await expect(row.getByRole('status')).toHaveText('Signed out.')
+  expect(ran).toBe(1)
+})

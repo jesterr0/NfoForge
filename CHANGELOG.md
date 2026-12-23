@@ -4,6 +4,7 @@
 
 ### Added
 
+- **Plugins can have buttons of their own** on their row in Settings → Plugins, for what belongs to no release, such as signing out (`PluginAction`, see the plugin documentation).
 - **Web UI: what a setting needs is said beside it.** The HDBits session cookie, SpeedApp's token, each torrent client's address, login and save path, and more have an explanation under them. Fields that a torrent client does not use are no longer shown.
 - **Web UI: Settings → About** has the version, links to the documentation and the source, and the credits to TMDB and TheTVDB.
 - **A release's MyAnimeList ID can be set.** Next to the IMDb and TVDB IDs on a release's page, as the number or the page's address, and with `--mal-id` on the command line. It takes the place of what AniList says.

@@ -19,6 +19,7 @@ from nfoforge.plugins.api import (
     InputPreparer,
     MetadataTransformer,
     MetadataTransformRequest,
+    PluginAction,
     PluginDefinition,
     PluginOption,
     PluginOptionKind,
@@ -34,6 +35,7 @@ from nfoforge.plugins.api import (
 from nfotokens.utils.rename_normalizations import EDITION_INFO
 
 if TYPE_CHECKING:
+    from nfoforge.config.config import ConfigManager
     from nfoforge.packages.custom_types import RenameNormalization
     from nfoforge.payloads.media_search import MediaSearchPayload
     from nfoforge.payloads.tracker_search_result import TrackerSearchResult
@@ -249,6 +251,18 @@ class PluginManager:
                 TypeError("token replacer must return str or None"),
             )
         return result if result is not None else request.text
+
+    def run_action(self, plugin_id: str, name: str, config: ConfigManager) -> str:
+        """Run one of the plugin's `actions`; what it did, in its own words."""
+        record = self.get(plugin_id)
+        actions = record.definition.actions if record else ()
+        action = next((one for one in actions if one.name == name), None)
+        if action is None:
+            raise PluginError(f"The plugin {plugin_id!r} has no action {name!r}")
+        try:
+            return str(action.run(config) or "Done.")
+        except Exception as error:
+            raise PluginExecutionError(plugin_id, name, error) from error
 
     def run_pre_upload(
         self, plugin_id: str, request: PreUploadRequest
@@ -544,6 +558,7 @@ class PluginManager:
             raise PluginError("input_preparer must be a function")
 
         PluginManager._validate_input_options(definition)
+        PluginManager._validate_actions(definition)
 
         if definition.image_host_uploader is not None:
             from nfoforge.backend.image_host_uploading.base_image_host import (
@@ -623,6 +638,27 @@ class PluginManager:
             if option.name in seen:
                 raise PluginError(f"input_options lists {option.name!r} twice")
             seen.add(option.name)
+
+    @staticmethod
+    def _validate_actions(definition: PluginDefinition) -> None:
+        actions = definition.actions
+        if not isinstance(actions, Sequence) or isinstance(actions, str | bytes):
+            raise PluginError("actions must be a sequence")
+        seen: set[str] = set()
+        for action in actions:
+            if not isinstance(action, PluginAction) or not callable(action.run):
+                raise PluginError("actions entries must be PluginAction")
+            # part of an address
+            if not re.fullmatch(r"[a-z0-9_-]+", action.name):
+                raise PluginError(
+                    f"actions name {action.name!r} must be lowercase letters, "
+                    "digits, '-' and '_'"
+                )
+            if not action.label.strip():
+                raise PluginError(f"actions {action.name!r} needs a label")
+            if action.name in seen:
+                raise PluginError(f"actions lists {action.name!r} twice")
+            seen.add(action.name)
 
     def _check_contribution_conflicts(
         self, plugin_id: str, definition: PluginDefinition

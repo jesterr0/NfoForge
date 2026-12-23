@@ -11,6 +11,7 @@
     type CatalogPlugin,
     type InstalledPlugin,
     type InstalledPlugins,
+    type PluginAction,
     type PluginInfo,
     type Plugins,
     type ZipDetails,
@@ -44,6 +45,15 @@
   let installing = $state<CatalogPlugin | null>(null)
   let removing = $state<InstalledPlugin | null>(null)
   let zip = $state<{ file: File; details: ZipDetails } | null>(null)
+
+  let confirming = $state<{ info: PluginInfo; action: PluginAction } | null>(null)
+  let done = $state<{ id: string; message: string } | null>(null)
+
+  async function run(info: PluginInfo, action: PluginAction) {
+    done = null
+    const result = await act('action', () => api.runPluginAction(name, info.id!, action.name))
+    if (result) done = { id: info.id!, message: result.message }
+  }
 
   const frozen = $derived(!store?.may_change || Boolean(store.dev_folders.length))
   const updates = $derived((catalog?.plugins ?? []).filter((plugin) => plugin.state === 'update'))
@@ -218,6 +228,23 @@
               {/if}
               {#if row.info?.picked_for.length}
                 <p class="text-sm text-muted-foreground">Picked for: {row.info.picked_for.join(', ')}</p>
+              {/if}
+              {#if row.info?.actions.length}
+                {const info = $derived(row.info)}
+                <div class="flex flex-wrap items-center gap-2">
+                  {#each info.actions as action (action.name)}
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={Boolean(busy)}
+                      aria-label="{action.label} ({title})"
+                      onclick={() => (action.confirm ? (confirming = { info, action }) : run(info, action))}
+                    >
+                      {action.label}
+                    </Button>
+                  {/each}
+                  <p class="text-sm" role="status">{done?.id === info.id ? done?.message : ''}</p>
+                </div>
               {/if}
               {#if row.own}
                 <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -417,6 +444,24 @@
         }}
       >
         Install
+      </Button>
+    </div>
+  </Modal>
+{/if}
+
+{#if confirming}
+  {const { info, action } = $derived(confirming)}
+  <Modal title="{action.label} ({info.name})" onclose={() => (confirming = null)}>
+    <p class="p-4">{action.confirm}</p>
+    <div class="flex justify-end gap-2 border-t p-4">
+      <Button variant="outline" onclick={() => (confirming = null)}>Cancel</Button>
+      <Button
+        onclick={() => {
+          void run(info, action)
+          confirming = null
+        }}
+      >
+        {action.label}
       </Button>
     </div>
   </Modal>

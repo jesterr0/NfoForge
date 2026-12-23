@@ -148,6 +148,22 @@ plugin = PluginDefinition(
 
 The kinds are `TEXT`, `FILE` and `FOLDER` (picked on the server), and `FLAG`, which is given as `yes` or not at all. Every option is optional and arrives as text, as `--plugin-opt` gives it; ask for what the preparer cannot do without. `input_options` was added after NfoForge 2.0.1 without a new API version: an older NfoForge does not know it, so a plugin that uses it needs a newer one.
 
+#### Actions
+
+For what belongs to no release, such as signing out, give the plugin buttons with `actions`. They are on its row in **Settings → Plugins**. `run` gets the profile's `ConfigManager` and returns a sentence saying what it did; an error it raises is shown as the reason it failed. With `confirm`, that question is asked first.
+
+```python
+from nfoforge.plugins.api import PluginAction, PluginDefinition
+
+plugin = PluginDefinition(
+    display_name="My Plugin",
+    version="1.0.0",
+    actions=(PluginAction("sign-out", "Sign out", sign_out, confirm="Forget the token?"),),
+)
+```
+
+`actions` was added after NfoForge 2.0.1 without a new API version, as `input_options` was.
+
 #### Questions
 
 Everything it needs from a person goes through `request.ask`, as a `Decision` of kind `PLUGIN` that names its shape:

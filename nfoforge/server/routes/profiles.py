@@ -45,7 +45,11 @@ from nfoforge.enums.automation import JobState
 from nfoforge.enums.image_host import ImageHost
 from nfoforge.enums.series import EpisodeFormat
 from nfoforge.enums.tracker_selection import TrackerSelection
-from nfoforge.exceptions import MediaSearchError, MediaSearchUnavailableError
+from nfoforge.exceptions import (
+    MediaSearchError,
+    MediaSearchUnavailableError,
+    PluginError,
+)
 from nfoforge.server.profiles import ProfileNotFound, Profiles, ProfileUnavailable
 from nfoforge.server.questions import question_payload
 
@@ -192,6 +196,13 @@ def _plugin_input(config: ConfigManager) -> dict[str, Any] | None:
 def plugins(request: Request, name: str) -> dict[str, Any]:
     """The profile's plugins, and the one that reads its input."""
     config = _config(request, name)
+    actions = {
+        record.plugin_id: [
+            {"name": one.name, "label": one.label, "confirm": one.confirm}
+            for one in record.definition.actions
+        ]
+        for record in config.plugin_manager.records
+    }
     return {
         "enabled": config.settings.general.enable_plugins,
         "folders": [str(p) for p in dev_plugin_dirs() or (config.paths.plugins,)],
@@ -206,11 +217,27 @@ def plugins(request: Request, name: str) -> dict[str, Any]:
                 "provides": list(row.provides),
                 "picked_for": list(row.picked_for),
                 "problem": row.problem,
+                "actions": actions.get(row.plugin_id or "", []),
             }
             for row in plugin_rows(config)
         ],
         "input": _plugin_input(config),
     }
+
+
+@router.post("/profiles/{name}/plugins/{plugin_id}/actions/{action}")
+def plugin_action(
+    request: Request, name: str, plugin_id: str, action: str
+) -> dict[str, str]:
+    """Run one of the plugin's buttons."""
+    config = _config(request, name)
+    record = config.plugin_manager.get(plugin_id)
+    if record is None or action not in {one.name for one in record.definition.actions}:
+        raise HTTPException(404, f"No action {action!r} in the plugin {plugin_id!r}")
+    try:
+        return {"message": config.plugin_manager.run_action(plugin_id, action, config)}
+    except PluginError as error:
+        raise HTTPException(409, str(error)) from None
 
 
 def _listing(job: JobListing) -> dict[str, Any]:

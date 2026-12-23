@@ -330,6 +330,22 @@ class PluginOption:
     help: str = ""
 
 
+@dataclass(frozen=True, slots=True)
+class PluginAction:
+    """A button of the plugin's, on its row in Settings > Plugins.
+
+    For what belongs to no release, such as signing out. `run` gets the
+    profile's `ConfigManager` and says what it did in a sentence, which is
+    shown. What it raises is shown as the reason it failed.
+    """
+
+    name: str
+    label: str
+    run: Callable[[ConfigManager], str]
+    confirm: str = ""
+    """Asked before it runs, for what cannot be taken back."""
+
+
 class InputPreparer(Protocol):
     def __call__(self, request: InputPrepareRequest, /) -> None: ...
 
@@ -347,6 +363,7 @@ class PluginDefinition:
     `"package.module:function"`, imported only when a run needs it."""
     input_options: Sequence[PluginOption] = field(default_factory=tuple)
     """The `plugin_options` the input preparer reads, for a form to offer."""
+    actions: Sequence[PluginAction] = field(default_factory=tuple)
     token_replacer: TokenReplacer | None = None
     pre_upload: PreUploadProcessor | None = None
     post_upload: PostUploadProcessor | None = None

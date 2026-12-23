@@ -671,3 +671,36 @@ def test_a_saved_log_level_counts_right_away(
     )
     assert saved.status_code == 200, saved.text
     assert LOG.logger.level == 10
+
+
+_WITH_ACTIONS = """
+from nfoforge.plugins.api import PluginAction, PluginDefinition
+
+def fail(config):
+    raise OSError("no such file")
+
+plugin = PluginDefinition(
+    display_name="Demo", version="1.0", token_replacer=lambda request: None,
+    actions=(
+        PluginAction("sign-out", "Sign out", lambda config: "Signed out.", "Sure?"),
+        PluginAction("fail", "Fail", fail),
+    ),
+)
+"""
+
+
+def test_a_plugins_own_buttons(client: TestClient, profile: Path) -> None:
+    _install_plugin("web_demo_actions", _WITH_ACTIONS)
+    _edit(profile, {"general.enable_plugins": True})
+    url = "/api/profiles/config/plugins"
+    [row] = [
+        r for r in client.get(url).json()["plugins"] if r["id"] == "web-demo-actions"
+    ]
+    assert [action["name"] for action in row["actions"]] == ["sign-out", "fail"]
+    assert row["actions"][0]["confirm"] == "Sure?"
+    actions = f"{url}/web-demo-actions/actions"
+    assert client.post(f"{actions}/sign-out").json() == {"message": "Signed out."}
+    failed = client.post(f"{actions}/fail")
+    assert failed.status_code == 409 and "no such file" in failed.json()["detail"]
+    assert client.post(f"{actions}/gone").status_code == 404
+    assert client.post(f"{url}/gone/actions/sign-out").status_code == 404
