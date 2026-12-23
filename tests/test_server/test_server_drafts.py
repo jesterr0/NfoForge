@@ -530,7 +530,7 @@ def test_an_upload_cut_off_by_a_restart_is_opened_again(
 
 
 def test_a_draft_says_who_claimed_it_and_claims_it(
-    client: TestClient, movie: Path
+    client: TestClient, process: NamedProcess, movie: Path
 ) -> None:
     site = Enc0reSite()
     try:
@@ -551,7 +551,7 @@ def test_a_draft_says_who_claimed_it_and_claims_it(
         )
         assert saved.status_code == 200, saved.text
         assert client.get("/api/profiles/config/enc0re").json() == {"sites": 1}
-        draft = _create(client, movie)
+        draft = _create(client, movie, tmdb_id="2")
         _settled(client, draft)
         claims = f"/api/profiles/config/drafts/{draft}/claims"
         (free,) = client.get(claims).json()

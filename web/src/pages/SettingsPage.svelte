@@ -270,7 +270,7 @@
                 <a
                   href={router.href('settings', entry.id)}
                   class={[
-                    'flex items-center rounded-md px-2.5 py-1 hover:bg-accent [@media(height<50rem)]:py-0.5',
+                    'flex items-center rounded-md px-2.5 py-1 hover:bg-accent [@media(height<50rem)]:py-px',
                     current ? 'bg-primary/15 font-semibold' : 'text-muted-foreground hover:text-foreground',
                   ]}
                   aria-current={current ? 'page' : undefined}
