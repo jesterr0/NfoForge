@@ -21,6 +21,7 @@
   import { layout } from '$lib/layout.svelte'
   import { fieldsOf, valueOf } from '$lib/form'
   import { router } from '$lib/router.svelte'
+  import AboutSettings from '../components/AboutSettings.svelte'
   import ApiKeySettings from '../components/ApiKeySettings.svelte'
   import AppearanceSettings from '../components/AppearanceSettings.svelte'
   import BackupSettings from '../components/BackupSettings.svelte'
@@ -101,6 +102,7 @@
           { id: 'access', title: 'Login' },
           { id: 'backup', title: 'Backup and storage' },
           { id: 'logs', title: 'Logs' },
+          { id: 'about', title: 'About' },
         ],
       },
       { title: 'This browser', entries: [{ id: 'appearance', title: 'Appearance' }] },
@@ -290,7 +292,7 @@
   </div>
 
   <div class="min-w-0 space-y-4">
-    {#if loadError && !['profiles', 'access', 'backup', 'logs', 'appearance'].includes(section)}
+    {#if loadError && !['profiles', 'access', 'backup', 'logs', 'about', 'appearance'].includes(section)}
       <p class="rounded-md border border-destructive/40 bg-destructive/5 p-3 text-destructive" role="alert">
         {loadError}
       </p>
@@ -319,6 +321,8 @@
       {#if name}<StorageSettings profile={name} />{/if}
     {:else if section === 'logs'}
       <LogSettings profile={name} />
+    {:else if section === 'about'}
+      <AboutSettings />
     {:else if section === 'appearance'}
       <AppearanceSettings />
     {:else if section === 'profiles' && name && info}

@@ -423,3 +423,18 @@ def test_a_trackers_banned_groups_are_a_list_of_names(profile: Path) -> None:
     for wrong in ("ABC", [1], [""], ["A,B"]):
         with pytest.raises(SettingsError):
             _save(profile, {path: wrong})
+
+
+def test_a_torrent_client_shows_only_what_it_uses(profile: Path) -> None:
+    fields = read_form("config", profile).fields()
+    for client, unused in (
+        ("deluge", {"port", "user"}),
+        ("rtorrent", {"port", "user", "password"}),
+        ("transmission", {"port", "user", "password"}),
+    ):
+        assert not unused & {
+            path.rpartition(".")[2]
+            for path in fields
+            if path.startswith(f"torrent_client.{client}.")
+        }
+    assert "torrent_client.qbittorrent.port" in fields

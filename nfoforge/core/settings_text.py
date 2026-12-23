@@ -69,6 +69,13 @@ LABELS: Mapping[str, str] = {
     "general.release_folder_preset": "Preset for new releases",
     "general.webhook_url": "Webhook for notifications",
     "torrent_client.*.specific_params.check_seeding": "Check that it seeds",
+    "torrent_client.*.host": "Address",
+    "torrent_client.*.user": "User name",
+    "torrent_client.*.specific_params.auth_mode": "Log in with",
+    "torrent_client.*.specific_params.save_path_mode": "Save path",
+    "torrent_client.*.specific_params.path": "Folder",
+    "torrent_client.*.specific_params.verify_tls": "Check its certificate",
+    "torrent_client.*.specific_params.ca_bundle": "Certificates to trust",
     "general.link_folder": "Seed hard links from",
     "general.check_for_updates": "Look for new versions",
     "general.check_scene": "Look scene releases up on srrDB",
@@ -190,6 +197,71 @@ HELP: Mapping[str, str] = {
     "torrent_client.*.specific_params.check_seeding": (
         "After an upload, waits until qBittorrent has checked the files, at most two "
         "minutes, and says when a torrent is not seeding."
+    ),
+    "torrent_client.qbittorrent.host": (
+        "Its Web UI's address, e.g. http://127.0.0.1. To reach another machine use "
+        "https, or your password crosses the network unencrypted."
+    ),
+    "torrent_client.qbittorrent.port": "Of the Web UI. 0 when the address has it.",
+    "torrent_client.qbittorrent.specific_params.auth_mode": (
+        "qBittorrent takes one or the other, never both. An API key needs "
+        "qBittorrent 5.2.0 or newer."
+    ),
+    "torrent_client.qbittorrent.specific_params.api_key": (
+        "Found in qBittorrent under Options > Web UI > API key."
+    ),
+    "torrent_client.qbittorrent.specific_params.save_path_mode": (
+        "Who says where the files are: qBittorrent (its own or the category's "
+        "folder), the place the release is in, or the template below."
+    ),
+    "torrent_client.qbittorrent.specific_params.save_path_template": (
+        "The whole folder as qBittorrent sees it, with file name tokens and your "
+        "own. E.g. /media/movies/{title_exact} {release_year_parentheses}"
+    ),
+    "torrent_client.deluge.host": (
+        "Its Web UI's address with the port, e.g. http://127.0.0.1:8112. To reach "
+        "another machine use https, or your password crosses the network unencrypted."
+    ),
+    **{
+        f"torrent_client.{client}.host": (
+            f"Its address with the login in it, e.g. {example}. To reach another "
+            "machine use https, or the login crosses the network unencrypted."
+        )
+        for client, example in (
+            (
+                "rtorrent",
+                "https://user:password@example.com/plugins/httprpc/action.php",
+            ),
+            ("transmission", "http://user:password@127.0.0.1:9091/transmission/rpc"),
+        )
+    },
+    "torrent_client.*.specific_params.label": "Given to each torrent. Blank for none.",
+    "torrent_client.*.specific_params.path": (
+        "The folder the files are in, as the client sees it. Blank uses its own."
+    ),
+    "torrent_client.rtorrent.specific_params.verify_tls": (
+        "Leave this on unless the server has a certificate of its own making."
+    ),
+    "torrent_client.rtorrent.specific_params.ca_bundle": (
+        "A file with the certificates to trust, for a server with a private one. "
+        "Blank uses the system's."
+    ),
+    "tracker.*.upload_enabled": (
+        "Off makes the torrent and the NFO, but does not upload or add it to your "
+        "torrent client."
+    ),
+    "tracker.*.totp": (
+        "Optional. Without it you are asked for the code when your account uses 2FA."
+    ),
+    "tracker.hdb.session_cookie": (
+        "HDBits has no login for programs. Log in with your browser, open its "
+        "developer tools (F12), and copy the Cookie request header of a page from "
+        "the Network tab: name=value; name2=value2. When uploads fail with a "
+        "session error, it has expired: paste a new one."
+    ),
+    "tracker.speedapp.api_token": (
+        "Make one at https://speedapp.io/profile/api-tokens, with the "
+        "torrent.upload and torrent.download permissions."
     ),
     "general.link_folder": (
         "Your files stay as they are, and the release is seeded under its new "

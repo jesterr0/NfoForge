@@ -635,6 +635,11 @@ def test_a_torrent_client_is_tested_with_what_is_on_the_form(
     assert test({"host": "http://elsewhere", "password": "typed"}).is_success
     assert (asked[-1].host, asked[-1].password) == ("http://elsewhere", "typed")
     assert profile.read_bytes() == before
+    # the login of these two is in the address
+    moved = {"torrent_client.rtorrent.host": "http://me:pw@elsewhere/rpc"}
+    _edit(profile, {"torrent_client.rtorrent.password": "left-over"})
+    rtorrent = "/api/profiles/config/clients/rtorrent/test"
+    assert client.post(rtorrent, json={"changes": moved}).is_success
     for unknown in ("nope", "watch_folder"):
         assert (
             client.post(f"/api/profiles/config/clients/{unknown}/test", json={})

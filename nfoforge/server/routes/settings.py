@@ -41,7 +41,12 @@ from nfoforge.core.profile_settings import (
 from nfoforge.core.templates import template_names
 from nfoforge.core.workflow.draft import DraftError
 from nfoforge.enums.torrent_client import QBittorrentAuthMode, TorrentClientSelection
-from nfoforge.payloads.clients import QBittorrentConfig, TorrentClient
+from nfoforge.payloads.clients import (
+    QBittorrentConfig,
+    RTorrentConfig,
+    TorrentClient,
+    TransmissionConfig,
+)
 from nfoforge.server.notify import Notice, NoticeKind, WebhookProblem, deliver
 from nfoforge.server.profiles import ProfileNotFound, Profiles, ProfileUnavailable
 
@@ -223,7 +228,10 @@ class ClientChanges(BaseModel):
 
 
 def _secret_used(config: TorrentClient) -> tuple[str, str]:
-    """What the client is logged in to with: its setting, and what it holds."""
+    """What the client is logged in to with: its setting, and what it holds.
+    Nothing when that is part of the address."""
+    if isinstance(config, (RTorrentConfig, TransmissionConfig)):
+        return "", ""
     if (
         isinstance(config, QBittorrentConfig)
         and config.auth_mode is QBittorrentAuthMode.API_KEY

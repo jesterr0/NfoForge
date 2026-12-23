@@ -94,6 +94,15 @@ HIDDEN = frozenset(
             f"image_hosts.{host}.base_url"
             for host in ("image_bb", "image_box", "only_image", "pixhost", "lensdump")
         ),
+        # Deluge has no user names, and all three take the port in the address;
+        # the last two take the login there too
+        "torrent_client.deluge.port",
+        "torrent_client.deluge.user",
+        *(
+            f"torrent_client.{client}.{key}"
+            for client in ("rtorrent", "transmission")
+            for key in ("port", "user", "password")
+        ),
         # notes for one release: given to the run that uploads it
         "release_notes",
     }

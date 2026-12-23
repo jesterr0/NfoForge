@@ -4,6 +4,8 @@
 
 ### Added
 
+- **Web UI: what a setting needs is said beside it.** The HDBits session cookie, SpeedApp's token, each torrent client's address, login and save path, and more have an explanation under them. Fields that a torrent client does not use are no longer shown.
+- **Web UI: Settings → About** has the version, links to the documentation and the source, and the credits to TMDB and TheTVDB.
 - **A release's MyAnimeList ID can be set.** Next to the IMDb and TVDB IDs on a release's page, as the number or the page's address, and with `--mal-id` on the command line. It takes the place of what AniList says.
 - **Web UI: how alike episode titles have to be.** **Match by episode title**, under a series' episodes, makes the matching of files without episode numbers stricter or looser, or turns it off.
 - **Web UI: tokens for one release.** **Tokens for this release**, under the names on a release's page, gives tokens a value whatever the files say, and the file names another template, for that release only.

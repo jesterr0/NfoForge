@@ -100,6 +100,22 @@ test('a profile is made, copied, opened and deleted', async ({ page }) => {
   await expect(list).toContainText('open now')
 })
 
+test('what a setting needs is said beside it, and the credits are there', async ({ page }) => {
+  await page.goto('/#/settings/tracker')
+  await page.getByRole('searchbox', { name: 'Find a setting' }).fill('cookie')
+  await expect(page.getByLabel('Session cookie')).toHaveAccessibleDescription(/copy the Cookie request header/)
+  await page.getByRole('link', { name: 'About', exact: true }).click()
+  for (const name of ['TMDB', 'TheTVDB']) {
+    const logo = page.getByRole('img', { name, exact: true })
+    await expect.poll(() => logo.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0)
+    await expect(page.getByRole('link', { name, exact: true })).toBeVisible()
+  }
+  await expect(page.getByText(/^Version /)).toBeVisible()
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/about.png` })
+  const { violations } = await new AxeBuilder({ page }).analyze()
+  expect(violations.map((v) => v.id)).toEqual([])
+})
+
 test('a torrent client is tested before it is saved', async ({ page }) => {
   await page.goto('/#/settings/torrent_client')
   await page.getByText('Deluge', { exact: true }).click()
