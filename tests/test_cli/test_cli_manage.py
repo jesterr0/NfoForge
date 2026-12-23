@@ -197,3 +197,23 @@ def test_powershell_completes() -> None:
         creationflags=subprocess.CREATE_NO_WINDOW,
     )
     assert done.stdout.split() == ["delete"], done.stderr
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="only Windows refuses")
+def test_a_profile_being_read_is_deleted_a_moment_later(
+    profile: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Windows moves no file that is open, and the web UI reads them often."""
+    assert _run("config", "new", "second")[0] == 0
+    rename, tries = Path.rename, []
+
+    def busy_at_first(self: Path, target: Path) -> Path:
+        tries.append(self)
+        if len(tries) < 3:
+            raise PermissionError("in use")
+        return rename(self, target)
+
+    monkeypatch.setattr(Path, "rename", busy_at_first)
+    assert _run("config", "delete", "second")[0] == 0
+    assert len(tries) == 3
+    assert not profile.with_name("second.toml").exists()

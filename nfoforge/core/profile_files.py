@@ -10,7 +10,7 @@ from tomlkit.exceptions import ParseError
 from nfoforge.config.codec import TomlConfigCodec
 from nfoforge.config.config import ConfigManager
 from nfoforge.config.paths import default_paths
-from nfoforge.config.persistence import atomic_write_text
+from nfoforge.config.persistence import atomic_write_text, once_free
 from nfoforge.core.templates import is_file_name
 
 
@@ -76,7 +76,7 @@ def delete_profile(name: str) -> Path:
         raise ProfileFileError("This is the only profile. Make another one first")
     kept = ConfigManager.backup_path(path)
     try:
-        path.rename(kept)
+        once_free(lambda: path.rename(kept))
     except OSError as error:
         raise ProfileFileError(f"Could not delete {path}: {error}") from error
     return kept

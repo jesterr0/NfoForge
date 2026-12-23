@@ -119,7 +119,7 @@
           ? 'Takes over every saved setting and credential, except the folder for new releases: with two profiles on one folder, each release would get two drafts.'
           : 'Starts with the settings NfoForge comes with, and no trackers.'}
       </p>
-      {#if error}<p id="new-profile-error" class="text-destructive" role="alert">{error}</p>{/if}
+      {#if error}<p id="new-profile-error" class="break-words text-destructive" role="alert">{error}</p>{/if}
       <div class="flex justify-end gap-2">
         <Button variant="ghost" onclick={() => (making = null)}>Cancel</Button>
         <Button type="submit" disabled={busy}>{making.copyOf ? 'Copy' : 'Create'}</Button>
@@ -135,7 +135,7 @@
         Its file, credentials included, is moved to the <span class="font-mono">old_configs</span> folder inside the profiles
         folder. Its releases stay in its working folder.
       </p>
-      {#if error}<p class="text-destructive" role="alert">{error}</p>{/if}
+      {#if error}<p class="break-words text-destructive" role="alert">{error}</p>{/if}
       <div class="flex justify-end gap-2">
         <!-- svelte-ignore a11y_autofocus (the safe button of a dialog) -->
         <Button variant="outline" autofocus onclick={() => (deleting = null)}>Keep it</Button>
