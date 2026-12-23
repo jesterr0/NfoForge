@@ -27,6 +27,7 @@ from nfoforge.core.workflow.events import LogLevel, LogLine, ProgressEvent, Stag
 from nfoforge.core.workflow.request import ReleaseRequest
 from nfoforge.core.workflow.stages import Stage
 from nfoforge.enums.automation import AutomationMode, JobState
+from nfoforge.enums.logging_settings import LogLevel as LogFileLevel
 from nfoforge.enums.tracker_selection import TrackerSelection
 
 
@@ -300,7 +301,7 @@ def stubbed(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> SimpleNamespace:
     config = SimpleNamespace(
         settings=SimpleNamespace(
             presets={"bhd": RunPreset(trackers=("BHD",), screenshot_count=6)},
-            general=SimpleNamespace(working_dir=tmp_path),
+            general=SimpleNamespace(working_dir=tmp_path, log_level=LogFileLevel.INFO),
         )
     )
     monkeypatch.setattr(cli_main, "load_config", lambda *_a, **_k: config)

@@ -12,7 +12,7 @@ from nfoforge.config.paths import (
     default_paths,
     write_data_location,
 )
-from nfoforge.enums.logging_settings import LogSource
+from nfoforge.enums.logging_settings import LogLevel, LogSource
 from nfoforge.logger.nfo_forge_logger import Logger, default_log_file
 
 
@@ -180,3 +180,9 @@ def test_an_unavailable_data_folder_logs_to_the_default_directory(
 
     assert log_file.parent == default_data_root() / "logs"
     assert not (tmp_path / "unplugged").exists()
+
+
+def test_a_debugging_run_logs_everything(tmp_path: Path) -> None:
+    logger = Logger(tmp_path / "nfoforge.log", to_console=True)
+    logger.set_log_level(LogLevel.ERROR)
+    assert logger.logger.level == LogLevel.DEBUG.value

@@ -97,6 +97,12 @@ def _clear_example_payload_analysis_caches() -> None:
 
 
 @pytest.fixture(autouse=True)
+def _log_everything() -> None:
+    """The log level of one test's profile is not another's."""
+    LOG.logger.setLevel(LOG.log_level.value)
+
+
+@pytest.fixture(autouse=True)
 def _forget_lookups() -> None:
     """One test's TMDB, TVDB and AniList answers are not another's."""
     LOOKUPS.clear()

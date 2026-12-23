@@ -138,7 +138,10 @@ class Logger:
         self._log(logging.CRITICAL, source, message)
 
     def set_log_level(self, log_level: LogLevel) -> None:
-        self.logger.setLevel(log_level.value)
+        """Log `log_level` and what is worse. With `to_console`, which is for
+        debugging, everything stays logged."""
+        if not self.to_console:
+            self.logger.setLevel(log_level.value)
 
     def clean_up_logs(self, max_logs: int) -> None:
         """Remove the logs of old runs, keeping those of `max_logs` runs.

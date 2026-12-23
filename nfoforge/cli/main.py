@@ -68,6 +68,7 @@ from nfoforge.core.workflow.review import review_text
 from nfoforge.core.workflow.steps import WorkflowError
 from nfoforge.enums.automation import AutomationMode, JobState
 from nfoforge.exceptions import ConfigError, ProfileMigrationRequired
+from nfoforge.logger.nfo_forge_logger import LOG
 from nfoforge.version import __version__
 
 _FAILED_OUTCOMES = {
@@ -1094,6 +1095,7 @@ def main(
         if args.command == "config" and args.config_command == "restore":
             return int(manage.cmd_restore(args, stdout))
         config = load_config(args.config, warn=warn)
+        LOG.set_log_level(config.settings.general.log_level)
         return int(COMMANDS[args.command](args, config, stdout, stderr))
     except (CliError, PresetError) as error:
         stderr.write(f"error: {error}\n")

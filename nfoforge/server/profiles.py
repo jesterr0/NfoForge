@@ -13,6 +13,7 @@ import threading
 from nfoforge.cli.app import CliError, available_profiles, load_config
 from nfoforge.config.config import ConfigManager
 from nfoforge.config.paths import default_paths
+from nfoforge.logger.nfo_forge_logger import LOG
 
 
 class ProfileNotFound(LookupError):
@@ -49,4 +50,17 @@ class Profiles:
                 self._loaded.pop(name, None)
                 raise ProfileUnavailable(str(error)) from error
             self._loaded[name] = (stamp, config)
+            self._set_log_level()
             return config
+
+    def _set_log_level(self) -> None:
+        """All profiles write to one log, so the one that wants the most
+        detail decides."""
+        names = self.names()
+        levels = [
+            config.settings.general.log_level
+            for name, (_, config) in self._loaded.items()
+            if name in names
+        ]
+        if levels:
+            LOG.set_log_level(min(levels, key=lambda level: level.value))

@@ -19,6 +19,7 @@ from nfoforge.config.paths import default_paths
 from nfoforge.core.metadata.resolve import MediaSearchJobResult
 from nfoforge.core.workflow.decisions import Decision, DecisionKind
 from nfoforge.enums.automation import JobState
+from nfoforge.logger.nfo_forge_logger import LOG
 from nfoforge.server.app import create_app
 from nfoforge.server.routes import profiles as profile_routes
 from nfoforge.server.settings import ServerSettings
@@ -563,3 +564,30 @@ def test_a_saved_library_key_goes_nowhere_but_its_own_address(
         assert client.post(test, json=other).status_code == 409
     assert client.post(test, json={"app": "plex", "url": url}).status_code == 404
     assert len(asked) == 1
+
+
+def test_the_profile_that_wants_the_most_detail_sets_the_log_level(
+    client: TestClient, profile: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(LOG, "to_console", False)
+    other = profile.with_name("other.toml")
+    other.write_bytes(profile.read_bytes())
+    _edit(profile, {"general.log_level": "ERROR"})
+    _edit(other, {"general.log_level": "WARNING"})
+    for name in ("other", "config"):
+        assert client.get(f"/api/profiles/{name}/trackers").status_code == 200
+    assert LOG.logger.level == 30
+
+
+def test_a_saved_log_level_counts_right_away(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(LOG, "to_console", False)
+    form = client.get("/api/profiles/config/settings").json()
+    assert LOG.logger.level == 20
+    saved = client.put(
+        "/api/profiles/config/settings",
+        json={"version": form["version"], "changes": {"general.log_level": "DEBUG"}},
+    )
+    assert saved.status_code == 200, saved.text
+    assert LOG.logger.level == 10
