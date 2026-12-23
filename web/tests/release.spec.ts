@@ -560,6 +560,24 @@ test('files without an episode are given one, one after the other, and a change 
   await ready(page)
   expect((await seen.jsonValue()).filter(Boolean)).toEqual([])
   expect(await top()).toBe(before)
+
+  // a token's value, and the template, for this release alone
+  const own = await fold(page, 'Tokens for this release')
+  await own.getByRole('button', { name: 'Add' }).click()
+  await own.getByRole('combobox', { name: 'Name' }).fill('nonsense')
+  await expect(own).toContainText('Not a token')
+  await own.getByRole('combobox', { name: 'Name' }).fill('title_clean')
+  await own.getByRole('textbox', { name: 'Value' }).fill('Quite Another')
+  await own.getByRole('button', { name: 'Use these' }).click()
+  await expect(names.getByText(/Quite.Another/)).toHaveCount(4)
+  await own.getByLabel('File name template').fill('Mine E{episode_number}')
+  await own.getByLabel('File name template').press('Enter')
+  await expect(names.getByText(/Mine.E/)).toHaveCount(3)
+  await ready(page)
+  await expect(own).toContainText('set by you')
+  await own.getByRole('button', { name: "Back to the profile's" }).click()
+  await expect(names.getByText(/Quite.Another|Mine.E/)).toHaveCount(0)
+  await expect(own.getByRole('textbox', { name: 'Value' })).toHaveCount(0)
 })
 
 test('it says whose NFO is read, and the trackers to add line up', async ({ page }) => {

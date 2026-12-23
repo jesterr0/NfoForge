@@ -9,6 +9,7 @@
   import RenameList from '../RenameList.svelte'
   import EpisodeClaims from './EpisodeClaims.svelte'
   import Fold from './Fold.svelte'
+  import OwnTokens from './OwnTokens.svelte'
   import PartNotes from './PartNotes.svelte'
 
   type Key = keyof RenameChoices
@@ -271,3 +272,4 @@
     </Fold>
   {/if}
 {/if}
+<OwnTokens {release} renamed={names.enabled !== false} />

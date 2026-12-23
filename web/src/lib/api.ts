@@ -550,6 +550,10 @@ export type DraftRequest = {
   episode_claims: Record<string, EpisodeClaims>
   rename: boolean | null
   rename_choices: Partial<RenameChoices>
+  /** Values that tokens have whatever the files say. */
+  token_overrides: Record<string, string>
+  /** The file name's template, instead of the profile's. */
+  filename_token: string | null
   skip_dupe_check: boolean
   release_notes: string | null
   encode_logs: string | null

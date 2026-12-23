@@ -10,8 +10,16 @@
     label,
     help,
     names,
+    offered = [],
     value = $bindable({}),
-  }: { label: string; help: string; names: string; value: Record<string, string> } = $props()
+  }: {
+    label: string
+    help: string
+    names: string
+    /** Names to pick from while typing one. */
+    offered?: { name: string; description: string }[]
+    value: Record<string, string>
+  } = $props()
 
   const id = $props.id()
   let list: HTMLUListElement
@@ -36,6 +44,7 @@
           class="max-w-48 font-mono"
           aria-label="Name"
           placeholder={names}
+          list={offered.length ? `${id}-offered` : undefined}
           spellcheck="false"
           bind:value={row[0]}
           oninput={put}
@@ -55,5 +64,10 @@
       </li>
     {/each}
   </ul>
+  {#if offered.length}
+    <datalist id="{id}-offered">
+      {#each offered as { name, description } (name)}<option value={name}>{description}</option>{/each}
+    </datalist>
+  {/if}
   <Button variant="outline" size="sm" onclick={add}><PlusIcon />Add</Button>
 </div>
