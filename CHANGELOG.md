@@ -98,6 +98,7 @@
 - **Web UI:** Settings opens faster, and changing between its sections no longer reads everything again.
 - **Web UI:** the trackers ticked or unticked on a release's page stay that way after a reload, until its duplicate check finds something else.
 - **Web UI:** colored badges, warnings and hovered buttons are easier to read in the light theme.
+- **Web UI:** warnings in the light theme are a dark amber, so they are no longer taken for the orange of links and buttons.
 - Supports .so for linux plugins and .pyc for python byte code.
 
 ### Removed

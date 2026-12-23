@@ -1,0 +1,695 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-23T06:30:01Z",
+  "title": "Design System: NfoForge",
+  "extensions": {
+    "colorMeta": {
+      "background": {
+        "role": "neutral",
+        "displayName": "Bench Gray",
+        "canonical": "#f1efed",
+        "tonalRamp": [
+          "oklch(15% 0.001 68)",
+          "oklch(27% 0.002 68)",
+          "oklch(39% 0.003 68)",
+          "oklch(51% 0.003 68)",
+          "oklch(63% 0.003 68)",
+          "oklch(75% 0.003 68)",
+          "oklch(86% 0.002 68)",
+          "oklch(95% 0.001 68)"
+        ]
+      },
+      "foreground": {
+        "role": "neutral",
+        "displayName": "Ink",
+        "canonical": "#1c1917",
+        "tonalRamp": [
+          "oklch(15% 0.002 56)",
+          "oklch(27% 0.004 56)",
+          "oklch(39% 0.006 56)",
+          "oklch(51% 0.006 56)",
+          "oklch(63% 0.006 56)",
+          "oklch(75% 0.005 56)",
+          "oklch(86% 0.003 56)",
+          "oklch(95% 0.001 56)"
+        ]
+      },
+      "card": {
+        "role": "neutral",
+        "displayName": "Panel",
+        "canonical": "#ffffff",
+        "tonalRamp": [
+          "oklch(15% 0.000 90)",
+          "oklch(27% 0.000 90)",
+          "oklch(39% 0.000 90)",
+          "oklch(51% 0.000 90)",
+          "oklch(63% 0.000 90)",
+          "oklch(75% 0.000 90)",
+          "oklch(86% 0.000 90)",
+          "oklch(95% 0.000 90)"
+        ]
+      },
+      "primary": {
+        "role": "primary",
+        "displayName": "Forge Orange",
+        "canonical": "#a84c08",
+        "tonalRamp": [
+          "oklch(15% 0.056 48)",
+          "oklch(27% 0.097 48)",
+          "oklch(39% 0.125 48)",
+          "oklch(51% 0.139 48)",
+          "oklch(63% 0.139 48)",
+          "oklch(75% 0.118 48)",
+          "oklch(86% 0.069 48)",
+          "oklch(95% 0.028 48)"
+        ]
+      },
+      "primary-foreground": {
+        "role": "neutral",
+        "displayName": "Text on Forge Orange",
+        "canonical": "#ffffff",
+        "tonalRamp": [
+          "oklch(15% 0.000 90)",
+          "oklch(27% 0.000 90)",
+          "oklch(39% 0.000 90)",
+          "oklch(51% 0.000 90)",
+          "oklch(63% 0.000 90)",
+          "oklch(75% 0.000 90)",
+          "oklch(86% 0.000 90)",
+          "oklch(95% 0.000 90)"
+        ]
+      },
+      "muted": {
+        "role": "neutral",
+        "displayName": "Muted",
+        "canonical": "#ebe9e6",
+        "tonalRamp": [
+          "oklch(15% 0.002 78)",
+          "oklch(27% 0.003 78)",
+          "oklch(39% 0.004 78)",
+          "oklch(51% 0.005 78)",
+          "oklch(63% 0.005 78)",
+          "oklch(75% 0.004 78)",
+          "oklch(86% 0.002 78)",
+          "oklch(95% 0.001 78)"
+        ]
+      },
+      "muted-foreground": {
+        "role": "neutral",
+        "displayName": "Quiet Ink",
+        "canonical": "#5f5f66",
+        "tonalRamp": [
+          "oklch(15% 0.004 286)",
+          "oklch(27% 0.008 286)",
+          "oklch(39% 0.010 286)",
+          "oklch(51% 0.011 286)",
+          "oklch(63% 0.011 286)",
+          "oklch(75% 0.009 286)",
+          "oklch(86% 0.006 286)",
+          "oklch(95% 0.002 286)"
+        ]
+      },
+      "border": {
+        "role": "neutral",
+        "displayName": "Hairline",
+        "canonical": "#d9d6d3",
+        "tonalRamp": [
+          "oklch(15% 0.002 68)",
+          "oklch(27% 0.004 68)",
+          "oklch(39% 0.005 68)",
+          "oklch(51% 0.005 68)",
+          "oklch(63% 0.005 68)",
+          "oklch(75% 0.004 68)",
+          "oklch(86% 0.003 68)",
+          "oklch(95% 0.001 68)"
+        ]
+      },
+      "input": {
+        "role": "neutral",
+        "displayName": "Field Line",
+        "canonical": "#d6d3d1",
+        "tonalRamp": [
+          "oklch(15% 0.002 56)",
+          "oklch(27% 0.003 56)",
+          "oklch(39% 0.004 56)",
+          "oklch(51% 0.004 56)",
+          "oklch(63% 0.004 56)",
+          "oklch(75% 0.004 56)",
+          "oklch(86% 0.002 56)",
+          "oklch(95% 0.001 56)"
+        ]
+      },
+      "success": {
+        "role": "status",
+        "displayName": "Done Green",
+        "canonical": "#166534",
+        "tonalRamp": [
+          "oklch(15% 0.043 151)",
+          "oklch(27% 0.076 151)",
+          "oklch(39% 0.097 151)",
+          "oklch(51% 0.108 151)",
+          "oklch(63% 0.108 151)",
+          "oklch(75% 0.092 151)",
+          "oklch(86% 0.054 151)",
+          "oklch(95% 0.022 151)"
+        ]
+      },
+      "warning": {
+        "role": "status",
+        "displayName": "Look Amber",
+        "canonical": "#664c00",
+        "tonalRamp": [
+          "oklch(15% 0.035 86)",
+          "oklch(27% 0.062 86)",
+          "oklch(39% 0.080 86)",
+          "oklch(51% 0.089 86)",
+          "oklch(63% 0.089 86)",
+          "oklch(75% 0.075 86)",
+          "oklch(86% 0.044 86)",
+          "oklch(95% 0.018 86)"
+        ]
+      },
+      "destructive": {
+        "role": "status",
+        "displayName": "Stop Red",
+        "canonical": "#a81818",
+        "tonalRamp": [
+          "oklch(15% 0.071 28)",
+          "oklch(27% 0.124 28)",
+          "oklch(39% 0.160 28)",
+          "oklch(51% 0.178 28)",
+          "oklch(63% 0.178 28)",
+          "oklch(75% 0.151 28)",
+          "oklch(86% 0.089 28)",
+          "oklch(95% 0.036 28)"
+        ]
+      },
+      "info": {
+        "role": "status",
+        "displayName": "Running Blue",
+        "canonical": "#1d4ed8",
+        "tonalRamp": [
+          "oklch(15% 0.087 264)",
+          "oklch(27% 0.152 264)",
+          "oklch(39% 0.195 264)",
+          "oklch(51% 0.217 264)",
+          "oklch(63% 0.217 264)",
+          "oklch(75% 0.185 264)",
+          "oklch(86% 0.109 264)",
+          "oklch(95% 0.043 264)"
+        ]
+      },
+      "background-dark": {
+        "role": "neutral",
+        "displayName": "Bench Gray (dark)",
+        "canonical": "#121214",
+        "tonalRamp": [
+          "oklch(15% 0.002 286)",
+          "oklch(27% 0.003 286)",
+          "oklch(39% 0.004 286)",
+          "oklch(51% 0.004 286)",
+          "oklch(63% 0.004 286)",
+          "oklch(75% 0.003 286)",
+          "oklch(86% 0.002 286)",
+          "oklch(95% 0.001 286)"
+        ]
+      },
+      "foreground-dark": {
+        "role": "neutral",
+        "displayName": "Ink (dark)",
+        "canonical": "#e7e5e4",
+        "tonalRamp": [
+          "oklch(15% 0.001 49)",
+          "oklch(27% 0.002 49)",
+          "oklch(39% 0.002 49)",
+          "oklch(51% 0.003 49)",
+          "oklch(63% 0.003 49)",
+          "oklch(75% 0.002 49)",
+          "oklch(86% 0.001 49)",
+          "oklch(95% 0.001 49)"
+        ]
+      },
+      "card-dark": {
+        "role": "neutral",
+        "displayName": "Panel (dark)",
+        "canonical": "#1c1c20",
+        "tonalRamp": [
+          "oklch(15% 0.003 286)",
+          "oklch(27% 0.005 286)",
+          "oklch(39% 0.007 286)",
+          "oklch(51% 0.008 286)",
+          "oklch(63% 0.008 286)",
+          "oklch(75% 0.007 286)",
+          "oklch(86% 0.004 286)",
+          "oklch(95% 0.002 286)"
+        ]
+      },
+      "popover-dark": {
+        "role": "neutral",
+        "displayName": "Popover (dark)",
+        "canonical": "#1a1a1d",
+        "tonalRamp": [
+          "oklch(15% 0.002 286)",
+          "oklch(27% 0.004 286)",
+          "oklch(39% 0.005 286)",
+          "oklch(51% 0.006 286)",
+          "oklch(63% 0.006 286)",
+          "oklch(75% 0.005 286)",
+          "oklch(86% 0.003 286)",
+          "oklch(95% 0.001 286)"
+        ]
+      },
+      "primary-dark": {
+        "role": "primary",
+        "displayName": "Forge Orange (dark)",
+        "canonical": "#f59e0b",
+        "tonalRamp": [
+          "oklch(15% 0.066 70)",
+          "oklch(27% 0.115 70)",
+          "oklch(39% 0.148 70)",
+          "oklch(51% 0.165 70)",
+          "oklch(63% 0.165 70)",
+          "oklch(75% 0.140 70)",
+          "oklch(86% 0.082 70)",
+          "oklch(95% 0.033 70)"
+        ]
+      },
+      "primary-foreground-dark": {
+        "role": "neutral",
+        "displayName": "Text on Forge Orange (dark)",
+        "canonical": "#1c1917",
+        "tonalRamp": [
+          "oklch(15% 0.002 56)",
+          "oklch(27% 0.004 56)",
+          "oklch(39% 0.006 56)",
+          "oklch(51% 0.006 56)",
+          "oklch(63% 0.006 56)",
+          "oklch(75% 0.005 56)",
+          "oklch(86% 0.003 56)",
+          "oklch(95% 0.001 56)"
+        ]
+      },
+      "secondary-dark": {
+        "role": "neutral",
+        "displayName": "Secondary (dark)",
+        "canonical": "#232327",
+        "tonalRamp": [
+          "oklch(15% 0.003 286)",
+          "oklch(27% 0.005 286)",
+          "oklch(39% 0.007 286)",
+          "oklch(51% 0.007 286)",
+          "oklch(63% 0.007 286)",
+          "oklch(75% 0.006 286)",
+          "oklch(86% 0.004 286)",
+          "oklch(95% 0.001 286)"
+        ]
+      },
+      "muted-dark": {
+        "role": "neutral",
+        "displayName": "Muted (dark)",
+        "canonical": "#29292e",
+        "tonalRamp": [
+          "oklch(15% 0.004 286)",
+          "oklch(27% 0.006 286)",
+          "oklch(39% 0.008 286)",
+          "oklch(51% 0.009 286)",
+          "oklch(63% 0.009 286)",
+          "oklch(75% 0.008 286)",
+          "oklch(86% 0.005 286)",
+          "oklch(95% 0.002 286)"
+        ]
+      },
+      "muted-foreground-dark": {
+        "role": "neutral",
+        "displayName": "Quiet Ink (dark)",
+        "canonical": "#a1a1aa",
+        "tonalRamp": [
+          "oklch(15% 0.005 286)",
+          "oklch(27% 0.009 286)",
+          "oklch(39% 0.012 286)",
+          "oklch(51% 0.013 286)",
+          "oklch(63% 0.013 286)",
+          "oklch(75% 0.011 286)",
+          "oklch(86% 0.006 286)",
+          "oklch(95% 0.003 286)"
+        ]
+      },
+      "border-dark": {
+        "role": "neutral",
+        "displayName": "Hairline (dark)",
+        "canonical": "#34343a",
+        "tonalRamp": [
+          "oklch(15% 0.004 286)",
+          "oklch(27% 0.007 286)",
+          "oklch(39% 0.009 286)",
+          "oklch(51% 0.011 286)",
+          "oklch(63% 0.011 286)",
+          "oklch(75% 0.009 286)",
+          "oklch(86% 0.005 286)",
+          "oklch(95% 0.002 286)"
+        ]
+      },
+      "input-dark": {
+        "role": "neutral",
+        "displayName": "Field Line (dark)",
+        "canonical": "#3a3a40",
+        "tonalRamp": [
+          "oklch(15% 0.004 286)",
+          "oklch(27% 0.007 286)",
+          "oklch(39% 0.009 286)",
+          "oklch(51% 0.010 286)",
+          "oklch(63% 0.010 286)",
+          "oklch(75% 0.009 286)",
+          "oklch(86% 0.005 286)",
+          "oklch(95% 0.002 286)"
+        ]
+      },
+      "success-dark": {
+        "role": "status",
+        "displayName": "Done Green (dark)",
+        "canonical": "#4ade80",
+        "tonalRamp": [
+          "oklch(15% 0.073 152)",
+          "oklch(27% 0.127 152)",
+          "oklch(39% 0.164 152)",
+          "oklch(51% 0.182 152)",
+          "oklch(63% 0.182 152)",
+          "oklch(75% 0.155 152)",
+          "oklch(86% 0.091 152)",
+          "oklch(95% 0.036 152)"
+        ]
+      },
+      "warning-dark": {
+        "role": "status",
+        "displayName": "Look Amber (dark)",
+        "canonical": "#fbbf24",
+        "tonalRamp": [
+          "oklch(15% 0.066 84)",
+          "oklch(27% 0.115 84)",
+          "oklch(39% 0.148 84)",
+          "oklch(51% 0.164 84)",
+          "oklch(63% 0.164 84)",
+          "oklch(75% 0.140 84)",
+          "oklch(86% 0.082 84)",
+          "oklch(95% 0.033 84)"
+        ]
+      },
+      "destructive-dark": {
+        "role": "status",
+        "displayName": "Stop Red (dark)",
+        "canonical": "#f87171",
+        "tonalRamp": [
+          "oklch(15% 0.066 22)",
+          "oklch(27% 0.116 22)",
+          "oklch(39% 0.150 22)",
+          "oklch(51% 0.166 22)",
+          "oklch(63% 0.166 22)",
+          "oklch(75% 0.141 22)",
+          "oklch(86% 0.083 22)",
+          "oklch(95% 0.033 22)"
+        ]
+      },
+      "info-dark": {
+        "role": "status",
+        "displayName": "Running Blue (dark)",
+        "canonical": "#60a5fa",
+        "tonalRamp": [
+          "oklch(15% 0.057 255)",
+          "oklch(27% 0.100 255)",
+          "oklch(39% 0.129 255)",
+          "oklch(51% 0.143 255)",
+          "oklch(63% 0.143 255)",
+          "oklch(75% 0.122 255)",
+          "oklch(86% 0.072 255)",
+          "oklch(95% 0.029 255)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "The page's name, once at the top of each page."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "A release's name in the pinned bar and the title of a section."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Everything else by default."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Buttons, field labels, fold titles, tracker names."
+      },
+      "caption": {
+        "displayName": "Caption",
+        "purpose": "Notes under a field, badges, versions, counts."
+      },
+      "exact": {
+        "displayName": "Exact",
+        "purpose": "File names, paths, tracker titles, tokens and NFO text."
+      }
+    },
+    "shadows": [
+      {
+        "name": "pinned",
+        "value": "0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1)",
+        "purpose": "The release's bar, which content scrolls under."
+      },
+      {
+        "name": "floating",
+        "value": "0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1)",
+        "purpose": "Hints, popovers, a row being dragged."
+      },
+      {
+        "name": "over-the-page",
+        "value": "0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1)",
+        "purpose": "Dialogs, and the bar for unsaved settings."
+      },
+      {
+        "name": "focus-ring",
+        "value": "0 0 0 3px color-mix(in oklab, var(--ring) 50%, transparent)",
+        "purpose": "Keyboard focus on every control."
+      },
+      {
+        "name": "changed-setting",
+        "value": "inset 2px 0 0 var(--primary)",
+        "purpose": "A setting that is changed and not saved yet."
+      }
+    ],
+    "motion": [
+      {
+        "name": "state-change",
+        "value": "0.15s cubic-bezier(0.4, 0, 0.2, 1)",
+        "purpose": "Colors, borders, the button's 1px press, chevrons, the width of a progress bar."
+      },
+      {
+        "name": "dimmed",
+        "value": "opacity 0.15s 0.4s",
+        "purpose": "What is being made again goes to 60%, only once that takes a moment."
+      },
+      {
+        "name": "appear-late",
+        "value": "appear-late 0.15s 0.4s both",
+        "purpose": "The line that says something is made again."
+      },
+      {
+        "name": "progress-unknown",
+        "value": "progress-unknown 1.6s ease-in-out infinite",
+        "purpose": "A bar that travels while the share is not known."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "sm",
+        "value": "640px"
+      },
+      {
+        "name": "md",
+        "value": "768px"
+      },
+      {
+        "name": "lg",
+        "value": "1024px"
+      },
+      {
+        "name": "xl",
+        "value": "1280px"
+      },
+      {
+        "name": "@xl",
+        "value": "576px"
+      },
+      {
+        "name": "@2xl",
+        "value": "672px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The one action that moves the release on. One in each bar, panel or dialog.",
+      "html": "<button type=\"button\" class=\"ds-btn-primary\"><svg width=\"1rem\" height=\"1rem\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M12 3v12\"/><path d=\"m17 8-5-5-5 5\"/><path d=\"M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4\"/></svg>Upload to 3 trackers</button>",
+      "css": ".ds-btn-primary { box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; gap: 0.375rem; height: 2rem; padding: 0 0.625rem; border: 1px solid transparent; border-radius: var(--radius); font-family: 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif; font-size: 0.875rem; line-height: 1.25rem; font-weight: 500; white-space: nowrap; cursor: pointer; outline: none; background: var(--primary); color: var(--primary-foreground); transition: color 0.15s cubic-bezier(0.4, 0, 0.2, 1), background-color 0.15s cubic-bezier(0.4, 0, 0.2, 1), border-color 0.15s cubic-bezier(0.4, 0, 0.2, 1), box-shadow 0.15s cubic-bezier(0.4, 0, 0.2, 1), translate 0.15s cubic-bezier(0.4, 0, 0.2, 1); } .ds-btn-primary:hover { background: color-mix(in oklab, var(--primary), black 12%); } .ds-btn-primary:focus-visible { border-color: var(--ring); box-shadow: 0 0 0 3px color-mix(in oklab, var(--ring) 50%, transparent); } .ds-btn-primary:active { translate: 0 1px; } .ds-btn-primary:disabled { pointer-events: none; background: var(--muted); color: var(--muted-foreground); }"
+    },
+    {
+      "name": "Outline Button",
+      "kind": "button",
+      "refersTo": "button-outline",
+      "description": "The usual choice beside a primary, and for a fix inside a notice.",
+      "html": "<button type=\"button\" class=\"ds-btn-outline\">Refresh metadata</button>",
+      "css": ".ds-btn-outline { box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; gap: 0.375rem; height: 2rem; padding: 0 0.625rem; border: 1px solid transparent; border-radius: var(--radius); font-family: 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif; font-size: 0.875rem; line-height: 1.25rem; font-weight: 500; white-space: nowrap; cursor: pointer; outline: none; background: var(--background); border-color: var(--border); color: var(--foreground); transition: color 0.15s cubic-bezier(0.4, 0, 0.2, 1), background-color 0.15s cubic-bezier(0.4, 0, 0.2, 1), border-color 0.15s cubic-bezier(0.4, 0, 0.2, 1), box-shadow 0.15s cubic-bezier(0.4, 0, 0.2, 1), translate 0.15s cubic-bezier(0.4, 0, 0.2, 1); } .ds-btn-outline:hover { background: var(--muted); } .ds-btn-outline:focus-visible { border-color: var(--ring); box-shadow: 0 0 0 3px color-mix(in oklab, var(--ring) 50%, transparent); } .ds-btn-outline:active { translate: 0 1px; } .ds-btn-outline:disabled { pointer-events: none; opacity: 0.5; }"
+    },
+    {
+      "name": "Ghost Button",
+      "kind": "button",
+      "refersTo": "button-ghost",
+      "description": "Small actions in a row and icon buttons: no ground until hover.",
+      "html": "<button type=\"button\" class=\"ds-btn-ghost\">Compare</button>",
+      "css": ".ds-btn-ghost { box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; gap: 0.375rem; height: 2rem; padding: 0 0.625rem; border: 1px solid transparent; border-radius: var(--radius); font-family: 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif; font-size: 0.875rem; line-height: 1.25rem; font-weight: 500; white-space: nowrap; cursor: pointer; outline: none; background: transparent; color: var(--foreground); transition: color 0.15s cubic-bezier(0.4, 0, 0.2, 1), background-color 0.15s cubic-bezier(0.4, 0, 0.2, 1), border-color 0.15s cubic-bezier(0.4, 0, 0.2, 1), box-shadow 0.15s cubic-bezier(0.4, 0, 0.2, 1), translate 0.15s cubic-bezier(0.4, 0, 0.2, 1); } .ds-btn-ghost:hover { background: var(--muted); } .ds-btn-ghost:focus-visible { border-color: var(--ring); box-shadow: 0 0 0 3px color-mix(in oklab, var(--ring) 50%, transparent); } .ds-btn-ghost:active { translate: 0 1px; } .ds-btn-ghost:disabled { pointer-events: none; opacity: 0.5; }"
+    },
+    {
+      "name": "Destructive Button",
+      "kind": "button",
+      "refersTo": "button-destructive",
+      "description": "Deletes something. Red text on a tint, never a solid red fill.",
+      "html": "<button type=\"button\" class=\"ds-btn-destructive\">Delete the draft</button>",
+      "css": ".ds-btn-destructive { box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; gap: 0.375rem; height: 2rem; padding: 0 0.625rem; border: 1px solid transparent; border-radius: var(--radius); font-family: 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif; font-size: 0.875rem; line-height: 1.25rem; font-weight: 500; white-space: nowrap; cursor: pointer; outline: none; background: color-mix(in oklab, var(--destructive) 10%, transparent); color: var(--destructive); transition: color 0.15s cubic-bezier(0.4, 0, 0.2, 1), background-color 0.15s cubic-bezier(0.4, 0, 0.2, 1), border-color 0.15s cubic-bezier(0.4, 0, 0.2, 1), box-shadow 0.15s cubic-bezier(0.4, 0, 0.2, 1), translate 0.15s cubic-bezier(0.4, 0, 0.2, 1); } .ds-btn-destructive:hover { background: color-mix(in oklab, var(--destructive) 20%, transparent); } .ds-btn-destructive:focus-visible { border-color: var(--ring); box-shadow: 0 0 0 3px color-mix(in oklab, var(--ring) 50%, transparent); } .ds-btn-destructive:active { translate: 0 1px; } .ds-btn-destructive:disabled { pointer-events: none; opacity: 0.5; } .ds-btn-destructive:focus-visible { border-color: color-mix(in oklab, var(--destructive) 40%, transparent); box-shadow: 0 0 0 3px color-mix(in oklab, var(--destructive) 20%, transparent); }"
+    },
+    {
+      "name": "Text Field",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "A field with its label above and its help below. Paths and names are in monospace.",
+      "html": "<div class=\"ds-field\"><label class=\"ds-field-label\" for=\"ds-field-path\">Release</label><input id=\"ds-field-path\" class=\"ds-field-input\" value=\"/data/The.Movie.2024.1080p.BluRay.x264-GRP.mkv\"><p class=\"ds-field-help\">A list of paths can be pasted, one on each line.</p></div>",
+      "css": ".ds-field { display: grid; gap: 0.25rem; color: var(--foreground); font-family: 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif; font-size: 0.875rem; line-height: 1.25rem; } .ds-field-label { font-weight: 500; } .ds-field-input { box-sizing: border-box; width: 100%; height: 2rem; padding: 0.25rem 0.625rem; border: 1px solid var(--input); border-radius: var(--radius); background: transparent; color: inherit; font-family: 'Cascadia Mono', Consolas, ui-monospace, monospace; font-size: 0.875rem; outline: none; transition: border-color 0.15s cubic-bezier(0.4, 0, 0.2, 1), box-shadow 0.15s cubic-bezier(0.4, 0, 0.2, 1); } .ds-field-input:focus-visible { border-color: var(--ring); box-shadow: 0 0 0 3px color-mix(in oklab, var(--ring) 50%, transparent); } .ds-field-input:disabled { opacity: 0.5; cursor: not-allowed; } .ds-field-help { margin: 0; font-size: 0.75rem; line-height: 1rem; color: var(--muted-foreground); }"
+    },
+    {
+      "name": "State Badge",
+      "kind": "chip",
+      "refersTo": "badge",
+      "description": "A saved release's state, as a word with its status color on a 15% tint.",
+      "html": "<span class=\"ds-badges\"><span class=\"ds-badge\">draft</span><span class=\"ds-badge ds-badge-warning\">has a question</span><span class=\"ds-badge ds-badge-info\">uploading</span><span class=\"ds-badge ds-badge-success\">finished</span><span class=\"ds-badge ds-badge-failed\">failed</span></span>",
+      "css": ".ds-badges { display: inline-flex; flex-wrap: wrap; gap: 0.5rem; } .ds-badge { box-sizing: border-box; display: inline-flex; align-items: center; height: 1.25rem; padding: 0.125rem 0.5rem; border-radius: 9999px; background: var(--secondary); color: var(--secondary-foreground); font-family: 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif; font-size: 0.75rem; line-height: 1rem; font-weight: 500; white-space: nowrap; } .ds-badge-warning { background: color-mix(in oklab, var(--warning) 15%, transparent); color: var(--warning); } .ds-badge-info { background: color-mix(in oklab, var(--info) 15%, transparent); color: var(--info); } .ds-badge-success { background: color-mix(in oklab, var(--success) 15%, transparent); color: var(--success); } .ds-badge-failed { background: color-mix(in oklab, var(--destructive) 15%, transparent); color: var(--destructive); }"
+    },
+    {
+      "name": "Side Menu",
+      "kind": "nav",
+      "refersTo": "nav-item",
+      "description": "The pages. The current one has a 15% tint of the accent, heavier text and an accent icon.",
+      "html": "<nav class=\"ds-nav\" aria-label=\"Pages\"><a class=\"ds-nav-item\" href=\"#\"><svg width=\"1.125rem\" height=\"1.125rem\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M12 3v12\"/><path d=\"m17 8-5-5-5 5\"/><path d=\"M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4\"/></svg>Upload</a><a class=\"ds-nav-item\" href=\"#\" aria-current=\"page\"><svg width=\"1.125rem\" height=\"1.125rem\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"m16 6 4 14\"/><path d=\"M12 6v14\"/><path d=\"M8 8v12\"/><path d=\"M4 4v16\"/></svg>Releases</a></nav>",
+      "css": ".ds-nav { box-sizing: border-box; display: flex; flex-direction: column; gap: 0.125rem; width: 14rem; padding: 0.5rem; background: var(--card); } .ds-nav-item { box-sizing: border-box; display: flex; align-items: center; gap: 0.75rem; height: 2rem; padding: 0 0.75rem; border: 1px solid transparent; border-radius: var(--radius); color: var(--muted-foreground); font-family: 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif; font-size: 0.875rem; font-weight: 500; text-decoration: none; outline: none; } .ds-nav-item:hover { background: var(--muted); color: var(--foreground); } .ds-nav-item[aria-current] { background: color-mix(in oklab, var(--primary) 15%, transparent); color: var(--foreground); font-weight: 600; } .ds-nav-item[aria-current]:hover { background: color-mix(in oklab, var(--primary) 20%, transparent); } .ds-nav-item[aria-current] svg { color: var(--primary); } .ds-nav-item:focus-visible { border-color: var(--ring); box-shadow: 0 0 0 3px color-mix(in oklab, var(--ring) 50%, transparent); } .ds-nav-item:active { translate: 0 1px; }"
+    },
+    {
+      "name": "Section with Folds",
+      "kind": "card",
+      "refersTo": "panel",
+      "description": "A panel divided by hairlines. A folded line still says what it holds.",
+      "html": "<section class=\"ds-panel\"><h3 class=\"ds-panel-title\">Presentation</h3><div class=\"ds-panel-block\"><strong>Names</strong><code>The.Movie.2024.1080p.BluRay.x264-GRP.mkv</code></div><button type=\"button\" class=\"ds-fold\" aria-expanded=\"false\"><svg class=\"ds-fold-chevron\" width=\"1rem\" height=\"1rem\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"m9 18 6-6-6-6\"/></svg><span class=\"ds-fold-title\">Notes</span><span class=\"ds-fold-summary\">Two lines of release notes</span><span class=\"ds-fold-given\">set by you</span></button></section>",
+      "css": ".ds-panel { border: 1px solid var(--border); border-radius: var(--radius); background: var(--card); color: var(--foreground); font-family: 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif; font-size: 0.875rem; line-height: 1.5; overflow: clip; } .ds-panel-title { margin: 0; padding: 0.75rem 1rem; border-bottom: 1px solid var(--border); font-size: 1rem; font-weight: 600; } .ds-panel-block { display: grid; gap: 0.5rem; padding: 1rem; } .ds-panel-block strong { font-weight: 500; } .ds-panel-block code { font-family: 'Cascadia Mono', Consolas, ui-monospace, monospace; overflow-wrap: anywhere; } .ds-fold { box-sizing: border-box; display: flex; align-items: center; gap: 0.5rem; width: 100%; padding: 0.625rem 1rem; border: 0; border-top: 1px solid var(--border); background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; outline: none; } .ds-fold:hover { background: color-mix(in oklab, var(--accent) 50%, transparent); } .ds-fold:focus-visible { box-shadow: inset 0 0 0 3px color-mix(in oklab, var(--ring) 50%, transparent); } .ds-fold-chevron { flex: none; transition: transform 0.15s cubic-bezier(0.4, 0, 0.2, 1); } .ds-fold[aria-expanded=true] .ds-fold-chevron { transform: rotate(90deg); } .ds-fold-title { flex: none; font-weight: 500; } .ds-fold-summary { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted-foreground); } .ds-fold-given { flex: none; font-size: 0.75rem; color: var(--muted-foreground); }"
+    },
+    {
+      "name": "Now Box",
+      "kind": "custom",
+      "refersTo": "panel",
+      "description": "The one place that asks what only the user knows, with all it takes to answer.",
+      "html": "<div class=\"ds-now\" role=\"group\" aria-label=\"Now\"><p class=\"ds-now-ask\">Which one is this release?</p><label class=\"ds-now-choice\"><input type=\"radio\" name=\"ds-now\" checked>The Movie (2024)</label><label class=\"ds-now-choice\"><input type=\"radio\" name=\"ds-now\">The Movie (1994)</label><button type=\"button\" class=\"ds-now-answer\">Answer</button></div>",
+      "css": ".ds-now { display: grid; justify-items: start; gap: 1rem; padding: 1rem; border: 2px solid color-mix(in oklab, var(--primary) 60%, transparent); border-radius: var(--radius); background: var(--card); color: var(--foreground); font-family: 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif; font-size: 0.875rem; line-height: 1.5; } .ds-now-ask { margin: 0; font-weight: 500; } .ds-now-choice { display: flex; align-items: center; gap: 0.5rem; } .ds-now-choice input { width: 1rem; height: 1rem; margin: 0; accent-color: var(--primary); } .ds-now-answer { box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; gap: 0.375rem; height: 2rem; padding: 0 0.625rem; border: 1px solid transparent; border-radius: var(--radius); font-family: 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif; font-size: 0.875rem; line-height: 1.25rem; font-weight: 500; white-space: nowrap; cursor: pointer; outline: none; background: var(--primary); color: var(--primary-foreground); transition: color 0.15s cubic-bezier(0.4, 0, 0.2, 1), background-color 0.15s cubic-bezier(0.4, 0, 0.2, 1), border-color 0.15s cubic-bezier(0.4, 0, 0.2, 1), box-shadow 0.15s cubic-bezier(0.4, 0, 0.2, 1), translate 0.15s cubic-bezier(0.4, 0, 0.2, 1); } .ds-now-answer:hover { background: color-mix(in oklab, var(--primary), black 12%); } .ds-now-answer:focus-visible { border-color: var(--ring); box-shadow: 0 0 0 3px color-mix(in oklab, var(--ring) 50%, transparent); } .ds-now-answer:active { translate: 0 1px; } .ds-now-answer:disabled { pointer-events: none; background: var(--muted); color: var(--muted-foreground); }"
+    },
+    {
+      "name": "Progress",
+      "kind": "custom",
+      "description": "How far something is, with its message above and the count at the right.",
+      "html": "<div class=\"ds-progress\"><div class=\"ds-progress-line\"><span id=\"ds-progress-label\">Making the screenshots</span><span class=\"ds-progress-count\">6/10</span></div><div class=\"ds-progress-track\" role=\"progressbar\" aria-labelledby=\"ds-progress-label\" aria-valuemin=\"0\" aria-valuemax=\"100\" aria-valuenow=\"60\"><div class=\"ds-progress-bar\"></div></div></div>",
+      "css": ".ds-progress { display: grid; gap: 0.25rem; color: var(--foreground); font-family: 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif; font-size: 0.875rem; line-height: 1.25rem; } .ds-progress-line { display: flex; justify-content: space-between; gap: 0.75rem; } .ds-progress-count { color: var(--muted-foreground); font-variant-numeric: tabular-nums; } .ds-progress-track { height: 0.5rem; overflow: hidden; border-radius: 9999px; background: var(--muted); } .ds-progress-bar { width: 60%; height: 100%; background: var(--primary); transition: width 0.15s cubic-bezier(0.4, 0, 0.2, 1); }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Inspection Bench",
+    "overview": "NfoForge's page is a bench where finished work is laid out and checked before it ships. The light is even, the surface is quiet, and every part lies where it was last time. What matters is the piece on the bench: the name, the title, the NFO and the screenshots, shown exactly as each tracker will get them.\n\nThe page is dense because its users know what they are looking at. Text is small and even, panels are divided by hairlines instead of being spread apart, and what rarely changes is folded to one line that still says what it holds. Color is rare, so that when something is lit it means something: the next action, the current place, or a value that needs a look.\n\nIt is not a marketing-style dashboard: no large stat tiles, gradients, glass effects, oversized type or empty space around little information. It is not a playful consumer app either: no mascots, confetti, bouncy motion or oversized rounded shapes.",
+    "keyCharacteristics": [
+      "Warm gray ground, white or near-black panels, one orange accent.",
+      "14px interface text with weight, not size, doing most of the ranking.",
+      "Exact strings in monospace, wrapped in full where they are checked.",
+      "Flat: hairline borders and two alternating surfaces show what is inside what.",
+      "Quiet motion that only says something is going on.",
+      "Themeable: every color, size and corner goes through a token, since the user can change all of them."
+    ],
+    "rules": [
+      {
+        "name": "The One Lit Action Rule",
+        "body": "One filled orange button in each bar, panel or dialog: the action that moves the release on. Everything beside it is outline or ghost.",
+        "section": "colors"
+      },
+      {
+        "name": "The Fixed Meaning Rule",
+        "body": "Green, amber, red and blue mean the same in every palette. A palette changes the neutrals and the accent, never a status color.",
+        "section": "colors"
+      },
+      {
+        "name": "The Word Beside It Rule",
+        "body": "A status is never color alone; it always has a word or an icon with a name. Look Amber leans to yellow in the light theme to stay apart from the orange of Forge and Ember; keep it there when an accent changes.",
+        "section": "colors"
+      },
+      {
+        "name": "The Exact String Rule",
+        "body": "What a tracker or the disk will get is set in monospace, and wraps instead of being cut off wherever the user checks it. Only a one-line summary or a menu entry may be truncated.",
+        "section": "typography"
+      },
+      {
+        "name": "The Weight Before Size Rule",
+        "body": "Rank with 500 or 600 weight and Quiet Ink before reaching for a larger size. Three sizes carry nearly the whole page: 0.75, 0.875 and 1rem.",
+        "section": "typography"
+      },
+      {
+        "name": "The Rem Rule",
+        "body": "Sizes and gaps are in rem. The Size setting scales the root to 90, 100 or 110%, and anything in fixed pixels falls out of step.",
+        "section": "layout"
+      },
+      {
+        "name": "The Folded Line Rule",
+        "body": "A folded part still says what it holds, and says \"set by you\" when the user changed it. It opens by itself only when something in it needs a look.",
+        "section": "layout"
+      },
+      {
+        "name": "The Shadow Means Floating Rule",
+        "body": "A shadow says that something lies above the page and that content can pass under it. Anything that scrolls along with the page has a border instead.",
+        "section": "elevation"
+      },
+      {
+        "name": "The Alternating Well Rule",
+        "body": "Nested boxes alternate between the two surfaces. Use the `well` class; do not add a third gray.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do take every color from a token, so all eight palettes, both themes, pure black and the user's own accent keep working.",
+      "Do keep text at 4.5:1 or better in light and dark. Forge Orange on Muted is the tightest pair in the light theme, at 4.7:1.",
+      "Do set names, paths, titles and NFOs in monospace and let them wrap in full where they are checked.",
+      "Do keep one filled orange button in each bar, panel or dialog, and let its label say what will happen.",
+      "Do put a word or a named icon beside every status color.",
+      "Do use sizes and gaps in rem, from the 4, 8, 12, 16, 20 and 24px steps.",
+      "Do overlay progress and change marks, so the page does not move under the user.",
+      "Do put a problem's fix in the notice that names the problem."
+    ],
+    "donts": [
+      "Don't build a marketing-style dashboard: no large stat tiles, gradients, glass effects, oversized type or empty space around little information.",
+      "Don't make it a playful consumer app: no mascots, confetti, bouncy motion or oversized rounded shapes.",
+      "Don't put a shadow on something that scrolls along with the page.",
+      "Don't change what green, amber, red and blue mean, or use them as decoration.",
+      "Don't fill a button with solid red; deleting is red text on a tint.",
+      "Don't cut off a name, path or title where the user has to check it.",
+      "Don't load fonts, icons or styles from outside. The page comes from the user's own server and has to look right without the internet; only a release's poster comes from elsewhere.",
+      "Don't rely on hover alone; what a hint says has to be reachable by keyboard and touch where it matters."
+    ]
+  },
+  "designMdFingerprint": {
+    "algorithm": "sha256",
+    "normalization": "lf-v1",
+    "digest": "c48229131d25b0630724f8425c2c5de3e8f9fdf30597f5a20d10a6d4a94bb89a"
+  }
+}
