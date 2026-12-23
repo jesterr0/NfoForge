@@ -3,12 +3,9 @@ from dataclasses import dataclass
 import pytest
 
 from nfoforge.config.tv_tokens import (
-    SUPPORTED_TVR_FORMATS,
     get_tvr_episode_token,
     get_tvr_title_token,
     resolve_season_subfolder_token,
-    set_tvr_episode_token,
-    set_tvr_title_token,
 )
 from nfoforge.enums.series import EpisodeFormat
 
@@ -77,22 +74,3 @@ def test_every_supported_format_reads_its_own_tokens(
 
     assert get_tvr_episode_token(payload, episode_format) == episode_token
     assert get_tvr_title_token(payload, episode_format) == title_token
-
-
-@pytest.mark.parametrize("episode_format", SUPPORTED_TVR_FORMATS)
-def test_every_supported_format_writes_back_where_it_reads(
-    episode_format: EpisodeFormat,
-) -> None:
-    """A format that wrote to one field and read from another would look
-    like an edit that silently did nothing."""
-    payload = _Payload()
-
-    set_tvr_episode_token(payload, episode_format, "new episode")
-    set_tvr_title_token(payload, episode_format, "new title")
-
-    assert get_tvr_episode_token(payload, episode_format) == "new episode"
-    assert get_tvr_title_token(payload, episode_format) == "new title"
-
-
-def test_dvd_is_offered_as_a_release_format() -> None:
-    assert EpisodeFormat.DVD in SUPPORTED_TVR_FORMATS

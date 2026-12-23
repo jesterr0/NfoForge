@@ -82,8 +82,7 @@ benefit, so prefer leaving the version alone and letting the merge/validate
 path absorb the change. The 2 -> 3 hop below exists because that bump was
 already released, not because removing a key required it.
 
-This module is deliberately kept free of any Qt/UI imports so it can be unit
-tested without launching the application; ``ConfigManager.load_profile`` is
+``ConfigManager.load_profile`` is
 the only caller in the running app, and it decides what to do when a
 migration fails.
 """
@@ -553,7 +552,7 @@ def migrate_v4_to_v5(
 # Keyed by the schema version each migration accepts; each produces the next
 # version up. Add an entry here for every `SCHEMA_VERSION` bump -- see the
 # bump policy in this module's docstring.
-# The trackers whose title override used to be locked: the settings widgets
+# The trackers whose title override used to be locked: the desktop app's settings
 # were disabled and the save path skipped them, so whatever a profile has
 # stored for these is the packaged default from whenever that profile was
 # created -- never a choice the user made.
@@ -1206,7 +1205,7 @@ def migrate_document(
 
 # Import-time invariant: a SCHEMA_VERSION bump without a matching migration
 # breaks every existing profile, and the symptom (an "unsupported schema"
-# dialog offering to wipe the user's settings) surfaces far from the cause.
+# message offering to wipe the user's settings) surfaces far from the cause.
 # Failing here means the developer who bumped the version hits it on their
 # next run instead. Both operands are source constants, so this cannot start
 # failing in the field for a build that imports cleanly.

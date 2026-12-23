@@ -1,10 +1,7 @@
 """The shape of the progress and error reporters the backend calls.
 
 The backend reports by calling `.emit(...)` on an object its caller hands in.
-The desktop application hands in a Qt `SignalInstance`, which carries the
-update across into the UI thread; anything else only needs a matching `emit`.
-These protocols describe that shape without importing Qt, so a Qt signal and a
-plain object both satisfy them.
+These protocols describe that object.
 """
 
 from typing import Protocol

@@ -119,7 +119,7 @@ class PluginRow:
 
 def _fills_slot(definition: PluginDefinition, slot: str) -> bool:
     if slot == "wizard_page":
-        return bool(definition.wizard_page or definition.input_preparer)
+        return definition.input_preparer is not None
     return getattr(definition, slot) is not None
 
 
@@ -188,8 +188,6 @@ def plugin_choices(config: ConfigManager) -> dict[str, list[tuple[str, str]]] | 
             if not _fills_slot(definition, slot):
                 continue
             title = f"{definition.display_name} ({definition.version})"
-            if slot == "wizard_page" and definition.input_preparer is None:
-                title += ", desktop app only"
             choices[slot].append((record.plugin_id, title))
     return choices
 

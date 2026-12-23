@@ -1,8 +1,7 @@
 """What the working folder takes up, and clearing out what is no longer needed.
 
 Two kinds of things. *Generated files* are what a run makes on its way
-(screenshots, torrents, NFOs), found by the same rules as the desktop app's
-Clean Up. *Finished releases* are the saved jobs of what was uploaded: without
+(screenshots, torrents, NFOs). *Finished releases* are the saved jobs of what was uploaded: without
 one, its release can no longer be sent to more trackers.
 
 What a release that is not finished still points to is never cleared, whatever

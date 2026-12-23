@@ -18,8 +18,6 @@ Three kinds of asset are captured:
   be tens of gigabytes. Recorded with the size and mtime of every file the
   torrent covers, so a changed, added, or removed file falls back to hashing
   rather than shipping stale piece hashes.
-
-Qt-free, so it stays unit testable.
 """
 
 from __future__ import annotations

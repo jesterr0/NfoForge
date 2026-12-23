@@ -47,7 +47,7 @@
   }
   const set = (key: Key, value: string | boolean) => release.choose({ [key]: value })
 
-  // picked from a list, or typed over it where the desktop app allows that
+  // picked from a list, or typed over it where that makes sense
   const LISTS: { key: 'edition' | 'repack_reason' | 'proper_reason'; label: string }[] = [
     { key: 'edition', label: 'Edition' },
     { key: 'repack_reason', label: 'Repack reason' },

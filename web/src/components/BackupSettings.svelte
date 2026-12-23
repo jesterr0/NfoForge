@@ -90,7 +90,7 @@
     </div>
   </SettingsCard>
 
-  <SettingsCard title="Bring a backup back" note="From this page, or a configuration the desktop app exported.">
+  <SettingsCard title="Bring a backup back" note="From this page, or a configuration an older NfoForge exported.">
     <div class="space-y-4">
       <input
         bind:this={input}

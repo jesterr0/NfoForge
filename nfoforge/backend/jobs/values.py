@@ -21,7 +21,7 @@ Plain JSON scalars, lists and all-string-keyed dicts pass through unchanged, so
 documents written before any of this keep exactly the shape they had.
 
 The promise is a *documented set of types*, not "anything a plugin holds": a
-socket or a Qt widget cannot be written to a file and read back, so anything
+socket or an open file cannot be written to a file and read back, so anything
 outside the whitelist raises `UnencodableValue` and the caller drops that key
 with a warning, as it always did.
 
@@ -39,8 +39,6 @@ does not carry, which is what a hand-corrected audio mapping holds -- is
 stored with a null `ref` and comes back as `None`, logged at both ends. That
 is deliberately not `UnencodableValue`: the type is one we understand, so it
 costs itself rather than the whole mapping it sits in.
-
-Qt-free, like the rest of the package.
 """
 
 from __future__ import annotations
@@ -62,7 +60,6 @@ from nfoforge.enums.rename import QualitySelection
 from nfoforge.enums.screen_shot_mode import ScreenShotMode
 from nfoforge.enums.series import EpisodeFormat
 from nfoforge.enums.subtitles import SubtitleAlignment
-from nfoforge.enums.theme import NfoForgeTheme
 from nfoforge.enums.tmdb_genres import TMDBGenreIDsMovies, TMDBGenreIDsSeries
 from nfoforge.enums.token_replacer import (
     ColonReplace,
@@ -112,7 +109,6 @@ ENUM_REGISTRY: dict[str, type[Enum]] = {
         MediaType,
         MetadataMediaKind,
         MultiEpisodeStyle,
-        NfoForgeTheme,
         PostUploadOutcome,
         PreUploadDecision,
         QBittorrentSavePathMode,

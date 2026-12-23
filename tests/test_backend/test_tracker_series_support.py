@@ -668,7 +668,7 @@ def test_unit3d_series_upload_is_refused_without_a_season_or_episode(
     """UNIT3D marks season_number/episode_number required on every TV-category
     upload, so an unresolved release must fail here rather than going out with
     the fields dropped. Backstops the Series Match page guard for entry points
-    that skip it (the sandbox wizard, restored jobs)."""
+    that skip it (restored jobs)."""
     backend = _process_backend()
 
     with pytest.raises(TrackerError, match="Could not determine"):

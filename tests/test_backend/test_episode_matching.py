@@ -1,6 +1,6 @@
 """Tests for the pure episode-matching helpers.
 
-No Qt here -- these are the rules the matcher widget applies, extracted so
+These are the rules the episode matcher applies, extracted so
 they can be pinned without a ``QApplication``.
 """
 

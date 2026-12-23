@@ -23,7 +23,7 @@
 
   // a run going on is shown on its own page, so nothing carries this one on any more
   const cutOff = $derived(job.state === 'running')
-  // a job the command line started can carry on; one from the desktop app is opened there instead
+  // a job the command line started can carry on
   const resumable = $derived(['waiting_for_input', 'failed'].includes(job.state) && !job.archived)
 
   async function act(call: () => Promise<unknown>) {

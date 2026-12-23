@@ -14,7 +14,7 @@ component by resolution or by type, which is a filename preference: a
 tracker rule cannot be subject to a user toggle, and one tracker requires
 SDR on a 2160p WEB release from a user who may have SDR switched off.
 
-Pure: no Qt, no config object, no filesystem access.
+Pure: no config object, no filesystem access.
 """
 
 from __future__ import annotations

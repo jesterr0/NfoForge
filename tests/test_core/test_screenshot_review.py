@@ -1,4 +1,4 @@
-"""Choosing screenshots without the desktop viewer: the review page, the
+"""Choosing screenshots: the review page, the
 answers it produces, and reusing images a stopped run already generated."""
 
 from pathlib import Path
@@ -19,9 +19,7 @@ from nfoforge.core.screenshots.plan import (
     screenshot_groups,
 )
 from nfoforge.core.screenshots.review import (
-    AUTO,
     REVIEW_PAGE_NAME,
-    answer_for,
     parse_picks,
     pick_problem,
     write_review_page,
@@ -66,11 +64,6 @@ def test_pick_problem_counts_images_two_per_pair() -> None:
         pick_problem(7, comparison=True, minimum=4, maximum=12) or ""
     )
     assert pick_problem(50, comparison=False, minimum=0, maximum=0) is None
-
-
-def test_answer_for() -> None:
-    assert answer_for([3, 0], [0, 3]) == AUTO
-    assert answer_for([4, 0], [0, 3]) == "1,5"
 
 
 def _shots(folder: Path, pairs: int) -> None:

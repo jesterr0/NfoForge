@@ -4,17 +4,13 @@ NfoForge plugins are trusted Python code loaded into the application process. In
 
 ## Installing a plugin
 
-The web UI and the command line install plugins from a ZIP or a [plugin repository](repositories.md), update them and remove them. What follows is the desktop app.
+Install, update and remove plugins in the web UI's [**Settings → Plugins**](repositories.md#in-the-web-ui) or with [`nfoforge plugins`](../cli/command-line.md), from a ZIP or a [plugin repository](repositories.md).
 
-**Settings → Plugins** names your `plugins` folder, opens it, and offers **Install** with two entries: **From folder...** and **From archive...**. Both do the same thing a manual copy does, with the manifest read first, so a plugin that could never load is refused now rather than reported as a load failure on the next launch.
-
-Before copying anything, NfoForge checks that the folder or archive holds one `nfoforge-plugin.toml`, that the manifest is valid, and that the module it names is actually there. It then shows what it found -- the ID, the module and where it came from -- and asks. **The plugin is never imported during any of this**: a plugin is trusted code that runs inside NfoForge, and nothing runs it before you have said yes.
+Before anything is copied, NfoForge checks that the archive holds one `nfoforge-plugin.toml`, that the manifest is valid, and that the module it names is actually there. It then shows what it found and asks. **The plugin is never imported during any of this**: a plugin is trusted code that runs inside NfoForge, and nothing runs it before you have said yes.
 
 ### Updating a plugin
 
-Choosing a plugin whose ID is already installed is an **update**, not an error. The dialog says what it is replacing, and installing moves the copy you have into `old_plugins` inside your plugins folder, timestamped. Nothing is deleted, so an update that turns out worse than what it replaced can be put back by hand. Archived copies sit a level too deep for NfoForge to load, so they are kept without being seen.
-
-NfoForge cannot tell you which of the two is newer. A plugin's version lives in the `PluginDefinition` its module exports, and reading it would mean running the code you are being asked to approve -- so the dialog names the path being replaced and leaves the judgement to you.
+Installing a plugin whose ID is already there is an **update**. The copy you have is moved into `old_plugins` inside your plugins folder, timestamped, so an update that turns out worse than what it replaced can be put back by hand. Archived copies sit a level too deep for NfoForge to load, so they are kept without being seen.
 
 Two clashes cannot be resolved by replacing and are refused outright:
 
@@ -73,7 +69,7 @@ Plugins load from your data folder, not from wherever you keep the source. Witho
 
 ```powershell
 $env:NFOFORGE_DEV_PLUGINS = "D:\src\nfoforge-plugins"
-uv run nfoforge-gui
+uv run nfoforge serve --open
 ```
 
 ```
@@ -91,11 +87,9 @@ Two mistakes are reported rather than passed over, in **Settings -> Plugins**, b
 - naming a path that does not exist, or a folder with no plugins in it
 - naming **a plugin** where a folder _of_ plugins belongs -- that is, a directory with `nfoforge-plugin.toml` at its own root. NfoForge recognises this one and tells you to name the folder containing it.
 
-While the variable is set, **Settings -> Plugins** names the folders in force, and each loaded plugin's row shows the directory it came from. The plugins folder is still named there, and **Install** still writes to it, because that is where a plugin belongs once the variable is gone.
-
 A restart is still required. Plugins are imported once, at startup; nothing here reloads them while NfoForge is running.
 
-Released builds ignore the variable. A plugin is trusted Python executed inside NfoForge's process, so an environment variable must not be able to decide what a release imports. It is honoured when running from source and by the debug executable shipped beside the main one, which is the same rule `NFOFORGE_DATA_DIR` follows.
+Released builds ignore the variable. A plugin is trusted Python executed inside NfoForge's process, so an environment variable must not be able to decide what a release imports. It is honoured when running from source only, which is the same rule `NFOFORGE_DATA_DIR` follows.
 
 ## Installed packages
 
@@ -116,37 +110,21 @@ The full order is your plugins folder, then the examples shipped with the releas
 
 ## Capabilities and failures
 
-Wizard pages, token replacers, pre-upload processors, post-upload processors, metadata transformers, image host uploaders, and duplicate checkers are single-select capabilities. Jinja filters/functions, flat token filters, custom edition/cut contributions, and release-name checks from every valid plugin are combined while external plugins are enabled.
-
-### Wizard pages
-
-A wizard page is Qt, and the [command line](../cli/command-line.md) has no Qt. So name the page as a string, `"package.module:ClassName"`, rather than importing the class:
-
-```python
-plugin = PluginDefinition(
-    display_name="My Plugin",
-    version="1.0.0",
-    wizard_page="my_plugin.wizard_page:MyInputPage",
-    token_replacer=my_token_replacer,
-)
-```
-
-The desktop app imports it when it builds the wizard. The command line never does, so the plugin's other capabilities -- here the token replacer -- still load and run there. Passing the class itself still works, but it imports Qt as the plugin loads, and the command line then cannot load the plugin at all.
+Input preparers, token replacers, pre-upload processors, post-upload processors, metadata transformers, image host uploaders, and duplicate checkers are single-select capabilities. Jinja filters/functions, flat token filters, custom edition/cut contributions, and release-name checks from every valid plugin are combined while external plugins are enabled.
 
 ### Input preparers
 
-The command line cannot show a wizard page, so a plugin whose page does the input work gives an input preparer to do the same work there. Without one, a command-line run whose profile picks that plugin's page is refused before it starts. Like the page, name it as a string; it is imported only when a run needs it:
+An input preparer reads the input in place of the built-in way, when the profile picks the plugin as its **Input** plugin. Name it as a string, `"package.module:function"`; it is imported only when a run needs it:
 
 ```python
 plugin = PluginDefinition(
     display_name="My Plugin",
     version="1.0.0",
-    wizard_page="my_plugin.wizard_page:MyInputPage",
     input_preparer="my_plugin.headless:prepare_input",
 )
 ```
 
-It is called once per run with an `InputPrepareRequest`, and fills `request.context.media_input` as the page would: `input_path`, `file_list`, `working_dir`, and where the page sets them, `comparison_pair`, `series_episode_map` and its own `context.shared_data.dynamic_data`. Files it leaves out of `file_list_mediainfo` are read for it afterwards. `request.path` is the path the run was given, and `request.plugin_options` holds the user's `--plugin-opt KEY=VALUE` settings (and a preset's `plugin_options`).
+It is called once per run with an `InputPrepareRequest`, and fills `request.context.media_input`: `input_path`, `file_list`, `working_dir`, and where it has them, `comparison_pair`, `series_episode_map` and its own `context.shared_data.dynamic_data`. Files it leaves out of `file_list_mediainfo` are read for it afterwards. `request.path` is the path the run was given, and `request.plugin_options` holds the user's `--plugin-opt KEY=VALUE` settings (and a preset's `plugin_options`).
 
 #### Input options
 
@@ -254,17 +232,17 @@ plugin = PluginDefinition(
 )
 ```
 
-Unlike built-in hosts, a plugin-provided host has no entry in **Settings -> Image Hosts** -- there is nothing there to enable, and no base URL or API key for NfoForge to store, since the plugin manages its own credentials and configuration. Its availability is entirely governed by the **Settings -> Plugins** selection: once configured there (and external plugins are enabled), it appears as **Plugin** in the per-tracker image host choice during the upload wizard, the same way every other host does.
+Unlike built-in hosts, a plugin-provided host has no entry in **Settings -> Image Hosts** -- there is nothing there to enable, and no base URL or API key for NfoForge to store, since the plugin manages its own credentials and configuration. Its availability is entirely governed by the **Settings -> Plugins** selection: once configured there (and external plugins are enabled), it appears as **Plugin** in a tracker's image host choice, the same way every other host does.
 
 ### Duplicate checkers
 
-A duplicate checker runs once per tracker, during the upload wizard's dupe-check phase -- before tracker titles, NFOs, or torrents exist, and before any upload happens. It supplements NfoForge's built-in per-tracker duplicate search (e.g. with a private cross-tracker database) rather than replacing or gating it: nothing today auto-skips a tracker because a duplicate was found, and this capability does not change that. Set `duplicate_checker` on `PluginDefinition` to a callable receiving a `DuplicateCheckRequest` (`config`, `tracker`, `media_input`, `media_search`, `timeout`) and returning a sequence of `TrackerSearchResult` -- always a sequence, never a bare string; a plugin that fails should raise, not return an error value.
+A duplicate checker runs once per tracker, during the duplicate check -- before tracker titles, NFOs, or torrents exist, and before any upload happens. It supplements NfoForge's built-in per-tracker duplicate search (e.g. with a private cross-tracker database) rather than replacing or gating it: nothing today auto-skips a tracker because a duplicate was found, and this capability does not change that. Set `duplicate_checker` on `PluginDefinition` to a callable receiving a `DuplicateCheckRequest` (`config`, `tracker`, `media_input`, `media_search`, `timeout`) and returning a sequence of `TrackerSearchResult` -- always a sequence, never a bare string; a plugin that fails should raise, not return an error value.
 
 Results are only merged into a tracker's dupe log when the built-in check for that tracker _succeeded_ (including "succeeded with zero hits"); if the built-in check itself failed (missing credentials, network error, an unsupported series tracker) the plugin's contribution for that tracker is not merged. A duplicate checker that raises, returns the wrong type, or runs past `timeout` is logged and treated as "nothing extra found" -- it never fails the dupe-check phase for other trackers.
 
 ### Release-name checks
 
-A release-name check enforces a naming rule of your own, such as a group that only releases REPACKs and never PROPERs. It runs when the rename is confirmed. In the desktop app that is when you press **Next** on the Rename page; in the [command line](../cli/command-line.md) it is the rename stage. The names are final at that point and nothing on disk has moved yet.
+A release-name check enforces a naming rule of your own, such as a group that only releases REPACKs and never PROPERs. It runs in the rename stage. The names are final at that point and nothing on disk has moved yet.
 
 Set `release_name_check` on `PluginDefinition` to a callable that takes a `ReleaseNameCheckRequest` and returns a sequence of `ReleaseNameIssue`:
 
@@ -292,7 +270,7 @@ plugin = PluginDefinition(
 
 Each issue has a `severity`:
 
-- `BLOCK` (the default): the name is refused. The desktop app shows the message and stays on the Rename page so you can change the name. The command line fails the run.
+- `BLOCK` (the default): the name is refused, and the run stops with the message.
 - `WARN`: you are asked whether to continue. The command line asks this as the `release_name` question, so an unattended run answers it in advance with `--answer release_name=yes`.
 
 Every enabled plugin's check runs, and messages are prefixed with the plugin's display name. A check that raises, or returns something other than a sequence of `ReleaseNameIssue`, blocks the rename: a rule that could not be applied has not been passed.
@@ -325,4 +303,4 @@ Loading failures are collected and shown together; one broken plugin does not st
 
 Use **Settings -> Plugins** to enable or disable external plugin execution, choose the plugin used for each single-select capability, and inspect loaded, failed, or configured-but-unavailable plugins. When plugins are disabled, no local plugin or `nfoforge.plugins` entry point is imported during startup. Saved selections remain intact, and the status table reports that discovery was skipped.
 
-Metadata transformers and other network work run outside the Qt UI thread. Wizard pages are the exception and must interact with Qt only from the UI thread. Plugins should raise descriptive exceptions and honor the timeout in their typed request when one is supplied.
+Plugins should raise descriptive exceptions and honor the timeout in their typed request when one is supplied.

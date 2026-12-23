@@ -1,4 +1,4 @@
-"""A plugin standing in for the input page on the command line."""
+"""A plugin reading a run's input itself."""
 
 # the engine tests' fixtures are imported, then taken as arguments
 # ruff: noqa: F811
@@ -135,17 +135,17 @@ def test_an_answer_that_does_not_fit_refuses_at_the_question(
     assert "--answer plugin:demo-input:version=VALUE" in (result.error or "")
 
 
-def test_a_page_without_a_preparer_is_refused_before_any_work(
+def test_a_plugin_without_a_preparer_is_refused_before_any_work(
     config: ConfigManager, movie: Path
 ) -> None:
-    _use_plugin(config, wizard_page="somewhere.page:Page")
+    _use_plugin(config, jinja2_filters={"shout": str.upper})
     workflow, _sink = _workflow(config, FakeSearch({"42": _row("42")}), FakeProcess())
 
     result = workflow.start(_request(movie))
 
     assert result.state is JobState.FAILED
     assert "Demo Input" in (result.error or "")
-    assert "desktop app" in (result.error or "")
+    assert "does not prepare input" in (result.error or "")
     assert result.job_path is None
 
 

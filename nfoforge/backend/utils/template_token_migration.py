@@ -6,15 +6,11 @@ files using Jinja's `{{ token }}` syntax, so they need an identifier-level
 rewrite instead of a substring one. Jinja renders an undefined name as an
 empty string, which is why an unmigrated template fails silently rather than
 raising.
-
-This module is deliberately Qt-free so it can be unit-tested and reused
-headlessly.
 """
 
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 from datetime import datetime
-import difflib
 from pathlib import Path
 import re
 import shutil
@@ -268,19 +264,6 @@ def _next_backup_path(path: Path) -> Path:
         candidate = path.with_name(f"{path.name}.{stamp}_{counter}.bak")
         counter += 1
     return candidate
-
-
-def build_diff(path: Path, original: str, migrated: str) -> str:
-    """Unified diff of one template, for the confirmation dialog."""
-    return "".join(
-        difflib.unified_diff(
-            original.splitlines(keepends=True),
-            migrated.splitlines(keepends=True),
-            fromfile=f"{path.name} (current)",
-            tofile=f"{path.name} (after migration)",
-            n=1,
-        )
-    )
 
 
 def migrate_template_file(path: Path) -> Path:

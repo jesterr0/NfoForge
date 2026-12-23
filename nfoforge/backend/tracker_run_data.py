@@ -1,14 +1,8 @@
 """Building the per-tracker work items a processing run consumes.
 
 `ProcessBackEnd.process_trackers()` takes a mapping of tracker name to where
-that tracker's torrent should be written and where its images come from. The
-wizard used to build that inline, mixed together with a "file exists, overwrite?"
-dialog -- which made it unusable from anywhere without a user attached, such as
-the job queue.
-
-The construction lives here, free of Qt and of any prompting, so the queue and
-the process page build identical data. The page keeps the overwrite prompt and
-applies it on top.
+that tracker's torrent should be written and where its images come from. It is
+built here without asking anybody anything.
 """
 
 from __future__ import annotations
@@ -31,7 +25,7 @@ def image_host_label(
 ) -> str:
     """Human label for one image source -> destination pairing.
 
-    Shown in the process page's per-tracker combo boxes, and carried in the run
+    Shown for each tracker, and carried in the run
     data so a saved selection can be matched back to its combo entry without
     duplicating the formatting.
     """

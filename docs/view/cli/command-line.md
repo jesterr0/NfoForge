@@ -1,26 +1,24 @@
 # Command Line
 
-NfoForge can run a release from a path to its trackers without the desktop app:
+NfoForge can run a release from a path to its trackers in a terminal:
 
 ```bash
 nfoforge upload "/media/The.Movie.2024.1080p.BluRay.x264-GRP.mkv" --trackers ATH
 ```
 
-It runs the same steps the wizard does, reading the same config profiles, and asks the same questions. When nobody is there to answer them, it stops instead of guessing.
+It runs the same steps the [web UI](../web-ui/web-ui.md) does, reading the same config profiles, and asks the same questions. When nobody is there to answer them, it stops instead of guessing.
 
-!!! note "Running it" A release ships the command line as its own download, `nfoforge-cli` (`nfoforge-cli.exe` on Windows), separate from the desktop app and without Qt, so it runs on a server with no display or graphics libraries. From a source checkout, run `uv run nfoforge ...` (or `uv run python -m nfoforge.cli ...`); the command line does not need the `gui` extra. This page writes `nfoforge` throughout; with a release, type `nfoforge-cli` instead. For a server, a [Docker image](docker.md) carries the command line and every tool it runs.
-
-!!! warning "Plugins that use Qt" A plugin that imports Qt when it loads cannot load in the command line, which has no Qt; the command line reports it as not loaded and carries on without it. A plugin that adds a wizard page avoids this by [naming the page as a string](../plugins/plugin-system.md#wizard-pages), so its other capabilities still work here.
+!!! note "Running it" A release ships the command line as its own download, `nfoforge-cli` (`nfoforge-cli.exe` on Windows). It runs on a server with no display or graphics libraries. From a source checkout, run `uv run nfoforge ...` (or `uv run python -m nfoforge.cli ...`). This page writes `nfoforge` throughout; with a release, type `nfoforge-cli` instead. For a server, a [Docker image](docker.md) carries the command line and every tool it runs.
 
 ## First-Time Setup
 
-If you have used the desktop app on this machine, there is nothing to do. Otherwise, run:
+If NfoForge is already set up on this machine, there is nothing to do. Otherwise, run:
 
 ```bash
 nfoforge setup
 ```
 
-It does what the desktop app does the first time it starts:
+It does this:
 
 1. Sets up the data folder, offering to import the settings of a previous NfoForge installation. The previous installation is copied from, never changed.
 2. Creates a profile, if there is none.
@@ -33,7 +31,7 @@ Without a terminal to ask at, say what to import up front:
 
 | Option | What it does |
 | --- | --- |
-| `--import-from PATH` | Import from the previous installation in this folder. On a data folder already set up, it imports the way **Settings** does: nothing is overwritten, and anything that clashes is set aside in `migration-conflicts` |
+| `--import-from PATH` | Import from the previous installation in this folder. On a data folder already set up, nothing is overwritten, and anything that clashes is set aside in `migration-conflicts` |
 | `--no-import` | Start fresh |
 | `--update-templates` | Update templates without asking |
 
@@ -43,13 +41,13 @@ nfoforge --data-dir /config setup --no-import
 
 ## Profiles
 
-Every command reads a config profile, read-only, so it is safe to run while the desktop app is open. The one exception is `config edit`, which you run to change it. With one profile it is used automatically; with several, name one:
+Every command reads a config profile, read-only, so it is safe to run while the web UI is running. The one exception is `config edit`, which you run to change it. With one profile it is used automatically; with several, name one:
 
 ```bash
 nfoforge --config main upload ...
 ```
 
-Set up trackers, templates, image hosts and torrent clients in the desktop app, or by [editing the profile](#editing-a-profile-by-hand) with `nfoforge config edit`. `nfoforge config path` prints where the profile's `.toml` file and the rest of the data folder are.
+Set up trackers, templates, image hosts and torrent clients in the web UI, or by [editing the profile](#editing-a-profile-by-hand) with `nfoforge config edit`. `nfoforge config path` prints where the profile's `.toml` file and the rest of the data folder are.
 
 ### Editing a Profile by Hand
 
@@ -63,7 +61,7 @@ Opens the profile in your editor: `$VISUAL`, else `$EDITOR`, else Notepad on Win
 - **It does not load:** the error is shown and you choose: **e**dit again, **r**estore the original, or **k**eep it anyway (nothing runs with it until it is fixed).
 - **Nothing changed:** nothing is kept, and you are told if the profile did not load to begin with.
 
-`config edit` waits for the editor to close. An editor that returns at once, such as VS Code, needs its wait flag: `EDITOR="code --wait"`. The desktop app writes its own copy of the profile whenever it saves a setting, so close it before editing a profile it has open.
+`config edit` waits for the editor to close. An editor that returns at once, such as VS Code, needs its wait flag: `EDITOR="code --wait"`.
 
 A profile is a plain TOML file. A setting with a fixed set of choices is written by name, with its choices in a comment beside it, so you can change it without looking anything up:
 
@@ -72,7 +70,7 @@ crop_mode = "AUTO" # one of: DISABLED, AUTO, MANUAL
 ss_mode = "ADV_SS_COMP" # one of: BASIC_SS_GEN, SIMPLE_SS_COMP, ADV_SS_COMP
 ```
 
-A name is read without regard to case, and the label the desktop app shows (`"Automatic"`, `"Advanced Comparison"`) works too. A name that is none of the choices stops the profile from loading, naming the setting and its choices:
+A name is read without regard to case, and the label the web UI shows (`"Automatic"`, `"Advanced Comparison"`) works too. A name that is none of the choices stops the profile from loading, naming the setting and its choices:
 
 ```text
 error: Invalid value at screenshots.crop_mode: 'AUTOO' is not one of DISABLED, AUTO, MANUAL
@@ -123,7 +121,7 @@ Reports everything that would stop an upload, all at once, without uploading any
 
 It checks the trackers your presets name and every tracker with a credential filled in. Name others with `--trackers A,B`. It exits with `1` when there is a problem, so it can gate a script.
 
-Profiles are read from the same data folder the desktop app uses. To use another one, give `--data-dir` before the command, or run a portable release; see [Where Your Settings Are Kept](../getting-started/install.md#where-your-settings-are-kept).
+Profiles are read from the same data folder the web UI uses. To use another one, give `--data-dir` before the command, or run a portable release; see [Where Your Settings Are Kept](../getting-started/install.md#where-your-settings-are-kept).
 
 ```bash
 nfoforge --data-dir /config --config main upload ...
@@ -177,11 +175,11 @@ Before any work starts, the run checks everything it can without reading the rel
 | `--answer ID=VALUE` | Answer a question in advance (see [Questions](#questions)) |
 | `--plugin-opt KEY=VALUE` | A setting for the profile's input plugin (repeatable; see [Input plugins](#input-plugins)) |
 
-Without `--image-host`, each tracker uses the image host it last used in the desktop app. A tracker with none uploads no screenshots, and the run says so.
+Without `--image-host`, each tracker uses the image host it last used, or the profile's when there is just one. A tracker with neither uploads no screenshots, and the run says so.
 
-Screenshots are generated as the desktop app would, then chosen automatically: evenly spaced frames, up to the profile's maximum, with each source/encode comparison pair kept together. If the profile's screenshot count (or `--screenshots N`) is below its minimum, the minimum is generated instead.
+Screenshots are generated, then chosen automatically: evenly spaced frames, up to the profile's maximum, with each source/encode comparison pair kept together. If the profile's screenshot count (or `--screenshots N`) is below its minimum, the minimum is generated instead.
 
-With `--source`, the screenshots are comparisons of the release's first file against that source, using the desktop app's comparison mode setting (an advanced comparison needs FrameForge). FrameForge checks the sync; if it cannot confirm it, the run asks (`screenshots:sync`) and points at the sync images. A full disc is never compared.
+With `--source`, the screenshots are comparisons of the release's first file against that source, using the profile's comparison mode (an advanced comparison needs FrameForge). FrameForge checks the sync; if it cannot confirm it, the run asks (`screenshots:sync`) and points at the sync images. A full disc is never compared.
 
 ### Reviewing screenshots
 
@@ -215,19 +213,17 @@ Before making screenshots, a reviewed run looks for duplicates. When every track
 
 Each tracker's `banned_groups` in the profile lists the groups it does not take, e.g. `banned_groups = ["ABC", "XYZ*"]`. A release by one starts left out in a review. Without a review it is a question for that tracker, `banned_group:HUNO`, and an unattended run stops there unless it was answered.
 
-The desktop app cannot open a job that is waiting for its review with files still to rename; answer it here or in the web UI.
-
-A job whose state is `draft` was started through the web UI's server and is worked on and uploaded there; `jobs resume` and the desktop app refuse it.
+A job whose state is `draft` was started through the web UI's server and is worked on and uploaded there; `jobs resume` refuses it.
 
 A reviewed run that stops or fails before it reaches a tracker is reviewed again when it is resumed in the web UI or at a terminal, with the changes made to its NFOs. An unattended run with `--review` is refused before it starts, unless `--answer overview=...` is given.
 
 ### Input plugins
 
-A profile can hand its input to a plugin: the **Wizard input** plugin in Settings → Plugins, which in the desktop app replaces the input page. On the command line the plugin's input preparer does that page's work instead: it reads PATH its own way, asks what it needs to know as [questions](#questions), and gathers the release's files. Its questions have ids starting `plugin:`, e.g. `plugin:myplugin:version`, and are answered like any other.
+A profile can hand its input to a plugin: the **Input** plugin in Settings → Plugins. The plugin then reads PATH its own way, asks what it needs to know as [questions](#questions), and gathers the release's files. Its questions have ids starting `plugin:`, e.g. `plugin:myplugin:version`, and are answered like any other.
 
 `--plugin-opt KEY=VALUE` gives the plugin a setting, such as a folder to read from; the plugin's own documentation lists its keys. Presets can set them as a `plugin_options` table. Never pass a password or API key this way: the shell keeps a history and the job keeps its options. A plugin asks for a secret as a question instead, and the answer is never written into a job, so a resumed run asks for it again.
 
-A run is refused before it starts when the profile's input plugin is not loaded, or has an input page but no input preparer: that page only runs in the desktop app. Choose no wizard input plugin in a profile kept for the command line, or use the desktop app.
+A run is refused before it starts when the profile's input plugin is not loaded, or prepares no input. Choose another, or none, in the profile's settings.
 
 ## Questions
 
@@ -259,7 +255,7 @@ Ctrl+Q stops the run at the question on screen, as declining at a prompt does. W
 
 The terminal lists the screenshots by number and frame without showing them; open the review page with `O` (or `o` at the line prompt) to see them.
 
-On a desktop `O` opens it in the browser. Over SSH, or with no display, it serves the page's folder instead, read-only and on the server's own loopback address (`127.0.0.1`) only, until the question is answered, and shows the address and the tunnel that reaches it:
+On your own computer `O` opens it in the browser. Over SSH, or with no display, it serves the page's folder instead, read-only and on the server's own loopback address (`127.0.0.1`) only, until the question is answered, and shows the address and the tunnel that reaches it:
 
 ```text
 Review page: http://localhost:8765/review.html
@@ -318,7 +314,7 @@ nfoforge jobs answer 4fHb2        # at a terminal: ask it in the full-screen int
 
 An unattended run that stops at a question is kept too, as a failed job holding the question, so `jobs answer` works on it the same way.
 
-A job is named by its id, or any unambiguous start of it. `jobs resume JOB --answer ID=VALUE` resumes a waiting or failed job with any answers. The profile is checked again first, since it may have changed since the job was saved; if it can no longer do what is left, the job is left as it was, to resume once the profile is fixed. A finished run is archived like a desktop run, so trackers can be added to it later from the Jobs dialog. So is a run that failed after a tracker had the release: it cannot be resumed from the command line, since that could upload the release twice, but the remaining trackers can be added from the Jobs dialog.
+A job is named by its id, or any unambiguous start of it. `jobs resume JOB --answer ID=VALUE` resumes a waiting or failed job with any answers. The profile is checked again first, since it may have changed since the job was saved; if it can no longer do what is left, the job is left as it was, to resume once the profile is fixed. A finished run is archived, so trackers can be added to it later from the web UI. So is a run that failed after a tracker had the release: it cannot be resumed from the command line, since that could upload the release twice, but the remaining trackers can be added from the web UI.
 
 `nfoforge jobs delete JOB` deletes a saved job, after asking (`--yes` does not ask). The release's own files stay. While the web UI runs, a draft is deleted there.
 

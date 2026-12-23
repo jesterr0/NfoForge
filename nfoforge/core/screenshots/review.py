@@ -1,4 +1,4 @@
-"""Choosing screenshots without the desktop viewer.
+"""Choosing screenshots on a page of their own.
 
 A headless run that is asked to let a person choose writes `review.html`
 beside the generated images: every candidate, numbered, with the automatic
@@ -96,13 +96,6 @@ def pick_problem(
     if maximum and images > maximum:
         return f"{picked} {unit} picked; this profile allows at most {maximum // size}"
     return None
-
-
-def answer_for(picks: Sequence[int], automatic: Sequence[int]) -> str:
-    """The answer that gives `picks` (0-based): "auto" when it is the automatic set."""
-    if sorted(picks) == sorted(automatic):
-        return AUTO
-    return ",".join(str(index + 1) for index in sorted(picks))
 
 
 def _link(path: Path, base: Path) -> str:

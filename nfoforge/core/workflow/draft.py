@@ -540,7 +540,7 @@ class ReleaseDraft:
             for name in shared.get("selected_trackers") or ()
             if name not in settled and name in TrackerSelection.__members__
         ]
-        # none when it was uploaded from the desktop app
+        # none when it was uploaded from the old desktop app
         given = {"path": job.name, **(job.request or {})}
         if job.summary.input_path:  # its upload can have renamed it
             given["path"] = job.summary.input_path

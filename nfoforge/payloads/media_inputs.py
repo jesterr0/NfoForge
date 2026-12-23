@@ -42,10 +42,6 @@ class MediaInputPayload(MediaInput):
     )
     """What `source_available` answers while the paths are planned ones."""
 
-    def has_basic_data(self) -> bool:
-        """Check if essential data is present."""
-        return bool(self.input_path and self.file_list and self.file_list_mediainfo)
-
     def require_input_path(self) -> Path:
         """Require input path and return it."""
         if not self.input_path:

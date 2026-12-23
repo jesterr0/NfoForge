@@ -1,7 +1,5 @@
-"""Pure, Qt-free helpers for matching media files to provider episodes.
+"""Pure helpers for matching media files to provider episodes.
 
-Kept free of any Qt import so the matching rules can be unit tested without a
-``QApplication``, mirroring ``tvdb_episodes.py`` next door. The widget in
 NfoForge's series matching is the main caller.
 """
 

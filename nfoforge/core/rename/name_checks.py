@@ -1,7 +1,6 @@
 """Plugins' rules for a release's name, applied as the rename is confirmed.
 
-The wizard's Rename page and the command line's rename stage both come
-through here, with the names final and nothing on disk moved yet, so a rule
+The rename stage comes through here, with the names final and nothing on disk moved yet, so a rule
 that blocks leaves the files as they were.
 """
 

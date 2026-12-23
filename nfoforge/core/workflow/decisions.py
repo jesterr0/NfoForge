@@ -5,7 +5,7 @@ the release, whether to upload past a possible duplicate, what goes in a
 template's prompt tokens. A run raises each one as a `Decision` and hands it to
 a `DecisionPolicy`, which is where the interfaces differ:
 
-- `InteractivePolicy` asks someone -- a dialog, a terminal prompt -- and waits.
+- `InteractivePolicy` asks someone -- a page, a terminal prompt -- and waits.
 - `SafePolicy` stops the run. The job is kept, waiting for input, and resumes
   where it stopped once the question is answered.
 - `UnattendedPolicy` fails the run, naming how to answer it in advance.

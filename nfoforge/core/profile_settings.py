@@ -1,12 +1,11 @@
 """A profile's settings as a form, and saving a form's changes back.
 
-What the web UI's Settings page edits, without the desktop app's dialogs. The
+What the web UI's Settings page edits. The
 form follows the packaged default profile: every table there is a group, every
 value a field typed by the default's value. The lists a user adds to have
 kinds of their own, sent and saved whole: the title clean-up rules ("rules"),
 the user tokens ("tokens"), and the Chevereto sites and the Radarrs, Sonarrs
-and Scryers ("sites"). Settings only the desktop app reads are left out, and
-stay in the file as they are.
+and Scryers ("sites"). What the file has beyond the default stays as it is.
 
 Credentials are write-only: a form says whether one is filled in, never what
 it is, and a save leaves it alone unless it sends a new one. The same way the
@@ -15,7 +14,7 @@ read-only pages never show one.
 Saving works on the file's own text (`tomlkit`), so comments and order stay
 as they were. A change is refused unless the whole profile would still load
 (the check `config edit` runs after the editor closes), and unless the file is
-unchanged since the form was read: the desktop app or `config edit` may have
+unchanged since the form was read: `config edit` may have
 written it meanwhile. The original is copied into ``old_configs`` first.
 """
 
@@ -45,7 +44,6 @@ from nfoforge.config.operations import LIBRARIES
 from nfoforge.config.persistence import atomic_write_text
 from nfoforge.config.presets import parse_presets
 from nfoforge.core.settings_text import (
-    DESKTOP_ONLY,
     GROUP_TITLES,
     HELP,
     LABELS,
@@ -473,7 +471,7 @@ def _group(
     group = Group(path=path, title=title)
     for key, default in defaults.items():
         child = f"{path}.{key}" if path else key
-        if child in HIDDEN or child in DESKTOP_ONLY:
+        if child in HIDDEN:
             continue
         value = current.get(key, default) if isinstance(current, Mapping) else default
         if isinstance(default, Mapping) and default:
@@ -937,8 +935,8 @@ def save_changes(
     form = read_form(profile, path, validator)
     if form.version != version:
         raise SettingsConflict(
-            "The profile changed on disk since this page read it (the desktop "
-            "app or config edit may have saved it). Reload to see it, then "
+            "The profile changed on disk since this page read it (config "
+            "edit may have saved it). Reload to see it, then "
             "make your changes again."
         )
     data, document = _read(path)
@@ -1051,7 +1049,7 @@ def save_release_note(
     path: Path, name: str, text: str | None, validator: ConfigManager | None = None
 ) -> None:
     """Keep a release note in the profile under `name`, in place of any there,
-    or with None delete it. The desktop app's notes are the same ones."""
+    or with None delete it."""
     name = name.strip()
     if not name:
         raise SettingsError("Give the note a name")

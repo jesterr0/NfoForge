@@ -2,7 +2,7 @@
 
 Loaded the way the command line loads them (`nfoforge.cli.app.load_config`):
 read-only, with their plugins, refusing a data folder that still needs
-`nfoforge setup`. Read-only matters here too: the desktop app or `config edit`
+`nfoforge setup`. Read-only matters here too: `config edit`
 may have the same profile open, and nothing locks the file.
 """
 

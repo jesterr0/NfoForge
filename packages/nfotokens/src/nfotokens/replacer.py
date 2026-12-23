@@ -95,7 +95,7 @@ _ENDS_IN_CUT = re.compile(r"\bcut\s*$", re.IGNORECASE)
 
 class TokenReplacer:
     # Overrides that must not be emitted verbatim. `source` comes from the
-    # wizard's Quality combo, whose item text is a QualitySelection value, and
+    # Quality list, whose item text is a QualitySelection value, and
     # is also replayed from jobs saved by earlier versions -- where it is the
     # pre-rename "WEBDL" spelling. Routing it back through its own token
     # handler re-maps it to the canonical name instead of printing whatever
@@ -1270,7 +1270,7 @@ class TokenReplacer:
         title-clean rules. Replacing reserved characters here keeps them from
         becoming path separators and makes the final rename target portable to
         Windows. Returning ``None`` for an empty or reserved device name lets
-        the rename page reject the result before it creates a plan.
+        a rename reject the result before it creates a plan.
 
         ``append_suffix`` is False for a folder name, which has no extension.
         The suffix then costs nothing against the length budget either, so a
@@ -1352,7 +1352,7 @@ class TokenReplacer:
         by either -- an override token short-circuits its handler before it
         runs -- and this token has no override of its own to be satisfied by,
         so reading one carrier would blank it wherever the other is used.
-        The rename page carries the edition in `override_tokens`; the upload
+        A rename carries the edition in `override_tokens`; the upload
         path passes `edition_override`. Same precedence as {edition}: the
         override token wins.
         """
@@ -1439,7 +1439,7 @@ class TokenReplacer:
         file when MediaInfo is available, guessit otherwise).
 
         ``audio_codec_no_atmos`` and ``atmos`` are derived views of
-        ``audio_codec``.  The rename wizard exposes the latter in its editable
+        ``audio_codec``.  A rename exposes the latter in its editable
         token grid, so its override must be the source for all three views.
         Otherwise a filename can reflect a hand-corrected codec while tracker
         templates that split Atmos out (notably Aither and LST) silently keep
@@ -2207,7 +2207,7 @@ class TokenReplacer:
             try:
                 # QualitySelection matches case-insensitively on both the value
                 # and the member name, so this covers every spelling the
-                # wizard's Quality combo can produce without a parallel list
+                # Quality list can produce without a parallel list
                 # here that a new member could be left out of.
                 return QualitySelection(override_source)
             except ValueError:
@@ -2325,7 +2325,7 @@ class TokenReplacer:
         would put a service in a title that never came from one, so a
         non-web release resolves to nothing here.
 
-        A user's explicit choice on the rename page never reaches this method:
+        A user's explicit choice in a rename never reaches this method:
         `_get_token_value` returns an override before the token is resolved, so
         picking a service by hand is always honoured.
         """
@@ -2803,7 +2803,7 @@ class TokenReplacer:
         The filename scan this used to carry was a second detector, and it
         ran independently of the file-name side -- so an NFO could claim a
         REPACK the rendered filename did not. It now follows the same
-        accepted claim, through the jinja global the process page sets.
+        accepted claim, through the jinja global a run sets.
         """
         repack = ""
         if self.jinja_engine and self.jinja_engine.environment.globals.get("repack_n"):
@@ -2839,7 +2839,7 @@ class TokenReplacer:
         if self.dummy_screen_shots:
             return (
                 "#### DUMMY SCREENSHOTS #### \n"
-                "(Real screenshots will be generated on the process page in the appropriate format for the tracker)"
+                "(Real screenshots will be generated when it is uploaded, in the appropriate format for the tracker)"
                 "\nScreen1 Screen2\nScreen3 Screen4\n#### DUMMY SCREENSHOTS ####"
             )
         return self._optional_user_input(
@@ -2851,7 +2851,7 @@ class TokenReplacer:
             return (
                 "#### DUMMY SCREENSHOTS #### \n"
                 "Note: You MUST fill in the comparison tag that is required!"
-                "(Real screenshots will be generated on the process page)"
+                "(Real screenshots will be generated when it is uploaded)"
                 "\nScreen1 Screen2\nScreen3 Screen4\n#### DUMMY SCREENSHOTS ####"
             )
         return self._optional_user_input(

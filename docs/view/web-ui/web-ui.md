@@ -1,6 +1,6 @@
 # Web UI
 
-NfoForge in a browser: start releases, look over exactly what each tracker will get, and upload. It is new, and will replace the desktop app over time.
+NfoForge in a browser: start releases, look over exactly what each tracker will get, and upload. It takes the place of the desktop app, and uses the same settings and saved releases.
 
 ## Start It
 
@@ -16,7 +16,7 @@ NfoForge in a browser: start releases, look over exactly what each tracker will 
 2. Get FFmpeg if you do not have it: run `winget install Gyan.FFmpeg` in a terminal. It makes the screenshots.
 3. Run **NfoForge.exe**. It adds an icon to the tray and opens the page in your browser.
 
-NfoForge finds FFmpeg by itself when it is on the `PATH`. Otherwise give the path of `ffmpeg.exe` under **Settings > Tools**; `ffprobe.exe` is found beside it. Everything else is in the folder: Python, FrameForge, bdinfo-rs, mkbrr, dovi_tool and hdr10plus_tool. Your settings are kept in [the same place](../getting-started/install.md#where-your-settings-are-kept) as the desktop app's; a folder named `data` beside **NfoForge.exe** keeps them there instead.
+NfoForge finds FFmpeg by itself when it is on the `PATH`. Otherwise give the path of `ffmpeg.exe` under **Settings > Tools**; `ffprobe.exe` is found beside it. Everything else is in the folder: Python, FrameForge, bdinfo-rs, mkbrr, dovi_tool and hdr10plus_tool. Your settings are kept in [the same place](../getting-started/install.md#where-your-settings-are-kept); a folder named `data` beside **NfoForge.exe** keeps them there instead.
 
 To update, quit NfoForge, extract the new version into a new folder and move your `data` folder over if you made one.
 
@@ -46,14 +46,14 @@ Nothing is sent and no file is renamed before that last step.
 
 The page has four parts, with a picker for the profile when there are several:
 
-- **Upload** starts a release: pick it from the server's folders (or paste its path), a preset and the trackers. **Start** opens it on [a page of its own](#the-release-page). Several can be started at once with the same preset and trackers: tick them in the browser, or **Add another** path. Each gets its own page, listed on Releases, and one that can't start is named without holding up the others. When a plugin reads the release, its options (`--plugin-opt`) are offered too, and an input plugin that only works in the desktop app is named before anything starts. A saved job that is carried on shows its stages, progress and log here, and its questions are asked on the page, [the review](../cli/command-line.md#reviewing-an-upload) among them. **Stop and save the job** at a question saves it. An upload or image host that fails [is asked about](../cli/command-line.md#when-an-upload-fails) here too.
+- **Upload** starts a release: pick it from the server's folders (or paste its path), a preset and the trackers. **Start** opens it on [a page of its own](#the-release-page). Several can be started at once with the same preset and trackers: tick them in the browser, or **Add another** path. Each gets its own page, listed on Releases, and one that can't start is named without holding up the others. When a plugin reads the release, its options (`--plugin-opt`) are offered too. A saved job that is carried on shows its stages, progress and log here, and its questions are asked on the page, [the review](../cli/command-line.md#reviewing-an-upload) among them. **Stop and save the job** at a question saves it. An upload or image host that fails [is asked about](../cli/command-line.md#when-an-upload-fails) here too.
 - **Releases** lists the run going on and the saved jobs, to filter by state or find by name. A draft opens on its release page. **Upload** on a draft shows what would go out and where, and sends it once you confirm. **Upload approved** sends [the approved ones](#approving-releases). Opening one that has a question answers it and carries it on (`jobs answer`, `jobs resume`).
 - **Presets** makes, changes and deletes [presets](../cli/command-line.md#presets). A release's page can also be saved as one, without what fits that release alone. Picking a preset with trackers on Upload ticks them.
 - **Settings** edits the profile, a section at a time (or find a setting by name). It also holds the profile's check and where its files are (`config check`, `config path`), whether each tracker is set up, the plugins that loaded or why one did not, and the page's login.
 
 One run goes at a time, in the server: closing the tab leaves it waiting at its question until the page is opened again. The side menu shows it from every page, and the browser tab's title follows its progress. Press `?` for the keyboard shortcuts.
 
-In Settings, Save writes only what changed, keeps the previous file in `old_configs`, and refuses a change that would stop the profile loading, saying why. Changes not saved yet are kept in the browser, also when the tab is closed or reloaded, except for passwords and keys, which have to be typed again. **Appearance** has the page's colors, size and corners, for this browser. If the desktop app or `config edit` saved the file since the page read it, Save refuses and asks for a reload, which keeps your changes. Credentials are never shown, only whether each is filled in; type a new one to replace it. What only the desktop app uses is left out. A profile that does not load opens there too, to be fixed. Plugins are installed, updated and removed there too, from a ZIP or a [plugin repository](../plugins/repositories.md).
+In Settings, Save writes only what changed, keeps the previous file in `old_configs`, and refuses a change that would stop the profile loading, saying why. Changes not saved yet are kept in the browser, also when the tab is closed or reloaded, except for passwords and keys, which have to be typed again. **Appearance** has the page's colors, size and corners, for this browser. If `config edit` saved the file since the page read it, Save refuses and asks for a reload, which keeps your changes. Credentials are never shown, only whether each is filled in; type a new one to replace it. A profile that does not load opens there too, to be fixed. Plugins are installed, updated and removed there too, from a ZIP or a [plugin repository](../plugins/repositories.md).
 
 Some sections do more than list settings:
 
@@ -61,7 +61,7 @@ Some sections do more than list settings:
 - **Movies** and **Series** show what each name comes out as while you change it, made from an example release. **Naming rules** does the same for the title clean-up rules, on a title you type.
 - **Image hosts** also holds your Chevereto sites: V4 sites take an API key, V3 sites a login.
 - **Templates** edits the NFO templates themselves: their text with its tokens and blocks in color, a list of tokens to insert, a preview filled in from an example or from one of your drafts, and which trackers use each. A draft's preview is the NFO its tracker would get, with stand-ins for screenshots not uploaded yet; it goes by the saved settings. **Rename** changes the name in every profile and draft that uses the template. A template is saved with its own button, as every profile shares it. A deleted one is moved to `deleted` inside the templates folder.
-- **User tokens** are your own `usr_` tokens, for names or for NFOs. Each can say what it is for, which is shown wherever tokens are listed, in the desktop app too.
+- **User tokens** are your own `usr_` tokens, for names or for NFOs. Each can say what it is for, which is shown wherever tokens are listed.
 
 Templates run in Jinja's sandbox: a template can use its tokens, filters and blocks, but cannot reach into Python.
 
@@ -123,7 +123,7 @@ Real lossless audio usually fades out toward the top. A hard edge along the whol
 Three tokens put a picture in an NFO. Nothing is made or uploaded unless a tracker's template has one.
 
 | Token | Picture | Needs |
-|-------|---------|-------|
+| --- | --- | --- |
 | `{{ audio_spectrum }}` | The frequencies of the first audio track | FFmpeg |
 | `{{ dv_graph }}` | How bright Dolby Vision makes each frame | [dovi_tool](https://github.com/quietvoid/dovi_tool) |
 | `{{ hdr10plus_graph }}` | How bright HDR10+ makes each frame | [hdr10plus_tool](https://github.com/quietvoid/hdr10plus_tool) |

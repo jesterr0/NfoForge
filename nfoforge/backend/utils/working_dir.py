@@ -206,11 +206,6 @@ def cleanable_items(working_dir: Path, data_root: Path) -> list[Path]:
     return removable
 
 
-def cleanable_size(working_dir: Path, data_root: Path) -> int:
-    """Bytes clean up could reclaim from the working directory."""
-    return cleanup_items_size(cleanable_items(working_dir, data_root))
-
-
 def cleanup_items_size(items: Iterable[Path]) -> int:
     """Measure the items in a cleanup preview.
 

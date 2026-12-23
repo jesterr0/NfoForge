@@ -4,7 +4,7 @@ A change is prepared here and carried out by `apply_changes` at the next start,
 before any plugin is imported: Windows cannot replace a compiled plugin while
 it is loaded, and a new one is only loaded by a start anyway. Until then it can
 be taken back. Installing itself, and keeping the copy that is replaced, is
-`install.py`'s, which the desktop app uses too.
+`install.py`'s.
 """
 
 from __future__ import annotations

@@ -34,7 +34,6 @@ from nfoforge.config.models import (
     TrackerSettings,
     UrlSettings,
     UserTokenSettings,
-    WidgetSettings,
 )
 from nfoforge.config.paths import ConfigPaths
 from nfoforge.config.persistence import atomic_write_text
@@ -47,7 +46,6 @@ from nfoforge.enums.media_search_mode import MediaSearchMode
 from nfoforge.enums.multi_episode_style import MultiEpisodeStyle
 from nfoforge.enums.screen_shot_mode import ScreenShotMode
 from nfoforge.enums.subtitles import SubtitleAlignment
-from nfoforge.enums.theme import NfoForgeTheme
 from nfoforge.enums.token_replacer import ColonReplace
 from nfoforge.enums.torrent_client import QBittorrentAuthMode, QBittorrentSavePathMode
 from nfoforge.enums.tracker_selection import TrackerSelection
@@ -298,11 +296,6 @@ class TypedTomlOperations:
             # Update the toml object
             # general
             general_data = self._toml_table(self._toml_data, "general")
-            general_data["ui_suffix"] = self.settings.general.ui_suffix
-            general_data["ui_scale_factor"] = self.settings.general.ui_scale_factor
-            general_data["nfo_forge_theme"] = NfoForgeTheme(
-                self.settings.general.theme
-            ).value
             general_data["enable_plugins"] = self.settings.general.enable_plugins
             general_data["releasers_name"] = self.settings.general.releasers_name
             general_data["release_group"] = self.settings.general.release_group
@@ -311,12 +304,6 @@ class TypedTomlOperations:
                 self.settings.general.media_search_mode.value
             )
             general_data["timeout"] = self.settings.general.timeout
-            general_data["enable_prompt_overview"] = (
-                self.settings.general.enable_prompt_overview
-            )
-            general_data["auto_upload_no_dupes"] = (
-                self.settings.general.auto_upload_no_dupes
-            )
             general_data["review_uploads"] = self.settings.general.review_uploads
             general_data["release_folder"] = str(
                 self.settings.general.release_folder or ""
@@ -1289,11 +1276,6 @@ class TypedTomlOperations:
                 self.settings.templates.keep_trailing_newline
             )
 
-            # sandbox template setting
-            template_settings["enable_sandbox_prompt_tokens"] = (
-                self.settings.templates.enable_sandbox_prompt_tokens
-            )
-
             # release notes
             release_notes = self._toml_table(self._toml_data, "release_notes")
             release_notes["enable_release_notes"] = self.settings.release_notes.enabled
@@ -1301,12 +1283,6 @@ class TypedTomlOperations:
                 self.settings.release_notes.last_used
             )
             release_notes["notes"] = self.settings.release_notes.notes
-
-            # widget settings
-            widget_settings = self._toml_table(self._toml_data, "widget_settings")
-            widget_settings["prompt_token_editor_warn_on_missing"] = (
-                self.settings.widgets.prompt_token_editor_warn_on_missing
-            )
 
             if not save_path and self.program.current_config:
                 save_path = self.paths.user_configs / (
@@ -1348,7 +1324,6 @@ class TypedTomlOperations:
             self.codec.validate_schema(toml_data)
             # general
             general_data = self._toml_mapping(toml_data, "general")
-            nfo_forge_theme = NfoForgeTheme(general_data.get("nfo_forge_theme", 1))
 
             # dependencies
             dependencies_data = self._toml_mapping(toml_data, "dependencies")
@@ -1932,16 +1907,10 @@ class TypedTomlOperations:
             # release notes
             release_notes = self._toml_mapping(toml_data, "release_notes")
 
-            # widget settings
-            widget_settings = self._toml_mapping(toml_data, "widget_settings")
-
             # build payload
             dynamic_range = global_management["video_dynamic_range"]
             config_payload = AppConfig(
                 general=GeneralSettings(
-                    ui_suffix=str(general_data["ui_suffix"]),
-                    ui_scale_factor=float(general_data["ui_scale_factor"]),
-                    theme=nfo_forge_theme,
                     enable_plugins=bool(general_data["enable_plugins"]),
                     releasers_name=str(general_data["releasers_name"]),
                     release_group=str(general_data["release_group"]),
@@ -1950,11 +1919,7 @@ class TypedTomlOperations:
                         general_data["media_search_mode"]
                     ),
                     timeout=int(general_data["timeout"]),
-                    enable_prompt_overview=bool(general_data["enable_prompt_overview"]),
                     check_for_updates=bool(general_data["check_for_updates"]),
-                    auto_upload_no_dupes=bool(
-                        general_data.get("auto_upload_no_dupes", False)
-                    ),
                     review_uploads=bool(general_data.get("review_uploads", True)),
                     release_folder=Path(general_data["release_folder"])
                     if general_data.get("release_folder")
@@ -2214,9 +2179,6 @@ class TypedTomlOperations:
                     keep_trailing_newline=bool(
                         template_settings["keep_trailing_newline"]
                     ),
-                    enable_sandbox_prompt_tokens=bool(
-                        template_settings["enable_sandbox_prompt_tokens"]
-                    ),
                 ),
                 release_notes=ReleaseNoteSettings(
                     enabled=bool(release_notes["enable_release_notes"]),
@@ -2225,11 +2187,6 @@ class TypedTomlOperations:
                         str(key): str(value)
                         for key, value in release_notes["notes"].items()
                     },
-                ),
-                widgets=WidgetSettings(
-                    prompt_token_editor_warn_on_missing=bool(
-                        widget_settings["prompt_token_editor_warn_on_missing"]
-                    )
                 ),
                 presets=parse_presets(toml_data.get("presets")),
             )

@@ -32,7 +32,7 @@ if TYPE_CHECKING:
 def detect_movie_choices(
     context: ProcessingContext, settings: AppConfig
 ) -> RenameChoices:
-    """What the movie Rename page pre-fills, without the page.
+    """What a movie's rename starts from.
 
     The claims come from the film's own filename, not the whole file list,
     which can include extras that would outvote it.

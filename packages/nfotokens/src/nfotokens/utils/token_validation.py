@@ -5,8 +5,8 @@ template written against a renamed or removed token keeps rendering with the
 field silently blank. This module finds those names so the editor can mark
 them.
 
-Deliberately free of Qt, config, and media imports so it unit tests without a
-QApplication or a loaded profile.
+Deliberately free of config and media imports so it unit tests without a
+loaded profile.
 """
 
 from __future__ import annotations
@@ -82,7 +82,7 @@ def find_unknown_tokens(
     template binds itself, or a supplied/prefixed user token.
 
     Returns an empty set when the template does not parse. An unparseable
-    template is already reported by the editor's syntax-error dialog, and this
+    template is already reported by the editor's syntax error, and this
     must not compete with it.
     """
     try:

@@ -42,10 +42,6 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-# The desktop app, in `desktop/`. Everything else runs without it, so
-# the command line installs and runs where Qt is not available (a server, a
-# container); `tests/test_core/test_core_is_qt_free.py` holds that boundary.
-gui = ["pyside6-essentials==6.12.0", "qtawesome>=1.4.2"]
 # The command line's full-screen interface. Without it the command line asks
 # its questions line by line (`--plain`).
 tui = ["textual>=8.2.8"]
@@ -55,8 +51,8 @@ server = ["fastapi>=0.168.3", "uvicorn>=0.58.0"]
 # The web UI behind a tray icon (`nfoforge serve --tray`).
 tray = ["pystray>=0.19.5"]
 dev = [
-    # the suite covers the desktop app and the web UI's server too
-    "nfoforge[gui,tui,server,tray]",
+    # the suite covers the web UI's server too
+    "nfoforge[tui,server,tray]",
     "httpx>=0.28.1",  # fastapi.testclient
     "basedpyright",
     "ruff>=0.16.2",
@@ -70,9 +66,8 @@ dev = [
     "poethepoet>=0.49.0",
 ]
 build = [
-    # the release ships the desktop app and the command line's full-screen
-    # interface, so the build needs both installed
-    "nfoforge[gui,tui]",
+    # the release ships the command line's full-screen interface
+    "nfoforge[tui]",
     "pyinstaller-hooks-contrib>=2026.9",
     "pyinstaller>=6.22.3",
     # PyInstaller's altgraph dependency does an unconditional `import
@@ -89,9 +84,6 @@ docs = ["mkdocs>=1.6.1", "mkdocs-material>=9.6.11", "pymdown-extensions"]
 [project.scripts]
 nfoforge = "nfoforge.launcher:cli"
 
-[project.gui-scripts]
-nfoforge-gui = "nfoforge.launcher:gui"
-
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
@@ -100,15 +92,13 @@ build-backend = "hatchling.build"
 # Not a distributable wheel: `assets/` sits beside the package, not in it, and
 # `asset_root()` finds it from the checkout. Run from a checkout (`uv sync`,
 # which installs editable) or a release build; a built wheel has no assets.
-packages = ["nfoforge", "desktop/nfoforge_desktop"]
+packages = ["nfoforge"]
 
 [tool.ruff]
 line-length = 88
 include = [
     "pyproject.toml",
     "nfoforge/**/*.py",
-    "desktop/nfoforge_desktop/**/*.py",
-    "desktop/tests/**/*.py",
     "packages/**/*.py",
     "plugins/**/*.py",
     "assets/plugin_examples/**/*.py",
@@ -152,18 +142,17 @@ extend-immutable-calls = [
 
 [tool.ruff.lint.isort]
 combine-as-imports = true
-known-first-party = ["nfoforge", "nfoforge_desktop", "nfotokens"]
+known-first-party = ["nfoforge", "nfotokens"]
 force-sort-within-sections = true
 
 [tool.ruff.lint.per-file-ignores]
 # pytest is built on `assert`; S101 in tests is not a finding.
 "tests/**" = ["S101"]
-"desktop/tests/**" = ["S101"]
 "packages/*/tests/**" = ["S101"]
 
 [tool.pytest.ini_options]
-testpaths = ["tests", "packages/nfotokens/tests", "desktop/tests"]
-pythonpath = [".", "desktop"]
+testpaths = ["tests", "packages/nfotokens/tests"]
+pythonpath = ["."]
 python_files = ["test_*.py"]
 python_classes = ["Test*"]
 python_functions = ["test_*"]
@@ -171,15 +160,11 @@ addopts = ["-v", "--tb=short"]
 # The slowest test in the suite runs in ~2s, so this only ever fires on
 # something genuinely stuck. It is here because a blocked test does not fail,
 # it stalls the entire run with no output and nothing naming the test
-# responsible -- an accidental modal dialog cost 30+ minutes of a runner
-# exactly that way. `tests/conftest.py` refuses modals outright; this catches
-# whatever else can wedge (a thread that never finishes, a nested event loop
-# with no quit).
+# responsible (a thread that never finishes, a wait nobody answers).
 timeout = 60
 # "thread" rather than the signal-based default pytest-timeout picks on Unix:
 # a Python signal handler only runs between bytecodes, so it cannot interrupt
-# a thread parked inside Qt's C++ event loop -- which is the hang most worth
-# catching here. It also keeps CI and Windows behaving the same way, since
+# a thread parked inside C code. It also keeps CI and Windows behaving the same way, since
 # Windows has no SIGALRM and would fall back to threads regardless. The
 # tradeoff is that a timeout ends the run instead of failing one test, but it
 # dumps every thread's stack on the way out, which is what names the culprit.
@@ -188,14 +173,12 @@ timeout_method = "thread"
 [tool.basedpyright]
 include = [
     "nfoforge",
-    "desktop/nfoforge_desktop",
     "packages/nfotokens/src",
     "build.py",
     "assets/plugin_examples/jinja2_plugin_example",
     "assets/plugin_examples/metadata_plugin_example",
 ]
 typeCheckingMode = "standard"
-extraPaths = ["desktop"]
 
 [tool.poe.tasks]
 typecheck = "basedpyright"

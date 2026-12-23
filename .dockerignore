@@ -17,7 +17,6 @@ dev_scripts
 misc_scripts
 docs_scripts
 tests
-desktop
 .env
 *.exe
 .ruff_cache

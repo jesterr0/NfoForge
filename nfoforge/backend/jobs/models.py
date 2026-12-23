@@ -116,7 +116,7 @@ class SavedJob:
     uncertain_trackers: list[str] = field(default_factory=list)
 
     state: JobState = JobState.QUEUED
-    """Where the job is. A job saved from the desktop app is ready to run."""
+    """Where the job is. A job without a request (from the old desktop app) is ready to run."""
 
     stage: str | None = None
     """The workflow stage the job reached, and resumes at."""
@@ -224,14 +224,3 @@ class JobListing:
     archived: bool = False
     source_less_ready: bool = False
     state: JobState = JobState.QUEUED
-
-    def matches_profile(self, active_profile: str | None) -> bool:
-        """Whether this job belongs to the currently active config profile.
-
-        A job saved before profiles were recorded has no profile to compare, so
-        it is treated as belonging to whatever is active rather than being
-        locked out of every profile.
-        """
-        if not self.config_profile:
-            return True
-        return self.config_profile == (active_profile or "")

@@ -468,17 +468,6 @@ class PTPUploader:
             raise TrackerError("ImageBox did not return a URL for the PTP poster")
         return image_data.url
 
-    def _extract_image_urls(self, url_data: str) -> list[str]:
-        get_raw_url_images = re.findall(r"\[url=(.+?)\]", url_data)
-        if get_raw_url_images:
-            return get_raw_url_images
-
-        get_raw_img_images = re.findall(r"\[img\](.+?)\[/", url_data)
-        if get_raw_img_images:
-            return get_raw_img_images
-
-        raise TrackerError("Cannot detect image URLs")
-
     def _remaster_title(self, input_path: Path) -> str:
         remaster_title = set()
         title_lowered = release_stem(input_path).lower()

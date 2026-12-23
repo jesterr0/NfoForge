@@ -228,7 +228,7 @@ class Tokens:
     )
     RELEASE_GROUP = FileToken(
         "{release_group}",
-        "Release group (from Settings > General, or the rename page)",
+        "Release group (from Settings > General, or the release's names)",
     )
     RELEASE_DATE = FileToken("{release_date}", "Release date (movies - UTC)")
     RELEASERS_NAME = FileToken("{releasers_name}", "Releaser's name (Anonymous)")

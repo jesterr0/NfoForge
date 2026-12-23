@@ -1,7 +1,6 @@
 from abc import ABC, abstractmethod
 from pathlib import Path
 import random
-import re
 import subprocess
 from typing import Any
 
@@ -14,7 +13,6 @@ from nfoforge.backend.utils.images import (
     create_directories,
     determine_ffmpeg_trimmed_frames,
     ffmpeg_crop_to_crop_values,
-    generate_progress,
     get_ffmpeg_tone_map_str,
     get_frame_rate,
     get_total_frames,
@@ -68,50 +66,6 @@ class ImageGeneration(ABC):
     @abstractmethod
     def generate_images(self, **kwargs: Any) -> int:
         raise NotImplementedError()
-
-    def run_ffmpeg_command(
-        self, command: list[str], total_images: int, signal: ProgressSignal
-    ) -> int:
-        try:
-            LOG.debug(
-                LOG.LOG_SOURCE.BE, f"FFMPEG command: {' '.join(map(str, command))}"
-            )
-
-            with subprocess.Popen(  # noqa: S603 - list argv, no shell; ffmpeg path is the configured binary, return code checked below
-                command,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.STDOUT,
-                text=True,
-                bufsize=1,
-                creationflags=get_subprocess_creation_flags(new_process_group=True),
-            ) as job:
-                stdout_lines = []
-
-                if job.stdout:
-                    for line in job.stdout:
-                        line = re.sub(r"\s{2,}", "", line).rstrip()
-                        stdout_lines.append(line)
-                        if "frame=" in line:
-                            LOG.debug(LOG.LOG_SOURCE.BE, line)
-                            progress = generate_progress(line, total_images)
-                            if progress:
-                                signal.emit(line, progress)
-
-                if job.stdout:
-                    job.stdout.close()
-
-                job.wait()
-                return_code = job.returncode
-                LOG.info(LOG.LOG_SOURCE.BE, f"FFMPEG return code: {return_code}")
-
-                if return_code != 0:
-                    error_message = "\n".join(stdout_lines)
-                    LOG.error(LOG.LOG_SOURCE.BE, f"FFMPEG error: {error_message}")
-
-                return return_code
-        except Exception as e:
-            LOG.error(LOG.LOG_SOURCE.BE, f"Error while running FFMPEG command ({e}).")
-            return 1
 
     def run_frame_forge_command(
         self, command: list[str], signal: ProgressSignal
@@ -1225,7 +1179,7 @@ class ImagesBackEnd:
             total_images (int): The total number of images to generate.
             trim (tuple[int, int]): The percentage of the file to trim from start and end.
             ffmpeg_path (Path): Path to FFMPEG executable.
-            signal (ProgressSignal): The signal used to emit progress updates on the frontend.
+            signal (ProgressSignal): The signal used to emit progress updates.
 
         """
         return BasicImageGeneration().generate_images(
@@ -1301,7 +1255,7 @@ class ImagesBackEnd:
             crop_mode (Cropping): Crop mode.
             crop_values (Optional[CropValues]): Crop values.
             ffmpeg_path (Path): Path to FFMPEG executable.
-            signal (ProgressSignal): The signal used to emit progress updates on the frontend.
+            signal (ProgressSignal): The signal used to emit progress updates.
 
         """
         return ComparisonImageGeneration().generate_images(
@@ -1369,7 +1323,7 @@ class ImagesBackEnd:
             re_sync (int): Re_sync value.
             frame_forge_path (Path): Path to FrameForge executable.
             ffmpeg_path (Optional[Path]): Path to FFMPEG executable.
-            signal (ProgressSignal): The signal used to emit progress updates on the frontend.
+            signal (ProgressSignal): The signal used to emit progress updates.
             auto_accept (bool): The images are used without review. FrameForge
                 then picks sharp, still frames and writes sync images only when it
                 can't confirm the sync.

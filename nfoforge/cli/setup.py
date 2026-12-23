@@ -1,8 +1,8 @@
-"""`nfoforge setup`: what the desktop app does the first time it starts.
+"""`nfoforge setup`: what has to be done before the first use, and after an update.
 
 In the same order: bring the data folder up to date, importing from a
 previous installation if asked to (or, for a folder already set up, import
-one the way the desktop app's Settings does); create a profile if there is none; upgrade
+one beside what is there); create a profile if there is none; upgrade
 profiles written by an older NfoForge; and update templates that use renamed
 tokens. Each step does nothing when there is nothing to do, so running it
 again is harmless.
@@ -144,8 +144,7 @@ def _migrate_data_folder(
 def _import_into_current(legacy: LegacyInstall, paths: AppPaths, out: TextIO) -> None:
     """Import a previous installation into a folder that is already set up.
 
-    What the desktop app's Settings import does: nothing already here is
-    overwritten, and anything that would clash is set aside instead.
+    Nothing already here is overwritten, and anything that would clash is set aside instead.
     """
     try:
         run = import_legacy(paths, legacy, progress=_progress(out))
@@ -173,10 +172,10 @@ def _recognise(folder: Path) -> LegacyInstall:
 def _ask_where_to_import(
     found: LegacyInstall | None, out: TextIO, ask: Ask
 ) -> LegacyInstall | None:
-    """The desktop app's first-launch question, at a terminal.
+    """Which previous installation to import from, or None to start fresh.
 
     A folder that holds no installation is asked about again rather than taken
-    as a decision to start fresh, as the desktop app does.
+    as a decision to start fresh.
     """
     out.write(
         "NfoForge keeps your settings in their own folder, outside the "
@@ -231,7 +230,7 @@ def _upgrade_profiles(paths: AppPaths, out: TextIO) -> None:
 
     Loading a profile is what upgrades it, and loading one also makes it the
     active profile. The program file is put back afterwards, so which profile
-    the desktop app opens is not changed by setup.
+    is the active one is not changed by setup.
     """
     current = TomlConfigCodec.SCHEMA_VERSION
     outdated: list[Path] = []

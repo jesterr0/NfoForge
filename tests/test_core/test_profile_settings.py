@@ -22,9 +22,8 @@ from nfoforge.core.profile_settings import (
     read_form,
     save_changes,
 )
-from nfoforge.core.settings_text import DESKTOP_ONLY, HELP, LABELS, PATHS
+from nfoforge.core.settings_text import HELP, LABELS, PATHS
 from nfoforge.core.workflow.steps import libraries
-from nfoforge.enums.theme import NfoForgeTheme
 from nfoforge.enums.tracker_selection import TrackerSelection
 
 
@@ -118,21 +117,16 @@ def test_the_text_names_settings_that_exist(profile: Path) -> None:
     assert groups
 
 
-def test_desktop_only_settings_are_kept_but_not_shown(profile: Path) -> None:
+def test_a_setting_nfoforge_no_longer_has_is_kept_but_not_shown(profile: Path) -> None:
     _set(profile, "general.nfo_forge_theme", "LIGHT")
     form = read_form("config", profile)
     every = [field.path for section in form.sections for field in section.walk()]
     assert len(every) == len(set(every))
-    assert not set(every) & set(DESKTOP_ONLY)
-    default = tomlkit.parse(
-        default_paths().default_config.read_text(encoding="utf-8")
-    ).unwrap()
-    for path in DESKTOP_ONLY:
-        table, key = path.split(".")
-        assert key in default[table], path
+    assert "general.nfo_forge_theme" not in every
     _save(profile, {"general.timeout": 90})
-    settings = ConfigManager("config", read_only=True).settings
-    assert settings.general.theme is NfoForgeTheme.LIGHT
+    assert ConfigManager("config", read_only=True).settings.general.timeout == 90
+    kept = tomlkit.parse(profile.read_text(encoding="utf-8")).unwrap()
+    assert kept["general"]["nfo_forge_theme"] == "LIGHT"
 
 
 def test_the_tracker_order_is_every_tracker_once(profile: Path) -> None:
@@ -310,7 +304,7 @@ def test_there_can_be_several_radarrs(profile: Path) -> None:
     assert "second-key" not in json.dumps(form.as_dict()) + repr(form)
     _save(profile, {LIBRARIES: [{**second, "label": "UHD"}, first]})
 
-    # the desktop app's save writes them all back
+    # a full save writes them all back
     config = ConfigManager("config")
     config.save()
     kept = ConfigManager("config", read_only=True).settings

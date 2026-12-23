@@ -379,7 +379,7 @@ def test_release_data_alone_does_not_make_a_job_prepared(working_dir: Path) -> N
 
     `selected_trackers` empty means there is no run to be prepared for, so the
     leftover release data must not read as one. Calling it prepared is what let
-    the picker offer it for the queue and sent the wizard straight to the
+    the picker offer it for the queue and sent the run straight to the
     process page, which then had no tracker to build.
     """
     store.save_job(

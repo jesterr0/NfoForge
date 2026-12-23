@@ -7,7 +7,7 @@
     nfoforge jobs list
     nfoforge jobs answer JOB 2
 
-Every command reads the same config profiles the desktop app uses, read-only.
+Every command reads the same config profiles the web UI uses, read-only.
 """
 
 from __future__ import annotations
@@ -175,8 +175,8 @@ def _answer_form(decision: Decision) -> str:
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog=PROGRAM,
-        description="Run NfoForge without its interface, using the same config "
-        "profiles the desktop app uses.",
+        description="Run NfoForge from a terminal, using the same config "
+        "profiles the web UI uses.",
     )
     parser.add_argument("--version", action="version", version=str(__version__))
     parser.add_argument(
@@ -359,8 +359,8 @@ def build_parser() -> argparse.ArgumentParser:
 
     setup = commands.add_parser(
         "setup",
-        help="Prepare the data folder and profiles, as the desktop app does the "
-        "first time it starts. Safe to run again.",
+        help="Prepare the data folder and profiles, before the first use and "
+        "after an update. Safe to run again.",
     )
     source = setup.add_mutually_exclusive_group()
     source.add_argument(
@@ -871,11 +871,7 @@ def cmd_config_edit(args: argparse.Namespace, out: TextIO, err: TextIO) -> ExitC
     except Exception:  # noqa: S110 - it is opened to be fixed
         pass
     editor = find_editor(os.environ)
-    out.write(
-        f"Opening {path} in {editor[0]}.\n"
-        "If the desktop app has this profile open, close it first: it saves "
-        "its own copy over the file.\n"
-    )
+    out.write(f"Opening {path} in {editor[0]}.\n")
     out.flush()
 
     def ask(prompt: str) -> str:

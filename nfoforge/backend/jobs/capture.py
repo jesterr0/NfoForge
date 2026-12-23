@@ -1,8 +1,6 @@
 """Turning a configured run into a saved job, and a finished run into an archive.
 
-The desktop Process page used to do all of this inline. It lives here so a
-headless run can save and archive jobs the same way: every function takes the
-run's `ProcessingContext` and raises on failure, and asking the user anything
+Every function takes the run's `ProcessingContext` and raises on failure, and asking the user anything
 (a job name, whether to save at all) stays with the caller.
 """
 
@@ -353,8 +351,6 @@ def archive_completed_run(
         )
 
     context.loaded_job_path = directory
-    context.loaded_job_id = job.job_id
-    context.loaded_job_name = job.name
     context.loaded_job_archived = True
     context.loaded_uploaded_trackers = uploaded_all
     context.loaded_uncertain_trackers = uncertain_all

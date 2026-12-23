@@ -87,7 +87,7 @@ class BdinfoRsScanner:
                 stderr=subprocess.PIPE,
                 stdin=subprocess.DEVNULL,
                 cwd=report_dir,
-                # no console window flashing up over the GUI on Windows
+                # no console window flashing up on Windows
                 creationflags=get_subprocess_creation_flags(),
             )
         except OSError as error:

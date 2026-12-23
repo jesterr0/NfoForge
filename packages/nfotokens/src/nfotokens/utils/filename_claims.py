@@ -1,7 +1,7 @@
 """Stage 1 of filename rendering: read claims out of the input filenames.
 
-One detector, used by both the rename wizard and the settings preview, so
-the two cannot disagree about what a filename claims. Pure: no Qt, no
+One detector, used by both a rename and the settings preview, so
+the two cannot disagree about what a filename claims. Pure: no
 config object, no filesystem access, no MediaInfo.
 
 A claim here is something MediaInfo cannot verify -- an edition, an IMAX

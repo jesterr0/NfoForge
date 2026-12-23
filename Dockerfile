@@ -2,7 +2,7 @@
 # NfoForge in a container, for a server with no desktop (Unraid, a seedbox, a NAS). With no command
 # it serves the web UI on 8766; given one, it runs the command line. Carries the command line, its
 # full-screen interface (Textual), the web UI and the tools it runs: FFmpeg and FFprobe, FrameForge,
-# bdinfo-rs, mkbrr, dovi_tool and hdr10plus_tool. No Qt: the desktop app is not in this image. See docs/view/cli/docker.md.
+# bdinfo-rs, mkbrr, dovi_tool and hdr10plus_tool. See docs/view/cli/docker.md.
 #   docker build -t nfoforge .
 #   docker run -d -p 8766:8766 -v /mnt/user/appdata/nfoforge:/config -v /mnt/user/data:/data nfoforge
 #   docker run --rm -it -v /mnt/user/appdata/nfoforge:/config -v /mnt/user/data:/data nfoforge upload PATH ...

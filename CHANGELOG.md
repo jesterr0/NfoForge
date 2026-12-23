@@ -45,7 +45,7 @@
 - **Web UI: clearer settings.** Trackers go by their names, settings have plain names and a line of help where one is needed, files and folders are picked from the server's, and the trackers' upload order is dragged into place or moved with buttons instead of edited as JSON. Title clean-up rules, user tokens and Chevereto sites have forms of their own instead of JSON, and trackers are split into yours and those not set up. What only the desktop app uses is left out. Unsaved changes are kept while other pages are open.
 - **Web UI: names shown as you change them.** The Movies and Series settings show the file name, title and folders each pattern makes from an example release, and Naming rules shows what the clean-up rules make of a title you type.
 - **Web UI: NFO templates.** Templates are written in Settings, with tokens and blocks in color, unknown tokens underlined, a list of tokens to insert, and a preview filled in from an example movie or episode. A button gives the editor the whole window. They can be added, copied and deleted (the file is kept in `deleted` inside the templates folder), and given to trackers from the same page.
-- **Command line and web UI: release notes.** `--release-notes TEXT` (or `@FILE`) and the Upload page give one release its notes, for the `release_notes` token of its NFOs. Only the desktop app could until now.
+- **Command line and web UI: release notes.** `--release-notes TEXT` (or `@FILE`) and the Upload page give one release its notes, for the `release_notes` token of its NFOs. Only the desktop app could before.
 - **Web UI and command line: review before uploading.** The web UI now stops before anything is sent and shows, for each tracker, its title, NFO, screenshots and possible dupes. NFOs can be edited there and trackers left out; screenshots go to the image host only after that. A tracker that may already have the release starts left out. Untick it on the Upload page, or set `review = false` in a preset, to upload straight away. The command line does the same with `--review`.
 - **Web UI and command line: a reviewed upload renames its files last.** The review lists the new names and already uses them for the titles, NFOs and dupe checks, but the files keep their names until it is answered, so stopping there leaves them as they were. A name that is taken is reported before the review. Uploads without a review rename where they always did.
 - **Web UI and command line: dupes are looked for before the screenshots** when the upload is to be reviewed. If every tracker may already have the release, the run asks whether to go on.
@@ -53,7 +53,7 @@
 - **Web UI: series on the release page.** The Episodes card lists every file with its season, episodes and title, and each can be changed: a file can hold several episodes (`1-2` or `1,3`) or get a title of its own. The numbering (aired, DVD, absolute) is picked by what fits the files best, shown with how well each fits, and can be switched, as can how the episodes are named. Files with no episode, two files on one episode, and file names whose title belongs to another episode are pointed out, and TVDB's episodes can be searched on the page. On the Names card each episode has its own edition, repack, service and so on, one at a time or for all at once, so a pack can hold a single REPACK.
 - **Web UI: the rest of the choices on the release page.** Pick another of TMDB's titles, or another playlist of a disc. Use your own screenshots from a folder or from links an image host gave you, also as source/encode comparisons. Set a comparison's crop by hand and move its source by some frames. Give the encode logs, and the folder qBittorrent finds the release in. The page now covers what the old one-go form did, so that form is gone; `nfoforge upload` still does it from the command line.
 - **Web UI: approve now, upload later.** A release page has **Approve** next to Upload, and **Upload approved** on the Releases page sends the approved ones in order. Nobody is asked anything meanwhile: a release with a new possible dupe stays a draft that says so, and the next one goes. Changing a release takes its approval back.
-- **User tokens say what they are for.** Each can have a description, in the web UI and the desktop app, shown wherever tokens are listed instead of "User Token".
+- **User tokens say what they are for.** Each can have a description, shown wherever tokens are listed instead of "User Token".
 - **Web UI: uploading without a review.** Turning off **Review each upload before it goes out** in Settings, or `review = false` in a preset, has a release upload by itself once it is worked out. One that may be a dupe, needs an answer or is changed on its page still waits.
 - **Web UI: send an uploaded release to more trackers.** A finished release has **Send to more trackers**, which opens it again with only its trackers, notes and review. It goes out with the same torrent and screenshots, so its files may be gone, and never to a tracker that has it. An upload nobody could confirm is settled there too, and any saved release can be renamed or deleted.
 - **Web UI: presets are made and changed on their page,** instead of by hand in the profile. **Save as a preset** on a release's page starts one from what was set there.
@@ -74,7 +74,6 @@
 ### Changed
 
 - **MediaInfo 26.12**, which tells FEL from MEL. It comes with NfoForge (`pymediainfo` 8.0.0, pinned), so there is nothing to install.
-- **The desktop app is in a folder of its own**, `desktop/`, with everything only it uses. Plugins find it under its old name too. In a source checkout, run `uv sync` again.
 - **Web UI: tooltips and the message at a missing field** are in the page's own style instead of the browser's.
 - **Names and NFOs are filled in much faster:** about 30 times in a test of every token. The list of tokens was put together again for each one.
 - **`nfoforge serve` runs once per data folder.** A second one says where the first is, instead of both writing to the same drafts.
@@ -86,6 +85,13 @@
 - **Web UI:** the trackers ticked or unticked on a release's page stay that way after a reload, until its duplicate check finds something else.
 - **Web UI:** colored badges, warnings and hovered buttons are easier to read in the light theme.
 - Supports .so for linux plugins and .pyc for python byte code.
+
+### Removed
+
+- **The desktop app.** The [web UI](docs/view/web-ui/web-ui.md) takes its place, with the same settings, templates and saved releases. The `NfoForge-<version>-<system>` downloads, the `nfoforge-gui` command and the `gui` extra are gone with it. In a source checkout, run `uv sync` again.
+- **Plugins: `PluginDefinition.wizard_page`.** A plugin that still gives one does not load: take the line out, and read the input with `input_preparer`. `nfoforge.frontend` and the other names of the desktop app's modules cannot be imported any more either.
+- **Settings only the desktop app had:** its theme, scaling and window title, the overview prompt, uploading without asking when no duplicate is found, and the prompts of the template sandbox. A profile that has them still loads.
+- **Moving the data folder from Settings.** A folder moved that way is still used; see [Moving Your Data for Good](docs/view/getting-started/install.md#moving-your-data-for-good).
 
 ### Fixed
 

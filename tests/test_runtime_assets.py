@@ -1,8 +1,7 @@
 """Inventory of the files a release ships.
 
 A bulk move is the moment an asset goes missing, and a missing font or icon is
-invisible at runtime: Qt returns a null pixmap and renders nothing rather than
-raising. Asserting the set exactly, rather than just that each expected file
+only noticed when something draws with it. Asserting the set exactly, rather than just that each expected file
 exists, also catches an asset added to the tree without anyone deciding to ship
 it.
 """

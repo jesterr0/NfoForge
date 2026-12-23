@@ -453,7 +453,6 @@ def test_injection_cancel_marks_remaining_trackers_and_disconnects(
                 general=SimpleNamespace(
                     timeout=60,
                     enable_plugins=False,
-                    enable_prompt_overview=False,
                 ),
                 trackers=SimpleNamespace(
                     by_selection=lambda: {
@@ -596,7 +595,6 @@ def _process_trackers_backend(
                 general=SimpleNamespace(
                     timeout=60,
                     enable_plugins=True,
-                    enable_prompt_overview=False,
                 ),
                 trackers=SimpleNamespace(
                     by_selection=lambda: {TrackerSelection.AITHER: tracker_info}

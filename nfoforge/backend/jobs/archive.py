@@ -61,8 +61,6 @@ def load_archived(job: SavedJob, directory: Path, context: ProcessingContext) ->
     if not attach_archived_base(job, directory, context):
         return False
     context.loaded_job_path = directory
-    context.loaded_job_id = job.job_id
-    context.loaded_job_name = job.name
     context.loaded_job_archived = True
     context.loaded_uploaded_trackers = tracker_members(job.uploaded_trackers)
     context.loaded_uncertain_trackers = tracker_members(job.uncertain_trackers)

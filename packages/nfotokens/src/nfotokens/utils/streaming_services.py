@@ -100,7 +100,7 @@ STREAMING_SERVICE_ABBREVIATIONS: dict[str, str] = {
     **_load(),
 }
 
-# Every abbreviation, for the rename pages' Service combo box. Sorted
+# Every abbreviation, for the Service list. Sorted
 # case-insensitively so "iP" and "iTunes" file with the letters rather than
 # ahead of everything uppercase.
 STREAMING_SERVICE_CHOICES: tuple[str, ...] = tuple(
@@ -125,7 +125,7 @@ def abbreviate_streaming_service(name: object) -> str:
 def detect_streaming_service(release_name: str) -> str:
     """Return the service abbreviation a release name carries, or "".
 
-    Used by the rename pages to preselect their Service combo. The token reads
+    Used to preselect the Service. The token reads
     the same guessit field through `abbreviate_streaming_service`, so what the
     combo shows is what an untouched release would render.
     """

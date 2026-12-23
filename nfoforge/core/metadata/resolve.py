@@ -1,15 +1,13 @@
 """Searching for a release, looking up its IDs, and merging it all into the run.
 
-The desktop Media Search page shows the search results, lets the user pick
-one and edit its IDs, then runs these on worker threads. A headless run calls
-them directly. Asking the user anything -- which result, a missing MAL ID,
+Asking the user anything -- which result, a missing MAL ID,
 whether to go on without TVDB -- stays with the caller.
 """
 
 from __future__ import annotations
 
 from collections import OrderedDict
-from collections.abc import Callable, Sequence
+from collections.abc import Callable
 from copy import deepcopy
 from dataclasses import dataclass
 from pathlib import Path
@@ -438,13 +436,3 @@ def apply_search_result(
     if media_search.media_type is not None:
         context.media_input.media_type = media_search.media_type
     return True
-
-
-def choose_result(results: Sequence[str], preferred_key: str | None) -> str | None:
-    """The search result a headless run takes: the closest title and year.
-
-    None when there is no result, or no single best one to take.
-    """
-    if preferred_key is not None and preferred_key in results:
-        return preferred_key
-    return results[0] if len(results) == 1 else None

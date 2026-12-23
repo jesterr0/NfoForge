@@ -9,8 +9,8 @@ A run that stops at a question it cannot answer (safe mode) is saved as a job
 waiting for input, with everything done so far. `Workflow.resume` restores it
 and carries on from the stage it stopped at, with the answer. A run that fails
 is saved too, as failed, once there is anything to save; a refused one keeps
-the question, so it can be answered and resumed. A run that uploads is archived
-like any desktop run, so trackers can be added to it later -- including one
+the question, so it can be answered and resumed. A run that uploads is archived,
+so trackers can be added to it later -- including one
 that failed after a tracker had the release, which is never resumed from here.
 """
 
@@ -204,9 +204,8 @@ class Workflow:
             job.archived and job.draft is not None and job.state is JobState.RUNNING
         )
         if job.archived and not extending:
-            # an archive's trackers are settled per tracker, which the desktop
-            # app's Add Trackers and the web UI do; carrying on from its stage here would
-            # send the release again
+            # an archive's trackers are settled per tracker, which the web
+            # UI does; carrying on from its stage here would send the release again
             return WorkflowResult(
                 JobState.FAILED,
                 Stage.INPUT,
@@ -261,8 +260,6 @@ class Workflow:
         except JobCodecError as error:
             return WorkflowResult(JobState.FAILED, stage, job_path, str(error))
         context.loaded_job_path = job_path
-        context.loaded_job_id = job.job_id
-        context.loaded_job_name = job.name
         if extending and not load_archived(job, job_path, context):
             return WorkflowResult(JobState.FAILED, stage, job_path, NO_BASE_TORRENT)
 
@@ -395,7 +392,7 @@ class Workflow:
         if any(not outcome.is_safe_to_reupload() for outcome in run.outcomes.values()):
             # Something reached a tracker before the failure. Saved as an
             # ordinary job it would resume into a second upload, so it is
-            # archived as the desktop app archives a failed run. If that
+            # archived. If that
             # cannot be written, nothing is: a job without the outcomes is
             # the duplicate this avoids.
             path = self._archive(run, JobState.FAILED, answers, error=error)
@@ -431,7 +428,7 @@ class Workflow:
         *,
         error: str | None = None,
     ) -> Path | None:
-        """Archive a run that reached a tracker, as the desktop app does.
+        """Archive a run that reached a tracker.
 
         Trackers that uploaded, or may have, are recorded as such, so nothing
         can send to them again. Returns the archive's path, or None (having

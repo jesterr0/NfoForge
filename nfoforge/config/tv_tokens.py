@@ -2,13 +2,6 @@ from typing import Protocol
 
 from nfoforge.enums.series import EpisodeFormat
 
-SUPPORTED_TVR_FORMATS = (
-    EpisodeFormat.STANDARD,
-    EpisodeFormat.DAILY_DATE,
-    EpisodeFormat.ANIME_ABSOLUTE,
-    EpisodeFormat.DVD,
-)
-
 
 class TVTokenPayload(Protocol):
     standard_episode_token: str
@@ -53,23 +46,6 @@ def get_tvr_episode_token(
     return payload.standard_episode_token
 
 
-def set_tvr_episode_token(
-    payload: TVTokenPayload,
-    episode_format: EpisodeFormat,
-    token_string: str,
-) -> None:
-    """Assign an episode filename token for a series format."""
-    episode_format = EpisodeFormat(episode_format)
-    if episode_format is EpisodeFormat.DAILY_DATE:
-        payload.daily_episode_token = token_string
-    elif episode_format is EpisodeFormat.ANIME_ABSOLUTE:
-        payload.anime_episode_token = token_string
-    elif episode_format is EpisodeFormat.DVD:
-        payload.dvd_episode_token = token_string
-    else:
-        payload.standard_episode_token = token_string
-
-
 def get_tvr_title_token(payload: TVTokenPayload, episode_format: EpisodeFormat) -> str:
     """Return the configured tracker title token for a series format."""
     episode_format = EpisodeFormat(episode_format)
@@ -80,20 +56,3 @@ def get_tvr_title_token(payload: TVTokenPayload, episode_format: EpisodeFormat) 
     if episode_format is EpisodeFormat.DVD:
         return payload.dvd_title_token
     return payload.standard_title_token
-
-
-def set_tvr_title_token(
-    payload: TVTokenPayload,
-    episode_format: EpisodeFormat,
-    token_string: str,
-) -> None:
-    """Assign a tracker title token for a series format."""
-    episode_format = EpisodeFormat(episode_format)
-    if episode_format is EpisodeFormat.DAILY_DATE:
-        payload.daily_title_token = token_string
-    elif episode_format is EpisodeFormat.ANIME_ABSOLUTE:
-        payload.anime_title_token = token_string
-    elif episode_format is EpisodeFormat.DVD:
-        payload.dvd_title_token = token_string
-    else:
-        payload.standard_title_token = token_string

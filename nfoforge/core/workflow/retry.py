@@ -40,7 +40,7 @@ _HOST = "host:"
 _LONGER = 3
 """How many times the timeout "wait longer" allows."""
 _MAX_TIMEOUT = 600
-"""Seconds; the most the desktop app's dialog offers too."""
+"""Seconds."""
 
 
 def upload_retry_decision(failure: UploadFailure, number: int) -> Decision:

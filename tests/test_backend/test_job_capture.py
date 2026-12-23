@@ -254,7 +254,7 @@ def test_adding_trackers_keeps_one_left_pending_by_an_earlier_run(
     assert (Path(path) / store.JOB_NFO_DIR_NAME / "huno.txt").is_file()
     # ...and it has to be runnable, not merely present. The summary saying the
     # job still covers HUNO while `selected_trackers` omits it is a job the
-    # picker offers and the wizard then builds no tracker row for -- the
+    # picker offers and a run then builds no tracker row for -- the
     # prepared NFO survives on disk and is never reachable again.
     assert shared["selected_trackers"] == [TrackerSelection.HUNO.name]
 

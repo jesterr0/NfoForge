@@ -55,13 +55,6 @@ def parse_mpls(data: bytes) -> list[tuple[str, int, int]]:
     return items
 
 
-def read_playlist(mpls_path: Path, stream_dir: Path | None) -> DiscPlaylist:
-    """One playlist, with its clips resolved to the files in `STREAM`."""
-    return _build_playlist(
-        mpls_path, parse_mpls(mpls_path.read_bytes()), _stream_index(stream_dir)
-    )
-
-
 def _build_playlist(
     mpls_path: Path, entries: list[tuple[str, int, int]], clips: dict[str, Path]
 ) -> DiscPlaylist:

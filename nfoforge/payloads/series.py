@@ -217,7 +217,7 @@ def build_series_release_info(media_input: MediaInputPayload) -> SeriesReleaseIn
 def describe_missing_upload_fields(release_info: SeriesReleaseInfo) -> str | None:
     """User-facing message for an unresolvable season/episode, or ``None``.
 
-    Shared by the Series Match wizard page and the backend upload guard so the
+    Shared by the series match stage and the backend upload guard so the
     two can't drift on how the problem is explained.
     """
     missing = release_info.missing_upload_fields()
@@ -243,7 +243,7 @@ def describe_multi_season_pack(release_info: SeriesReleaseInfo) -> str | None:
     release name the user sees still reads "S01-S05". Returns ``None`` for a
     single-season release, which is every release this does not apply to.
 
-    Shared with the tracker wizard page so the wording lives beside
+    Shared with the tracker checks so the wording lives beside
     ``describe_missing_upload_fields`` rather than being duplicated in the UI.
     """
     if not release_info.is_series:

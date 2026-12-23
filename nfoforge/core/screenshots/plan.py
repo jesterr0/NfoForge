@@ -1,11 +1,8 @@
 """Everything screenshot generation needs, worked out from the run and settings.
 
-The desktop Images page used to assemble these arguments across several
-methods and hand them to a worker thread. Here they are one `ScreenshotPlan`,
-which the page and a headless run both build and pass to
-`generate_screenshots`. What stays with the caller is the interaction: the
-page shows a crop dialog and an image viewer, a headless run uses
-`auto_select_screenshots`.
+They are one `ScreenshotPlan`, passed to `generate_screenshots`. What stays with
+the caller is asking: which crop, and which of the images to keep (`auto_picks`
+when nobody is asked).
 """
 
 from __future__ import annotations
@@ -56,7 +53,7 @@ class CropSource(Enum):
     SCRIPT = auto()
     """The comparison script describes the crop."""
     MANUAL = auto()
-    """Someone has to enter it; the desktop app shows a crop dialog."""
+    """Someone has to enter it."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -353,23 +350,6 @@ def _generate_disc_screenshots(
     )
 
 
-def auto_select_screenshots(
-    output_directory: Path, *, comparison: bool, maximum: int
-) -> list[Path]:
-    """Choose screenshots without a viewer, the way a person picking would.
-
-    Takes evenly spaced frames across the release, up to `maximum` images (0
-    means no limit), and moves them into the selected folder exactly as the
-    desktop viewer does. A comparison's source and encode frames count as two
-    images and are always taken together, never split.
-
-    Returns the selected images, sorted.
-    """
-    groups = screenshot_groups(output_directory, comparison=comparison)
-    picks = auto_picks(len(groups), comparison=comparison, maximum=maximum)
-    return move_to_selected(output_directory, [groups[index] for index in picks])
-
-
 def screenshot_groups(output_directory: Path, *, comparison: bool) -> list[list[Path]]:
     """The generated screenshots a selection is made from, in release order.
 
@@ -399,7 +379,7 @@ def auto_picks(total: int, *, comparison: bool, maximum: int) -> list[int]:
 def move_to_selected(
     output_directory: Path, groups: Iterable[Iterable[Path]]
 ) -> list[Path]:
-    """Move `groups` into the selected folder, as the desktop viewer does.
+    """Move `groups` into the selected folder.
 
     Returns the selected images, sorted.
     """

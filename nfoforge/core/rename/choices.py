@@ -1,6 +1,6 @@
 """The claims a release's new name is built from, shared by movies and series.
 
-The Rename pages hold these in their combo boxes and let the user change them;
+A release's page shows these and lets the user change them;
 a headless run takes them as detected. Stage 1 (detection) is
 `detect_filename_claims`. This is stage 2: the claims the rename actually
 uses, and the override tokens they become.
@@ -51,7 +51,7 @@ _OFFERED = {
     "re_release": {item.normalized for item in RE_RELEASE_INFO},
     "streaming_service": set(STREAMING_SERVICE_CHOICES),
 }
-"""The values each choice can take -- what the Rename pages' combos offer."""
+"""The values each choice can take -- what a release's page offers."""
 
 
 REPACK_REASONS = (
@@ -96,7 +96,7 @@ def _offered(field: str, value: str) -> str:
 
 def claim_problem(claim: str, value: Any) -> str | None:
     """Why one episode's `claim` cannot be `value`, or None if it can. "" always
-    can. An edition can be any text, as on the Rename pages."""
+    can. An edition can be any text, as on a release's page."""
     if claim not in PER_FILE_CLAIM_KEYS:
         return f"Not something an episode has: {claim!r}"
     if not isinstance(value, str):
@@ -199,7 +199,7 @@ def choices_from_claims(
     context: ProcessingContext,
     settings: AppConfig,
 ) -> RenameChoices:
-    """Turn detected claims into choices, as the Rename pages pre-fill them.
+    """Turn detected claims into choices, as they are pre-filled.
 
     Only values the pages' combos offer are kept. A plugin-supplied
     localization beats the filename, and is not gated by the claim switches

@@ -25,7 +25,7 @@ from nfotokens.utils.media_info_utils import MinimalMediaInfo
 
 MISSING_BDINFO = (
     "A full Blu-ray upload needs a BDInfo report, and no BDInfo (bdinfo-rs) "
-    "path is set. Set it under Settings -> Dependencies."
+    "path is set. Set it under Settings -> Tools."
 )
 
 

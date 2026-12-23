@@ -4,7 +4,7 @@ Three call sites need this -- archiving a finished run into the job it was
 loaded from, saving newly prepared trackers back into an archive, and the queue
 recording what a run produced -- and each had grown its own version. They had
 drifted: two skipped `copy_images`, so an updated archive could end up pointing
-at screenshots under `processing/`, which Settings -> General "Clean Up" is
+at screenshots under `processing/`, which clearing storage is
 meant to empty; the third re-narrowed the document *as loaded from disk*, so
 nothing the run produced was written at all.
 
@@ -12,8 +12,6 @@ Updating differs from a first save in one way that matters: the media may be
 gone. An archive exists precisely so a release can be uploaded again without
 it, so anything already captured is carried forward rather than re-derived, and
 only genuinely new state is captured afresh.
-
-Qt-free, like the rest of the package.
 """
 
 from __future__ import annotations
@@ -82,7 +80,7 @@ def _carry_held_image_hosts(
 ) -> None:
     """Keep the image host of a tracker this run built no row for.
 
-    `tracker_image_hosts` mirrors the process page's tracker rows, so a run
+    `tracker_image_hosts` mirrors the run's trackers, so a run
     that adds one tracker to an archive re-serializes the map with only that
     tracker in it. Everything else a held-back tracker owns survives on the
     context and comes through untouched -- its frozen title and NFO, the URLs
@@ -90,7 +88,7 @@ def _carry_held_image_hosts(
     an update quietly dropped.
 
     That mattered when the tracker came back: resolving an unconfirmed upload
-    as "it never landed" re-selects it, and the process page then had no stored
+    as "it never landed" re-selects it, and the run then had no stored
     choice to restore and fell back to the *global* last-used preference for
     that tracker -- a different host than the job chose, whose stored URLs the
     run could then not reuse.

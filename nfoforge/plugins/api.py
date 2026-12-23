@@ -22,7 +22,6 @@ if TYPE_CHECKING:
     from nfoforge.payloads.media_inputs import MediaInputPayload
     from nfoforge.payloads.media_search import MediaSearchPayload
     from nfoforge.payloads.tracker_search_result import TrackerSearchResult
-    from nfoforge_desktop.wizards.wizard_base_page import BaseWizardPage
 
 
 PLUGIN_API_VERSION = 3
@@ -187,8 +186,7 @@ class ReleaseNameIssue:
 class ReleaseNameCheckRequest:
     """Inputs supplied to a release-name check, once per rename.
 
-    Runs when the rename is confirmed: on leaving the Rename page, and in
-    the command line's rename stage. The names are final but nothing on disk
+    Runs in a run's rename stage. The names are final but nothing on disk
     has moved yet, so a `BLOCK` leaves the files as they were.
     """
 
@@ -238,10 +236,10 @@ class PluginInputError(Exception):
 class InputPrepareRequest:
     """Inputs supplied to a plugin's input preparer, once per run.
 
-    The preparer does on the command line what the plugin's wizard page does
-    in the desktop app: it fills `context.media_input` -- `input_path`,
-    `file_list`, `working_dir`, and, as the page would, `comparison_pair`,
-    `series_episode_map` and its own `context.shared_data.dynamic_data`.
+    The preparer reads the input in place of the built-in way: it fills
+    `context.media_input` -- `input_path`, `file_list`, `working_dir`, and,
+    where it has them, `comparison_pair`, `series_episode_map` and its own
+    `context.shared_data.dynamic_data`.
     Files left out of `file_list_mediainfo` are read for it afterwards.
 
     Everything it needs from a person goes through `ask`, as a `Decision` of
@@ -310,19 +308,9 @@ class PluginDefinition:
     version: str
     api_version: int = PLUGIN_API_VERSION
     description: str = ""
-    wizard_page: type[BaseWizardPage] | str | None = None
-    """The page class, or where to find it as `"package.module:ClassName"`.
-
-    Prefer the string. A page is Qt, and naming the class means importing it,
-    and Qt with it, as the plugin loads -- which the command line cannot do, so
-    the whole plugin, token replacer and all, would fail to load there. The
-    string is only imported when the desktop app builds its wizard.
-    """
     input_preparer: InputPreparer | str | None = None
-    """What stands in for `wizard_page` on the command line: the function, or
-    where to find it as `"package.module:function"`, imported only when a run
-    needs it. A plugin with a wizard page and no preparer cannot be the input
-    plugin of a command-line run."""
+    """What makes this an input plugin: the function, or where to find it as
+    `"package.module:function"`, imported only when a run needs it."""
     input_options: Sequence[PluginOption] = field(default_factory=tuple)
     """The `plugin_options` the input preparer reads, for a form to offer."""
     token_replacer: TokenReplacer | None = None

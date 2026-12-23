@@ -1,6 +1,6 @@
 """Stage 1 for a run that never reached a rename page.
 
-Renaming is optional, and with it off the wizard routes straight past the
+Renaming is optional, and with it off a run goes straight past the
 page that detects claims and populates the overrides. Nothing else did it, so
 the NFO and the tracker titles rendered as though the filenames claimed
 nothing. Detection belongs to the run rather than to one page.

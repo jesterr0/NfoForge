@@ -1,10 +1,8 @@
 """What each stage of a headless run does.
 
 One function per `Stage`, each taking the `Run` it belongs to. They are built
-from the same core functions the wizard pages call, in the same order, so a
-release goes through the same decisions either way. Where a page would ask,
-these raise a `Decision` through `run.decide`; where a page would show an
-error, they raise `WorkflowError`.
+from the core functions. Where somebody has to be asked, these raise a
+`Decision` through `run.decide`; what stops the run is a `WorkflowError`.
 """
 
 from __future__ import annotations
@@ -431,9 +429,7 @@ def input_plugin(config: ConfigManager) -> tuple[PluginRecord, InputPreparer] | 
     """The plugin that prepares this profile's input, and its preparer.
 
     None when the profile reads its input the built-in way. Raises
-    `WorkflowError` when it names an input plugin a run cannot use: one that
-    is not loaded, or one with a wizard page but no preparer, whose page the
-    command line cannot show.
+    `WorkflowError` when it names one that is not loaded or prepares no input.
     """
     settings = config.settings
     plugin_id = settings.plugins.wizard_page
@@ -443,17 +439,13 @@ def input_plugin(config: ConfigManager) -> tuple[PluginRecord, InputPreparer] | 
     if record is None:
         raise WorkflowError(
             f"This profile's input plugin {plugin_id!r} is not loaded. Install "
-            "it, or choose no wizard input plugin in the profile's settings"
+            "it, or choose no input plugin in the profile's settings"
         )
     definition = record.definition
     if definition.input_preparer is None:
-        if definition.wizard_page is None:
-            return None
         raise WorkflowError(
-            f"This profile's input plugin, {definition.display_name}, has no "
-            "command-line support: its input page only runs in the desktop app. "
-            "Use the desktop app, or choose no wizard input plugin in a profile "
-            "for the command line"
+            f"This profile's input plugin, {definition.display_name}, does not "
+            "prepare input. Choose another, or none, in the profile's settings"
         )
     try:
         return record, resolve_input_preparer(definition.input_preparer)
@@ -526,7 +518,7 @@ def _read_media_info(run: Run) -> None:
         to_read
     )
     if failures:
-        # the input page refuses too: a file MediaInfo cannot read cannot be
+        # a file MediaInfo cannot read cannot be
         # described, sized or renamed
         details = "\n".join(f"  {path}: {reason}" for path, reason in failures.items())
         raise WorkflowError(f"MediaInfo could not read:\n{details}")
@@ -536,7 +528,7 @@ def _read_media_info(run: Run) -> None:
 def _prepare_with_plugin(
     run: Run, record: PluginRecord, preparer: InputPreparer
 ) -> None:
-    """Let the input plugin fill the input, as its wizard page would."""
+    """Let the input plugin fill the input."""
     name = record.definition.display_name
     media_input = run.context.media_input
     run.log(f"Preparing the input with {name}")
@@ -944,7 +936,7 @@ def match_episodes(run: Run) -> None:
 
     for path, edit in given.items():
         matcher.mappings[path]["episode_title_override"] = edit.get("title")
-    # the desktop app refuses this too; a run is left to its rename to stop it
+    # refused at once in a draft; a run is left to its rename to stop it
     problem = _overlap_problem(run.matching) if run.draft else None
     if problem:
         raise WorkflowError(problem)
@@ -1420,8 +1412,8 @@ def _crop(run: Run) -> tuple[ScriptValues | None, Cropping | None]:
                 "the crop entered by hand. Enter what to cut off the source"
             )
         run.log(
-            "Manual cropping needs the desktop app; generating without a crop "
-            "(pass --script to crop from the encode's script)",
+            "This profile has the crop entered by hand, which the web UI asks "
+            "for; generating without one (pass --script to crop from the encode's script)",
             LogLevel.WARNING,
         )
     return script_values, None

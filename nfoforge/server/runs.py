@@ -10,7 +10,7 @@ reaches the page two ways:
   answers it (`answer`), or the run is stopped there (`stop`).
 
 One run at a time: a run reads and writes process-wide state (MediaInfo's cache,
-the profile's working folder), and the desktop app runs one at a time too. The
+the profile's working folder). The
 run lives in the server, not the page, so closing the tab leaves it waiting at
 its question until somebody opens the page again.
 """

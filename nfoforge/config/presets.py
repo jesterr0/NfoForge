@@ -12,8 +12,7 @@ It fills in a run's request and nothing else. The profile's settings are not
 changed by one, and an answer given for the run itself wins over the preset's.
 
 They are edited in the web UI (`core.profile_settings.save_preset`) or by hand.
-Nothing in the desktop app edits them, and saving a profile from the app keeps
-them exactly as written.
+Saving a profile keeps them exactly as written.
 """
 
 from __future__ import annotations

@@ -15,7 +15,7 @@ installer, because it would install things that do not load.
 
 What this deliberately does not do is import the plugin. A plugin is trusted
 Python code that runs inside NfoForge's process, and a validation step that
-executed it would run that code from a file dialog, before the user has been
+executed it would run that code from a file picker, before the user has been
 shown what they are about to install. Restarting is required for a new plugin
 to load anyway, so there is nothing to gain by importing it early.
 """

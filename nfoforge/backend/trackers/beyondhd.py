@@ -37,7 +37,7 @@ def process_edition(edition: str | None) -> tuple[str, str] | None:
     Process edition string and return appropriate field name and value for BHD API.
 
     Args:
-        edition: Edition string from rename wizard (e.g., "Theatrical Cut", "The Final Cut")
+        edition: Edition string from rename (e.g., "Theatrical Cut", "The Final Cut")
 
     Returns:
         Tuple of (field_name, value) where field_name is either 'edition' or 'custom_edition',
@@ -67,7 +67,7 @@ def process_localization(
 
     Args:
         custom_edition_value: Current value of custom_edition field (may be None or empty)
-        localization: Localization value from rename wizard ("Dubbed" or "Subbed")
+        localization: Localization value from rename ("Dubbed" or "Subbed")
         add_localization_enabled: Whether the setting is enabled
 
     Returns:

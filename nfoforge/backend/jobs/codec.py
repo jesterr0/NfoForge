@@ -241,7 +241,7 @@ def mediainfo_xml(path: Path) -> str:
     `MediaInfo` does not retain the XML it was built from, so the dump is
     taken from the file again here. Parsing only reads container headers, so
     this stays cheap even for very large files. `legacy_stream_display`
-    matches how the wizard parses media in the first place
+    matches how a run parses media in the first place
     (`nfoforge/backend/media_input.py`), keeping the restored object identical to
     the one it replaces.
 

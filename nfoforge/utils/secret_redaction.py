@@ -164,7 +164,7 @@ CREDENTIAL_FIELD_NAMES = _SECRET_FIELD_NAMES | frozenset(
 
 Deliberately not a superset of everything personal: `releasers_name` and
 `release_group` are the user's publishing identity and are usually the point of
-sharing a configuration, so they are left alone and named in the export dialog
+sharing a configuration, so they are left alone and named in the export's summary
 instead of being stripped silently.
 """
 

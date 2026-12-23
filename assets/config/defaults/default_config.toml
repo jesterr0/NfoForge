@@ -1,9 +1,6 @@
 schema_version = 15
 
 [general]
-ui_suffix = ""
-ui_scale_factor = 1.0
-nfo_forge_theme = 1
 enable_plugins = false
 releasers_name = ""
 # The group tag printed on output. Blank means the rename page decides, from
@@ -12,8 +9,6 @@ release_group = ""
 tmdb_language = "en-US"
 media_search_mode = "Movies & TV"
 timeout = 60
-enable_prompt_overview = true
-auto_upload_no_dupes = false
 # The web UI: show each upload for review before anything is sent. Off, a release
 # uploads by itself once it is worked out, unless it may be a dupe or needs you.
 review_uploads = true
@@ -660,13 +655,9 @@ trim_blocks = 1
 lstrip_blocks = 1
 newline_sequence = "\n"
 keep_trailing_newline = 0
-enable_sandbox_prompt_tokens = true
 
 [release_notes]
 enable_release_notes = false
 last_used_release_note = ""
 
 [release_notes.notes]
-
-[widget_settings]
-prompt_token_editor_warn_on_missing = true

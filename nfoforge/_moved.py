@@ -1,4 +1,4 @@
-"""Modules that live in `packages/nfotokens` or `desktop` now, by the names they had.
+"""Modules that live in `packages/nfotokens` now, by the names they had.
 
 Plugins import them by the old name, and one that is compiled cannot be changed
 to the new. Nothing in NfoForge itself does. The old name gives the very same
@@ -42,25 +42,8 @@ MOVED = {
 }
 
 
-DESKTOP = "nfoforge.frontend"
-"""The whole desktop app, now `nfoforge_desktop`; these were beside it."""
-
-MOVED_TO_DESKTOP = {
-    "nfoforge.backend.job_queue": "nfoforge_desktop.job_queue",
-    "nfoforge.config.data_location": "nfoforge_desktop.data_location",
-    "nfoforge.config.profiles": "nfoforge_desktop.profiles",
-    "nfoforge.enums.settings_window": "nfoforge_desktop.enums.settings_window",
-    "nfoforge.enums.tmdb_languages": "nfoforge_desktop.enums.tmdb_languages",
-    "nfoforge.enums.wizard": "nfoforge_desktop.enums.wizard",
-    "nfoforge.exceptions.utils": "nfoforge_desktop.exceptions",
-    "nfoforge.plugins.plugin_wizard_base": "nfoforge_desktop.plugin_wizard_base",
-}
-
-
 def new_name(name: str) -> str | None:
-    if name == DESKTOP or name.startswith(f"{DESKTOP}."):
-        return "nfoforge_desktop" + name.removeprefix(DESKTOP)
-    return MOVED.get(name) or MOVED_TO_DESKTOP.get(name)
+    return MOVED.get(name)
 
 
 class _Alias(Loader):

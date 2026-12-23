@@ -1,12 +1,6 @@
 from enum import Enum, auto as auto_enum
 
 
-class UploadProcessMode(Enum):
-    DUPE_CHECK = auto_enum()
-    UPLOAD = auto_enum()
-    PREPARE = auto_enum()
-
-
 class RunPhase(Enum):
     """How far through the pipeline `process_trackers()` should go.
 

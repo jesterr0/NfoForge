@@ -40,8 +40,6 @@ class ProcessingContext:
     # outcome, which is what stops a finished job from still listing every
     # tracker as pending and being uploaded a second time.
     loaded_job_path: Path | None = None
-    loaded_job_id: str | None = None
-    loaded_job_name: str | None = None
     loaded_job_archived: bool = False
     """Whether that job was already a reusable archive.
 

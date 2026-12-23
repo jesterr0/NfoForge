@@ -609,7 +609,7 @@ def test_audio_codec_no_atmos_plus_atmos_reconstructs_audio_codec() -> None:
 
 
 def test_audio_codec_override_feeds_the_split_audio_tokens() -> None:
-    """The wizard edits ``audio_codec``, while tracker formats can use the
+    """A rename edits ``audio_codec``, while tracker formats can use the
     split views to put the channel layout before Atmos.  All three must read
     the same hand-corrected value."""
     output = TokenReplacer(

@@ -78,7 +78,7 @@ def question_payload(
             {
                 **item.to_dict(),
                 "title": item.title,
-                # a template's token may be left empty, as the desktop app allows
+                # a template's token may be left empty
                 "required": item.required and not tokens,
             }
             for item in fields_of(decision)

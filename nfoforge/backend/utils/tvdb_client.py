@@ -179,7 +179,7 @@ class TVDBClient:
 
 
 class AsyncTVDBClient:
-    """Async facade over :class:`TVDBClient` for the Qt worker pipeline."""
+    """Async facade over :class:`TVDBClient` for the async lookups."""
 
     def __init__(self, client: TVDBClient) -> None:
         self.client = client

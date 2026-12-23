@@ -75,13 +75,6 @@ class MediaSearchBackEnd:
             "include_adult": "false",
         }
 
-    def update_language(self, language: str) -> None:
-        self.params["language"] = language
-
-    def update_api_key(self, api_key: str) -> None:
-        """Swap the key when settings change, mirroring `update_language`."""
-        self.params["api_key"] = api_key.strip() or self._get_tmdb_k()
-
     def close_session(self) -> None:
         """Properly close the session when done"""
         if hasattr(self, "session") and self.session:
@@ -620,31 +613,6 @@ class MediaSearchBackEnd:
             )
             for title, countries, title_type in grouped.values()
         )
-
-    def fetch_alternative_titles(
-        self,
-        media_id: str | int,
-        media_type: MediaType,
-        default_title: str = "",
-    ) -> tuple[TmdbAlternativeTitle, ...]:
-        """Fetch every title TMDB publishes for a record besides its own.
-
-        The dedicated endpoint rather than the `append_to_response` copy on the
-        detail record: this runs while the user is still choosing a search
-        result, long before anything commits to fetching that record.
-        """
-        endpoint = "movie" if media_type is MediaType.MOVIE else "tv"
-        validated_media_id = self._validate_tmdb_id(media_id)
-        url = (
-            f"https://api.themoviedb.org/3/{endpoint}/"
-            f"{validated_media_id}/alternative_titles"
-        )
-        response = self._fetch_tmdb_json(url, subject="alternative title lookup")
-        if not self._returned_id_matches(response, validated_media_id):
-            raise MediaSearchError(
-                "TMDB returned alternative titles for a different ID than requested."
-            )
-        return self.parse_alternative_titles(response, default_title)
 
     @staticmethod
     def _guessit(input_string: str) -> tuple[str, str]:

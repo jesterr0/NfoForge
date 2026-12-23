@@ -18,11 +18,6 @@ runtime/docs/
 runtime/logs/
 runtime/templates/
 runtime/user_packages/
-# generated at build time from docs/, not tracked
-assets/docs/
-desktop/assets/docs/
-assets/images/*.iconset/
-assets/images/*.icns
 beyondhd-parser/
 plugins/*
 plugins/**/__pycache__/*

@@ -1,14 +1,13 @@
 """What a run reports as it goes.
 
 A run never touches a progress bar or a log view. It emits events to an
-`EventSink`, and each interface decides what to do with them: the desktop app
-updates its widgets, the command line prints, a server would stream them. Every
+`EventSink`, and each interface decides what to do with them: the command line
+prints, the web UI's server streams them to the page. Every
 event is a small frozen record that serializes to JSON with a `kind` field.
 """
 
 from __future__ import annotations
 
-from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 from enum import StrEnum
 from typing import Any, ClassVar, Protocol
@@ -111,16 +110,6 @@ class CollectingSink:
 
     def of(self, kind: type[Event]) -> list[Any]:
         return [event for event in self.events if isinstance(event, kind)]
-
-
-class CallbackSink:
-    """Hands every event to a function."""
-
-    def __init__(self, callback: Callable[[Event], None]) -> None:
-        self._callback = callback
-
-    def emit(self, event: Event, /) -> None:
-        self._callback(event)
 
 
 class LoggingSink:

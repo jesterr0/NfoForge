@@ -80,13 +80,13 @@ from nfoforge.backend.utils.example_parsed_movie_data import (
 )
 from nfoforge.backend.utils.hdr_identity import resolve_hdr_identity
 from nfoforge.config.models import ClaimSwitches
-from nfoforge.config.tv_tokens import SUPPORTED_TVR_FORMATS
 from nfoforge.context.processing_context import ProcessingContext
 from nfoforge.enums.media_type import MediaType
 from nfoforge.enums.token_replacer import ColonReplace, UnfilledTokenRemoval
 from nfoforge.enums.tracker_selection import TrackerSelection
 from nfoforge.payloads.media_search import MediaSearchPayload
 from nfoforge.payloads.series import build_series_release_info
+from nfotokens.enums import EpisodeFormat
 from nfotokens.tokens import FileToken
 from nfotokens.utils.filename_claims import detect_filename_claims
 
@@ -789,7 +789,7 @@ def test_web_releases_are_spelled_web_dl(tracker: TrackerSelection) -> None:
     """Each of these trackers requires "WEB-DL".
 
     QualitySelection.WEB_DL was "WEBDL", and that value goes straight into the
-    title -- both when the source is detected and when the wizard's Quality
+    title -- both when the source is detected and when the chosen Quality
     combo supplies it as an override, since the combo's item text *is* the
     enum value.
     """
@@ -1068,7 +1068,7 @@ def test_aither_renders_a_film_and_an_episode_title_identically(
 
     normalisation = TITLE_RULES[TrackerSelection.AITHER].normalisation
     assert normalisation.colon is not None
-    for episode_format in SUPPORTED_TVR_FORMATS:
+    for episode_format in EpisodeFormat:
         rendered = TokenReplacer(
             media_input_obj=media_input,
             media_search_obj=search,

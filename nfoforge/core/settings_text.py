@@ -1,7 +1,7 @@
 """What a profile's settings are called on a form, and what they do.
 
 A setting's key is enough for most labels (`profile_settings.label`); these are
-the ones it is not enough for, and the desktop app's explanations. A `*` stands
+the ones it is not enough for, and explanations. A `*` stands
 for any one table name, e.g. every tracker.
 """
 
@@ -260,17 +260,6 @@ HELP: Mapping[str, str] = {
     "template_settings.trim_blocks": "Drop the first line break after a block.",
     "template_settings.keep_trailing_newline": "Keep the template's last line break.",
 }
-
-# read by the desktop app's own windows and nothing else, so not on the form
-DESKTOP_ONLY = (
-    "general.ui_suffix",
-    "general.ui_scale_factor",
-    "general.nfo_forge_theme",
-    "general.auto_upload_no_dupes",
-    "general.enable_prompt_overview",
-    "template_settings.enable_sandbox_prompt_tokens",
-    "widget_settings.prompt_token_editor_warn_on_missing",
-)
 
 # paths on the server, and what may be picked for each
 PATHS: Mapping[str, str] = {

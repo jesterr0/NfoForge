@@ -51,9 +51,7 @@ Note the token `{:opt=(:release_year:opt=):}`. We're using `:opt=(:` and `:opt=)
 Movie Name (2025) Directors Cut REPACK UHD BluRay 2160p TrueHD Atmos 7.1 DV HDR HEVC
 ```
 
-You can see this in action in real time inside **NfoForge** under **Settings -> Movies Management**.
-
-![Token Example](../../images/tokens/token-example.png){ width=100%, style="max-width: 500px;" }
+You can see this in action in real time inside the web UI under **Settings → Movies**.
 
 ### Filters
 

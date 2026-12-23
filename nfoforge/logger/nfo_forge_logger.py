@@ -1,5 +1,4 @@
 from datetime import datetime
-import json
 import logging
 from logging import StreamHandler
 from logging.handlers import RotatingFileHandler
@@ -7,7 +6,7 @@ import os
 from pathlib import Path
 import re
 import sys
-from typing import Any, TextIO, override
+from typing import TextIO, override
 
 import shortuuid
 
@@ -16,8 +15,7 @@ from nfoforge.config.paths import (
     default_data_root,
     default_paths,
 )
-from nfoforge.enums.logging_settings import DebugDataType, LogLevel, LogSource
-from nfoforge.exceptions import DebugDumpError
+from nfoforge.enums.logging_settings import LogLevel, LogSource
 from nfoforge.utils.secret_redaction import scrub_secrets
 from nfoforge.version import __version__, program_name
 
@@ -30,7 +28,6 @@ _LOG_TIMESTAMP_FORMAT = "%Y-%m-%d_%H-%M-%S"
 class Logger:
     LOG_SOURCE = LogSource
     LOG_LEVEL = LogLevel
-    DUMP_TYPE = DebugDataType
 
     def __init__(
         self,
@@ -45,15 +42,14 @@ class Logger:
         self.file_handler: RotatingFileHandler | None = None
         self.console_handler: StreamHandler[TextIO] | None = None
         self.to_console = to_console
-        self.dumps = log_file.parent / "dumps"
         self._announced = False
         self.file_logging = self._prepare_directories()
 
     def _prepare_directories(self) -> bool:
-        """Make room for the log and its dumps, reporting whether it worked.
+        """Make room for the log, reporting whether it worked.
 
         Failure is survivable on purpose. This runs while the logging module is
-        imported, before any handler, dialog or exception hook exists to report a
+        imported, before any handler or exception hook exists to report a
         problem, so an exception here does not produce a logging error -- it
         produces an application that will not start, and the one thing that could
         have explained why is the thing that failed. Losing the log is bad;
@@ -61,7 +57,6 @@ class Logger:
         """
         try:
             self.log_file.parent.mkdir(parents=True, exist_ok=True)
-            self.dumps.mkdir(parents=True, exist_ok=True)
         except OSError:
             return False
         return True
@@ -188,61 +183,6 @@ class Logger:
             return datetime.strptime(match.group("timestamp"), _LOG_TIMESTAMP_FORMAT)
         except ValueError:
             return None
-
-    def dump_debug_data(
-        self, file_output: Path, debug_type: DebugDataType, data: str | dict[str, Any]
-    ) -> None:
-        self._check_dump_type(debug_type, data)
-        file_output = self._generate_dump_file_path(Path(file_output), debug_type)
-        try:
-            if debug_type == self.DUMP_TYPE.JSON and isinstance(data, dict):
-                self._dump_debug_data_json(file_output, data)
-            if debug_type == self.DUMP_TYPE.TEXT and isinstance(data, str):
-                self._dump_debug_data_str(file_output, data)
-        except Exception as e:
-            raise DebugDumpError(f"Error dumping debug data: {str(e)}") from e
-
-    def _generate_dump_file_path(
-        self, file_output: Path, debug_type: DebugDataType
-    ) -> Path:
-        file_name = (
-            f"{file_output.stem}_{datetime.now().strftime('%Y-%m-%d_%H-%M-%S')}"
-            f"_{shortuuid.uuid()[:7]}{debug_type.value}"
-        )
-        return self.dumps / file_name
-
-    def _check_dump_type(
-        self, debug_type: DebugDataType, data: str | dict[str, Any]
-    ) -> None:
-        if debug_type == self.DUMP_TYPE.JSON and not isinstance(data, dict):
-            raise DebugDumpError(
-                "Invalid data type for JSON debug dump: expected 'dict'"
-            )
-
-        if debug_type == self.DUMP_TYPE.TEXT and not isinstance(data, str):
-            raise DebugDumpError(
-                "Invalid data type for text debug dump: expected 'str'"
-            )
-
-    def _dump_debug_data_json(
-        self, file_output: Path, data: dict[str, Any] | None
-    ) -> None:
-        if data:
-            with open(file_output, "w") as json_file:
-                self.debug(
-                    self.LOG_SOURCE.BE,
-                    f"Dumping debug data (json) for {file_output.name}",
-                )
-                json_file.write(json.dumps(data, indent=2))
-
-    def _dump_debug_data_str(self, file_output: Path, data: str | None) -> None:
-        if data:
-            with open(file_output, "w") as text_file:
-                self.debug(
-                    self.LOG_SOURCE.BE,
-                    f"Dumping debug data (text) for {file_output.name}",
-                )
-                text_file.write(data)
 
 
 _date_time_str = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")

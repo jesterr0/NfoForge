@@ -76,7 +76,7 @@ class SeriesRenameTargets:
 def detect_series_choices(
     context: ProcessingContext, settings: AppConfig
 ) -> RenameChoices:
-    """What the series Rename page pre-fills, without the page.
+    """What a series' rename starts from.
 
     A claim or quality is the pack's only when every episode agrees on it.
     """

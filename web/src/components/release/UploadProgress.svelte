@@ -54,7 +54,7 @@
       const row = found.get(name) ?? { name, label, status: '', outcome: '' }
       found.set(name, {
         ...row,
-        // the marks in front are for the desktop app's table
+        // without the marks in front
         status: String(event.status || row.status).replace(/^[^\p{L}\p{N}]+/u, ''),
         outcome: String(event.outcome || row.outcome),
       })

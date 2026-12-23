@@ -11,8 +11,6 @@ from more than one place, so they live here rather than in any one caller:
 - Does this file *belong to* one of those media files? A subtitle named after
   its episode has to keep being named after it once the episode is renamed,
   or the pair silently comes apart.
-
-Deliberately free of Qt imports so the rename backend and its tests can use it.
 """
 
 from __future__ import annotations

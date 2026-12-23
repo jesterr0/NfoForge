@@ -11,7 +11,7 @@ each one by name instead, with the choices beside it::
 `spell_choices` turns numbers into names as a profile is written;
 `read_choices` turns names back into numbers as it is loaded, so nothing past
 the load sees the difference. A name is matched without regard to case, and
-the label the desktop app shows ("Automatic") is taken too; so is the old
+its label ("Automatic") is taken too; so is the old
 number, so a profile written before schema 14 loads unchanged.
 
 The template flags below were stored as ``0``/``1`` for the same reason the
@@ -31,7 +31,6 @@ from nfoforge.enums.logging_settings import LogLevel
 from nfoforge.enums.multi_episode_style import MultiEpisodeStyle
 from nfoforge.enums.screen_shot_mode import ScreenShotMode
 from nfoforge.enums.subtitles import SubtitleAlignment
-from nfoforge.enums.theme import NfoForgeTheme
 from nfoforge.enums.token_replacer import ColonReplace
 from nfoforge.enums.trackers.beyondhd import BHDLiveRelease, BHDPromo
 from nfoforge.enums.url_type import URLType
@@ -47,7 +46,6 @@ _FILENAME_COLON = (
 
 # each setting's choices; a `*` matches any one table name, e.g. every tracker
 CHOICE_SETTINGS: Mapping[str, Sequence[Enum]] = {
-    "general.nfo_forge_theme": tuple(NfoForgeTheme),
     "general.log_level": tuple(LogLevel),
     "tracker.*.url_type": tuple(URLType),
     "tracker.beyond_hd.promo": tuple(BHDPromo),

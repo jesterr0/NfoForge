@@ -76,7 +76,7 @@ class MediaInputBackEnd:
         self, files: Sequence[Path]
     ) -> tuple[dict[Path, MediaInfo], dict[Path, str]]:
         """Sync wrapper that runs the async version."""
-        # we're in QThread context so we're safe to create a new async loop
+        # called on a run's thread, which has no event loop of its own
         return asyncio.run(self.get_media_info_files_async(files))
 
     @staticmethod

@@ -397,8 +397,6 @@
         {#if conflict}<Button variant="secondary" onclick={load}>Reload, keeping my changes</Button>{/if}
         {#if error}
           <p class="text-destructive" role="alert">{error}</p>
-        {:else}
-          <p class="text-xs text-muted-foreground">If the desktop app has this profile open, close it first.</p>
         {/if}
       </div>
     {/if}

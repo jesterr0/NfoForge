@@ -182,15 +182,6 @@ class MediaTitleInferer:
 
         return self._build_result(path)
 
-    def infer_title(
-        self,
-        input_path: Path | str,
-        video_files: Iterable[Path | str] | None = None,
-    ) -> str:
-        """Convenience method returning only the winning title."""
-
-        return self.infer(input_path, video_files=video_files).title
-
     def _normalize_video_files(self, video_files: Iterable[Path | str]) -> list[Path]:
         """Normalize an explicit selection of media files."""
 

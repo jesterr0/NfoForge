@@ -614,7 +614,6 @@ def test_reselecting_makes_a_retained_tracker_runnable_again(
     assert restored.shared_data.tracker_release_data[TrackerSelection.AITHER][
         "nfo"
     ] == ("AITHER nfo")
-    assert restored.shared_data.is_prepared()
 
 
 def test_reselecting_refuses_a_tracker_with_no_prepared_work(

@@ -21,7 +21,7 @@ from nfoforge.backend.utils.example_parsed_movie_data import (
     EXAMPLE_SEARCH_PAYLOAD as MOVIE_SEARCH,
 )
 from nfoforge.config.config import ConfigManager
-from nfoforge.config.tv_tokens import SUPPORTED_TVR_FORMATS, get_tvr_title_token
+from nfoforge.config.tv_tokens import get_tvr_title_token
 from nfoforge.enums.series import EpisodeFormat
 from nfoforge.enums.token_replacer import ColonReplace, UnfilledTokenRemoval
 from nfotokens.tokens import FileToken
@@ -62,7 +62,7 @@ def test_the_global_movie_template_is_shipped(
     assert manager.defaults.movie.title_token.strip()
 
 
-@pytest.mark.parametrize("episode_format", SUPPORTED_TVR_FORMATS)
+@pytest.mark.parametrize("episode_format", EpisodeFormat)
 def test_a_global_series_template_is_shipped_for_every_format(
     episode_format: EpisodeFormat,
     tmp_path: Path,
@@ -125,7 +125,7 @@ def test_the_global_movie_template_dangles_no_separator_without_a_group(
     assert not rendered.rstrip().endswith(("-", ".", "_"))
 
 
-@pytest.mark.parametrize("episode_format", SUPPORTED_TVR_FORMATS)
+@pytest.mark.parametrize("episode_format", EpisodeFormat)
 def test_a_global_series_template_dangles_no_separator_without_a_group(
     episode_format: EpisodeFormat,
     tmp_path: Path,

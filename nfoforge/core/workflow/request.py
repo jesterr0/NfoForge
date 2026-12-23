@@ -1,7 +1,7 @@
 """What one run was asked to do.
 
-Every interface -- the desktop app, the command line, a future server --
-describes a run as a `ReleaseRequest`. Each field other than `path` is an
+The web UI and the command line both
+describe a run as a `ReleaseRequest`. Each field other than `path` is an
 answer given in advance to a question the run would otherwise have to ask or
 work out, so an empty field means "work it out", never "none".
 
@@ -99,7 +99,7 @@ class ReleaseRequest:
 
     image_host: str | None = None
     """Where every tracker's screenshots go, by name ("Pixhost", "Disabled").
-    None uses each tracker's last-used host, as the desktop app does."""
+    None uses each tracker's last-used host."""
 
     tracker_hosts: dict[str, str] = field(default_factory=dict)
     """One tracker's image host, by `TrackerSelection` name, over `image_host`."""

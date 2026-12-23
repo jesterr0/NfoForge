@@ -37,46 +37,21 @@ if TYPE_CHECKING:
     from nfoforge.packages.custom_types import RenameNormalization
     from nfoforge.payloads.media_search import MediaSearchPayload
     from nfoforge.payloads.tracker_search_result import TrackerSearchResult
-    from nfoforge_desktop.wizards.wizard_base_page import BaseWizardPage
 
 
 PLUGIN_ID_PATTERN = re.compile(r"^[a-z0-9]+(?:[._-][a-z0-9]+)*$")
 
-_WIZARD_PAGE_REFERENCE = re.compile(
+_REFERENCE = re.compile(
     r"[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*:[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*"
 )
-"""`package.module:ClassName`, the form an entry point is written in."""
-
-
-def resolve_wizard_page(page: type[BaseWizardPage] | str) -> type[BaseWizardPage]:
-    """The page class a plugin's `wizard_page` names, imported if it is a string.
-
-    Imports Qt, so only the desktop app calls this -- and registration, for a
-    plugin that named the class outright and so imported Qt already.
-    """
-    from nfoforge_desktop.wizards.wizard_base_page import BaseWizardPage
-
-    resolved: object = page
-    if isinstance(page, str):
-        module_name, _, attribute = page.partition(":")
-        try:
-            resolved = import_module(module_name)
-            for part in attribute.split("."):
-                resolved = getattr(resolved, part)
-        except (ImportError, AttributeError) as error:
-            raise PluginError(
-                f"wizard_page {page!r} cannot be loaded: {error}"
-            ) from error
-    if not isinstance(resolved, type) or not issubclass(resolved, BaseWizardPage):
-        raise PluginError("wizard_page must be a BaseWizardPage subclass")
-    return resolved
+"""`package.module:function`, the form an entry point is written in."""
 
 
 def resolve_input_preparer(preparer: InputPreparer | str) -> InputPreparer:
     """The function a plugin's `input_preparer` names, imported if a string."""
     resolved: object = preparer
     if isinstance(preparer, str):
-        if not _WIZARD_PAGE_REFERENCE.fullmatch(preparer):
+        if not _REFERENCE.fullmatch(preparer):
             raise PluginError(
                 f"input_preparer {preparer!r} must be written package.module:function"
             )
@@ -539,7 +514,6 @@ class PluginManager:
             )
 
         capabilities = (
-            definition.wizard_page,
             definition.input_preparer,
             definition.token_replacer,
             definition.pre_upload,
@@ -556,21 +530,9 @@ class PluginManager:
         if not any(capabilities):
             raise PluginError("Plugin must provide at least one capability")
 
-        if isinstance(definition.wizard_page, str):
-            # checked for shape only: importing it here would import Qt, which
-            # is what naming it by string avoids
-            if not _WIZARD_PAGE_REFERENCE.fullmatch(definition.wizard_page):
-                raise PluginError(
-                    "wizard_page must be a BaseWizardPage subclass or a "
-                    "'package.module:ClassName' reference, got "
-                    f"{definition.wizard_page!r}"
-                )
-        elif definition.wizard_page is not None:
-            resolve_wizard_page(definition.wizard_page)
-
         if isinstance(definition.input_preparer, str):
-            # imported when a run needs it, like the wizard page
-            if not _WIZARD_PAGE_REFERENCE.fullmatch(definition.input_preparer):
+            # checked for shape only: it is imported when a run needs it
+            if not _REFERENCE.fullmatch(definition.input_preparer):
                 raise PluginError(
                     "input_preparer must be a function or a "
                     "'package.module:function' reference, got "

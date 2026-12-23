@@ -1,4 +1,4 @@
-"""`nfoforge setup`: the desktop app's first launch, from a terminal."""
+"""`nfoforge setup`: what has to be done before the first use."""
 
 import io
 from pathlib import Path
@@ -101,7 +101,7 @@ def test_importing_brings_the_profile_across_and_upgrades_it(
 def test_importing_into_a_folder_already_set_up_keeps_what_is_there(
     paths: AppPaths, legacy: Path
 ) -> None:
-    """As the desktop app's Settings import does: set aside, never overwrite."""
+    """Set aside, never overwrite."""
     _setup(paths, SetupOptions(no_import=True))
     before = (paths.user_configs / "config.toml").read_bytes()
 

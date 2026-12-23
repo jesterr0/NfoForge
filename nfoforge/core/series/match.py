@@ -1,8 +1,8 @@
 """Matching a series pack's files to TVDB episodes.
 
-The desktop episode mapper shows the matches and lets the user correct them;
-a headless run takes them as matched. Both go through `EpisodeMatcher`, so a
-file lands on the same episode either way.
+A release's page shows the matches and lets them be corrected; a command-line run
+takes them as matched. Both go through `EpisodeMatcher`, so a file lands on the
+same episode either way.
 """
 
 from __future__ import annotations
@@ -18,7 +18,6 @@ from guessit import guessit
 
 from nfoforge.enums.series import EpisodeFormat
 from nfotokens.utils.episode_matching import (
-    TITLE_DISAGREEMENT_FLOOR,
     TITLE_SUGGESTION_FLOOR,
     ParsedFile,
     TitleCheck,
@@ -44,7 +43,7 @@ def match_by_absolute(
 ) -> dict[Any, dict[str, Any]]:
     """Match files to TVDB absolute-order episodes by absolute episode number.
 
-    This is a pure, Qt-free helper so it can be unit-tested without a widget.
+    This is a pure helper.
 
     Args:
         files_parsed: maps an arbitrary, hashable file identifier (a
@@ -115,7 +114,7 @@ def match_by_air_date(
 ) -> dict[Any, dict[str, Any]]:
     """Match files to TVDB episodes by air date.
 
-    This is a pure, Qt-free helper so it can be unit-tested without a widget.
+    This is a pure helper.
     It mirrors ``match_by_absolute`` but keys on air date instead of
     absolute episode number, for daily/date releases (e.g.
     "Show.2024.05.01.mkv") that carry no season/episode component at all.
@@ -346,8 +345,7 @@ class EpisodeMatcher:
 
     Holds everything matching reads -- the episodes, the chosen ordering, the
     release format, the fuzzy settings -- and the mappings it writes, keyed by
-    file. The desktop episode mapper keeps one and renders its mappings; a
-    headless run builds one from the run's TVDB data and reads them back.
+    file. A run builds one from its TVDB data and reads them back.
     """
 
     available_episodes: dict[int, dict[int, EpisodeData]] = field(default_factory=dict)
@@ -953,37 +951,3 @@ class EpisodeMatcher:
             self._store_fuzzy(file_path, fuzzy_result, "fuzzy")
             return "fuzzy"
         return None
-
-    def fuzzy_match_file(self, file_path: Path, season: int | None) -> bool:
-        """Place one file by its title alone, within `season` when given.
-
-        For a file the numbers could not place. Returns whether it matched.
-        """
-        parsed_data = self.parse(file_path)
-        if season is None:
-            season = coerce_season(parsed_data.get("season"))
-        result = self.fuzzy_match_episode_name(
-            file_path.stem,
-            season=season,
-            parsed_data=parsed_data,
-            claimed_by=file_path,
-        )
-        if not result:
-            return False
-        self._store_fuzzy(file_path, result, "fuzzy")
-        return True
-
-    def title_disagreements(self) -> tuple[int, int]:
-        """How many mapped files were title-checked, and how many disagree.
-
-        Counted from the scores stored on the mappings, so it is equally right
-        after an ordering change, which re-resolves mappings in place.
-        """
-        scores = [
-            mapping["title_match_score"]
-            for mapping in self.mappings.values()
-            if isinstance(mapping.get("title_match_score"), (int, float))
-        ]
-        return len(scores), sum(
-            1 for score in scores if score < TITLE_DISAGREEMENT_FLOOR
-        )

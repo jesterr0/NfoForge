@@ -12,10 +12,9 @@ API keys, passwords and TOTP seeds, so "just send them the file" hands over an
 identity. A bundle therefore carries the templates a profile references, and
 strips credentials unless the user asks for them.
 
-Nothing here imports Qt. The dialogs in
-`windows/config_transfer.py` are a thin layer over these
-functions, so that every rule about what may be exported, what is refused on
-import and what is never overwritten is testable without a running application.
+The web UI's routes and the command line are a thin layer over these functions,
+so every rule about what may be exported, what is refused on import and what is
+never overwritten is in one place.
 """
 
 from __future__ import annotations
@@ -244,12 +243,11 @@ class ProfileValidator(Protocol):
 
 
 def render_export_summary(outcome: ExportOutcome) -> str:
-    """What an export did, for the dialog that reports it.
+    """What an export did, in words.
 
-    Composed here rather than in the dialog for the same reason the migration
-    composes its summary in `layout_apply`: the rules about what was and was
-    not included live in this module, and a second description of them written
-    next to a `QTextEdit` would drift from the first.
+    Composed here for the same reason the migration composes its summary in
+    `layout_apply`: the rules about what was and was not included live in this
+    module, and a second description elsewhere would drift from the first.
     """
     lines = [f"Saved to {outcome.archive}", ""]
     lines.append(f"Profiles ({len(outcome.profiles)}):")
@@ -318,7 +316,7 @@ def render_import_summary(outcome: ImportOutcome) -> str:
         )
         lines.extend(f"  {key}" for key in outcome.cleared)
         lines.append(
-            "  Set these again under Settings -> General and Settings -> Dependencies."
+            "  Set these again under Settings -> General and Settings -> Tools."
         )
         lines.append("")
 

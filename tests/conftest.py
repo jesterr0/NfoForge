@@ -1,23 +1,6 @@
-"""Shared pytest fixtures/config for the whole suite.
-
-Qt is optional (the `gui` extra), and most of the suite runs without it. So
-nothing here imports Qt: its fixtures live in `tests/qt_fixtures.py` and are
-pulled in only when PySide6 is installed. Without it, every test file that
-imports Qt or the desktop app is skipped at collection, and the rest runs.
-
-Sets the Qt platform plugin to "offscreen" before Qt is ever imported so the
-suite is safe to run on a headless CI runner (no X server/display required).
-"""
+"""Shared pytest fixtures/config for the whole suite."""
 
 from dataclasses import dataclass
-import os
-
-# must be set before any PySide6/Qt import happens, anywhere in the test
-# session, so use setdefault to respect an explicit override (e.g. a
-# developer running with a real display) while still defaulting to
-# offscreen for CI/headless runs.
-os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
-
 from pathlib import Path
 import struct
 import wave

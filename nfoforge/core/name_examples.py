@@ -1,8 +1,6 @@
 """What a profile's name templates make of an example release.
 
-The desktop app shows these beside each template as it is typed; this is the
-same rendering, of the same two example releases, for a page that has no
-templates of its own to type in. A full disc has no example: its names come
+Shown beside each template as it is typed, for one film and one episode. A full disc has no example: its names come
 from the disc's own report.
 """
 

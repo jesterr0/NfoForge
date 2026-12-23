@@ -336,15 +336,6 @@ def test_migrate_templates_continues_after_one_file_fails(
     assert results[0][0].name == "b.txt"
 
 
-def test_build_diff_shows_changed_lines(tmp_path: Path) -> None:
-    from nfoforge.backend.utils.template_token_migration import build_diff
-
-    diff = build_diff(Path("movie.txt"), "{{ movie_title }}", "{{ title }}")
-
-    assert "-{{ movie_title }}" in diff
-    assert "+{{ title }}" in diff
-
-
 def test_migrate_template_file_preserves_lf_line_endings(tmp_path: Path) -> None:
     # Universal-newline decoding on read, or newline translation on write,
     # would silently turn these into the platform's own line separator.

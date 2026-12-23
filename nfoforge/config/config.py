@@ -40,7 +40,7 @@ class ConfigManager(TypedTomlOperations):
         """Load the program config and a profile.
 
         `read_only` is for headless runs, which share the profile with a
-        desktop application that may be open at the same time. Nothing locks
+        web UI that may be running at the same time. Nothing locks
         the files, so a read-only manager never writes them: it does not make
         the profile the current one, does not rewrite it on load, refuses a
         profile that would need migrating or creating, and raises on `save`.
@@ -126,13 +126,6 @@ class ConfigManager(TypedTomlOperations):
     def decode_program(self) -> None:
         data = self._program_conf_toml_data
         self.program.current_config = data.get("current_config", "config")
-        self.program.main_window_position = data.get("main_window_position")
-        self.program.suppress_template_token_prompt = bool(
-            data.get("suppress_template_token_prompt", False)
-        )
-        self.program.last_update_check = data.get("last_update_check")
-        self.program.latest_known_version = data.get("latest_known_version")
-        self.program.latest_release_url = data.get("latest_release_url")
 
     def save_program(self) -> None:
         """Converts config payload object to TOML and writes to a file"""
@@ -141,27 +134,6 @@ class ConfigManager(TypedTomlOperations):
             # update the toml object
             self._program_conf_toml_data["current_config"] = (
                 self.program.current_config if self.program.current_config else ""
-            )
-            self._program_conf_toml_data["main_window_position"] = (
-                self.program.main_window_position
-                if self.program.main_window_position
-                else ""
-            )
-            self._program_conf_toml_data["suppress_template_token_prompt"] = (
-                self.program.suppress_template_token_prompt
-            )
-            self._program_conf_toml_data["last_update_check"] = (
-                self.program.last_update_check if self.program.last_update_check else ""
-            )
-            self._program_conf_toml_data["latest_known_version"] = (
-                self.program.latest_known_version
-                if self.program.latest_known_version
-                else ""
-            )
-            self._program_conf_toml_data["latest_release_url"] = (
-                self.program.latest_release_url
-                if self.program.latest_release_url
-                else ""
             )
 
             serialized = self.codec.dumps(self._program_conf_toml_data)
@@ -412,12 +384,6 @@ class ConfigManager(TypedTomlOperations):
                 "This configuration was opened read-only and cannot be saved"
             )
 
-    def save_as(self, save_path: Path) -> None:
-        """Save the current settings under a new profile name."""
-        self.program.current_config = save_path.stem
-        self.save(save_path)
-        self.save_program()
-
     @staticmethod
     def _read_toml(
         path: Path, description: str
@@ -456,29 +422,6 @@ class ConfigManager(TypedTomlOperations):
             shutil.copy2(config_path, backup_path)
         except OSError as error:
             raise ConfigError(f"Could not archive config file: {error}") from error
-        return backup_path
-
-    @classmethod
-    def replace_profile_with_default(
-        cls,
-        config_path: Path,
-        paths: ConfigPaths | None = None,
-    ) -> Path:
-        """Archive an incompatible profile and replace it with the default config."""
-        config_paths = paths or default_paths()
-        if not config_path.exists():
-            atomic_write_text(
-                config_path,
-                config_paths.default_config.read_text(encoding="utf-8"),
-            )
-            return config_path
-
-        backup_path = cls.backup_path(config_path)
-        config_path.replace(backup_path)
-        atomic_write_text(
-            config_path,
-            config_paths.default_config.read_text(encoding="utf-8"),
-        )
         return backup_path
 
     def _init_dependencies(self) -> None:

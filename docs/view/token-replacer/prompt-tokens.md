@@ -117,10 +117,4 @@ Sources                 : Some Group 1, Some Group 2, Some Group 3
 {{ prompt_a4_token }}
 ```
 
-**Editor:**
-
-![Token Example Pre](../../images/tokens/prompt-tokens.png){ width=100%, style="max-width: 500px;" }
-
-<!-- prettier-ignore -->
-!!! info
-    The pop-up will warn you if any token values are unfilled, giving you another chance to correct them if needed.
+The release's page has a field for each, and the command line asks for them. One left empty is empty in the NFO.

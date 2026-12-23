@@ -306,10 +306,10 @@ class ProcessBackEnd:
         ]
 
     def _seed_claim_overrides(self, context: ProcessingContext) -> None:
-        """Run stage 1 for a run that never reached a rename page.
+        """Run stage 1 for a run that did not rename.
 
         Renaming is optional (`mvr_enabled`/`tvr_enabled`), and with it off
-        the wizard routes straight past the page that detects claims and
+        a run goes straight past the stage that detects claims and
         populates the overrides. Nothing else did it, so the NFO and the
         tracker titles rendered as though the filenames claimed nothing --
         every claim token empty, including the group.
@@ -319,7 +319,7 @@ class ProcessBackEnd:
         still govern: a category the user turned off is not detected, which
         is the whole point of it being a switch.
 
-        A run that *did* reach the rename page is left alone. Its overrides
+        A run that *did* rename is left alone. Its overrides
         are the user's stage-2 decisions, and a blank there is one of them.
         """
         if context.shared_data.dynamic_data.get("override_tokens") is not None:
@@ -1498,11 +1498,6 @@ class ProcessBackEnd:
         context: ProcessingContext,
         token_prompt_cb: Callable[[Sequence[str] | None], dict[str, str] | None]
         | None = None,
-        overview_cb: Callable[
-            [dict[TrackerSelection, dict[str, str | None]] | None],
-            dict[TrackerSelection, dict[str, str | None]] | None,
-        ]
-        | None = None,
         upload_retry_cb: Callable[[UploadFailure], UploadRetryAction] | None = None,
         image_retry_cb: Callable[[ImageUploadFailure], ImageRetryDecision]
         | None = None,
@@ -1522,7 +1517,7 @@ class ProcessBackEnd:
                 "where it was started: from the web UI or with nfoforge jobs."
             )
 
-        # make sure we have all the latest templates in case changes was made during the wizard
+        # make sure we have all the latest templates in case one was changed meanwhile
         self.template_selector_be.load_templates()
         self._qbit_torrents = {}
 
@@ -1677,34 +1672,9 @@ class ProcessBackEnd:
                 "nfo": nfo,
             }
 
-        # update nfos with user updates from front end if enabled
-        if (
-            self.config.settings.general.enable_prompt_overview
-            and overview_cb
-            and not already_prepared
-        ):
-            generated_release_data = {
-                TrackerSelection(name): tracker_release_data[TrackerSelection(name)]
-                for name in trackers_to_generate
-            }
-            confirm_overview = overview_cb(generated_release_data)
-            if confirm_overview:
-                nfo_updates = [
-                    str(k)
-                    for k in generated_release_data
-                    if k in confirm_overview
-                    and tracker_release_data[k] != confirm_overview[k]
-                ]
-                if nfo_updates:
-                    queued_text_update(
-                        "<br /><i><span>Applying user edits from overview to trackers "
-                        f'<span style="font-weight: bold;">{", ".join(nfo_updates)}</span></span></i><br />'
-                    )
-                tracker_release_data.update(confirm_overview)
-
-        # Record the finished titles/NFOs (including any overview edits) and the
-        # prompt answers onto the context, so saving after this point produces a
-        # prepared job rather than one that would regenerate and re-ask.
+        # Record the finished titles/NFOs and the prompt answers onto the
+        # context, so saving after this point produces a prepared job rather
+        # than one that would regenerate and re-ask.
         context.shared_data.tracker_release_data.clear()
         context.shared_data.tracker_release_data.update(tracker_release_data)
         context.shared_data.prompt_token_answers.clear()
@@ -1712,10 +1682,8 @@ class ProcessBackEnd:
         if not already_prepared:
             self._record_template_fingerprints(process_dict, context)
 
-        # Hash once, here, before any tracker is touched. This runs after the
-        # overview prompt so the user is never left waiting on a dialog partway
-        # through hashing, and only when there is at least one tracker to stamp
-        # for -- with none, there is nothing to hash for.
+        # Hash once, here, before any tracker is touched, and only when there is
+        # at least one tracker to stamp for.
         if process_dict:
             base_torrent_file = self._prepare_base_torrent(
                 working_dir=context.media_input.require_working_dir(),
@@ -2585,31 +2553,6 @@ class ProcessBackEnd:
                 )
 
     @staticmethod
-    def needs_local_images(
-        context: ProcessingContext,
-        tracker: TrackerSelection,
-        destination: ImageHostRef | ImageSource,
-    ) -> bool:
-        """Whether this tracker still needs screenshot files on disk.
-
-        Defined in terms of `_reusable_uploaded_images` rather than
-        re-deriving the rule, so "will this upload?" and "does this need the
-        files?" cannot drift apart. Two cases need no files: a destination that
-        uploads nothing (a URL passthrough, or `DISABLED`), and one whose
-        images already went to that same host.
-
-        "Already went there" means all of them. A record covering nine of
-        twelve is worth keeping but is not a reason to let the run proceed
-        without the files the missing three have to be uploaded from.
-        """
-        if not isinstance(destination, ImageHostRef) or destination == DISABLED_HOST:
-            return False
-        reusable = ProcessBackEnd._reusable_uploaded_images(
-            context, tracker, destination
-        )
-        return not ProcessBackEnd._uploads_cover_run(context, reusable or {})
-
-    @staticmethod
     def _uploads_cover_run(
         context: ProcessingContext, images: Mapping[int, ImageUploadData]
     ) -> bool:
@@ -3084,8 +3027,8 @@ class ProcessBackEnd:
         media_type = context.media_input.require_media_type()
         if media_type is MediaType.SERIES and tracker in UNSUPPORTED_SERIES_TRACKERS:
             raise TrackerError(f"{tracker} does not support series uploads yet")
-        # backstop for paths that skip the Series Match wizard page (the sandbox
-        # wizard, restored jobs): UNIT3D rejects a TV upload outright when
+        # backstop for paths that skip the series match stage (restored
+        # jobs): UNIT3D rejects a TV upload outright when
         # season_number/episode_number are absent, so fail here with the same
         # explanation rather than letting the payload go out incomplete.
         if media_type is MediaType.SERIES and tracker in UNIT3D_TRACKERS:

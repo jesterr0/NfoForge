@@ -88,7 +88,7 @@ class BHDEdition(Enum):
         Map NfoForge edition names to BeyondHD edition values.
 
         Args:
-            edition: Edition string from NfoForge rename wizard
+            edition: Edition string from NfoForge rename
 
         Returns:
             BHDEdition enum member if mapping exists, None otherwise

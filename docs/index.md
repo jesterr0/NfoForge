@@ -1,6 +1,6 @@
 # NfoForge
 
-A powerful media upload assistant featuring a step-by-step [wizard](desktop/using-the-wizard.md).
+A powerful media upload assistant, in your [browser](view/web-ui/web-ui.md) or from the [command line](view/cli/command-line.md).
 
 ## Information
 
@@ -22,7 +22,7 @@ Movies are supported, and series support is now available for standard TV episod
 - Plugin support for Python (.py) and compiled (.pyd) files (.pyd compiled files require the same Python version as NfoForge).
 - Support for movie files in MKV and MP4 format.
 - Series matching, renaming, NFO generation, and supported tracker uploads.
-- Automatic detection for light/dark mode (with a manual override if desired) _Windows only_.
+- Light and dark mode.
 - Additional format support and features coming soon!
 
 ## Supported Trackers
@@ -67,7 +67,7 @@ Movies are supported, and series support is now available for standard TV episod
 
 ## Requirements
 
-- FFMPEG and/or [FrameForge **3.0+**](https://github.com/jessielw/FrameForge/) depending on your preferred image generation type. FrameForge needs only FFmpeg and FFprobe (set in Settings → Dependencies). Older FrameForge versions are no longer supported.
+- FFMPEG and/or [FrameForge **3.0+**](https://github.com/jessielw/FrameForge/) depending on your preferred image generation type. FrameForge needs only FFmpeg and FFprobe (set in Settings → Tools). Older FrameForge versions are no longer supported.
 
 ## Support
 

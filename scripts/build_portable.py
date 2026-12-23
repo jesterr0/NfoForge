@@ -9,8 +9,7 @@
     tools/          FrameForge, bdinfo-rs, mkbrr, dovi_tool and hdr10plus_tool
                     (portable_tools.toml)
 
-FFmpeg is not in it: the user has it or gets it. The desktop app is not in it: build.py makes that one. What was built is started
-and asked for its page before a zip is made of it.
+FFmpeg is not in it: the user has it or gets it. What was built is started and asked for its page before a zip is made of it.
 """
 
 # ruff: noqa: S310, S603 (fixed https addresses and commands)

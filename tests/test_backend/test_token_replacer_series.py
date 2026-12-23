@@ -162,8 +162,7 @@ def _series_search_replacer(
 
 def _series_replacer_from_example(token: str) -> TokenReplacer:
     """Mirrors the series-management settings preview's TokenReplacer call
-    (`_update_example` in
-    desktop/nfoforge_desktop/stacked_windows/settings/series_management.py):
+    (`nfoforge.core.name_examples`):
     EXAMPLE_MEDIA_INPUT_PAYLOAD/EXAMPLE_SEARCH_PAYLOAD, season 1 episode 1,
     flattened, no jinja engine, and no series_episode_map beyond the one
     baked into the fixture itself."""

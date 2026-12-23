@@ -11,10 +11,6 @@ class NfoForgeError(Exception):
     """Base exception for NfoForge"""
 
 
-class MediaFileNotFoundError(NfoForgeError):
-    """Exception when we can't find the media file"""
-
-
 class ConfigError(NfoForgeError):
     """Exception incorrect screenshot count"""
 
@@ -40,16 +36,8 @@ class ResolutionMappingError(NfoForgeError):
     """Error for missing video resolution map"""
 
 
-class DebugDumpError(NfoForgeError):
-    """Error for debug dump errors"""
-
-
 class MediaFrameCountError(NfoForgeError):
     """Error for failure to detect media frame count"""
-
-
-class DependencyNotFoundError(NfoForgeError):
-    """Custom exception class to call when a dependency is not found"""
 
 
 class ImageUploadError(NfoForgeError):

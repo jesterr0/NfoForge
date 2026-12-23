@@ -269,7 +269,7 @@ class TerminalPrompter:
     def _fields(self, decision: Decision) -> Any:
         fields = fields_of(decision)
         if decision.kind is DecisionKind.PROMPT_TOKENS:
-            # a token may be left empty, as the desktop app allows
+            # a token may be left empty
             values: dict[str, str] = {}
             for item in fields:
                 answer = self._read(f"{item.title}: ")

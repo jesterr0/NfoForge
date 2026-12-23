@@ -1,26 +1,5 @@
-from collections.abc import Iterable
 from datetime import datetime
-from os import PathLike
 from pathlib import Path
-from platform import system
-from subprocess import run
-
-
-def find_largest_file_in_directory(
-    directory: PathLike[str], extensions: Iterable[str], recursive: bool = False
-) -> Path | None:
-    largest_file = None
-    largest_size = 0
-
-    recurse = r"**\*" if recursive else "*"
-
-    for item in Path(directory).glob(recurse):
-        if item.is_file():
-            if item.suffix in extensions and item.stat().st_size > largest_size:
-                largest_size = item.stat().st_size
-                largest_file = item
-
-    return largest_file
 
 
 def release_stem(path: Path, is_directory: bool | None = None) -> str:
@@ -42,24 +21,6 @@ def generate_unique_date_name(
 ) -> str:
     """Generate unique names based on file name and current date"""
     return f"{file_name[: max_len + 1]}_{datetime.now().strftime(date_format)}"
-
-
-def open_explorer(path: Path) -> None:
-    """Multi platform way to open explorer at X path"""
-    if path.exists() and path.is_dir():
-        cur_platform = system()
-        # windows
-        if cur_platform == "Windows":
-            # we're not importing this at the top as this won't be available on any other platform
-            from os import startfile
-
-            startfile(str(path))  # noqa: S606 - opens a local, app-derived directory in the OS file browser, no shell involved
-        # mac
-        elif cur_platform == "Darwin":
-            run(["open", str(path.as_posix())])  # noqa: S603, S607 - list argv, no shell; "open" is the OS-provided launcher
-        # Linux and others
-        else:
-            run(["xdg-open", str(path.as_posix())])  # noqa: S603, S607 - list argv, no shell; "xdg-open" is the OS-provided launcher
 
 
 def file_bytes_to_str(size: float) -> str:
