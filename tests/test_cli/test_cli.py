@@ -34,6 +34,18 @@ from nfoforge.enums.tracker_selection import TrackerSelection
 # --------------------------------------------------------------------------
 # small pieces
 # --------------------------------------------------------------------------
+def test_output_its_encoding_lacks_does_not_stop_a_run(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """As when Windows sends the output to a file or a pipe."""
+    written = io.BytesIO()
+    monkeypatch.setattr("sys.stdout", io.TextIOWrapper(written, encoding="cp1252"))
+    monkeypatch.setattr(cli_main.completion, "script", lambda *_: "\u2714 Amélie\n")
+    assert main(["completion", "bash"]) == ExitCode.OK
+    cli_main.sys.stdout.flush()
+    assert written.getvalue().split() == [b"?", "Amélie".encode("cp1252")]
+
+
 @pytest.mark.parametrize(
     ("text", "value"),
     [

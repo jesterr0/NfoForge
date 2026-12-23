@@ -33,6 +33,7 @@
 - Audio language tokens keep the order of the tracks, and `{audio_format_info}` gives the format's name.
 - PassThePopcorn asks for the two-factor code when no TOTP secret is set.
 - An upload that may have reached the tracker stays marked that way after a failed retry.
+- On Windows, the command line no longer stops at a symbol when its output goes to a file or another program.
 
 ## [2.0.1] - 2026-12-21
 

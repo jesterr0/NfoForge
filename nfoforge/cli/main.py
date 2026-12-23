@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import argparse
 from collections.abc import Callable, Sequence
+import io
 import json
 import os
 from pathlib import Path
@@ -1051,11 +1052,24 @@ COMMANDS = {
 }
 
 
+def _never_fail_on_a_character(stream: TextIO | None) -> None:
+    """Write a "?" for what the stream's encoding lacks, where Python would raise.
+
+    On Windows a file or pipe gets the system's old code page, which has none of
+    the symbols a plugin may report with, nor every title's letters. The encoding
+    stays, as whatever reads the output expects it. stderr never raises.
+    """
+    if isinstance(stream, io.TextIOWrapper):
+        stream.reconfigure(errors="replace")
+
+
 def main(
     argv: Sequence[str] | None = None,
     out: TextIO | None = None,
     err: TextIO | None = None,
 ) -> int:
+    if out is None:
+        _never_fail_on_a_character(sys.stdout)
     stdout: TextIO = out or sys.stdout
     stderr: TextIO = err or sys.stderr
     parser = build_parser()
