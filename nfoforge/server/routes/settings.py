@@ -13,6 +13,7 @@ from typing import Any
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, ConfigDict
 
+from nfoforge.backend.torrent_clients.trial import try_client
 from nfoforge.backend.utils.arr_client import LibraryError, library_at
 from nfoforge.cli.app import CliError, require_data_folder_ready
 from nfoforge.config.config import ConfigManager
@@ -23,6 +24,7 @@ from nfoforge.core.profile_settings import (
     SettingsConflict,
     SettingsError,
     SettingsForm,
+    draft_settings,
     offer_plugins,
     offer_presets,
     offer_templates,
@@ -32,6 +34,8 @@ from nfoforge.core.profile_settings import (
     save_release_note,
 )
 from nfoforge.core.templates import template_names
+from nfoforge.enums.torrent_client import QBittorrentAuthMode, TorrentClientSelection
+from nfoforge.payloads.clients import QBittorrentConfig, TorrentClient
 from nfoforge.server.notify import Notice, NoticeKind, WebhookProblem, deliver
 from nfoforge.server.profiles import ProfileNotFound, Profiles, ProfileUnavailable
 
@@ -175,6 +179,58 @@ def test_library(request: Request, name: str, body: LibraryAddress) -> dict[str,
         return {"found": library_at(body.app, url, key).test(settings.general.timeout)}
     except LibraryError as error:
         raise HTTPException(502, str(error)) from None
+
+
+class ClientChanges(BaseModel):
+    changes: dict[str, Any] = {}
+    """What is not saved yet, as a save would send it."""
+
+
+def _secret_used(config: TorrentClient) -> tuple[str, str]:
+    """What the client is logged in to with: its setting, and what it holds."""
+    if (
+        isinstance(config, QBittorrentConfig)
+        and config.auth_mode is QBittorrentAuthMode.API_KEY
+    ):
+        return "specific_params.api_key", config.api_key
+    return "password", config.password or ""
+
+
+@router.post("/profiles/{name}/clients/{client}/test")
+def test_client(
+    request: Request, name: str, client: str, body: ClientChanges
+) -> dict[str, str]:
+    """Log in to a torrent client with what is on the form, saved or not.
+
+    A saved password or key goes only to the address it is saved with.
+    """
+    path = _profile_path(request, name)
+    try:
+        selection = TorrentClientSelection[client.upper()]
+    except KeyError:
+        raise HTTPException(404, f"No torrent client named {client!r}") from None
+    table = f"torrent_client.{client.lower()}."
+    changes = {k: v for k, v in body.changes.items() if k.startswith(table)}
+    try:
+        saved = draft_settings(name, path, {}).torrent_clients.by_selection()[selection]
+        settings = draft_settings(name, path, changes)
+    except SettingsError as error:
+        raise HTTPException(422, str(error)) from None
+    config = settings.torrent_clients.by_selection()[selection]
+    if not isinstance(config, TorrentClient) or not isinstance(saved, TorrentClient):
+        raise HTTPException(404, f"No torrent client named {client!r}")
+    moved = (config.host, config.port) != (saved.host, saved.port)
+    setting, secret = _secret_used(config)
+    if moved and secret and not changes.get(table + setting):
+        raise HTTPException(
+            409,
+            "The address is not the saved one. Enter the password or API key "
+            "again to test it, or save first",
+        )
+    worked, message = try_client(config, settings.general.timeout)
+    if not worked:
+        raise HTTPException(502, message)
+    return {"found": message}
 
 
 class PresetValues(BaseModel):

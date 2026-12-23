@@ -12,6 +12,7 @@
     depth = 0,
     filtering = false,
     summary,
+    footer,
   }: {
     group: Group
     edits: Record<string, unknown>
@@ -19,6 +20,8 @@
     filtering?: boolean
     /** Shown beside a table's title, folded or not. */
     summary?: Snippet<[Group]>
+    /** Under a table's settings, when it is unfolded. */
+    footer?: Snippet<[Group]>
   } = $props()
 
   // which tables are unfolded, kept here so a save, which brings the form anew, does not fold them
@@ -48,6 +51,7 @@
         </summary>
         <div class="border-t bg-background/40">
           <SettingGroup group={child} bind:edits depth={depth + 1} {filtering} />
+          {@render footer?.(child)}
         </div>
       </details>
     {/each}

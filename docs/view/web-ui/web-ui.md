@@ -191,6 +191,10 @@ If your group uses [Enc0re](https://github.com/jesterr0/enc0re) (0.5.0 or newer)
 
 To install the group's plugins from the same site, see [Plugin Repositories](../plugins/repositories.md#on-an-enc0re-site).
 
+## Testing Your Torrent Client
+
+Under **Settings → Torrent clients**, open a client and press **Test**. NfoForge logs in with what is on the form, saved or not, and says why when it does not work. A saved password or API key is only sent to the address it was saved with: to test another address, type it again or save first.
+
 ## Is It Seeding?
 
 After an upload to qBittorrent, NfoForge waits until the files are checked, at most two minutes, and says for each tracker whether the torrent seeds. When it does not, the reason is usually that qBittorrent looks for the files in another folder. **Check that it seeds**, in qBittorrent's settings, turns this off.

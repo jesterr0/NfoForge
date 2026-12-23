@@ -566,6 +566,50 @@ def test_a_saved_library_key_goes_nowhere_but_its_own_address(
     assert len(asked) == 1
 
 
+def test_a_torrent_client_is_tested_with_what_is_on_the_form(
+    client: TestClient, profile: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    asked: list[Any] = []
+
+    def answer(config: Any, timeout: int) -> tuple[bool, str]:
+        asked.append(config)
+        return config.user != "wrong", "It says so"
+
+    monkeypatch.setattr("nfoforge.server.routes.settings.try_client", answer)
+    table = "torrent_client.qbittorrent"
+    _edit(profile, {f"{table}.host": "http://box", f"{table}.password": "saved-one"})
+    before = profile.read_bytes()
+
+    def test(changes: dict[str, object]) -> Any:
+        return client.post(
+            "/api/profiles/config/clients/qbittorrent/test",
+            json={
+                "changes": {f"{table}.{key}": value for key, value in changes.items()}
+            },
+        )
+
+    assert test({"user": "me"}).json() == {"found": "It says so"}
+    assert (asked[-1].host, asked[-1].user, asked[-1].password) == (
+        "http://box",
+        "me",
+        "saved-one",
+    )
+    refused = test({"user": "wrong"})
+    assert (refused.status_code, refused.json()["detail"]) == (502, "It says so")
+    # the saved password goes to no address but its own
+    seen = len(asked)
+    assert test({"host": "http://elsewhere"}).status_code == 409
+    assert test({"port": 9}).status_code == 409
+    assert len(asked) == seen
+    assert test({"host": "http://elsewhere", "password": "typed"}).is_success
+    assert (asked[-1].host, asked[-1].password) == ("http://elsewhere", "typed")
+    assert profile.read_bytes() == before
+    for unknown in ("nope", "watch_folder"):
+        assert (
+            client.post(f"/api/profiles/config/clients/{unknown}/test", json={})
+        ).status_code == 404
+
+
 def test_the_profile_that_wants_the_most_detail_sets_the_log_level(
     client: TestClient, profile: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

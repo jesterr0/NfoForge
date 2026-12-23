@@ -4,6 +4,7 @@
 
 ### Added
 
+- **Web UI: test a torrent client.** Each client in **Settings → Torrent clients** has a **Test** button that logs in with what is on the form, saved or not, and says why it did not work. A saved password is sent only to the address it was saved with.
 - **Web UI: a log you can follow.** The log of an upload is always in view instead of folding shut by itself. Each line has its time, warnings and errors stand out, and a long error is one line with the rest under **Details**. It follows the newest line until you scroll up; **Latest** goes back there, and **Copy** takes all of it.
 - **Web UI: the pinned bar leads down the release's page.** It has a link to each section, with how much there is to check in it (**11 to check**), and it is smaller, so it no longer covers what the Tab key reaches. The audio check, saving as a preset and deleting the draft are under **More**. On a phone, **Approve** and **Upload** stay at the bottom of the screen. In dark mode the bar is lighter than the panels that scroll under it.
 - **Web UI: every tracker of a release in sight.** The first tracker no longer opens by itself when there are more, so its NFO does not push the others, or its own name, out of view. **NFO and options** is a line of its own that says which template and how many screenshots the tracker gets, and the tracker's name stays at the top while you read. The trackers you can add line up in equal columns.

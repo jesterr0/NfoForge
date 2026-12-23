@@ -78,6 +78,17 @@ test('the webhook is saved unseen and tested', async ({ page }) => {
   expect(await page.content()).not.toContain('secret-part')
 })
 
+test('a torrent client is tested before it is saved', async ({ page }) => {
+  await page.goto('/#/settings/torrent_client')
+  await page.getByText('Deluge', { exact: true }).click()
+  await page.getByRole('button', { name: 'Test Deluge' }).click()
+  await expect(page.getByText('Host and password must be defined')).toBeVisible()
+  // what was said is about another password then
+  await page.locator('details[open]').getByLabel('Password').fill('typed')
+  await expect(page.getByText('Host and password must be defined')).toBeHidden()
+  await page.getByRole('button', { name: 'Discard' }).click()
+})
+
 for (const colorScheme of ['light', 'dark'] as const) {
   test(`the pages are accessible and fit a phone, ${colorScheme}`, async ({ page }) => {
     await page.emulateMedia({ colorScheme })

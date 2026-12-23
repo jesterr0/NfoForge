@@ -24,6 +24,7 @@
   import ApiKeySettings from '../components/ApiKeySettings.svelte'
   import AppearanceSettings from '../components/AppearanceSettings.svelte'
   import BackupSettings from '../components/BackupSettings.svelte'
+  import ClientTest from '../components/ClientTest.svelte'
   import LibrariesInput from '../components/LibrariesInput.svelte'
   import LoginSettings from '../components/LoginSettings.svelte'
   import LogSettings from '../components/LogSettings.svelte'
@@ -204,12 +205,17 @@
 
 <svelte:window {onkeydown} />
 
+{#snippet clientTest(client: Group)}
+  {#if name && client.path.startsWith('torrent_client.')}<ClientTest {name} {client} edits={edit.get()} />{/if}
+{/snippet}
+
 {#snippet fields(group: Group)}
   {#if name}
     <SettingGroup
       {group}
       bind:edits={() => drafts.for(name), (next) => drafts.set(name, next)}
       filtering={Boolean(needle)}
+      footer={clientTest}
     />
   {/if}
 {/snippet}
