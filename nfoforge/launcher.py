@@ -56,7 +56,7 @@ def _use_system_trust_store() -> None:
 
 
 def _use_bundled_tools() -> None:
-    """Find the tools that come with the web UI's Windows release: a folder
+    """Find the tools that come with the web UI's release: a folder
     each in `tools`, ahead of what else is on the PATH. A profile that names
     its own, or one in the data folder's tools, still comes first."""
     if PORTABLE_ROOT is None:

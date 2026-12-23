@@ -1,15 +1,16 @@
-"""Build the web UI's Windows release: a folder that runs from anywhere, and its zip.
+"""Build the web UI's release for the system this runs on: a folder that runs from anywhere, and its archive.
 
-    .venv/Scripts/python.exe scripts/build_portable.py [--skip-web] [--no-zip]
+    .venv/Scripts/python.exe scripts/build_portable.py [--skip-web] [--no-archive]
 
-    NfoForge.exe    starts the web UI in the tray (scripts/launcher/NfoForge.cs)
-    nfoforge.cmd    the command line, in a terminal
+    NfoForge.exe    Windows: starts the web UI in the tray (scripts/launcher/NfoForge.cs)
+    nfoforge.cmd    Windows: the command line, in a terminal
+    nfoforge        Linux and macOS: the web UI, or the command line when given a command
     app/            the nfoforge package, assets/ and the built page (web/dist)
     runtime/        a Python of its own with the locked dependencies
     tools/          FrameForge, bdinfo-rs, mkbrr, dovi_tool and hdr10plus_tool
                     (portable_tools.toml)
 
-FFmpeg is not in it: the user has it or gets it. What was built is started and asked for its page before a zip is made of it.
+FFmpeg is not in it: the user has it or gets it. What was built is started and asked for its page before an archive is made of it.
 """
 
 # ruff: noqa: S310, S603 (fixed https addresses and commands)
@@ -23,6 +24,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
+import tarfile
 import tempfile
 import time
 import tomllib
@@ -36,12 +38,31 @@ NAME = "NfoForge-Web"
 PYTHON = "3.13"
 ENGINE = "packages/nfotokens/src"
 CSC = Path(r"C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe")
-EXTRAS = ("server", "tray", "tui")
+SYSTEM = {"win32": "windows", "linux": "linux", "darwin": "macos"}.get(sys.platform, "")
+WINDOWS = SYSTEM == "windows"
+# the tray icon is only for Windows, whose launcher starts it
+EXTRAS = ("server", "tray", "tui") if WINDOWS else ("server", "tui")
+EXE = ".exe" if WINDOWS else ""
 CHECK_PORT = 8797
 
 CONSOLE_CMD = """@echo off\r
 rem The command line: nfoforge.cmd --help\r
 "%~dp0runtime\\python.exe" -I -m nfoforge.cli %*\r
+"""
+
+UNIX_SCRIPT = """#!/bin/sh
+# With nothing after it, the web UI, opened in the browser. Otherwise the command line: ./nfoforge --help
+self=$0
+while [ -L "$self" ]; do
+    target=$(readlink "$self")
+    case $target in
+        /*) self=$target ;;
+        *) self=$(dirname "$self")/$target ;;
+    esac
+done
+here=$(cd "$(dirname "$self")" && pwd -P)
+[ "$#" -gt 0 ] || set -- serve --open
+exec "$here/runtime/bin/python3" -I -m nfoforge.cli "$@"
 """
 
 
@@ -89,19 +110,18 @@ def copy_app(app: Path) -> None:
 
 
 def install_python(work: Path, runtime: Path) -> Path:
-    """uv's standalone Python with the locked dependencies; its python.exe."""
+    """uv's standalone Python with the locked dependencies; its executable."""
     cache = work / "python"
     run("uv", "python", "install", PYTHON, "--install-dir", cache, "--no-bin", "--no-registry")  # fmt: skip
-    found = [
-        p for p in cache.glob(f"cpython-{PYTHON}.*-windows-x86_64-none") if p.is_dir()
-    ]
+    found = [p for p in cache.glob(f"cpython-{PYTHON}.*-{SYSTEM}-*") if p.is_dir()]
     if not found:
         sys.exit(f"uv installed no Python {PYTHON} in {cache}")
     newest = max(found, key=lambda p: int(p.name.split("-")[1].split(".")[2]))
-    shutil.copytree(newest, runtime)
+    shutil.copytree(newest, runtime, symlinks=True)
     # uv marks its Pythons as managed; this copy is ours to install into
-    (runtime / "Lib" / "EXTERNALLY-MANAGED").unlink(missing_ok=True)
-    python = runtime / "python.exe"
+    lib = runtime / ("Lib" if WINDOWS else f"lib/python{PYTHON}")
+    (lib / "EXTERNALLY-MANAGED").unlink(missing_ok=True)
+    python = runtime / ("python.exe" if WINDOWS else "bin/python3")
 
     locked = work / "requirements.txt"
     extras = [part for extra in EXTRAS for part in ("--extra", extra)]
@@ -113,16 +133,45 @@ def install_python(work: Path, runtime: Path) -> Path:
         "--require-hashes", "--no-binary", "urllib3-future", "--requirement", locked,
         env={"URLLIB3_NO_OVERRIDE": "1"},
     )  # fmt: skip
-    # nothing here draws with Tk or installs packages
-    for unused in ("tcl", "Lib/tkinter", "Lib/idlelib", "Lib/ensurepip"):
-        shutil.rmtree(runtime / unused, ignore_errors=True)
-    for unused in (runtime / "Lib" / "site-packages").glob("pip*"):
-        shutil.rmtree(unused)
+    # nothing here draws with Tk, installs packages or is compiled against it
+    unused = [lib / name for name in ("tkinter", "idlelib", "ensurepip")]
+    unused += (lib / "site-packages").glob("pip*")
+    if WINDOWS:
+        unused.append(runtime / "tcl")
+    else:
+        unused += [runtime / "include", runtime / "share"]
+        unused += [
+            p
+            for name in (
+                "tcl*",
+                "tk*",
+                "itcl*",
+                "thread*",
+                "libtcl*",
+                "libtk*",
+                "pkgconfig",
+            )
+            for p in (runtime / "lib").glob(name)
+        ]
+    for path in unused:
+        if path.is_dir():
+            shutil.rmtree(path)
+        else:
+            path.unlink(missing_ok=True)
     # these hold this machine's path to Python, and fail anywhere else
-    for script in (runtime / "Scripts").glob("*.exe"):
+    if WINDOWS:
+        scripts = list((runtime / "Scripts").glob("*.exe"))
+    else:
+        scripts = [
+            p
+            for p in (runtime / "bin").iterdir()
+            if p.name not in ("python", "python3", f"python{PYTHON}")
+        ]
+    for script in scripts:
         script.unlink()
-    (runtime / "Lib" / "site-packages" / "nfoforge.pth").write_text(
-        f"../../../app\n../../../app/{ENGINE}\n", encoding="ascii"
+    up = os.path.relpath(runtime.parent, lib / "site-packages").replace(os.sep, "/")
+    (lib / "site-packages" / "nfoforge.pth").write_text(
+        f"{up}/app\n{up}/app/{ENGINE}\n", encoding="ascii"
     )
     return python
 
@@ -144,6 +193,19 @@ def fetch(url: str, sha256: str, cache: Path) -> Path:
     return file
 
 
+def unpacked(archive: Path) -> dict[str, bytes]:
+    """The files of a zip or tar.gz, by their path in it."""
+    if archive.suffix == ".zip":
+        with zipfile.ZipFile(archive) as z:
+            return {name: z.read(name) for name in z.namelist()}
+    with tarfile.open(archive) as tar:
+        return {
+            member.name: file.read()
+            for member in tar
+            if member.isfile() and (file := tar.extractfile(member))
+        }
+
+
 def add_tools(work: Path, tools: Path) -> list[dict[str, Any]]:
     listed = tomllib.loads(
         (ROOT / "scripts" / "portable_tools.toml").read_text("utf-8")
@@ -152,23 +214,20 @@ def add_tools(work: Path, tools: Path) -> list[dict[str, Any]]:
     for tool in listed:
         folder = tools / tool["folder"]
         folder.mkdir(parents=True)
-        with zipfile.ZipFile(
-            fetch(tool["url"], tool["sha256"], work / "downloads")
-        ) as z:
-            for wanted in tool["files"]:
-                # some zips have everything in one folder named after the release
-                name = min(
-                    (n for n in z.namelist() if f"/{n}".endswith(f"/{wanted}")),
-                    key=len,
-                    default=None,
-                )
-                if name is None:
-                    sys.exit(f"{tool['name']}: no {wanted} in its zip")
-                with (
-                    z.open(name) as source,
-                    (folder / Path(wanted).name).open("wb") as out,
-                ):
-                    shutil.copyfileobj(source, out)
+        pin = tool[SYSTEM]
+        held = unpacked(fetch(pin["url"], pin["sha256"], work / "downloads"))
+        program = tool["program"] + EXE
+        for wanted in (program, *tool.get("files", ())):
+            # some have everything in one folder named after the release
+            name = min(
+                (n for n in held if f"/{n}".endswith(f"/{wanted}")),
+                key=len,
+                default=None,
+            )
+            if name is None:
+                sys.exit(f"{tool['name']}: no {wanted} in its archive")
+            (folder / wanted).write_bytes(held[name])
+        (folder / program).chmod(0o755)
         if text := tool.get("license_file"):
             shutil.copy2(ROOT / "scripts" / text, folder / "LICENSE")
         notes.append(
@@ -180,6 +239,11 @@ def add_tools(work: Path, tools: Path) -> list[dict[str, Any]]:
 
 
 def build_launcher(folder: Path) -> None:
+    if not WINDOWS:
+        script = folder / "nfoforge"
+        script.write_bytes(UNIX_SCRIPT.encode("ascii"))
+        script.chmod(0o755)
+        return
     if not CSC.is_file():
         sys.exit(f"csc.exe was not found at {CSC} (.NET Framework 4, part of Windows)")
     icon = ROOT / "assets" / "images" / "hammer_merged.ico"
@@ -191,13 +255,17 @@ def build_launcher(folder: Path) -> None:
 def check(folder: Path, python: Path, tools: list[dict[str, Any]]) -> None:
     """What was built answers, serves its page and has working tools."""
     for tool in tools:
-        for name, *arguments in tool["check"]:
-            program = folder / "tools" / tool["folder"] / f"{name}.exe"
-            subprocess.run(
-                [program, *arguments], check=True, capture_output=True, timeout=30
-            )
+        program = folder / "tools" / tool["folder"] / (tool["program"] + EXE)
+        subprocess.run(
+            [program, tool["check"]], check=True, capture_output=True, timeout=30
+        )
+    # a library MediaInfo misses shows only once it is loaded
+    run(python, "-I", "-c", "from pymediainfo import MediaInfo; assert MediaInfo.can_parse()")  # fmt: skip
     with tempfile.TemporaryDirectory(prefix="nfoforge-portable-") as data:
-        command = [python, "-I", "-m", "nfoforge.cli", "--data-dir", data]
+        start = (
+            [python, "-I", "-m", "nfoforge.cli"] if WINDOWS else [folder / "nfoforge"]
+        )
+        command = [*start, "--data-dir", data]
         run(*command, "--no-input", "setup", "--no-import", cwd=Path(data))
         server = subprocess.Popen(
             [*command, "serve", "--port", str(CHECK_PORT)], cwd=data
@@ -232,13 +300,13 @@ def check(folder: Path, python: Path, tools: list[dict[str, Any]]) -> None:
 
 
 def main() -> None:
-    if sys.platform != "win32":
-        sys.exit("this release is for Windows, and is built there")
+    if not SYSTEM:
+        sys.exit(f"there is no release for {sys.platform}")
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
     parser.add_argument("--skip-web", action="store_true", help="use web/dist as it is")
-    parser.add_argument("--no-zip", action="store_true", help="leave it a folder")
+    parser.add_argument("--no-archive", action="store_true", help="leave it a folder")
     args = parser.parse_args()
 
     folder = OUT / NAME
@@ -261,12 +329,14 @@ def main() -> None:
     # Compiled now, so that the first start is not the slow one. Never compared
     # with the files' times, which a zip rounds.
     run(python, "-I", "-m", "compileall", "-q", "-j", "4", "--invalidation-mode",
-        "unchecked-hash", folder / "runtime" / "Lib", folder / "app")  # fmt: skip
+        "unchecked-hash", folder / "runtime" / ("Lib" if WINDOWS else "lib"), folder / "app")  # fmt: skip
     check(folder, python, tools)
     print(folder)
-    if not args.no_zip:
-        name = OUT / f"{NAME}-{version()}-windows"
-        archive = Path(shutil.make_archive(str(name), "zip", OUT, NAME))
+    if not args.no_archive:
+        name = OUT / f"{NAME}-{version()}-{SYSTEM}"
+        # a zip loses which files are programs and links
+        kind = "zip" if WINDOWS else "gztar"
+        archive = Path(shutil.make_archive(str(name), kind, OUT, NAME))
         print(f"{archive} ({archive.stat().st_size / 2**20:.0f} MB)")
 
 

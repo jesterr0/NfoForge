@@ -6,7 +6,7 @@
 
 ### Breaking
 
-- **The desktop app is gone,** and with it the `NfoForge-<version>-<system>` downloads, the `nfoforge-gui` command and the `gui` extra. On Windows, download `NfoForge-Web-<version>-windows.zip`; elsewhere use Docker or `nfoforge serve`.
+- **The desktop app is gone,** and with it the `NfoForge-<version>-<system>` downloads, the `nfoforge-gui` command and the `gui` extra. Download `NfoForge-Web-<version>-<system>` instead, for Windows, Linux or macOS (Apple silicon), or use Docker.
 - **Profiles move to schema 15.** The page offers to upgrade them at the first start, and a copy is kept in `old_configs`. An older NfoForge cannot open an upgraded one.
 - **Plugins:** one that still sets `PluginDefinition.wizard_page` does not load. Update your plugins.
 - **Docker:** with no command, the container serves the web UI on port 8766 instead of printing the help.

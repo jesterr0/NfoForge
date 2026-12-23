@@ -6,11 +6,11 @@ Run from [Release](#run-from-release) or [Run From Source](#run-from-source).
 
 1. Download the latest [release](https://github.com/jesterr0/NfoForge/releases) for your operating system.
 2. Extract the contents of the release.
-3. Run **NfoForge.exe** for the web UI, or `nfoforge-cli` for the command line.
+3. Run **NfoForge.exe** (Windows) or `./nfoforge` (Linux and macOS) for the web UI, or `nfoforge-cli` for the command line.
 
 | Download | What it is |
 | --- | --- |
-| `NfoForge-Web-<version>-windows.zip` | The [web UI](../web-ui/web-ui.md#windows), which runs in your browser. Windows only |
+| `NfoForge-Web-<version>-<system>` | The [web UI](../web-ui/web-ui.md#start-it), which runs in your browser, for Windows, macOS (Apple silicon) and Linux. It has the command line in it too |
 | `NfoForge-CLI-<version>-<system>` | The [command line](../cli/command-line.md), for Windows, macOS and Linux |
 
 For a server or a NAS there is a [Docker image](../cli/docker.md) with both.
@@ -104,7 +104,7 @@ For a portable release or a single launch, use these options. Both work for the 
 
 **Portable mode.** Create a folder named `data` beside the NfoForge executable. That release then keeps everything in it instead. Nothing is written beside a release unless you create the folder, and removing it goes back to the usual location.
 
-The web UI's download has the command line in it too, as `nfoforge.cmd`, and both use the same `data` folder.
+The web UI's download has the command line in it too, as `nfoforge.cmd` on Windows and `nfoforge` elsewhere, and both use the same `data` folder.
 
 !!! warning "Keep the `data` folder when you upgrade" In portable mode your settings live inside the release folder. When you replace a release, move its `data` folder into the new one rather than deleting the old folder.
 

@@ -143,7 +143,7 @@ def test_ffprobe_is_found_beside_the_ffmpeg_chosen(tmp_path: Path) -> None:
     assert settings.ffprobe == beside
 
 
-def test_the_windows_release_and_the_image_have_the_same_tools() -> None:
+def test_the_releases_and_the_image_have_the_same_tools() -> None:
     root = Path(__file__).resolve().parents[2]
     listed = tomllib.loads((root / "scripts/portable_tools.toml").read_text("utf-8"))
     docker = (root / "Dockerfile").read_text("utf-8")
@@ -153,3 +153,7 @@ def test_the_windows_release_and_the_image_have_the_same_tools() -> None:
         names.get(tool["name"], tool["name"].upper()): tool["version"]
         for tool in listed["tool"]
     }
+    for tool in listed["tool"]:
+        for system in ("windows", "linux", "macos"):
+            assert tool["version"] in tool[system]["url"]
+        assert tool["linux"]["sha256"] in docker

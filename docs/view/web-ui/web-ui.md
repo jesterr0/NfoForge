@@ -2,11 +2,14 @@
 
 NfoForge in a browser: start releases, look over exactly what each tracker will get, and upload. It takes the place of the desktop app, and uses the same settings and saved releases.
 
+![A release's page, ready to upload](../../images/web-ui/release.png)
+
 ## Start It
 
 | You have | Do this |
 | --- | --- |
 | Windows | [Download the web UI](#windows) and run **NfoForge.exe** |
+| Linux or macOS | [Download the web UI](#linux-and-macos) and run `./nfoforge` |
 | A server or NAS with Docker | [Run the image](../cli/docker.md#the-web-ui) and open `http://SERVER:8766` |
 | A source checkout | [`nfoforge serve --open`](../cli/command-line.md#the-web-ui) |
 
@@ -22,6 +25,19 @@ To update, quit NfoForge, extract the new version into a new folder and move you
 
 `nfoforge.cmd` in the folder is the [command line](../cli/command-line.md): `.\nfoforge.cmd --help`.
 
+### Linux and macOS
+
+The downloads are for 64-bit Intel and AMD on Linux, and for Apple silicon on macOS.
+
+1. Download `NfoForge-Web-<version>-linux.tar.gz` or `NfoForge-Web-<version>-macos.tar.gz` from the [releases](https://github.com/jesterr0/NfoForge/releases) and extract it: `tar xzf NfoForge-Web-*.tar.gz`.
+2. Get FFmpeg if you do not have it, from your system's packages or with `brew install ffmpeg`.
+3. In the `NfoForge-Web` folder, run `./nfoforge`. It opens the page in your browser, and runs until you press `Ctrl+C`.
+
+The folder holds the same as [the Windows one](#windows), and settings are kept in the same way. With something after it, `nfoforge` is the [command line](../cli/command-line.md): `./nfoforge --help`. On a machine with no browser, run `./nfoforge serve`. There is no tray icon, and a new version is not installed from the page: extract it into a new folder, and move your `data` folder over if you made one.
+
+- **macOS refuses to open it:** the download is not signed. Run `xattr -dr com.apple.quarantine NfoForge-Web` once.
+- **Linux cannot read media files:** MediaInfo needs the `libpsl` library, which nearly every desktop has but a small server may not. Install `libpsl5t64` on Debian 13 or Ubuntu 24.04 and newer, `libpsl5` on older ones, or `libpsl` on Fedora and Arch.
+
 ## First Start
 
 The first time, the page offers to set NfoForge up. That makes your first profile, or brings your settings over from an older NfoForge's folder. Then:
@@ -34,6 +50,8 @@ The first time, the page offers to set NfoForge up. That makes your first profil
 After an update that changes how profiles are kept, the page asks to bring them up to date first. A copy of each is kept in `old_configs`; an older NfoForge cannot open them after that.
 
 ## Upload a Release
+
+![The Upload page](../../images/web-ui/upload.png)
 
 1. On **Upload**, pick the release and press **Start**. It opens on [a page of its own](#the-release-page).
 2. Answer what it asks, at the top of that page.
@@ -65,6 +83,8 @@ Some sections do more than list settings:
 - **Templates** edits the NFO templates themselves: their text with its tokens and blocks in color, a list of tokens to insert, a preview filled in from an example or from one of your drafts, and which trackers use each. A draft's preview is the NFO its tracker would get, with stand-ins for screenshots not uploaded yet; it goes by the saved settings. **Rename** changes the name in every profile and draft that uses the template. A template is saved with its own button, as every profile shares it. A deleted one is moved to `deleted` inside the templates folder.
 - **User tokens** are your own `usr_` tokens, for names or for NFOs. Each can say what it is for, which is shown wherever tokens are listed.
 
+![The template editor, with the tokens to insert beside it](../../images/web-ui/templates.png)
+
 Templates run in Jinja's sandbox: a template can use its tokens, filters and blocks, but cannot reach into Python.
 
 ## The Release Page
@@ -84,12 +104,16 @@ What you rarely change is folded to one line with what it holds now, and says **
 
 ### Presentation
 
+![Names and screenshots under Presentation](../../images/web-ui/presentation.png)
+
 - **Tokens for this release**, under the names, sets what a token says in this release's names and titles whatever its files say, and can use another file name template. Both are for this release only; a preset can hold them for many.
 - **Names** has the new file names, with the present ones under them. **Change the names** has the values they are made of. Each says where it came from (the file name, the profile, or you), and one you set can go back to what was found. For a pack these are the folder's and the title's; under **Each episode**, every file has its own edition, repack, service and so on, set one at a time or for all. A movie whose length does not fit TMDB's is pointed out: much longer often means a longer cut whose edition is not set. TMDB lists one length, so it cannot say which cut it is. With **Look scene releases up on srrDB** on in Settings, so is a file with a scene release's name.
 - **Screenshots** shows the picked ones. Pick others, make new ones or another number of them, compare with the source, or use none. **Where they come from** also takes your own: a folder of images on the server, or the links an image host gave you, which are used as they are. For a comparison, the page says how the source is cropped when it differs in size from the encode, and lets you set the crop yourself and move the source by some frames when the two are out of step.
 - **Notes** holds the release notes, which can be kept under a name and used again, the encode logs (the `encode_logs` token), and whatever the NFO templates ask for.
 
 ### Trackers
+
+![A tracker's title, image host and NFO](../../images/web-ui/trackers.png)
 
 - **Each tracker** has a tick, its title, and the possible dupes. **NFO and options** under it says what it gets and opens the rest; open as many as you like to compare. With only one tracker, it is open already. Take one off with its cross, or add another below. That works from the start, while the files are still read.
 - **Its image host and NFO template** are for this release only, but the host you pick is used again for that tracker's next release. A tracker that has used none yet gets the profile's image host when there is just one; with several, the page asks you to pick. A tracker that may already have the release is left out until you tick **Upload to … anyway**. So is one whose list of groups it does not take has this release's group; fill that list in under the tracker in Settings. Ticks are remembered in this browser until the duplicate check finds something else.
@@ -108,7 +132,7 @@ The Windows release with the tray icon installs it for you: press **Install and 
 - If a file is in use, for example by a command line still running from that folder, the version you had is put back and the page says so.
 - From another device, set a login first (**Settings > Login**).
 
-Docker and source installs show the new version only. Update those with `docker pull` or `git pull`.
+Everything else shows the new version only. Update Docker with `docker pull`, a source checkout with `git pull`, and [Linux and macOS](#linux-and-macos) with the new download.
 
 The side menu also says when a plugin has an update; see [Plugin Repositories](../plugins/repositories.md).
 
@@ -318,3 +342,7 @@ curl -H "X-Api-Key: KEY" --json '{"path": "/data/Movie.2024.1080p.mkv"}' http://
 ## Backup
 
 **Settings → Backup and storage** also saves every profile and NFO template to a ZIP, and brings one back, here or on another machine. With keys and passwords in it the file is not encrypted, so keep it somewhere safe. From another device this needs a login. See [Backing Up](../cli/command-line.md#backing-up) for what is not in it.
+
+---
+
+The film in the pictures is [Big Buck Bunny](https://peach.blender.org/), (c) copyright 2008, Blender Foundation, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/).

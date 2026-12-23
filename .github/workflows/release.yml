@@ -143,11 +143,23 @@ jobs:
             "${archives[@]}" \
             --repo "${{ github.repository }}" --clobber
 
-  # The web UI for Windows: a folder with its own Python and tools, started
-  # from a tray icon. The build starts what it made before it makes the zip.
-  web-windows:
+  # The web UI: a folder with its own Python and tools, started from a tray icon
+  # on Windows and a script elsewhere. The build starts what it made before it
+  # makes the archive.
+  web:
     needs: resolve-release
-    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            platform: windows
+          - os: ubuntu-latest
+            platform: linux
+          - os: macos-latest # Apple silicon, as the tools it brings are
+            platform: macos
+    runs-on: ${{ matrix.os }}
+    continue-on-error: ${{ matrix.platform == 'macos' }}
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
@@ -173,8 +185,10 @@ jobs:
       - name: Upload workflow artifact
         uses: actions/upload-artifact@v4
         with:
-          name: NfoForge-Web-${{ needs.resolve-release.outputs.tag }}-windows
-          path: build/portable/NfoForge-Web-*.zip
+          name: NfoForge-Web-${{ needs.resolve-release.outputs.tag }}-${{ matrix.platform }}
+          path: |
+            build/portable/NfoForge-Web-*.zip
+            build/portable/NfoForge-Web-*.tar.gz
           if-no-files-found: error
 
       - name: Upload to release
@@ -182,6 +196,8 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          shopt -s nullglob
+          archives=(build/portable/NfoForge-Web-*.zip build/portable/NfoForge-Web-*.tar.gz)
           gh release upload "${{ needs.resolve-release.outputs.tag }}" \
-            build/portable/NfoForge-Web-*.zip \
+            "${archives[@]}" \
             --repo "${{ github.repository }}" --clobber
