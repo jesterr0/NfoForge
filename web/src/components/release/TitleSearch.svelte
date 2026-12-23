@@ -26,8 +26,9 @@
   let busy = $state(false)
   let imdb = $state('')
   let tvdb = $state('')
+  let mal = $state('')
   $effect(() => {
-    used = Boolean(query || imdb || tvdb)
+    used = Boolean(query || imdb || tvdb || mal)
   })
 
   async function search() {
@@ -49,7 +50,7 @@
     `https://www.themoviedb.org/${/movie/i.test(item.media_type) ? 'movie' : 'tv'}/${item.tmdb_id}`
 
   function pick(tmdb_id: string) {
-    void release.change({ tmdb_id, imdb_id: null, tvdb_id: null })
+    void release.change({ tmdb_id, imdb_id: null, tvdb_id: null, mal_id: null })
     onclose?.()
   }
 
@@ -57,6 +58,7 @@
     void release.change({
       imdb_id: imdb.trim() || release.request.imdb_id,
       tvdb_id: tvdb.trim() || release.request.tvdb_id,
+      mal_id: mal.trim() || release.request.mal_id,
     })
     onclose?.()
   }
@@ -117,6 +119,12 @@
       <label for="{uid}-tvdb" class="text-sm">TVDB ID</label>
       <Input id="{uid}-tvdb" class="w-36" placeholder={match.tvdb_id || ''} bind:value={tvdb} />
     </div>
-    <Button type="submit" variant="outline" disabled={!imdb.trim() && !tvdb.trim()}>Use these IDs</Button>
+    <div class="space-y-1">
+      <label for="{uid}-mal" class="text-sm">MyAnimeList ID</label>
+      <Input id="{uid}-mal" class="w-36" placeholder={match.mal_id || 'for anime'} bind:value={mal} />
+    </div>
+    <Button type="submit" variant="outline" disabled={!imdb.trim() && !tvdb.trim() && !mal.trim()}>
+      Use these IDs
+    </Button>
   </form>
 </div>

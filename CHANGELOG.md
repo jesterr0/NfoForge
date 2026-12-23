@@ -4,6 +4,8 @@
 
 ### Added
 
+- **A release's MyAnimeList ID can be set.** Next to the IMDb and TVDB IDs on a release's page, as the number or the page's address, and with `--mal-id` on the command line. It takes the place of what AniList says.
+- **Web UI: how alike episode titles have to be.** **Match by episode title**, under a series' episodes, makes the matching of files without episode numbers stricter or looser, or turns it off.
 - **Web UI: tokens for one release.** **Tokens for this release**, under the names on a release's page, gives tokens a value whatever the files say, and the file names another template, for that release only.
 - **More than one profile.** **Settings → Profiles** makes, copies, opens and deletes profiles, and so do `nfoforge config new` and `nfoforge config delete`. A copy has every setting and credential but the folder for new releases. The file of a deleted profile is kept in `old_configs`.
 - **Web UI: test a torrent client.** Each client in **Settings → Torrent clients** has a **Test** button that logs in with what is on the form, saved or not, and says why it did not work. A saved password is sent only to the address it was saved with.

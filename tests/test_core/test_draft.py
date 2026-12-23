@@ -864,6 +864,43 @@ def test_a_file_with_no_episode_is_shown_and_given_one(
     }
 
 
+def test_how_alike_a_title_has_to_be_is_changed(
+    config: ConfigManager, pack: Path
+) -> None:
+    (pack / "Unnumbered.mkv").rename(pack / "The.Movie.S01.Secand.1080p.mkv")
+    draft = _series(config, NamedProcess(), pack)
+    assert draft.ready, _states(draft)
+    assert _part(draft, "episodes")["details"]["title_match"] == 75
+    row = _rows(draft)["The.Movie.S01.Secand.1080p.mkv"]
+    assert (row["episodes"], row["problem"]) == ([2], "guessed")
+
+    for alike in (0, 95):
+        draft.change({"title_match": alike})
+        _work(draft)
+        part = _part(draft, "episodes")
+        assert (part["state"], part["details"]["title_match"]) == ("needs_input", alike)
+    draft.change({"title_match": None})
+    _work(draft)
+    assert draft.ready
+    with pytest.raises(ValueError):
+        draft.change({"title_match": 101})
+
+
+def test_a_my_anime_list_id_is_typed(config: ConfigManager, movie: Path) -> None:
+    draft = ReleaseDraft.create(_workflow(config, NamedProcess()), _request(movie))
+    _work(draft)
+    assert not _part(draft, "match")["details"]["mal_id"]
+    draft.change({"mal_id": "https://myanimelist.net/anime/5114/Some_Title"})
+    assert draft.request.mal_id == "5114"
+    _work(draft)
+    assert _part(draft, "match")["details"]["mal_id"] == "5114"
+    with pytest.raises(ValueError):
+        draft.change({"mal_id": "tt123"})
+    draft.change({"mal_id": None})
+    _work(draft)
+    assert not _part(draft, "match")["details"]["mal_id"]
+
+
 def test_two_files_cannot_be_one_episode(config: ConfigManager, pack: Path) -> None:
     draft = _series(config, NamedProcess(), pack)
     draft.change({"episode_map": {"Unnumbered.mkv": {"season": 1, "episodes": "1-2"}}})

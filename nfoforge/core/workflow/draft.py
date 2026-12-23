@@ -82,6 +82,7 @@ from nfoforge.core.audio_spectrum import (
     draw_spectrum,
 )
 from nfoforge.core.disc import describe_playlist
+from nfoforge.core.metadata.resolve import mal_number
 from nfoforge.core.rename.choices import (
     RenameChoices,
     choices_to_dict,
@@ -208,11 +209,13 @@ _FIELD_PARTS: Mapping[str, Part | None] = {
     "tmdb_id": Part.MATCH,
     "imdb_id": Part.MATCH,
     "tvdb_id": Part.MATCH,
+    "mal_id": Part.MATCH,
     "alt_title": Part.MATCH,
     "season": Part.EPISODES,
     "episode": Part.EPISODES,
     "episode_order": Part.EPISODES,
     "episode_format": Part.EPISODES,
+    "title_match": Part.EPISODES,
     "episode_map": Part.EPISODES,
     "episode_claims": Part.NAMES,
     "rename": Part.NAMES,
@@ -447,8 +450,11 @@ def _changed(request: ReleaseRequest, changes: Mapping[str, Any]) -> ReleaseRequ
         and changed.episode_format not in EpisodeFormat.__members__
     ):
         raise ValueError(f"Not an episode format: {changed.episode_format!r}")
+    if changed.title_match is not None and not 0 <= changed.title_match <= 100:
+        raise ValueError("How alike titles have to be is a percentage")
     changed = replace(
         changed,
+        mal_id=mal_number(changed.mal_id) if changed.mal_id else None,
         episode_map=checked_episode_map(changed.episode_map),
         episode_claims=checked_episode_claims(changed.episode_claims),
     )
@@ -1854,6 +1860,7 @@ def _episodes_shown(
     return {
         "series": True,
         "format": matcher.series_format.name,
+        "title_match": round(matcher.fuzzy_threshold) if matcher.fuzzy_enabled else 0,
         "order": None if matcher.order_type_id is None else str(matcher.order_type_id),
         "orders": [
             {

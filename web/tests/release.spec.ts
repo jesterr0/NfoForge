@@ -525,6 +525,13 @@ test('files without an episode are given one, one after the other, and a change 
   await expect(episodes.getByRole('row')).toHaveCount(4)
   await expect(episodes).toContainText('set by you')
 
+  // no title is alike enough for these two either way
+  const alike = episodes.getByLabel('Match by episode title')
+  await expect(alike).toHaveValue('75')
+  await alike.selectOption('0')
+  await ready(page)
+  await expect(alike).toHaveValue('0')
+
   // what every file name has is taken off all of them at once
   const names = section(page, 'Presentation').getByRole('list', { name: /^Names/ })
   await expect(names.getByRole('listitem')).toHaveCount(4)

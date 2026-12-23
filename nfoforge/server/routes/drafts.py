@@ -156,12 +156,15 @@ class DraftChanges(BaseModel):
     tmdb_id: str | None = None
     imdb_id: str | None = None
     tvdb_id: str | None = None
+    mal_id: str | None = None
     alt_title: str | None = None
     """One of the match's `alt_titles`, or any other title to use."""
     season: int | None = None
     episode: int | None = None
     episode_order: str | None = None
     episode_format: str | None = None
+    title_match: int | None = None
+    """In percent; 0 for not at all."""
     episode_map: dict[str, EpisodeEdit] | None = None
     """By the file's label, as the episodes part lists it."""
     episode_claims: dict[str, dict[str, str]] | None = None

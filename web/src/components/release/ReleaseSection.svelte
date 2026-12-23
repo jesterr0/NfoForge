@@ -19,7 +19,9 @@
   const at = $derived(release.parts.match)
   const match = $derived(at.details)
   const title = $derived(match.title ? `${match.title}${match.year ? ` (${match.year})` : ''}` : '')
-  const given = $derived(Boolean(release.request.tmdb_id || release.request.imdb_id || release.request.tvdb_id))
+  const given = $derived(
+    Boolean(release.request.tmdb_id || release.request.imdb_id || release.request.tvdb_id || release.request.mal_id),
+  )
   const looking = $derived([input.state, at.state].some((state) => state === 'working' || state === 'stale'))
   // it is asked at the top of the page then, with the same search
   const asked = $derived(release.needsYou.includes('match'))
@@ -140,7 +142,7 @@
             size="sm"
             onclick={() => {
               changing = false
-              void release.change({ tmdb_id: null, imdb_id: null, tvdb_id: null })
+              void release.change({ tmdb_id: null, imdb_id: null, tvdb_id: null, mal_id: null })
             }}
           >
             Match it from the file name again

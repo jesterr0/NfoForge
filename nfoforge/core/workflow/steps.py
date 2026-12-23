@@ -60,6 +60,7 @@ from nfoforge.core.metadata.resolve import (
     ReleaseIds,
     apply_search_result,
     lookup_metadata,
+    mal_number,
     metadata_errors,
     metadata_transformer_id,
     run_media_search,
@@ -833,6 +834,10 @@ def identify(run: Run) -> None:
         tmdb_id=str(item.get("tmdb_id") or run.request.tmdb_id or ""),
         tvdb_id=run.request.tvdb_id or (known.tvdb_id if known else ""),
     )
+    try:
+        mal_id = mal_number(run.request.mal_id) if run.request.mal_id else None
+    except ValueError as error:
+        raise WorkflowError(str(error)) from None
     context = run.context
     alt_title = run.request.alt_title or None
     apply_search_result(context, item, ids, alternative_title=alt_title)
@@ -873,8 +878,10 @@ def identify(run: Run) -> None:
         ids,
         media_data=media_data,
         alternative_title=alt_title,
-        ask_mal_id=ask_mal_id,
+        ask_mal_id=None if mal_id else ask_mal_id,
     )
+    if mal_id:
+        context.media_search.mal_id = mal_id
     run.tmdb_title = str(item.get("title") or "")
 
     errors = metadata_errors(media_data)
@@ -926,6 +933,8 @@ def match_episodes(run: Run) -> None:
         episodes_by_type=dict(tvdb_data.get("episodes_by_type") or {}),
         show_title=run.context.media_search.title,
     )
+    if (alike := run.request.title_match) is not None:
+        matcher.fuzzy_enabled, matcher.fuzzy_threshold = alike > 0, float(alike)
     files = list(media_input.file_list)
     labels = file_labels(files)
 

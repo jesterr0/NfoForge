@@ -34,6 +34,9 @@ class ReleaseRequest:
     tvdb_id: str | None = None
     """Identify the release directly instead of searching by title."""
 
+    mal_id: str | None = None
+    """Its MyAnimeList ID, or that page's address, over what AniList says."""
+
     alt_title: str | None = None
     """One of TMDB's other titles for it, to use instead of its own."""
 
@@ -48,6 +51,10 @@ class ReleaseRequest:
     episode_format: str | None = None
     """How episodes are named, by `EpisodeFormat` name, instead of following
     the ordering."""
+
+    title_match: int | None = None
+    """How alike, in percent, a file without episode numbers and an episode's
+    title have to be to match. 0 matches none; None is `EpisodeMatcher`'s."""
 
     episode_map: dict[str, dict[str, Any]] = field(default_factory=dict)
     """Which episodes a file holds, over what it was matched to: its `season`,

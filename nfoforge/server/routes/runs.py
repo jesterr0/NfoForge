@@ -66,6 +66,7 @@ class UploadBody(BaseModel):
     tmdb_id: str | None = None
     imdb_id: str | None = None
     tvdb_id: str | None = None
+    mal_id: str | None = None
     season: int | None = None
     episode: int | None = None
     playlist: str | None = None

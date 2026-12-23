@@ -459,6 +459,8 @@ export type PartDetails = {
     format: string
     /** The TVDB ordering the files are matched to; null when TVDB lists no episodes. */
     order: string | null
+    /** How alike titles have to be to match a file by its title, in percent; 0 for not at all. */
+    title_match: number
     orders: { value: string; label: string; fit: string }[]
     files: DraftEpisode[]
     /** What is worth a second look: a stray file, an episode that is not there. */
@@ -541,10 +543,13 @@ export type DraftRequest = {
   tmdb_id: string | null
   imdb_id: string | null
   tvdb_id: string | null
+  mal_id: string | null
   alt_title: string | null
   playlist: string | null
   episode_order: string | null
   episode_format: string | null
+  /** How alike titles have to be, in percent; 0 matches none by title. */
+  title_match: number | null
   /** By file, as the episodes part lists it. */
   episode_map: Record<string, EpisodeEdit>
   episode_claims: Record<string, EpisodeClaims>

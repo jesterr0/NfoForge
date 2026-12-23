@@ -27,6 +27,9 @@
   const everything = $derived(all ?? (files.length <= MANY || !problems.length))
   const shown = $derived(everything ? files : problems)
 
+  const alike = $derived(at.details.title_match ?? 75)
+  const alikes = $derived([...new Set([60, 75, 85, 95, ...(alike ? [alike] : [])])].sort((a, b) => a - b))
+
   const summary = $derived.by(() => {
     if (!files.length) return ''
     const count = files.length === 1 ? '1 file' : `${files.length} files`
@@ -52,7 +55,10 @@
   title="Episodes"
   {summary}
   given={Boolean(
-    Object.keys(release.request.episode_map).length || release.request.episode_order || release.request.episode_format,
+    Object.keys(release.request.episode_map).length ||
+    release.request.episode_order ||
+    release.request.episode_format ||
+    release.request.title_match !== null,
   )}
   warning={problems.length || notes.length ? `${problems.length + notes.length} to check` : ''}
   attention={!asks && (notes.length > 0 || problems.some((file) => file.problem === 'title'))}
@@ -107,6 +113,30 @@
           () => void release.change({ episode_format: null }),
         )}
       </div>
+      {#if orders.length}
+        <div>
+          <label for="episodes-alike" class="mb-1 block text-sm font-medium">Match by episode title</label>
+          <select
+            id="episodes-alike"
+            class={selectClass}
+            aria-describedby="about-alike from-alike"
+            value={alike}
+            onchange={(e) => void release.change({ title_match: Number(e.currentTarget.value) })}
+          >
+            <option value={0}>Not at all</option>
+            {#each alikes as percent (percent)}<option value={percent}>When {percent}% alike</option>{/each}
+          </select>
+          <p id="about-alike" class="mt-1 text-xs text-muted-foreground">
+            For a file whose numbers are missing or not listed.
+          </p>
+          {@render origin(
+            'from-alike',
+            release.request.title_match !== null,
+            'the usual',
+            () => void release.change({ title_match: null }),
+          )}
+        </div>
+      {/if}
     </div>
 
     <EpisodeTable {release} files={shown} label="Episodes" />

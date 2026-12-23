@@ -11,6 +11,7 @@ from collections.abc import Callable
 from copy import deepcopy
 from dataclasses import dataclass
 from pathlib import Path
+import re
 from typing import TYPE_CHECKING, Any, Protocol
 
 from nfoforge.backend.media_search import MediaSearchBackEnd
@@ -300,6 +301,18 @@ def genre_enums_from_tmdb(
             return [genre for genre in genre_ids if isinstance(genre, enum_class)]
 
     return []
+
+
+_MAL_PAGE = re.compile(r"(?i)(?:https?://)?(?:www\.)?myanimelist\.net/anime/(\d+)\b.*")
+
+
+def mal_number(given: str) -> str:
+    """The MyAnimeList ID in `given`: the number, or its page's address."""
+    given = given.strip()
+    number = found.group(1) if (found := _MAL_PAGE.fullmatch(given)) else given
+    if not (number.isascii() and number.isdigit()):
+        raise ValueError(f"Not a MyAnimeList ID: {given!r}")
+    return number
 
 
 def apply_anilist_data(
