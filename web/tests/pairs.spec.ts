@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test } from '@playwright/test'
-import { ready, start } from './helpers.ts'
+import { fold, ready, start } from './helpers.ts'
 
 const NAMES = ['Single Track', 'Resolution Matches Source', 'Bitrate', 'Track Count', 'Encode Spec']
 
@@ -168,8 +168,8 @@ test('frames are compared, a source is swapped, and the pairs stay on the page',
   await expect(page.getByRole('list', { name: 'Encodes and their sources' })).toBeVisible()
   part = {}
   await page.reload()
-  await page.getByRole('heading', { level: 3, name: 'Match' }).getByRole('button').click()
+  await expect(page.getByRole('group', { name: 'Files and sources' })).toContainText('each beside its source')
   await expect(page.getByRole('list', { name: 'Encodes and their sources' })).toBeHidden()
-  await page.getByText('Sources and encodes').click()
+  await fold(page, 'Files and sources')
   await expect(page.getByRole('list', { name: 'Encodes and their sources' })).toBeVisible()
 })

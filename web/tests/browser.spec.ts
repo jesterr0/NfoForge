@@ -93,6 +93,39 @@ test('the keyboard does it all, and the folder is remembered', async ({ page }) 
   await expect(box(page, '1.png')).toBeVisible()
 })
 
+test('a slow folder says so, holds everything back and can be left', async ({ page }) => {
+  await browse(page)
+  let go = () => {}
+  const held = new Promise<void>((resolve) => (go = resolve))
+  await page.route(/browse\?.*shots/, async (route) => {
+    await held
+    await route.continue()
+  })
+  const loading = page.getByRole('status').filter({ hasText: /Loading .*shots/ })
+  const open = () => row(page, 'shots').getByRole('button').click()
+  await open()
+  await expect(loading).toBeVisible()
+  for (const name of ['Home folder', 'Up', 'Go', 'Refresh', 'Recent and pinned folders'])
+    await expect(page.getByRole('button', { name, exact: true })).toBeDisabled()
+  await expect(filter(page)).toBeDisabled()
+  await expect(page.getByRole('button', { name: 'Choose', exact: true })).toBeDisabled()
+  await expect(page.locator('dialog [aria-busy=true]')).toHaveAttribute('inert')
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/browser-slow.png` })
+  expect((await new AxeBuilder({ page }).include('dialog').analyze()).violations).toEqual([])
+
+  await page.getByRole('button', { name: 'Stop' }).click()
+  await expect(loading).toHaveCount(0)
+  await expect(filter(page)).toBeEnabled()
+  await expect(box(page, 'shots')).toBeFocused()
+
+  await open()
+  await expect(loading).toBeVisible()
+  go()
+  await expect(box(page, '1.png')).toBeVisible()
+  await expect(loading).toHaveCount(0)
+  await expect(box(page, '1.png')).toBeFocused()
+})
+
 test('a column sorts, and stays that way', async ({ page }) => {
   await browse(page)
   const names = page.getByRole('listitem').filter({ has: page.getByRole('checkbox') })
@@ -129,7 +162,7 @@ test('the list scrolls while the mouse is held at its edge', async ({ page }) =>
   await row(page, 'Approve.One').hover()
   await page.mouse.down()
   await page.getByRole('button', { name: 'Cancel' }).hover()
-  await expect(page.getByText('14 picked')).toBeVisible()
+  await expect(page.getByText('15 picked')).toBeVisible()
   await expect(row(page, 'Start')).toBeInViewport()
   await page.mouse.up()
 })

@@ -2,7 +2,14 @@
   // How far something is: a share of it when that is known, or only that it goes on.
   import type { Progress } from '$lib/api'
 
-  let { progress }: { progress: Progress } = $props()
+  let {
+    progress,
+    label,
+  }: {
+    progress: Progress
+    /** What it is called while it has no message. */
+    label?: string
+  } = $props()
 
   const id = $props.id()
   const percent = $derived(
@@ -24,7 +31,8 @@
   <div
     class="h-2 overflow-hidden rounded-full bg-muted"
     role="progressbar"
-    aria-labelledby={id}
+    aria-labelledby={progress.message ? id : undefined}
+    aria-label={progress.message ? undefined : label}
     aria-valuemin="0"
     aria-valuemax="100"
     aria-valuenow={percent === null ? undefined : Math.round(percent)}
@@ -32,7 +40,7 @@
     {#if percent !== null}
       <div class="h-full bg-primary transition-[width]" style:width="{percent}%"></div>
     {:else}
-      <div class="h-full w-1/3 animate-pulse bg-primary/60"></div>
+      <div class="progress-unknown h-full bg-primary/60"></div>
     {/if}
   </div>
 </div>

@@ -1,18 +1,17 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test } from '@playwright/test'
-import { part, ready, record, sentTo, start } from './helpers.ts'
+import { fold, now, ready, record, section, sentTo, start, startAt, trackerRow } from './helpers.ts'
 
 test('a release is started, reviewed, changed and uploaded', async ({ page }) => {
   await start(page, 'Start')
   await ready(page)
   expect(await sentTo(page, 'Start')).toEqual([])
 
-  const review = await part(page, 'Review')
-  await review.getByRole('tab', { name: /Aither/ }).click()
-  const nfo = review.getByRole('tabpanel').filter({ visible: true }).getByLabel('NFO', { exact: true })
+  const row = await trackerRow(page, 'Aither')
+  const nfo = row.getByRole('textbox', { name: 'NFO for Aither' })
   await nfo.fill('Written by hand')
   await nfo.blur()
-  await expect(review.getByRole('button', { name: 'Undo my changes' })).toBeVisible()
+  await expect(row.getByRole('button', { name: 'Undo my changes' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Upload to 2 trackers' })).toBeEnabled()
 
   await page.getByRole('button', { name: 'Upload to 2 trackers' }).click()
@@ -27,14 +26,16 @@ test('a release with two matches asks which it is', async ({ page }) => {
   await start(page, 'Remake')
   await expect(page.locator('#upload-plan')).toContainText('needs you')
   await expect(page.getByRole('button', { name: 'Upload', exact: true })).toBeDisabled()
-  const match = await part(page, 'Match')
-  await match.getByRole('radio').nth(1).check()
-  await match.getByRole('button', { name: 'Answer' }).click()
+  await now(page).getByRole('radio').nth(1).check()
+  await now(page).getByRole('button', { name: 'Answer' }).click()
   await ready(page)
+  // nothing left to say, and the keyboard is still where the question was
+  await expect(now(page)).toHaveText('')
+  await expect(now(page)).toBeFocused()
 
   // asks TMDB again, not which title it is
   const redone = page.waitForResponse((r) => r.url().endsWith('/parts/match/redo'))
-  await match.getByRole('button', { name: 'Refresh metadata' }).click()
+  await page.getByRole('button', { name: 'Refresh metadata' }).click()
   expect((await redone).ok()).toBe(true)
   await ready(page)
 })
@@ -84,7 +85,7 @@ test('a release is uploaded from the list once that is confirmed', async ({ page
   await ready(page)
   await expect(page.getByText('Listed.2024.1080p.BluRay.x264-GRP', { exact: false }).first()).toBeVisible()
   // left out on its page, so also here
-  const trackers = await part(page, 'Trackers')
+  const trackers = section(page, 'Trackers')
   await trackers.getByRole('checkbox', { name: 'HUNO' }).uncheck()
   await expect(page.getByRole('button', { name: 'Upload to 1 tracker' })).toBeEnabled()
 
@@ -110,7 +111,7 @@ test('a tracker without an image host says so', async ({ page }) => {
     data: { screenshot_dir: `${media}/shots`, trackers: ['ATH'] },
   })
   expect(changed.ok()).toBe(true)
-  const trackers = await part(page, 'Trackers')
+  const trackers = section(page, 'Trackers')
   await expect(trackers).toContainText('No image host is set up, so it gets no screenshots.')
   await expect(trackers).toContainText('Look at 1 tracker')
   await ready(page)
@@ -138,8 +139,8 @@ test('approved releases go out together', async ({ page }) => {
 test('an NFO is compared with the one that was made, and with another tracker', async ({ page }) => {
   await start(page, 'Start')
   await ready(page)
-  const card = await part(page, 'Review')
-  const nfo = card.getByRole('textbox', { name: 'NFO' })
+  const card = await trackerRow(page, 'Aither')
+  const nfo = card.getByRole('textbox', { name: 'NFO for Aither' })
   await nfo.fill(`${await nfo.inputValue()}Added by hand`)
   await card.getByRole('button', { name: 'Compare' }).click()
   const dialog = page.getByRole('dialog')
@@ -194,7 +195,7 @@ test('several drafts are changed, approved and deleted at once', async ({ page }
   await page.getByRole('row').filter({ hasText: 'Bulk.One' }).getByRole('link').click()
   await ready(page)
   await expect(page.getByRole('button', { name: 'Upload to 1 tracker' })).toBeVisible()
-  const notes = await part(page, 'Notes')
+  const notes = await fold(page, 'Notes')
   await expect(notes.getByLabel('Release notes')).toHaveValue('For both')
 
   await page.goto('/#/releases')
@@ -240,7 +241,7 @@ test('the frequencies of an audio track are shown', async ({ page }) => {
 test('the graphs of an NFO are shown in the review', async ({ page }) => {
   await start(page, 'Graph')
   await ready(page)
-  const review = await part(page, 'Review')
+  const review = await trackerRow(page, 'Aither')
   const graph = review.getByRole('img', { name: 'Dolby Vision graph' }).filter({ visible: true })
   await expect(graph).toBeVisible()
   await expect.poll(() => graph.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(1)
@@ -258,5 +259,243 @@ test('the graphs of an NFO are shown in the review', async ({ page }) => {
       await graph.scrollIntoViewIfNeeded()
       await page.screenshot({ path: `${process.env.SHOTS}/graphs-${name}.png` })
     }
+  }
+})
+
+test('while the files are read there is no pile of waiting cards, and trackers can be taken off', async ({ page }) => {
+  await start(page, 'Start')
+  await ready(page)
+  // the real draft, as it is while its files are read
+  let reading = true
+  const early = (draft: { state: string; progress: object | null; parts: { [part: string]: object } }) => {
+    if (!reading) return
+    draft.state = 'working'
+    draft.progress = { stage: 'input', message: 'Reading MediaInfo', current: 3, total: 6, percent: 50 }
+    for (const part of Object.keys(draft.parts))
+      draft.parts[part] = { state: part === 'input' ? 'working' : 'stale', problem: '', question: null, details: {} }
+  }
+  const taken: string[][] = []
+  await page.route(/\/drafts\/[^/?]+$/, async (route) => {
+    if (route.request().method() === 'PATCH') taken.push(route.request().postDataJSON().trackers)
+    const response = await route.fetch()
+    const draft = await response.json()
+    early(draft)
+    await route.fulfill({ response, json: draft })
+  })
+  // what the server really does would be told over this
+  await page.route(/\/drafts\/[^/]+\/stream/, (route) =>
+    // all of it afterwards: the server does not know that some of it was made up
+    reading
+      ? route.abort()
+      : route.continue({
+          url: route
+            .request()
+            .url()
+            .replace(/after=\d+/, 'after=0'),
+        }),
+  )
+  await page.reload()
+
+  await expect(page.getByRole('progressbar', { name: 'Reading MediaInfo' })).toBeVisible()
+  await expect(now(page)).toContainText('Checking the files')
+  await expect(now(page)).toContainText('3/6')
+  await expect(page.getByText('Waiting for')).toHaveCount(0)
+  await expect(section(page, 'Presentation')).toHaveCount(0)
+  const match = section(page, 'Release')
+  await expect(match.getByText('It is looked up by itself once the files are read.')).toBeVisible()
+  const trackers = section(page, 'Trackers')
+  await expect(trackers.getByRole('list', { name: 'Goes to' }).getByRole('listitem')).toHaveCount(2)
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/early.png`, fullPage: true })
+  const { violations } = await new AxeBuilder({ page }).analyze()
+  expect(violations.map((v) => `${v.id} ${v.nodes.map((n) => n.target).join(' ')}`)).toEqual([])
+  await trackers.getByRole('button', { name: 'Take HUNO off this release' }).click()
+  await expect(trackers.getByRole('list', { name: 'Goes to' }).getByRole('listitem')).toHaveCount(1)
+  expect(taken).toHaveLength(1)
+
+  // the search opened meanwhile goes away once there is a title, and comes back when asked for
+  const tmdb_id = (
+    await (
+      await page.request.get(page.url().replace(/#.*/, `api/profiles/config/drafts/${page.url().split('/').pop()}`))
+    ).json()
+  ).parts.match.details.tmdb_id
+  const results = [{ key: 'one', title: 'The Movie', year: 2024, media_type: 'Movie', tmdb_id, preferred: true }]
+  await page.route(/\/search(\?|$)/, (route) => route.fulfill({ json: { query: 'The Movie', results } }))
+  await match.getByRole('button', { name: 'Pick the title myself' }).click()
+  await expect(match.getByLabel('Title to search for')).toBeVisible()
+  await expect(match.getByRole('list', { name: 'TMDB results' })).toBeVisible()
+  await page.locator('h2').first().click()
+  reading = false
+  await trackers.getByRole('button', { name: '+ HUNO' }).click()
+  await ready(page)
+  await expect(match.getByLabel('Title to search for')).toHaveCount(0)
+  await match.getByRole('button', { name: 'Not this one' }).click()
+  await match.getByRole('button', { name: /^Keep/ }).click()
+  await expect(match.getByLabel('Title to search for')).toHaveCount(0)
+})
+
+test('progress, the question and carrying on are in one place', async ({ page }) => {
+  await start(page, 'Start')
+  await ready(page)
+  // the real draft, as it is when an input plugin asks something the first time
+  const question = {
+    id: 'plugin:some-plugin:checks',
+    kind: 'plugin',
+    prompt: 'The checks passed. Continue with this release?',
+    shape: 'confirm',
+    hint: '',
+    options: [],
+    default: true,
+    listing: [],
+    pairs: [],
+  }
+  let input: object = { state: 'working', question: null }
+  let answered = false
+  await page.route(/\/drafts\/[^/]+\/stream/, (route) => route.abort())
+  await page.route(/\/drafts\/[^/?]+$/, async (route) => {
+    if (route.request().method() === 'PATCH') {
+      answered = true
+      input = { state: 'working', question: null }
+    }
+    const response = await route.fetch({ method: 'GET', postData: undefined })
+    const draft = await response.json()
+    draft.seq += answered ? 1 : 0
+    const asks = (input as { state: string }).state === 'needs_input'
+    draft.state = asks ? 'needs_input' : 'working'
+    draft.ready = false
+    draft.progress = asks
+      ? null
+      : { stage: 'input', message: 'Opening encodes', current: null, total: null, percent: null }
+    for (const part of Object.keys(draft.parts))
+      draft.parts[part] = { state: 'stale', problem: '', question: null, details: {} }
+    Object.assign(draft.parts.input, input)
+    await route.fulfill({ response, json: draft })
+  })
+  await page.reload()
+  await expect(now(page)).toContainText('Checking the files')
+  const bar = now(page).getByRole('progressbar', { name: 'Opening encodes' })
+  await expect(bar).toBeVisible()
+  // it moves, since one that stands still looks stuck
+  const left = () => bar.locator('div').evaluate((div) => div.getBoundingClientRect().left)
+  const before = await left()
+  await expect.poll(left).not.toBe(before)
+
+  input = { state: 'needs_input', question }
+  await page.reload()
+  await expect(now(page)).toContainText('Continue with this release?')
+  await expect(now(page).getByRole('progressbar')).toHaveCount(0)
+  await expect(page.locator('#upload-plan')).toContainText('1 question needs you')
+  const { violations } = await new AxeBuilder({ page }).analyze()
+  expect(violations.map((v) => `${v.id} ${v.nodes.map((n) => n.target).join(' ')}`)).toEqual([])
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/asks.png` })
+  // the line at the top leads to it
+  await page.getByRole('button', { name: '1 question needs you.' }).click()
+  await expect(now(page)).toBeFocused()
+  await now(page).getByRole('button', { name: 'Yes' }).click()
+  await expect(now(page)).toContainText('Got it. Carrying on with the files')
+  await expect(now(page)).toBeFocused()
+})
+
+test('a title TMDB does not find is picked where that is said', async ({ page }) => {
+  const results = [{ key: 'one', title: 'Found', year: 2024, media_type: 'Movie', tmdb_id: '5', preferred: false }]
+  await page.route(/\/search(\?|$)/, (route) => route.fulfill({ json: { query: 'Lost', results } }))
+  await start(page, 'Lost')
+  await expect(now(page)).toContainText('TMDB has no results')
+  await expect(page.locator('#upload-plan')).toContainText('1 thing needs you')
+  await expect(now(page).getByRole('button', { name: 'Try again' })).toBeVisible()
+  const { violations } = await new AxeBuilder({ page }).analyze()
+  expect(violations.map((v) => `${v.id} ${v.nodes.map((n) => n.target).join(' ')}`)).toEqual([])
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/lost.png` })
+  await now(page)
+    .getByRole('button', { name: /^Use Found/ })
+    .click()
+  await ready(page)
+  await expect(now(page)).toHaveText('')
+  await expect(section(page, 'Release')).toContainText('Set by you.')
+})
+
+test('files without an episode are given one, one after the other, and a change moves nothing', async ({ page }) => {
+  const { media } = await record(page)
+  await startAt(page, `${media}/../series/Season.Show.S01.1080p.WEB-DL-GRP`)
+  await expect(now(page)).toContainText('2 files have no episode yet')
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/episodes.png` })
+  const numbers = (file: string) => now(page).getByRole('textbox', { name: `Episodes Unnumbered.${file}.Hybrid.mkv` })
+  await numbers('A').fill('2')
+  await numbers('A').press('Tab')
+  // the second can be typed while the first is taken in
+  await numbers('B').fill('3')
+  await expect(now(page)).toContainText('One file has no episode yet')
+  await expect(numbers('B')).toHaveValue('3')
+  await numbers('B').press('Enter')
+  await ready(page)
+  await expect(now(page)).toHaveText('')
+
+  const episodes = await fold(page, 'Episodes')
+  await expect(episodes.getByRole('row')).toHaveCount(4)
+  await expect(episodes).toContainText('set by you')
+
+  // what every file name has is taken off all of them at once
+  const names = section(page, 'Presentation').getByRole('list', { name: /^Names/ })
+  await expect(names.getByRole('listitem')).toHaveCount(4)
+  await expect(names.getByText(/HYBRID$|HYBRID\.mkv$/)).toHaveCount(4)
+  const change = await fold(page, 'Change the names')
+  await change.getByRole('checkbox', { name: 'HYBRID' }).uncheck()
+  await expect(names.getByText(/HYBRID/)).toHaveCount(0)
+  await ready(page)
+  await expect(change).toContainText('set by you')
+  const each = await fold(page, 'Each episode')
+  await expect(each.getByRole('list', { name: 'Each episode' })).not.toContainText('HYBRID')
+  if (process.env.SHOTS) {
+    const tall = await page.locator('main').evaluate((main) => main.scrollHeight)
+    await page.setViewportSize({ width: 1280, height: tall + 40 })
+    await page.emulateMedia({ colorScheme: 'dark' })
+    await page.screenshot({ path: `${process.env.SHOTS}/season.png` })
+    await page.setViewportSize({ width: 1280, height: 900 })
+  }
+
+  // a change is worked out without the box at the top coming back, so what is worked on stays where it is
+  const hybrid = change.getByRole('checkbox', { name: 'HYBRID' })
+  await hybrid.scrollIntoViewIfNeeded()
+  const top = () => hybrid.evaluate((box) => box.getBoundingClientRect().top)
+  const before = await top()
+  const seen = await page.evaluateHandle(() => {
+    const found: string[] = []
+    const box = document.getElementById('now')!
+    new MutationObserver(() => found.push(box.textContent!.trim())).observe(box, { childList: true, subtree: true })
+    return found
+  })
+  await hybrid.check()
+  await expect(names.getByText(/HYBRID/)).toHaveCount(4)
+  await ready(page)
+  expect((await seen.jsonValue()).filter(Boolean)).toEqual([])
+  expect(await top()).toBe(before)
+})
+
+test('two trackers are open at once, each with its own NFO', async ({ page }) => {
+  await start(page, 'Start')
+  await ready(page)
+  const one = await trackerRow(page, 'Aither')
+  const two = await trackerRow(page, 'HUNO')
+  await one.getByRole('textbox', { name: 'NFO for Aither' }).fill('For the first')
+  await two.getByRole('textbox', { name: 'NFO for HUNO' }).fill('For the second')
+  await two.getByRole('textbox', { name: 'NFO for HUNO' }).blur()
+  await expect(one).toContainText('NFO edited')
+  await expect(two).toContainText('NFO edited')
+  await page.reload()
+  await ready(page)
+  await trackerRow(page, 'HUNO')
+  await expect(two.getByRole('textbox', { name: 'NFO for HUNO' })).toHaveValue('For the second')
+  await expect(one.getByRole('textbox', { name: 'NFO for Aither' })).toHaveValue('For the first')
+  for (const [name, scheme, width] of [
+    ['light', 'light', 1280],
+    ['dark', 'dark', 1280],
+    ['phone', 'dark', 420],
+  ] as const) {
+    await page.setViewportSize({ width, height: 900 })
+    await page.emulateMedia({ colorScheme: scheme })
+    const { violations } = await new AxeBuilder({ page }).analyze()
+    expect(violations.map((v) => `${v.id} ${v.nodes.map((n) => n.target).join(' ')}`)).toEqual([])
+    const wide = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+    expect(wide).toBeLessThanOrEqual(0)
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/page-${name}.png`, fullPage: true })
   }
 })

@@ -762,6 +762,7 @@ def _search(run: Run) -> tuple[str, dict[str, Any]]:
         )
 
     run.log(f"Searching TMDB for {inference.title!r}")
+    run.progress(f"Searching TMDB for {inference.title}")
     results = run_media_search(
         backend,
         inference.title,
@@ -776,6 +777,7 @@ def _search(run: Run) -> tuple[str, dict[str, Any]]:
 
 
 def identify(run: Run) -> None:
+    run.progress("Looking the title up")
     _key, item = _search(run)
     known = run.library_match[1] if run.library_match else None
     ids = ReleaseIds(
@@ -792,6 +794,7 @@ def identify(run: Run) -> None:
     apply_search_result(context, item, ids, alternative_title=alt_title)
     run.log(f"Identified as {_describe(item)}")
 
+    run.progress(f"Getting the details of {_describe(item)}")
     media_data = asyncio.run(
         lookup_metadata(
             run.search_backend,
@@ -1140,7 +1143,9 @@ def rename(run: Run) -> None:
     planned.commit()
 
 
-def _episode_claims(run: Run, choices: RenameChoices) -> list[EpisodeClaimRow]:
+def _episode_claims(
+    run: Run, detected: RenameChoices, choices: RenameChoices
+) -> list[EpisodeClaimRow]:
     """Each episode's claims, with the request's say on them."""
     context, given = run.context, run.request.rename_choices
     labels = file_labels(context.media_input.file_list)
@@ -1156,7 +1161,9 @@ def _episode_claims(run: Run, choices: RenameChoices) -> list[EpisodeClaimRow]:
             if isinstance(value, bool):
                 value = claim.upper() if value else ""
             own.setdefault(claim, value)
-    return episode_claim_rows(context, run.settings, edits, choices.quality)
+    return episode_claim_rows(
+        context, run.settings, edits, choices.quality, (detected, choices)
+    )
 
 
 def plan_rename(run: Run) -> _PlannedRename:
@@ -1184,7 +1191,7 @@ def plan_rename(run: Run) -> _PlannedRename:
             context.flat_filters, context.custom_edition_info, context.custom_cut_names
         )
         series_backend.override_tokens = tokens
-        claims = _episode_claims(run, choices)
+        claims = _episode_claims(run, detected, choices)
         by_file = {row.file: row.claims for row in claims}
         try:
             targets = build_series_rename(

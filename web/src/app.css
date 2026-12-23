@@ -111,6 +111,72 @@
   }
 }
 
+@media (prefers-reduced-motion: reduce) {
+  /* slow, not still or flickering: it says that something goes on */
+  .animate-spin {
+    animation-duration: 6s !important;
+  }
+  .animate-pulse {
+    animation: none !important;
+  }
+}
+
+/* What is being made again. Only once that takes a moment, or every small change would flicker. */
+.dimmed {
+  opacity: 0.6;
+  transition: opacity 0.15s 0.4s;
+}
+
+/* The same for what says so. */
+.appear-late {
+  animation: appear-late 0.15s 0.4s both;
+}
+@keyframes appear-late {
+  from {
+    opacity: 0;
+  }
+}
+
+/* How far it is is not known: a bar that travels, since one that stands still looks like a share that is stuck. */
+.progress-unknown {
+  width: 33%;
+  animation: progress-unknown 1.6s ease-in-out infinite;
+}
+@keyframes progress-unknown {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(303%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .progress-unknown {
+    width: 100%;
+    opacity: 0.4;
+    animation: none !important;
+  }
+}
+
+/* A box in a card. Each one in another is the other colour again, so what is in what can be seen. */
+.well {
+  --well: var(--background);
+  background-color: var(--well);
+}
+/* the page's own dark is a hole in a card: halfway there is enough */
+.dark .well {
+  --well: color-mix(in oklab, var(--background), var(--card));
+}
+.well .well {
+  background-color: var(--card);
+}
+.well .well .well {
+  background-color: var(--well);
+}
+.well .well .well .well {
+  background-color: var(--card);
+}
+
 /* The palettes of Settings > Appearance, over the block at the top (lib/appearance.svelte.ts has their swatches). What
    a colour means (done, a warning, an error) stays the same in all of them. */
 :root[data-theme='gold'] {
@@ -403,4 +469,14 @@
   --accent: #141414;
   --border: #222222;
   --input: #2a2a2a;
+}
+/* black on black says nothing */
+:root.dark[data-black] .well {
+  background-color: #161616;
+}
+:root.dark[data-black] .well .well {
+  background-color: #000000;
+}
+:root.dark[data-black] .well .well .well {
+  background-color: #161616;
 }

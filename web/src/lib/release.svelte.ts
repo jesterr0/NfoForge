@@ -37,6 +37,8 @@ export class Release {
   saving = $state(0)
   /** Text typed and not sent yet, by field. */
   typing = $state<Record<string, boolean>>({})
+  /** The part whose question was answered last. */
+  answered = $state<PartName | null>(null)
   #ticks = $state<Ticks>({})
 
   #queue: Promise<unknown> = Promise.resolve()
@@ -178,6 +180,8 @@ export class Release {
 
   /** The same for several at once: all are taken, or none. */
   async answers(answers: Record<string, unknown>): Promise<void> {
+    const part = this.needsYou.find((name) => (this.parts[name].question?.id ?? '') in answers)
+    this.answered = part ?? null
     await this.#send(() => api.changeDraft(this.profile, this.id, { answers }), true)
   }
 
@@ -275,5 +279,21 @@ export class Release {
   }
 
   /** The parts that need the person, in the page's order. */
-  needsYou = $derived(PARTS.filter((part) => this.parts && ['needs_input', 'error'].includes(this.parts[part].state)))
+  needsYou = $derived(
+    PARTS.filter((part) => {
+      if (!this.parts || !['needs_input', 'error'].includes(this.parts[part].state)) return false
+      // one that is out already starts with no tracker: that is picked under Trackers, and nothing is wrong
+      return !(this.view.archive && part === 'trackers' && !this.asked.length)
+    }),
+  )
+  /** The review was made: from here on the page shows what goes out, also while some of it is made again. */
+  made = $derived(Boolean(this.parts?.review.details.trackers?.length))
+  /** The part being worked on, or the next one. */
+  current = $derived(
+    this.view?.state === 'working'
+      ? (PARTS.find((part) => this.parts[part].state === 'working') ??
+          PARTS.find((part) => this.parts[part].state === 'stale') ??
+          null)
+      : null,
+  )
 }

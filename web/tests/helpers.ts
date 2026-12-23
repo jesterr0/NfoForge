@@ -22,8 +22,12 @@ export async function fileOf(page: Page, release: string): Promise<string> {
 
 /** Starts a release from the Upload page; its own page is open after. */
 export async function start(page: Page, release: string): Promise<void> {
+  await startAt(page, await fileOf(page, release))
+}
+
+export async function startAt(page: Page, path: string): Promise<void> {
   await page.goto('/#/upload')
-  await page.getByLabel('Release', { exact: true }).fill(await fileOf(page, release))
+  await page.getByLabel('Release', { exact: true }).fill(path)
   await page.getByRole('button', { name: 'Start', exact: true }).click()
   await expect(page).toHaveURL(/#\/releases\/.+/)
 }
@@ -31,10 +35,29 @@ export async function start(page: Page, release: string): Promise<void> {
 export const ready = (page: Page) =>
   expect(page.locator('#upload-plan')).toContainText('Ready to upload', { timeout: 30_000 })
 
-/** A folded part of a release's page, opened. */
-export async function part(page: Page, title: string) {
-  const card = page.locator('section').filter({ has: page.getByRole('heading', { level: 3, name: title }) })
-  const fold = card.getByRole('heading', { level: 3 }).getByRole('button')
-  if ((await fold.getAttribute('aria-expanded')) !== 'true') await fold.click()
-  return card
+/** Release, Presentation or Trackers. */
+export const section = (page: Page, title: string) => page.getByRole('region', { name: title, exact: true })
+
+/** Where a release's page says what goes on and asks. */
+export const now = (page: Page) => page.getByRole('group', { name: 'Now', exact: true })
+
+/** A folded line of a release's page, opened. */
+export async function fold(page: Page, title: string) {
+  const line = page.getByRole('group', { name: title, exact: true })
+  const button = line.getByRole('heading', { level: 4 }).getByRole('button')
+  if ((await button.getAttribute('aria-expanded')) !== 'true') await button.click()
+  return line
+}
+
+/** What is about one tracker, with its NFO and options open. */
+export async function trackerRow(page: Page, name: string) {
+  const row = section(page, 'Trackers')
+    .getByRole('list', { name: 'Goes to' })
+    .getByRole('listitem')
+    .filter({
+      has: page.getByRole('button', { name: `NFO and options of ${name}` }),
+    })
+  const more = row.getByRole('button', { name: `NFO and options of ${name}` })
+  if ((await more.getAttribute('aria-expanded')) !== 'true') await more.click()
+  return row
 }

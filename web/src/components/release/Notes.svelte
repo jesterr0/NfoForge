@@ -5,8 +5,7 @@
   import { api } from '$lib/api'
   import { selectClass, textClass } from '$lib/form'
   import type { Release } from '$lib/release.svelte'
-  import PartCard from './PartCard.svelte'
-  import PartProblem from './PartProblem.svelte'
+  import Fold from './Fold.svelte'
 
   let { release }: { release: Release } = $props()
 
@@ -69,9 +68,7 @@
   const summary = $derived(kept ?? (sent.trim() ? sent.trim().split('\n')[0] : 'No release notes'))
 </script>
 
-<PartCard title="Notes" states={[at.state]} {summary}>
-  <PartProblem {release} part="notes" />
-
+<Fold title="Notes" {summary} given={release.request.release_notes !== null || release.request.encode_logs !== null}>
   <div class="space-y-2">
     <div class="flex flex-wrap items-end justify-between gap-2">
       <label for="notes-text" class="font-medium">Release notes</label>
@@ -164,4 +161,4 @@
       {/each}
     </fieldset>
   {/if}
-</PartCard>
+</Fold>

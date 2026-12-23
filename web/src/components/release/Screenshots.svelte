@@ -7,10 +7,7 @@
   import { textClass } from '$lib/form'
   import type { Release } from '$lib/release.svelte'
   import PathInput from '../PathInput.svelte'
-  import ProgressBar from '../ProgressBar.svelte'
   import ShotStrip from '../ShotStrip.svelte'
-  import PartCard from './PartCard.svelte'
-  import PartProblem from './PartProblem.svelte'
 
   let { release }: { release: Release } = $props()
 
@@ -97,13 +94,13 @@
   }
 </script>
 
-<PartCard title="Screenshots" states={[at.state]} {summary}>
-  <PartProblem {release} part="screenshots" />
-
-  {#if at.state === 'working' && release.view.progress}<ProgressBar progress={release.view.progress} />{/if}
+<div class="space-y-4 p-4" role="group" aria-labelledby="shots-title">
+  <h4 id="shots-title" class="font-medium">
+    Screenshots <span class="ml-1 font-normal text-muted-foreground">{summary}</span>
+  </h4>
 
   {#if picks && shots.candidates?.length}
-    <div class="flex flex-wrap items-center gap-2 rounded-md border p-2">
+    <div class="flex flex-wrap items-center gap-2 well rounded-md border p-2">
       <span class={problem ? 'font-medium text-warning' : ''} aria-live="polite">
         {picks.length} picked{problem ? ` (${problem})` : ''}
       </span>
@@ -158,13 +155,15 @@
         : 'Screenshots are turned off in the profile.'}
     </p>
   {:else if images.length}
-    <ShotStrip shots={images.map((name) => ({ name, url: url('picked', name) }))} />
+    <div class={{ dimmed: at.state !== 'ready' }}>
+      <ShotStrip shots={images.map((name) => ({ name, url: url('picked', name) }))} />
+    </div>
   {:else if links.length}
     <ShotStrip shots={links.map((link, i) => ({ name: `Screenshot ${i + 1}`, url: link.url, shown: link.shown }))} />
   {/if}
 
   {#if comparing && !picks}
-    <div class="grid gap-4 rounded-md border p-3">
+    <div class="well grid gap-4 rounded-md border p-3">
       {#if crop}
         <form
           class="space-y-2"
@@ -270,7 +269,7 @@
   {/if}
 
   {#if more && !release.request.no_screenshots}
-    <div class="grid gap-4 rounded-md border p-3">
+    <div class="well grid gap-4 rounded-md border p-3">
       {#if !own && shots.enabled !== false}
         <form
           class="flex flex-wrap items-end gap-2"
@@ -377,4 +376,4 @@
       </form>
     </div>
   {/if}
-</PartCard>
+</div>

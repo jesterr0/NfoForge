@@ -12,6 +12,7 @@
   import FolderClockIcon from '@lucide/svelte/icons/folder-clock'
   import FolderIcon from '@lucide/svelte/icons/folder'
   import HouseIcon from '@lucide/svelte/icons/house'
+  import LoaderIcon from '@lucide/svelte/icons/loader-circle'
   import PinIcon from '@lucide/svelte/icons/pin'
   import PinOffIcon from '@lucide/svelte/icons/pin-off'
   import RefreshCwIcon from '@lucide/svelte/icons/refresh-cw'
@@ -60,6 +61,8 @@
     scroller: () => list,
   })
   let asked = 0
+  /** The folder on its way, once it takes long enough to notice; everything but Stop and Cancel waits for it. */
+  let slow = $state<string | null>(null)
 
   const SORT = 'nfoforge.browser.sort'
   const FOLDER = 'nfoforge.browser.folder'
@@ -106,6 +109,8 @@
   async function open(path: string, from?: string): Promise<boolean> {
     const request = ++asked
     error = ''
+    const focused = document.activeElement
+    const timer = setTimeout(() => (slow = path), 200)
     let next: Listing
     let marks: Promise<Record<string, string>>
     try {
@@ -114,8 +119,14 @@
       // rows are not to go away once they are shown
       if (hiding) await marks
     } catch (err) {
-      if (request === asked) error = err instanceof Error ? err.message : String(err)
+      if (request === asked) {
+        error = err instanceof Error ? err.message : String(err)
+        await refocus(focused)
+      }
       return false
+    } finally {
+      clearTimeout(timer)
+      if (request === asked) slow = null
     }
     if (request !== asked) return false
     if (next.path !== listing?.path) {
@@ -128,10 +139,29 @@
     else marks.then((found) => request === asked && (known = found))
     listing = next
     typed = next.path
-    await tick()
-    // what had the focus can be gone with the folder it was in
-    if (from !== undefined || !dialog.contains(document.activeElement)) focusRow(from)
+    if (from === undefined) await refocus(focused)
+    else {
+      await tick()
+      focusRow(from)
+    }
     return true
+  }
+
+  /** What had the focus lost it while everything waited, and can be gone with the folder it was in. */
+  async function refocus(before: Element | null) {
+    slow = null
+    await tick()
+    if (dialog.contains(document.activeElement)) return
+    if (before instanceof HTMLElement && before !== dialog && dialog.contains(before)) before.focus()
+    if (!dialog.contains(document.activeElement)) focusRow()
+  }
+
+  /** Leaves a slow folder be, and stays in this one. */
+  function stop() {
+    asked++
+    slow = null
+    typed = listing?.path ?? ''
+    void tick().then(() => focusRow())
   }
 
   /** Opened by hand: where the next one starts. */
@@ -170,9 +200,10 @@
     const given = start.trim().replace(/^["']|["']$/g, '')
     const last = stored(FOLDER)
     if (await open(given || last)) return
+    if (listing) return
     // a path that is gone: show the roots rather than nothing, and say so if it was asked for
     const why = error
-    if (!listing && (await open(''))) error = given ? why : ''
+    if (await open('')) error = given ? why : ''
   })
 
   const rows = () => [...list.querySelectorAll<HTMLElement>('[data-row]')]
@@ -213,6 +244,7 @@
 
   function onkeydown(e: KeyboardEvent) {
     slide.key()
+    if (slow !== null) return
     const at = e.target as HTMLElement
     if (at.closest('[role=menu]')) return
     const typing = at.matches('input:not([type=checkbox])')
@@ -312,76 +344,78 @@
           go(typed)
         }}
       >
-        <Button
-          type="button"
-          variant="outline"
-          size="icon"
-          aria-label="Up"
-          title="Up"
-          disabled={!listing || listing.parent === null}
-          onclick={up}
-        >
-          <ArrowUpIcon />
-        </Button>
-        <Button
-          type="button"
-          variant="outline"
-          size="icon"
-          aria-label="Home folder"
-          title="Home folder"
-          onclick={() => listing && go(listing.home)}
-        >
-          <HouseIcon />
-        </Button>
-        <DropdownMenu.Root bind:open={foldersOpen}>
-          <DropdownMenu.Trigger>
-            {#snippet child({ props })}
-              <Button
-                {...props}
-                type="button"
-                variant="outline"
-                size="icon"
-                aria-label="Recent and pinned folders"
-                title="Recent and pinned folders (Alt+R)"
-              >
-                <FolderClockIcon />
-              </Button>
-            {/snippet}
-          </DropdownMenu.Trigger>
-          <!-- in the dialog, as nothing outside it can be seen or clicked while it is open -->
-          <DropdownMenu.Content portalProps={{ to: dialog }} class="w-[min(32rem,80vw)]">
-            <DropdownMenu.Item disabled={!listing?.path} onSelect={pin}>
-              {#if pinned}<PinOffIcon />Unpin this folder{:else}<PinIcon />Pin this folder{/if}
-            </DropdownMenu.Item>
-            {#each [{ label: 'Pinned', paths: folders.pinned, icon: PinIcon }, { label: 'Recent', paths: folders.recent, icon: FolderIcon }] as group (group.label)}
-              {#if group.paths.length}
-                <DropdownMenu.Separator />
-                <DropdownMenu.Group aria-label={group.label}>
-                  <DropdownMenu.Label>{group.label}</DropdownMenu.Label>
-                  {#each group.paths as path (path)}
-                    <DropdownMenu.Item onSelect={() => go(path, '')}>
-                      <group.icon />
-                      <span class="min-w-0 font-mono text-xs break-all">{path}</span>
-                    </DropdownMenu.Item>
-                  {/each}
-                </DropdownMenu.Group>
-              {/if}
-            {/each}
-          </DropdownMenu.Content>
-        </DropdownMenu.Root>
-        <Input class="font-mono" aria-label="Folder" bind:value={typed} />
-        <Button type="submit" variant="outline">Go</Button>
-        <Button
-          type="button"
-          variant="outline"
-          size="icon"
-          aria-label="Refresh"
-          title="Refresh (F5)"
-          disabled={!listing}
-          onclick={() => listing && open(listing.path)}
-        >
-          <RefreshCwIcon />
-        </Button>
+        <fieldset class="contents" disabled={slow !== null}>
+          <Button
+            type="button"
+            variant="outline"
+            size="icon"
+            aria-label="Up"
+            title="Up"
+            disabled={!listing || listing.parent === null}
+            onclick={up}
+          >
+            <ArrowUpIcon />
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            size="icon"
+            aria-label="Home folder"
+            title="Home folder"
+            onclick={() => listing && go(listing.home)}
+          >
+            <HouseIcon />
+          </Button>
+          <DropdownMenu.Root bind:open={foldersOpen}>
+            <DropdownMenu.Trigger>
+              {#snippet child({ props })}
+                <Button
+                  {...props}
+                  type="button"
+                  variant="outline"
+                  size="icon"
+                  aria-label="Recent and pinned folders"
+                  title="Recent and pinned folders (Alt+R)"
+                >
+                  <FolderClockIcon />
+                </Button>
+              {/snippet}
+            </DropdownMenu.Trigger>
+            <!-- in the dialog, as nothing outside it can be seen or clicked while it is open -->
+            <DropdownMenu.Content portalProps={{ to: dialog }} class="w-[min(32rem,80vw)]">
+              <DropdownMenu.Item disabled={!listing?.path} onSelect={pin}>
+                {#if pinned}<PinOffIcon />Unpin this folder{:else}<PinIcon />Pin this folder{/if}
+              </DropdownMenu.Item>
+              {#each [{ label: 'Pinned', paths: folders.pinned, icon: PinIcon }, { label: 'Recent', paths: folders.recent, icon: FolderIcon }] as group (group.label)}
+                {#if group.paths.length}
+                  <DropdownMenu.Separator />
+                  <DropdownMenu.Group aria-label={group.label}>
+                    <DropdownMenu.Label>{group.label}</DropdownMenu.Label>
+                    {#each group.paths as path (path)}
+                      <DropdownMenu.Item onSelect={() => go(path, '')}>
+                        <group.icon />
+                        <span class="min-w-0 font-mono text-xs break-all">{path}</span>
+                      </DropdownMenu.Item>
+                    {/each}
+                  </DropdownMenu.Group>
+                {/if}
+              {/each}
+            </DropdownMenu.Content>
+          </DropdownMenu.Root>
+          <Input class="font-mono" aria-label="Folder" bind:value={typed} />
+          <Button type="submit" variant="outline">Go</Button>
+          <Button
+            type="button"
+            variant="outline"
+            size="icon"
+            aria-label="Refresh"
+            title="Refresh (F5)"
+            disabled={!listing}
+            onclick={() => listing && open(listing.path)}
+          >
+            <RefreshCwIcon />
+          </Button>
+        </fieldset>
       </form>
       <search class="relative block">
         <SearchIcon
@@ -395,6 +429,7 @@
           autocapitalize="none"
           autocomplete="off"
           spellcheck="false"
+          disabled={slow !== null}
           bind:ref={finder}
           bind:value={filter}
         />
@@ -404,6 +439,7 @@
           <input
             type="checkbox"
             class="size-4 accent-primary"
+            disabled={slow !== null}
             bind:checked={hiding}
             onchange={() => store(HIDE, hiding ? '1' : '')}
           />
@@ -412,92 +448,112 @@
       {/if}
       {#if error}<p class="text-destructive" role="alert">{error}</p>{/if}
     </div>
-    <div
-      class="min-h-0 flex-1 overflow-y-auto px-2 pb-2 focus-visible:-outline-offset-2"
-      role="group"
-      aria-label="Folder contents"
-      tabindex="-1"
-      bind:this={list}
-    >
-      {#if shown.length > 1 && listing?.path}
-        <div
-          class="sticky top-0 z-10 flex items-center border-b bg-background py-1.5 text-xs text-muted-foreground select-none"
-        >
-          {#if many}
-            <input
-              type="checkbox"
-              class="mx-2 size-4 shrink-0 accent-primary"
-              aria-label="Pick all shown"
-              title="All {shown.length} shown (Ctrl+A)"
-              checked={tickedHere === shown.length}
-              indeterminate={tickedHere > 0 && tickedHere < shown.length}
-              onchange={toggleAll}
-            />
-          {/if}
-          <div class="flex flex-1 items-center gap-3 px-3">
-            {@render column('name', 'Name', 'flex-1')}
-            {@render column('modified', 'Modified', 'w-32 max-sm:hidden')}
-            {@render column('size', 'Size', 'w-16 justify-end')}
+    <div class="relative flex min-h-0 flex-1 flex-col">
+      <div class="absolute inset-x-4 top-12 z-20 flex justify-center" role="status">
+        {#if slow !== null}
+          <div class="flex min-w-0 items-center gap-3 rounded-md border bg-card px-4 py-2 shadow-md">
+            <LoaderIcon class="size-4 shrink-0 animate-spin text-info" />
+            <span class="min-w-0 wrap-anywhere">Loading {slow || 'the drives'}…</span>
+            {#if listing}<Button type="button" size="sm" variant="outline" onclick={stop}>Stop</Button>{/if}
           </div>
-        </div>
-      {/if}
-      <ul class="pt-1">
-        {#each shown as entry (entry.path)}
-          <!-- The box and the button are the keyboard's; the row only makes them a bigger target for the mouse. -->
-          <li
-            class="flex scroll-mt-9 items-stretch rounded-md select-none hover:bg-accent"
-            data-slide={entry.path}
-            onpointerenter={() => slide.over(entry.path)}
-            onpointerdown={entry.dir ? undefined : (e) => press(entry.path, e)}
+        {/if}
+      </div>
+      <div
+        class={[
+          'min-h-0 flex-1 overflow-y-auto px-2 pb-2 transition-opacity focus-visible:-outline-offset-2',
+          slow !== null && 'opacity-40',
+        ]}
+        inert={slow !== null}
+        aria-busy={slow !== null}
+        role="group"
+        aria-label="Folder contents"
+        tabindex="-1"
+        bind:this={list}
+      >
+        {#if shown.length > 1 && listing?.path}
+          <div
+            class="sticky top-0 z-10 flex items-center border-b bg-background py-1.5 text-xs text-muted-foreground select-none"
           >
             {#if many}
-              <label
-                class="flex shrink-0 cursor-pointer items-center px-2"
-                onpointerdown={entry.dir ? (e) => press(entry.path, e) : undefined}
-              >
-                <input
-                  type="checkbox"
-                  class="size-4 scroll-mt-9 accent-primary"
-                  aria-label="Pick {entry.name}"
-                  data-row={entry.path}
-                  checked={ticked.has(entry.path)}
-                  onclick={(e) => slide.clicked(entry.path) && e.preventDefault()}
-                  onchange={() => slide.toggle(entry.path)}
-                />
-              </label>
+              <input
+                type="checkbox"
+                class="mx-2 size-4 shrink-0 accent-primary"
+                aria-label="Pick all shown"
+                title="All {shown.length} shown (Ctrl+A)"
+                checked={tickedHere === shown.length}
+                indeterminate={tickedHere > 0 && tickedHere < shown.length}
+                onchange={toggleAll}
+              />
             {/if}
-            <button
-              type="button"
-              class={[
-                'flex min-w-0 flex-1 scroll-mt-9 items-center gap-3 rounded-md px-3 py-1.5 text-left',
-                !many && selected === entry.path && 'bg-accent font-medium',
-              ]}
-              data-row={many ? undefined : entry.path}
-              tabindex={many && !entry.dir ? -1 : undefined}
-              onclick={() => clickRow(entry)}
-              ondblclick={() => {
-                if (many) return
-                if (entry.dir) go(entry.path)
-                else if (pick !== 'folder') choose([entry.path])
-              }}
+            <div class="flex flex-1 items-center gap-3 px-3">
+              {@render column('name', 'Name', 'flex-1')}
+              {@render column('modified', 'Modified', 'w-32 max-sm:hidden')}
+              {@render column('size', 'Size', 'w-16 justify-end')}
+            </div>
+          </div>
+        {/if}
+        <ul class="pt-1">
+          {#each shown as entry (entry.path)}
+            <!-- The box and the button are the keyboard's; the row only makes them a bigger target for the mouse. -->
+            <li
+              class="flex scroll-mt-9 items-stretch rounded-md select-none hover:bg-accent"
+              data-slide={entry.path}
+              onpointerenter={() => slide.over(entry.path)}
+              onpointerdown={entry.dir ? undefined : (e) => press(entry.path, e)}
             >
-              {@render row(entry)}
-            </button>
-          </li>
-        {:else}
-          <li class="px-3 py-2 text-muted-foreground" role={listing ? undefined : 'status'}>
-            {#if !listing}Loading…{:else if listing.entries.length && !offered.length}Everything here is already in
-              NfoForge.{:else if listing.entries.length}Nothing here matches “{filter.trim()}”.{:else}Empty folder.{/if}
-          </li>
-        {/each}
-      </ul>
+              {#if many}
+                <label
+                  class="flex shrink-0 cursor-pointer items-center px-2"
+                  onpointerdown={entry.dir ? (e) => press(entry.path, e) : undefined}
+                >
+                  <input
+                    type="checkbox"
+                    class="size-4 scroll-mt-9 accent-primary"
+                    aria-label="Pick {entry.name}"
+                    data-row={entry.path}
+                    checked={ticked.has(entry.path)}
+                    onclick={(e) => slide.clicked(entry.path) && e.preventDefault()}
+                    onchange={() => slide.toggle(entry.path)}
+                  />
+                </label>
+              {/if}
+              <button
+                type="button"
+                class={[
+                  'flex min-w-0 flex-1 scroll-mt-9 items-center gap-3 rounded-md px-3 py-1.5 text-left',
+                  !many && selected === entry.path && 'bg-accent font-medium',
+                ]}
+                data-row={many ? undefined : entry.path}
+                tabindex={many && !entry.dir ? -1 : undefined}
+                onclick={() => clickRow(entry)}
+                ondblclick={() => {
+                  if (many) return
+                  if (entry.dir) go(entry.path)
+                  else if (pick !== 'folder') choose([entry.path])
+                }}
+              >
+                {@render row(entry)}
+              </button>
+            </li>
+          {:else}
+            <li class="px-3 py-2 text-muted-foreground">
+              {#if !listing}{slow === null
+                  ? 'Loading…'
+                  : ''}{:else if listing.entries.length && !offered.length}Everything here is already in NfoForge.{:else if listing.entries.length}Nothing
+                here matches “{filter.trim()}”.{:else}Empty folder.{/if}
+            </li>
+          {/each}
+        </ul>
+      </div>
     </div>
     <div class="flex items-center justify-between gap-3 border-t p-4">
       <div class="min-w-0 text-xs text-muted-foreground">
         {#if picked.length}
           <p class="flex items-center gap-2" role="status">
             {picked.length} picked
-            <Button type="button" variant="ghost" size="sm" onclick={() => (picked = [])}>Clear</Button>
+            <Button type="button" variant="ghost" size="sm" disabled={slow !== null} onclick={() => (picked = [])}>
+              Clear
+            </Button>
           </p>
         {:else}
           <p class="truncate font-mono">{chosen ?? ''}</p>
@@ -508,7 +564,7 @@
         <Button type="button" variant="outline" onclick={() => dialog.close()}>Cancel</Button>
         <Button
           type="button"
-          disabled={!chosen && !picked.length}
+          disabled={slow !== null || (!chosen && !picked.length)}
           onclick={() => choose(picked.length ? picked : [chosen!])}
         >
           {picked.length ? `Choose ${picked.length}` : 'Choose'}

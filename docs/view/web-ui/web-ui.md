@@ -36,8 +36,8 @@ After an update that changes how profiles are kept, the page asks to bring them 
 ## Upload a Release
 
 1. On **Upload**, pick the release and press **Start**. It opens on [a page of its own](#the-release-page).
-2. Answer what needs you. Those cards are open already.
-3. Look at **Review**: each tracker's title, NFO and screenshots.
+2. Answer what it asks, at the top of that page.
+3. Look at the names and screenshots under **Presentation**, and at each tracker's title and NFO under **Trackers**.
 4. Press **Upload to … trackers**.
 
 Nothing is sent and no file is renamed before that last step.
@@ -67,15 +67,29 @@ Templates run in Jinja's sandbox: a template can use its tokens, filters and blo
 
 ## The Release Page
 
-A release started on the Upload page gets a page with a card for each of its parts. A card shows one line of what it holds and whether it is ready, and opens by itself when it needs you.
+A release started on the Upload page gets a page of its own, in three sections: **Release** (is it the right thing), **Presentation** (does it look right) and **Trackers** (where does it go). Nothing has to be done in order.
 
-- **Match** is what TMDB found. **Not this one** searches again, or takes an ID. **Title to use** offers the other titles TMDB has for it, and a Blu-ray with several playlists can be switched to another one. What TMDB, TVDB and AniList answer is kept for an hour; **Refresh metadata** asks them again, for when something was just added or corrected there.
+The box at the top says what is being worked out. Questions and problems come up in that same box, with what it takes to settle them: the title search when TMDB has no match, or the files that have no episode. It goes away once the release is ready. Scrolled down, press **1 question needs you** in the pinned bar to get back to it. When you change something later, a thin line in that bar shows it is being worked out, and only what is made again is dimmed.
+
+What you rarely change is folded to one line with what it holds now, and says **set by you** if you changed it.
+
+### Release
+
+- **The title** is what TMDB found. **Not this one** searches again, or takes an ID. **Title to use** offers the other titles TMDB has for it, and a Blu-ray with several playlists can be switched to another one. What TMDB, TVDB and AniList answer is kept for an hour; **Refresh metadata** asks them again, for when something was just added or corrected there.
 - **Episodes**, for a series, says which episode each file is. Change a season, its episodes (`1-2` or `1,3` for a file with several) or a title in the list; the arrow takes a file back to how it was matched. **Numbered in** picks which of TVDB's orderings the files follow, with how well each fits them, and **Named as** the pattern their names use. A file with no episode, two files on the same one, and a file name with another episode's title are pointed out. So are a special or another season's file in a pack, and episodes missing from the middle of a season, though a pack can be right as it is. **Look an episode up on TVDB** searches the show's episodes. Choosing another match clears what was changed here.
-- **Names** has the new file names and the values they are made of. Each says where it came from (the file name, the profile, or you), and one you set can go back to what was found. For a pack these are the folder's and the title's; under **Each episode** every file has its own edition, repack, service and so on, set one at a time or for all. A movie whose length does not fit TMDB's is pointed out: much longer often means a longer cut whose edition is not set. TMDB lists one length, so it cannot say which cut it is. With **Look scene releases up on srrDB** on in Settings, so is a file with a scene release's name.
+
+### Presentation
+
+- **Names** has the new file names, with the present ones under them. **Change the names** has the values they are made of. Each says where it came from (the file name, the profile, or you), and one you set can go back to what was found. For a pack these are the folder's and the title's; under **Each episode**, every file has its own edition, repack, service and so on, set one at a time or for all. A movie whose length does not fit TMDB's is pointed out: much longer often means a longer cut whose edition is not set. TMDB lists one length, so it cannot say which cut it is. With **Look scene releases up on srrDB** on in Settings, so is a file with a scene release's name.
 - **Screenshots** shows the picked ones. Pick others, make new ones or another number of them, compare with the source, or use none. **Where they come from** also takes your own: a folder of images on the server, or the links an image host gave you, which are used as they are. For a comparison, the page says how the source is cropped when it differs in size from the encode, and lets you set the crop yourself and move the source by some frames when the two are out of step.
-- **Trackers** has the possible dupes, a tick for each tracker, and its image host and NFO template. These are for this release only, but the host you pick is used again for that tracker's next release. A tracker that has used none yet gets the profile's image host when there is just one; with several, the page asks you to pick. A tracker that may already have the release is left out until you tick **Upload to … anyway**. So is one whose list of groups it does not take has this release's group; fill that list in under the tracker in Settings. Ticks are remembered in this browser until the duplicate check finds something else. With qBittorrent in use, the folder it finds the release in can be changed here too.
 - **Notes** holds the release notes, which can be kept under a name and used again, the encode logs (the `encode_logs` token), and whatever the NFO templates ask for.
-- **Review** shows each tracker's title, NFO and screenshots. An NFO can be edited there. If the release changes after that, the page says so and lets you keep yours or take the new one.
+
+### Trackers
+
+- **Each tracker** has a tick, its title, and the possible dupes. The first one is open; open as many as you like to compare. Take one off with its cross, or add another below. That works from the start, while the files are still read.
+- **Its image host and NFO template** are for this release only, but the host you pick is used again for that tracker's next release. A tracker that has used none yet gets the profile's image host when there is just one; with several, the page asks you to pick. A tracker that may already have the release is left out until you tick **Upload to … anyway**. So is one whose list of groups it does not take has this release's group; fill that list in under the tracker in Settings. Ticks are remembered in this browser until the duplicate check finds something else.
+- **Its NFO** can be edited. If the release changes after that, the page says so and lets you keep yours or take the new one.
+- **Upload options** turns the search for dupes and adding to your torrent client off for this release. With qBittorrent in use, the folder it finds the release in can be changed here too.
 
 Every change is saved at once, and only the parts that depend on it are worked out again, so a release can be left and opened later from **Releases**. Nothing is sent and no file is renamed until you press **Upload**, which lists what it is about to do. With **Review each upload before it goes out** turned off in Settings (General), or `review = false` in the preset, a release uploads by itself once it is ready. It still waits when something needs you, when a tracker may already have it, or once you change anything on its page. The page then shows how each tracker goes, with a failure's question on its tracker. An upload that fails before it reaches a tracker leaves the release as it was, to change and upload again. **Give the files their old names back** undoes the rename.
 
@@ -144,7 +158,7 @@ Dolby Vision
 
 ## Comparing NFOs
 
-**Compare**, above an NFO on the Review card, shows only the lines that differ: from the NFO as the template made it, or from the one another tracker gets.
+**Compare**, above a tracker's NFO on the release page, shows only the lines that differ: from the NFO as the template made it, or from the one another tracker gets.
 
 ## Radarr, Sonarr and Scryer
 

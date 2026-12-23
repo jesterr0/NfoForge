@@ -8,7 +8,8 @@ of this machine do not resolve either, so nothing can leave it by mistake.
 
 What a release's file name holds decides what happens to it: "Remake" has two
 matches on TMDB, HUNO already has a "Dupe", a "Broken" one fails to upload,
-and "Graph" has a Dolby Vision graph.
+"Graph" has a Dolby Vision graph, TMDB does not know "Lost", and the season has
+two files that do not say which episode they are.
 With --fresh there is no profile yet.
 """
 
@@ -40,10 +41,12 @@ PIXEL = (
     "awAAAABJRU5ErkJggg=="
 )
 TEMPLATE = b"Only {{ title }}\n"
+SEASON = "{title_clean} S{season_number|zfill(2)}"
+EPISODE = SEASON + "E{episode_number|zfill(2)}"
 
 RELEASES = (
     "Bulk.One", "Bulk.Two", "Start", "Remake", "Dupe.One", "Broken", "Approve.One", "Approve.Two", "Phone",
-    "Cut.Off", "Graph", "Claim", "Listed", "Hostless",
+    "Cut.Off", "Graph", "Claim", "Listed", "Hostless", "Lost",
 )  # fmt: skip
 
 _resolve = socket.getaddrinfo
@@ -63,6 +66,15 @@ def _media() -> Path:
     folder.mkdir()
     for name in RELEASES:
         write_sample_media(folder / f"{name}.2024.1080p.BluRay.x264-GRP.mkv")
+    # beside the others, whose folder the file browser's tests go through
+    season = SANDBOX / "series" / "Season.Show.S01.1080p.WEB-DL-GRP"
+    season.mkdir(parents=True)
+    for name in (
+        "Season.Show.S01E01.Hybrid",
+        "Unnumbered.A.Hybrid",
+        "Unnumbered.B.Hybrid",
+    ):
+        write_sample_media(season / f"{name}.mkv")
     (folder / "shots").mkdir()
     (folder / "shots" / "1.png").write_bytes(base64.b64decode(PIXEL))
     return folder
@@ -85,6 +97,9 @@ def _profile() -> None:
     changes: dict[str, Any] = {
         "screenshots.screen_shots_enabled": False,
         "movie_management.mvr_enabled": False,
+        "series_management.tvr_standard_episode_token": f"{EPISODE} {{hybrid}}",
+        "series_management.tvr_standard_title_token": f"{SEASON} {{hybrid}}",
+        "series_management.tvr_season_folder_token": f"{SEASON} {{hybrid}}",
     }
     for tracker in ("aither", "huno"):
         for field in form.fields().values():
@@ -138,14 +153,30 @@ def _serve(uvicorn: Any, media: Path, port: int) -> None:
     from nfoforge.server.settings import ServerSettings
     from tests.enc0re_site import Enc0reSite
     from tests.test_core.test_draft import NamedProcess
-    from tests.test_core.test_workflow_engine import FakeSearch, _row
+    from tests.test_core.test_workflow_engine import (
+        FakeSearch,
+        SeriesSearch,
+        _row,
+        _series_row,
+    )
     from tests.test_plugins.test_repositories import plugin_zip
 
     uploads: list[dict[str, Any]] = []
     notices: list[dict[str, Any]] = []
 
     class Search(FakeSearch):
+        series = False
+
+        async def parse_other_ids(self, *args: object) -> dict[str, Any]:
+            search = SeriesSearch if self.series else FakeSearch
+            return await search.parse_other_ids(self, *args)  # type: ignore[arg-type]
+
         def _parse_tmdb_api(self, query: str, mode: object) -> dict[str, Any]:
+            self.series = "Season" in query
+            if self.series:
+                return {"9": _series_row() | {"title": query}}
+            if "Lost" in query:
+                return {}
             found = {"1": _row("1") | {"title": query, "original_title": query}}
             if "Remake" in query:
                 found["2"] = _row("2") | {"title": query, "original_title": query}

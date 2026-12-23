@@ -56,11 +56,10 @@
   {#each offered.edition as item (item)}<option value={item}></option>{/each}
 </datalist>
 
-<section class="space-y-3 border-t pt-4" aria-labelledby="{uid}-title">
-  <div>
-    <h4 id="{uid}-title" class="text-sm font-medium">Each episode</h4>
-    <p class="text-sm text-muted-foreground">Read from each file's own name. Change one, or all of them at once.</p>
-  </div>
+<div class="space-y-3">
+  <p class="text-sm text-muted-foreground">
+    Read from each file's own name, unless changed for the whole pack above. Change one, or all of them at once.
+  </p>
 
   <div class="flex flex-wrap items-end gap-2">
     <div class="w-44">
@@ -85,7 +84,7 @@
     <Input type="search" aria-label="Find an episode's file" placeholder="Find a file" bind:value={search} />
   {/if}
   <!-- svelte-ignore a11y_no_noninteractive_tabindex (it scrolls, so it has to be reachable) -->
-  <ul class="max-h-96 overflow-y-auto rounded-md border" tabindex="0" aria-labelledby="{uid}-title">
+  <ul class="well max-h-96 overflow-y-auto rounded-md border" tabindex="0" aria-label="Each episode">
     {#each shown as row, i (row.file)}
       {const open = $derived(editing === row.file)}
       {const has = $derived(CLAIMS.flatMap(({ key }) => row.claims[key] || []))}
@@ -124,6 +123,8 @@
                     >
                       <UndoIcon />
                     </Button>
+                  {:else if (row.claims[key] ?? '') !== (row.detected[key] ?? '')}
+                    set for the whole pack
                   {:else if row.detected[key]}from the file name{/if}
                 </span>
               </div>
@@ -135,4 +136,4 @@
       <li class="px-3 py-2 text-muted-foreground">No file has that in its name.</li>
     {/each}
   </ul>
-</section>
+</div>

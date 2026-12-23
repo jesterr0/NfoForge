@@ -5,10 +5,9 @@
   import { selectClass } from '$lib/form'
   import type { Release } from '$lib/release.svelte'
   import EpisodeLookup from './EpisodeLookup.svelte'
-  import EpisodeRow from './EpisodeRow.svelte'
-  import PartCard from './PartCard.svelte'
+  import EpisodeTable from './EpisodeTable.svelte'
+  import Fold from './Fold.svelte'
   import PartNotes from './PartNotes.svelte'
-  import PartProblem from './PartProblem.svelte'
 
   let { release }: { release: Release } = $props()
 
@@ -20,7 +19,8 @@
   const orders = $derived(at.details.orders ?? [])
   // with no list to hold them against, "not listed" says nothing about one file
   const problems = $derived(files.filter((file) => file.problem && (orders.length || file.problem !== 'unlisted')))
-  const unmatched = $derived(files.filter((file) => file.problem === 'unmatched').length)
+  // what is asked about them is at the top of the page
+  const asks = $derived(release.needsYou.includes('episodes'))
   const seasons = $derived([...new Set(files.flatMap((file) => file.season ?? []))].sort((a, b) => a - b))
 
   const notes = $derived(at.details.notes ?? [])
@@ -48,21 +48,16 @@
   </span>
 {/snippet}
 
-<PartCard
+<Fold
   title="Episodes"
-  states={[at.state]}
   {summary}
+  given={Boolean(
+    Object.keys(release.request.episode_map).length || release.request.episode_order || release.request.episode_format,
+  )}
   warning={problems.length || notes.length ? `${problems.length + notes.length} to check` : ''}
-  attention={notes.length > 0 || problems.some((file) => file.problem === 'title')}
+  attention={!asks && (notes.length > 0 || problems.some((file) => file.problem === 'title'))}
+  dim={at.state === 'stale' || at.state === 'working'}
 >
-  <PartProblem {release} part="episodes" asks={false} />
-  {#if at.state === 'needs_input' && unmatched}
-    <p class="font-medium">
-      {unmatched === 1
-        ? 'One file has no episode yet. Give it a season and an episode.'
-        : `${unmatched} files have no episode yet. Give each a season and an episode.`}
-    </p>
-  {/if}
   <PartNotes {notes} />
   {#if files.length && !orders.length}
     <p class="text-sm text-muted-foreground">TVDB lists no episodes for this show, so none has a title of its own.</p>
@@ -114,39 +109,12 @@
       </div>
     </div>
 
-    <div class="@container space-y-2">
-      <!-- svelte-ignore a11y_no_noninteractive_tabindex (it scrolls, so it has to be reachable) -->
-      <div class="max-h-[32rem] overflow-auto rounded-md border" tabindex="0" role="region" aria-label="Episodes">
-        <table class="w-full text-left text-sm @max-2xl:block">
-          <thead class="sticky top-0 z-10 border-b bg-card text-muted-foreground @max-2xl:hidden">
-            <tr>
-              <th scope="col" class="px-3 py-1.5 font-medium">File</th>
-              <th scope="col" class="px-2 py-1.5 font-medium">Season</th>
-              <th scope="col" class="px-2 py-1.5 font-medium">Episodes</th>
-              <th scope="col" class="w-2/5 px-3 py-1.5 font-medium">Title</th>
-            </tr>
-          </thead>
-          <tbody class="@max-2xl:block">
-            {#each shown as file (file.file)}
-              <EpisodeRow
-                {release}
-                {file}
-                season={seasons.length === 1 ? seasons[0] : null}
-                listed={orders.length > 0}
-              />
-            {/each}
-          </tbody>
-        </table>
-      </div>
-      <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
-        {#if problems.length && problems.length < files.length}
-          <Button size="sm" variant="outline" onclick={() => (all = !everything)}>
-            {everything ? `Show only the ${problems.length} to check` : `Show all ${files.length} files`}
-          </Button>
-        {/if}
-        <span>A file with several episodes takes 1-2 or 1,3.</span>
-      </div>
-    </div>
+    <EpisodeTable {release} files={shown} label="Episodes" />
+    {#if problems.length && problems.length < files.length}
+      <Button size="sm" variant="outline" onclick={() => (all = !everything)}>
+        {everything ? `Show only the ${problems.length} to check` : `Show all ${files.length} files`}
+      </Button>
+    {/if}
     {#if orders.length}<EpisodeLookup {release} {seasons} />{/if}
   {/if}
-</PartCard>
+</Fold>

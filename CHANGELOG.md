@@ -4,17 +4,18 @@
 
 ### Added
 
+- **Web UI: a release's page that reads from top to bottom.** It has three sections instead of seven cards: Release, Presentation and Trackers. One box at the top shows what is being worked out, and asks there too, with the title search or the files without an episode right in it. It goes away once the release is ready. Names, screenshots, trackers and their dupes stay open; the rest is folded to one line that says what it holds. Each tracker's title, dupes and NFO are together, and several can be open at once. A later change no longer moves the page.
 - **Fewer requests to TMDB, TVDB and AniList.** What they answer is kept in memory for an hour and shared by all releases, so choosing another title or adding the next episode of a show is quicker. **Refresh metadata** on the Match card asks them again.
 - **Web UI: each encode beside its source.** When an input plugin says which source belongs to which encode, its question draws the two side by side with their lengths, frames, picture and size, and points out a pair that looks wrong. The plugin's checks are one mark for each file, with the details on hover, tap or focus. Plugins give it as `context["pairs"]`.
 - **Web UI: compare frames, and pick another source.** **Compare frames** shows the same moment of an encode and its source, and steps through a season. **Wrong source?** swaps two episodes' sources or takes another file, and everything is checked again. Both also work when a plugin's checks fail, and after the files have moved. Plugins use `request.show_pairs` and `request.offer` for it.
-- **Web UI: what a yes does to the files.** An input plugin's question says which folder they go to, how large they are, whether they are copied to another drive and whether there is room. The Names card says which folder they end up in.
+- **Web UI: what a yes does to the files.** An input plugin's question says which folder they go to, how large they are, whether they are copied to another drive and whether there is room. Names says which folder they end up in.
 - **Web UI: a quicker file browser.** Filter a folder by name, and sort it by name, date or size. To pick several releases, hold the left button and slide over them, Shift+click a range, or press Ctrl+A for all that is shown. The list scrolls by itself at its edge while you slide. The arrow keys, Enter and Backspace work too, and it opens in the folder you were last in.
 - **Web UI: recent and pinned folders.** A menu in the file browser (Alt+R) has the folders you pinned and the last ten you picked from, the same in every browser.
 - **Web UI: what is already in NfoForge is marked.** When you browse for a release to upload, those with a draft or a finished upload have a badge, and can be hidden.
 - **Web UI: paste a list of paths** on the Upload page, one on each line, and each becomes a release. The quotes of "Copy as path" are left out.
 - **Web UI: slide over the boxes on the Releases page** or Shift+click to pick several drafts.
 - **Web UI: Upload on each draft in the list.** It shows what goes out, to which trackers and with which image host, and uploads that one release once you confirm.
-- **Web UI: the output name and trackers up front.** They stand at the top of a release's page, and its Names and Trackers cards are open from the start. Names shows the file name and the title on each tracker, and each tracker has a tick of its own under Trackers.
+- **Web UI: the output name and trackers up front.** They stand at the top of a release's page, and stay in view while you scroll. Each tracker has a tick of its own under Trackers.
 - **Web UI: a file browser for a plugin's questions.** A plugin can say that its question is for a file or folder (`context["path"]`), which is then picked from the server's folders.
 - **Logs and a report in the web UI.** **Settings → Logs** shows and downloads the logs, and **Copy a report** puts together what is needed to look into a problem. Every credential in your profiles is taken out.
 - **Clearing the working folder.** **Settings → Backup and storage** and `nfoforge clear` show what old screenshots, torrents and NFOs take up and delete them, and finished releases if you ask. What an unfinished release needs is kept.
@@ -82,6 +83,10 @@
 
 ### Changed
 
+- **Files are read once.** What MediaInfo says about a file is kept in memory while the file stays the same, also after it was moved. Answering an input plugin's question no longer reads a whole season again, twice, which took half a minute from a network share. Plugins get it with `read_media_info` and `read_media_info_ahead`.
+- **Web UI: a slow folder says that it is loading.** The file browser holds its controls back until it is there, and **Stop** stays in the folder before it.
+- **Web UI: a box in a box has another colour,** so what belongs to what can be seen on a release's page.
+- **Web UI: the title search closes** once the title was found by itself, or with **Keep** beside the one in use.
 - **MediaInfo 26.12**, which tells FEL from MEL. It comes with NfoForge (`pymediainfo` 8.0.0, pinned), so there is nothing to install.
 - **Web UI: tooltips and the message at a missing field** are in the page's own style instead of the browser's.
 - **Names and NFOs are filled in much faster:** about 30 times in a test of every token. The list of tokens was put together again for each one.
@@ -104,6 +109,11 @@
 
 ### Fixed
 
+- **A claim taken off a whole pack stayed on its episodes.** Turning off HYBRID, or changing anything else that every file name has, now changes the episodes' new names too. What is set for one episode still wins.
+- **Web UI: a progress bar without a known end looked stuck** at a third. It moves now.
+- **Web UI: trackers can be taken off a release right away,** not only once they were checked for dupes.
+- **Web UI: "Rename the files" no longer looks turned off** before the profile's own setting is known.
+- **Web UI: spinners no longer flicker** when the system asks for less motion. They turn slowly.
 - **Undoing a rename when a plugin reads the release.** After a failed upload, giving the files their old names back also changed the draft's path to the folder the plugin had moved them to, where it then found nothing. The path you gave stays now.
 - **A plugin's MediaInfo is no longer lost when a release is saved.** A file that a plugin read twice came back without the second reading, so an NFO that needed it could fail at the upload.
 - **Screenshots left out because no image host was remembered.** Only the desktop app remembered the host a tracker used last, so a release from the web UI or the command line went without screenshots, or failed when a plugin needs them. A tracker now gets the profile's image host when there is just one, the web UI remembers the one you pick, and a release's page says when a tracker has none, also when its NFO could not be made.
@@ -123,6 +133,7 @@
 - **Screenshots of a short video, and the last screenshot of any video.** Each screenshot's time had up to 10 seconds of random offset added after the frames were spread out, so the last one always fell past the end of the trimmed range, and on a clip shorter than the offset every one fell past the end of the file. FFmpeg writes nothing there and still reports success, so NfoForge counted screenshots it never had: a 3-second clip gave none, and a headless run then asked to pick from zero screenshots, a question nothing could answer. The offset now stays inside the range (at most half the gap between two screenshots), a frame counts only once its image is on disk, and a run with no screenshots stops with an error naming the folder. Comparisons keep the source and encode on the same frames.
 - **Windows: a job or profile is saved even while something reads it.** Listing the saved jobs, or a virus scanner, at the wrong moment made the save fail with an access error. A job being saved could likewise be missing from the list for a moment. Both now wait and try again.
 - **A release uploaded from the web UI, or by a run that was saved first, keeps its torrent.** It was archived without one, so the desktop app could not add trackers to it.
+- **Web UI:** an episode typed for one file is no longer lost when the one typed before it is saved.
 
 ## [2.0.1] - 2026-12-21
 

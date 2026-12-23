@@ -47,7 +47,7 @@
   })
 </script>
 
-<details class="rounded-md border" bind:open>
+<details class="well rounded-md border" bind:open>
   <summary class="cursor-pointer px-3 py-2 text-sm font-medium">Look an episode up on TVDB</summary>
   <div class="space-y-2 border-t p-3">
     {#if error}

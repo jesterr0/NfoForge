@@ -1,6 +1,7 @@
 <script lang="ts">
-  // One release, from its files to its upload, on one page. Each part is a card that can be changed at any time; only
-  // what depends on it is worked out again. Nothing is sent and no file is renamed before Upload is pressed.
+  // One release, from its files to its upload, on one page: whether it is the right thing, whether it looks right, and
+  // where it goes. Above that is what goes on and what is asked. Anything can be changed at any time; only what depends
+  // on it is worked out again. Nothing is sent and no file is renamed before Upload is pressed.
   import AudioLinesIcon from '@lucide/svelte/icons/audio-lines'
   import CheckIcon from '@lucide/svelte/icons/check'
   import LayersIcon from '@lucide/svelte/icons/layers'
@@ -10,20 +11,17 @@
   import { onDestroy, untrack } from 'svelte'
   import { Button } from '$lib/components/ui/button'
   import { api, type DraftView, type PresetValues } from '$lib/api'
+  import { jump } from '$lib/jump'
   import { Release } from '$lib/release.svelte'
   import { router } from '$lib/router.svelte'
   import { runs } from '$lib/runs.svelte'
   import Modal from '../components/Modal.svelte'
   import PresetEditor from '../components/PresetEditor.svelte'
-  import EpisodesCard from '../components/release/EpisodesCard.svelte'
-  import MatchCard from '../components/release/MatchCard.svelte'
   import AudioCheck from '../components/release/AudioCheck.svelte'
-  import NamesCard from '../components/release/NamesCard.svelte'
-  import ClaimsNotice from '../components/release/ClaimsNotice.svelte'
-  import NotesCard from '../components/release/NotesCard.svelte'
-  import ReviewCard from '../components/release/ReviewCard.svelte'
-  import ScreenshotsCard from '../components/release/ScreenshotsCard.svelte'
-  import TrackersCard from '../components/release/TrackersCard.svelte'
+  import NowBox from '../components/release/NowBox.svelte'
+  import PresentationSection from '../components/release/PresentationSection.svelte'
+  import ReleaseSection from '../components/release/ReleaseSection.svelte'
+  import TrackersSection from '../components/release/TrackersSection.svelte'
   import UploadProgress from '../components/release/UploadProgress.svelte'
 
   let { name, draft }: { name: string; draft: DraftView } = $props()
@@ -66,7 +64,12 @@
     if (view.blocked_by) return `Waiting for ${view.blocked_by} to finish`
     if (release.saving) return 'Saving'
     if (view.state === 'working') return 'Working it out'
-    if (release.needsYou.length) return `${many(release.needsYou.length, 'part needs', 'parts need')} you`
+    if (release.needsYou.length) {
+      const questions = release.needsYou.every((part) => release.parts[part].question)
+      return questions
+        ? `${many(release.needsYou.length, 'question needs', 'questions need')} you`
+        : `${many(release.needsYou.length, 'thing needs', 'things need')} you`
+    }
     if (view.queued) return 'Waiting for its turn to upload'
     if (view.approved) return 'Approved'
     if (view.ready && !going.length) return 'Every tracker is left out'
@@ -95,6 +98,20 @@
   let preset = $state<PresetValues | null>(null)
   let kept = $state('')
 
+  // there is something to look at from its names on
+  const presentable = $derived(
+    Boolean(view.archive) ||
+      release.parts.names.details.enabled !== undefined ||
+      release.parts.screenshots.details.enabled !== undefined ||
+      release.needsYou.some((part) => ['names', 'screenshots'].includes(part)),
+  )
+  // while some of it is made again: `NowBox` says so before it was made once
+  const again = $derived(release.made && view.state === 'working')
+  const share = $derived.by(() => {
+    const now = view.progress
+    return now?.current != null && now.total ? (100 * now.current) / now.total : (now?.percent ?? null)
+  })
+
   let listening = $state(false)
   let deleting = $state(false)
   async function remove() {
@@ -120,7 +137,7 @@
     {#if view.run}<UploadProgress id={view.run} />{:else}<p role="status">Starting the upload…</p>{/if}
   {:else}
     <p class="sr-only" role="status">{settled}</p>
-    <div class="top-0 z-20 sm:sticky space-y-2 rounded-lg border bg-card p-4 shadow-sm">
+    <div class="relative top-0 z-20 space-y-2 rounded-lg border bg-card p-4 shadow-sm sm:sticky">
       <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
         <h2 class="min-w-0 flex-1 basis-60 text-base font-semibold wrap-anywhere">{heading}</h2>
         <div class="flex flex-wrap items-center gap-2">
@@ -177,15 +194,24 @@
           </Button>
         </div>
       </div>
-      <p id="upload-plan" class="text-sm text-muted-foreground wrap-anywhere">
-        <span class={['font-medium', release.ready ? 'text-success' : release.needsYou.length && 'text-warning']}>
-          {status}.
-        </span>
+      <p
+        id="upload-plan"
+        class={['text-sm text-muted-foreground', view.state === 'working' ? 'truncate' : 'wrap-anywhere']}
+      >
+        {#if release.needsYou.length && view.state !== 'working' && !release.saving && !view.blocked_by}
+          <button type="button" class="font-medium text-warning hover:underline" onclick={() => jump('now')}>
+            {status}.
+          </button>
+        {:else}
+          <span class={['font-medium', release.ready && 'text-success']}>{status}.</span>
+        {/if}
         {#if view.approved}
           It goes out when you press <a class="text-primary hover:underline" href={router.href('releases')}>
             Upload approved
           </a> on Releases, or now with Upload. A change here takes the approval back.
-        {:else if release.ready}Upload {plan.join(', then ')}.{:else}Nothing has been sent.{/if}
+        {:else if release.ready}Upload {plan.join(', then ')}.{:else if again && view.progress}
+          {view.progress.message}{view.progress.total ? ` (${view.progress.current} of ${view.progress.total})` : ''}
+        {:else}Nothing has been sent.{/if}
       </p>
       <dl class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-0.5 text-sm" aria-label="What goes out">
         {#if release.parts.names.state === 'ready' && release.outputNames.length}
@@ -212,7 +238,16 @@
       {#if kept}<p class="text-sm text-success" role="status">Saved as the preset {kept}.</p>{/if}
       {#if release.lost}<p class="text-sm text-warning">Reconnecting to the server…</p>{/if}
       {#if release.error}<p class="wrap-anywhere text-destructive" role="alert">{release.error}</p>{/if}
+      {#if again}
+        <!-- over the edge, so nothing moves; the words are above -->
+        <div class="appear-late absolute inset-x-2 bottom-0 h-0.5 overflow-hidden rounded-full" aria-hidden="true">
+          {#if share === null}<div class="progress-unknown h-full bg-primary"></div>
+          {:else}<div class="h-full bg-primary transition-[width]" style:width="{share}%"></div>{/if}
+        </div>
+      {/if}
     </div>
+
+    <NowBox {release} />
 
     {#if view.by_itself}
       <div class="flex flex-wrap items-center gap-3 rounded-lg border border-info/50 bg-card p-4">
@@ -252,15 +287,10 @@
         Its files, names and screenshots stay as they were uploaded.
       </p>
     {:else}
-      <ClaimsNotice {release} />
-      <MatchCard {release} />
-      {#if release.series}<EpisodesCard {release} />{/if}
-      <NamesCard {release} />
-      <ScreenshotsCard {release} />
+      <ReleaseSection {release} />
     {/if}
-    <TrackersCard {release} />
-    <NotesCard {release} />
-    <ReviewCard {release} />
+    {#if presentable}<PresentationSection {release} />{/if}
+    <TrackersSection {release} />
   {/if}
 </div>
 

@@ -1007,6 +1007,7 @@ class ReleaseDraft:
         try:
             context = self._context_for(part)
             details = _WORK[part](self, self._run(part, context, request, fresh))
+            self._emit(ProgressEvent(str(_STAGES[part]), "Saving the draft"))
             self._capture(context)
         except DecisionStop as stop:
             state, question, details = (

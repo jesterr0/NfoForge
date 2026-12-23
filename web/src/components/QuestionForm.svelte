@@ -296,7 +296,7 @@
 
   {#if problem}<p class="text-destructive" role="alert">{problem}</p>{/if}
 
-  <div class="flex flex-wrap items-center gap-2">
+  <div class="flex flex-wrap items-center gap-2 empty:hidden">
     {#if question.shape === 'review'}
       <Button type="button" disabled={busy || !review.trackers.length} onclick={() => send(value())}>
         {busy

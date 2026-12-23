@@ -1,5 +1,6 @@
 """Renaming a series pack without the Rename page."""
 
+from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, cast
@@ -142,6 +143,33 @@ def test_an_episodes_claims_can_be_set_and_taken_off(config: ConfigManager) -> N
     # a disc release has no streaming service, whatever the names say
     rows = episode_claim_rows(context, config.settings, {}, QualitySelection.BLURAY)
     assert [row.claims["streaming_service"] for row in rows] == ["", ""]
+
+
+def test_changing_what_every_file_has_changes_the_episodes_too(
+    config: ConfigManager,
+) -> None:
+    first = Path("Show.S01E01.Hybrid.REPACK.1080p.WEB-DL-GRP.mkv")
+    second = Path("Show.S01E02.Hybrid.1080p.WEB-DL-GRP.mkv")
+    context = _context({first: (1, 1), second: (1, 2)})
+    before = detect_series_choices(context, config.settings)
+    assert before.hybrid and not before.re_release
+
+    def claims(now: RenameChoices, edits: Any = None) -> list[tuple[Any, Any]]:
+        rows = episode_claim_rows(
+            context, config.settings, edits or {}, None, (before, now)
+        )
+        return [(r.claims.get("hybrid"), r.claims.get("re_release")) for r in rows]
+
+    assert claims(before) == [("HYBRID", "REPACK"), ("HYBRID", None)]
+    off = replace(before, hybrid=False)
+    assert claims(off) == [("", "REPACK"), ("", None)]
+    # what is set for an episode itself wins
+    assert claims(off, {second: {"hybrid": "HYBRID"}})[1] == ("HYBRID", None)
+    # one only some of them have is not the pack's to change
+    assert claims(replace(before, re_release="PROPER")) == [
+        ("HYBRID", "REPACK"),
+        ("HYBRID", None),
+    ]
 
 
 @pytest.mark.parametrize(

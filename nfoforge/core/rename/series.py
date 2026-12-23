@@ -3,7 +3,8 @@
 A pack has two surfaces. The pack's choices are what every episode agrees on
 -- a claim one episode lacks is not the release's claim -- and each episode
 also carries its own claims, from its own filename. Episodes are renamed from
-their own claims; the pack's choices become the override tokens. The shared
+their own claims; the pack's choices become the override tokens. Changing a
+claim that every file name has changes it for the episodes as well. The shared
 parts live in `choices`.
 """
 
@@ -29,10 +30,12 @@ from nfoforge.core.rename.choices import (
     file_user_tokens,
     record_overrides,
     record_reasons,
+    rename_override_tokens,
 )
 from nfoforge.enums.rename import QualitySelection
 from nfoforge.payloads.series import build_series_release_info
 from nfotokens.utils.filename_claims import (
+    PER_FILE_CLAIM_KEYS,
     FilenameClaims,
     detect_file_claims,
     detect_filename_claims,
@@ -164,14 +167,32 @@ def checked_episode_claims(given: Mapping[str, Any]) -> dict[str, dict[str, str]
     return checked
 
 
+def _pack_edits(
+    detected: FilenameClaims, before: RenameChoices, now: RenameChoices
+) -> dict[str, str]:
+    """What a change to the pack's claims says about an episode: one that was the
+    pack's because every file name has it is changed for each of them too."""
+    was, new = rename_override_tokens(before), rename_override_tokens(now)
+    return {
+        claim: new.get(claim, "")
+        for claim in PER_FILE_CLAIM_KEYS
+        if claim in was
+        and new.get(claim) != was[claim]
+        and getattr(detected, claim) == was[claim]
+    }
+
+
 def episode_claim_rows(
     context: ProcessingContext,
     settings: AppConfig,
     edits: Mapping[Path, Mapping[str, str]],
     quality: QualitySelection | None,
+    pack: tuple[RenameChoices, RenameChoices] | None = None,
 ) -> list[EpisodeClaimRow]:
     """Every episode's claims, in the pack's order.
 
+    `pack` is the pack's choices as detected and as they are now. An edit to
+    the episode itself wins over what changed between them.
     What a release from `quality` cannot claim is taken off each episode too:
     a REMUX in one file's name says nothing about a web pack.
     """
@@ -180,7 +201,14 @@ def episode_claim_rows(
         EpisodeClaimRow(
             media_file,
             resolve_file_claims(detected, {}),
-            resolve_file_claims(detected, {**edits.get(media_file, {}), **excluded}),
+            resolve_file_claims(
+                detected,
+                {
+                    **(_pack_edits(detected, *pack) if pack else {}),
+                    **edits.get(media_file, {}),
+                    **excluded,
+                },
+            ),
         )
         for media_file, detected in detect_episode_claims(context, settings)
     ]

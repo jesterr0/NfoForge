@@ -96,7 +96,7 @@
   {#if lost}<p class="text-warning">Reconnecting to the server…</p>{/if}
 
   {#if rows.length}
-    <ul class="divide-y rounded-md border">
+    <ul class="well divide-y rounded-md border">
       {#each rows as row (row.name)}
         {const end = $derived(ENDINGS[row.outcome])}
         {const asks = $derived(question !== null && about === row.name)}

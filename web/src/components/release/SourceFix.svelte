@@ -37,7 +37,7 @@
 </script>
 
 <!-- not a form: it is drawn inside the question's own -->
-<div class="space-y-3 rounded-md border bg-background p-3" role="group" aria-label="Another source for {pair.encode}">
+<div class="well space-y-3 rounded-md border p-3" role="group" aria-label="Another source for {pair.encode}">
   {#if others.length}
     <div class="space-y-1">
       <label for="{id}-other" class="text-sm font-medium">Swap with another episode's source</label>

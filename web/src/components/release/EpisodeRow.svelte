@@ -34,13 +34,16 @@
   }
 
   // each follows the server until it is typed in, and again once the server has another value
-  let season = $derived(String(file.season ?? ''))
-  let episodes = $derived(spec(file.episodes))
+  // (through these: the same value arriving again must not take away what is being typed)
+  const knownSeason = $derived(String(file.season ?? ''))
+  const knownEpisodes = $derived(spec(file.episodes))
+  let season = $derived(knownSeason)
+  let episodes = $derived(knownEpisodes)
   let problem = $state('')
   let naming = $state(false)
   let titleBox = $state<HTMLInputElement | null>(null)
 
-  const unsent = $derived(season !== String(file.season ?? '') || episodes !== spec(file.episodes))
+  const unsent = $derived(season !== knownSeason || episodes !== knownEpisodes)
   $effect(() => {
     release.typing[uid] = unsent
   })

@@ -48,7 +48,7 @@
 </script>
 
 {#if rows.length || error}
-  <section class="space-y-2 rounded-lg border bg-card p-4" aria-label="Claims">
+  <section class="space-y-2 p-4" aria-label="Claims">
     {#each rows as row (row.site)}
       {const taken = $derived(Boolean(row.claim && !row.claim.mine))}
       <div class="flex flex-wrap items-center gap-x-4 gap-y-2">

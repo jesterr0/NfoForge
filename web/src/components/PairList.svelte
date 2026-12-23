@@ -61,7 +61,7 @@
     <p class="text-xs font-medium text-muted-foreground">{which === 'source' ? 'Source' : 'Encode'}</p>
     <p class="text-sm wrap-anywhere">{pair[which]}</p>
     {#if length}
-      <div class="h-1.5 rounded-full bg-muted" aria-hidden="true">
+      <div class="h-1.5 rounded-full bg-border" aria-hidden="true">
         <div
           class={[
             'h-full rounded-full',
@@ -102,7 +102,7 @@
     </div>
   {/if}
   <ul
-    class="@container max-h-[32rem] divide-y overflow-y-auto rounded-md border"
+    class="well @container max-h-[32rem] divide-y overflow-y-auto rounded-md border"
     aria-label="Encodes and their sources"
   >
     {#each shown as pair, i (`${pair.encode}:${i}`)}
