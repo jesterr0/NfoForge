@@ -141,6 +141,31 @@ def _shorten(value: str, limit: int = 60) -> str:
     return collapsed if len(collapsed) <= limit else f"{collapsed[:limit]}..."
 
 
+def announce_problem(tracker_info: TrackerInfo, tracker_name: object = None) -> str:
+    """What is wrong with a tracker's announce URL, or "". None at all is fine:
+    some trackers put in their own."""
+    announce_url = _announce_url(tracker_info, tracker_name)
+    if not announce_url or _is_announce_url(announce_url):
+        return ""
+    who = f"{tracker_name}: t" if tracker_name else "T"
+    where = f" ({tracker_name} -> Announce URL)" if tracker_name else ""
+    return (
+        f"{who}he configured announce URL is not a valid URL: "
+        f"'{_shorten(announce_url)}'. "
+        f"Check Settings -> Trackers{where}."
+    )
+
+
+def _announce_url(tracker_info: TrackerInfo, tracker_name: object) -> str | None:
+    announce_url = tracker_info.announce_url
+    if (
+        isinstance(tracker_info, TorrentLeechInfo)
+        or str(tracker_name) == TrackerSelection.TORRENT_LEECH.value
+    ):
+        return ensure_torrentleech_announce_url(announce_url)
+    return announce_url
+
+
 def clone_torrent(
     tracker_info: TrackerInfo,
     torrent_path: Path,
@@ -159,25 +184,13 @@ def clone_torrent(
     if not base_torrent_file or not base_torrent_file.exists():
         raise FileNotFoundError(f"Cannot find file: {base_torrent_file}")
 
-    announce_url = tracker_info.announce_url
-    if (
-        isinstance(tracker_info, TorrentLeechInfo)
-        or str(tracker_name) == TrackerSelection.TORRENT_LEECH.value
-    ):
-        announce_url = ensure_torrentleech_announce_url(announce_url)
-
     # Checked before any file work, and before torf gets the chance to fail on
     # it with a MetainfoError that names neither the tracker nor the setting --
     # and that quotes the offending value in full, which is unreadable when
     # what landed in the field is something like an NFO template.
-    if announce_url and not _is_announce_url(announce_url):
-        who = f"{tracker_name}: t" if tracker_name else "T"
-        where = f" ({tracker_name} -> Announce URL)" if tracker_name else ""
-        raise ProcessError(
-            f"{who}he configured announce URL is not a valid URL: "
-            f"'{_shorten(announce_url)}'. "
-            f"Check Settings -> Trackers{where}."
-        )
+    if problem := announce_problem(tracker_info, tracker_name):
+        raise ProcessError(problem)
+    announce_url = _announce_url(tracker_info, tracker_name)
 
     shutil.copy(base_torrent_file, torrent_path)
     torrent = Torrent.read(torrent_path)

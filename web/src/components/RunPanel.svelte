@@ -17,7 +17,7 @@
   const STAGES = ['input', 'search', 'series_match', 'rename', 'screenshots', 'trackers', 'pre_upload', 'process']
 
   let view = $state<RunView | null>(null)
-  let events = $state<RunEvent[]>([])
+  let events = $state.raw<RunEvent[]>([])
   let lost = $state(false)
   let stopping = $state(false)
 
@@ -28,7 +28,10 @@
       id,
       (next) => {
         lost = false
-        events = [...events, ...next.events.filter((e) => e.seq > (events.at(-1)?.seq ?? 0))]
+        const seen = events.at(-1)?.seq ?? 0
+        const added = next.events.filter((event) => event.seq > seen)
+        // most views only bring progress
+        if (added.length) events = [...events, ...added]
         view = next
       },
       () => (lost = true),

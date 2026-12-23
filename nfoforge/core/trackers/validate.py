@@ -15,6 +15,7 @@ import copy
 from typing import Any
 
 from nfoforge.backend.template_selector import TemplateSelectorBackEnd
+from nfoforge.backend.torrents.torrent import announce_problem
 from nfoforge.backend.trackers.media_support import (
     UNIT3D_TRACKERS,
     UNSUPPORTED_SERIES_TRACKERS,
@@ -106,6 +107,9 @@ def tracker_profile_problems(
         template = tracker_info.nfo_template
         if template and template not in available_templates:
             problems.append(f"{tracker}: NFO template '{template}' no longer exists")
+        # found here, nothing has been sent to an image host for it yet
+        if problem := announce_problem(tracker_info, tracker):
+            problems.append(problem)
     return problems
 
 

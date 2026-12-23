@@ -314,7 +314,7 @@ export type Question = {
 
 export type PendingQuestion = Question & { waiting: boolean }
 
-export type RunEvent = { seq: number; kind: string; [key: string]: unknown }
+export type RunEvent = { seq: number; kind: string; /** When, for a run's. */ at?: string; [key: string]: unknown }
 
 export type RunOutcome = {
   state: string

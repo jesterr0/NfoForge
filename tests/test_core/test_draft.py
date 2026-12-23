@@ -23,7 +23,7 @@ from nfoforge.core.workflow.steps import Run, ScreenshotChoice, WorkflowError
 from nfoforge.enums.automation import AutomationMode, JobState
 from nfoforge.enums.image_host import ImageHost
 from nfoforge.enums.tracker_selection import TrackerSelection
-from nfoforge.packages.custom_types import ImageHostRef
+from nfoforge.packages.custom_types import ImageHostRef, ImageUploadData
 from nfoforge.plugins.api import InputPrepareRequest, PluginDefinition
 from tests.test_core.test_upload_review import ReviewedProcess
 from tests.test_core.test_workflow_engine import (
@@ -575,6 +575,60 @@ def test_a_tracker_can_have_its_own_template(
     process.nfo_templates = {}  # type: ignore[attr-defined]
     assert _upload(draft, config, process).state is JobState.COMPLETE
     assert process.nfo_templates == {AITHER: "other"}  # type: ignore[attr-defined]
+
+
+def test_screenshots_that_are_online_are_not_uploaded_again(
+    config: ConfigManager, movie: Path, tmp_path: Path
+) -> None:
+    host = ImageHostRef(ImageHost.PIXHOST)
+
+    class Uploads(NamedProcess):
+        online: dict[int, ImageUploadData] = {}
+
+        def process_trackers(self, **kwargs: Any) -> None:
+            shared = kwargs["context"].shared_data
+            self.online = dict(shared.uploaded_images_by_host.get(host, {}))
+            if self.fails:
+                shared.uploaded_images_by_host[host] = {
+                    index: ImageUploadData(f"https://x/{image.stem}", None)
+                    for index, image in enumerate(sorted(shared.loaded_images))
+                }
+            super().process_trackers(**kwargs)
+
+    shots = tmp_path / "own"
+    shots.mkdir()
+    for name in "bcd":
+        (shots / f"{name}.png").write_bytes(name.encode())
+    process = Uploads(fails=True)
+    request = _request(movie, no_screenshots=False, screenshot_dir=shots)
+    draft = ReleaseDraft.create(_workflow(config, process), request)
+    _work(draft)
+    assert _upload(draft, config, process).state is JobState.FAILED
+    assert not process.online
+
+    def links() -> dict[int, str | None]:
+        assert _upload(draft, config, process).state is JobState.FAILED
+        return {index: image.url for index, image in process.online.items()}
+
+    # what was wrong is put right in the settings, which checks it all again
+    draft.redo(Part.MATCH)
+    with draft.lock:
+        draft._invalidate(Part.SCREENSHOTS, drop_answers=False)
+    _work(draft)
+    assert links() == {0: "https://x/b", 1: "https://x/c", 2: "https://x/d"}
+
+    # also by a server started since, that reads the files again
+    draft = ReleaseDraft.open(_workflow(config, process), draft.path)
+    draft.redo(Part.INPUT)
+    _work(draft)
+    assert links() == {0: "https://x/b", 1: "https://x/c", 2: "https://x/d"}
+
+    # by the picture, not by its place or name
+    (shots / "a.png").write_bytes(b"a")
+    (shots / "c.png").write_bytes(b"other")
+    draft.redo(Part.SCREENSHOTS)
+    _work(draft)
+    assert links() == {1: "https://x/b", 3: "https://x/d"}
 
 
 @pytest.mark.parametrize("in_folder", [False, True])

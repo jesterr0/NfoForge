@@ -4,6 +4,7 @@
 
 ### Added
 
+- **Web UI: a log you can follow.** The log of an upload is always in view instead of folding shut by itself. Each line has its time, warnings and errors stand out, and a long error is one line with the rest under **Details**. It follows the newest line until you scroll up; **Latest** goes back there, and **Copy** takes all of it.
 - **Web UI: the pinned bar leads down the release's page.** It has a link to each section, with how much there is to check in it (**11 to check**), and it is smaller, so it no longer covers what the Tab key reaches. The audio check, saving as a preset and deleting the draft are under **More**. On a phone, **Approve** and **Upload** stay at the bottom of the screen. In dark mode the bar is lighter than the panels that scroll under it.
 - **Web UI: every tracker of a release in sight.** The first tracker no longer opens by itself when there are more, so its NFO does not push the others, or its own name, out of view. **NFO and options** is a line of its own that says which template and how many screenshots the tracker gets, and the tracker's name stays at the top while you read. The trackers you can add line up in equal columns.
 - **Web UI: stop an upload.** **Stop the upload** finishes the tracker it is at and leaves the rest. Saved jobs that upload stop between trackers too.
@@ -117,6 +118,8 @@
 
 ### Fixed
 
+- **Screenshots are not uploaded twice.** After an upload that failed, changing a setting or reading the release again sent all of them to the image host once more. Pictures that are online already keep their links; only new ones are sent.
+- **A wrong announce URL is found before anything is sent.** It was noticed after the screenshots were uploaded and the torrent was made. The release's page and `nfoforge config check` now say so at once.
 - **Old logs are removed again.** **Log files to keep** did nothing since the desktop app was removed. The web UI and every command now go by it as they start, and with several profiles the highest number counts. The logs written to last are kept, along with the rest of a log that was split for its size.
 - **The log level is used again.** It did nothing since the desktop app was removed, and everything was logged. A change in the web UI counts right away. The web UI has one log for all profiles, so the profile that asks for the most detail decides.
 - **A claim taken off a whole pack stayed on its episodes.** Turning off HYBRID, or changing anything else that every file name has, now changes the episodes' new names too. What is set for one episode still wins.

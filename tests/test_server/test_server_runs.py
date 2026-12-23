@@ -79,8 +79,10 @@ def test_a_question_waits_for_its_answer() -> None:
     _wait(lambda: run.ended)
 
     assert given == ["2"]
-    kinds = [event["kind"] for event in runs.snapshot(run)["events"]]
+    events = runs.snapshot(run)["events"]
+    kinds = [event["kind"] for event in events]
     assert kinds == ["stage_started", "question", "answered", "log"]
+    assert all(run.started_at <= event["at"] for event in events)
     assert runs.snapshot(run)["outcome"]["state"] == "complete"
 
 

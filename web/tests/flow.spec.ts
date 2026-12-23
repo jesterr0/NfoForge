@@ -192,6 +192,40 @@ test('what stopped an upload and still stands in its way is said once', async ({
   await shot(page, 'once')
 })
 
+test('the log of an upload stays open, and follows its end until it is scrolled', async ({ page }) => {
+  await startAt(page, await more(page, 'Slow.2024.1080p.BluRay.x264-GRP.mkv'))
+  await ready(page)
+  await page.getByRole('button', { name: 'Upload to 2 trackers' }).click()
+  const log = page.getByRole('list', { name: 'Log' })
+  const fromEnd = () => log.evaluate((list) => list.scrollHeight - list.scrollTop - list.clientHeight)
+  await expect(log.getByText('Still at it').first()).toBeInViewport()
+  expect(await fromEnd()).toBeLessThan(40)
+  await axe(page)
+  await shot(page, 'log')
+
+  // a traceback is its last line, and stays open once it was opened
+  const wrong = log.getByRole('listitem').filter({ hasText: 'The pretend tracker is slow' })
+  await expect(wrong).toContainText('Upload Error: RuntimeError: The pretend tracker is slow')
+  const trace = wrong.getByText('Traceback (most recent call last)')
+  await expect(trace).toBeHidden()
+  await wrong.getByText('Details').click()
+  await log.evaluate((list) => (list.scrollTop = 0))
+  const latest = page.getByRole('button', { name: 'Latest' })
+  await expect(latest).toBeVisible()
+  const lines = await log.getByRole('listitem').count()
+  await expect.poll(() => log.getByRole('listitem').count()).toBeGreaterThan(lines + 1)
+  expect(await log.evaluate((list) => list.scrollTop)).toBe(0)
+  await expect(trace).toBeVisible()
+  await shot(page, 'log-top')
+
+  await latest.click()
+  await expect(latest).toHaveCount(0)
+  expect(await fromEnd()).toBeLessThan(40)
+  await page.getByRole('button', { name: 'Stop the upload' }).click()
+  await expect(page.getByText('The upload stopped before anything reached a tracker.')).toBeVisible()
+  await page.request.delete(page.url().replace(/#.*/, `api/profiles/config/drafts/${page.url().split('/').pop()}`))
+})
+
 test('an upload is stopped, and another release can be started meanwhile', async ({ page }) => {
   await start(page, 'Phone')
   await ready(page)

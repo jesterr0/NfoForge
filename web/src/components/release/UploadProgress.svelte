@@ -41,7 +41,9 @@
       (next) => {
         lost = false
         const seen = events.at(-1)?.seq ?? 0
-        events = [...events, ...next.events.filter((event) => event.seq > seen)]
+        const added = next.events.filter((event) => event.seq > seen)
+        // most views only bring progress
+        if (added.length) events = [...events, ...added]
         view = next
       },
       () => (lost = true),
@@ -172,10 +174,7 @@
       {outcome.error}
     </p>{/if}
 
-  <details open={!rows.length}>
-    <summary class="cursor-pointer text-sm text-muted-foreground">Log</summary>
-    <div class="mt-2"><RunLog {events} /></div>
-  </details>
+  <RunLog {events} />
 
   {#if ended}
     <div class="flex flex-wrap gap-2">

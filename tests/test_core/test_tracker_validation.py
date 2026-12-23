@@ -27,8 +27,14 @@ AITHER = TrackerSelection.AITHER
 HUNO = TrackerSelection.HUNO
 
 
-def _tracker(*, upload_enabled: bool = True, nfo_template: str = "") -> Any:
-    return SimpleNamespace(upload_enabled=upload_enabled, nfo_template=nfo_template)
+def _tracker(
+    *, upload_enabled: bool = True, nfo_template: str = "", announce_url: str = ""
+) -> Any:
+    return SimpleNamespace(
+        upload_enabled=upload_enabled,
+        nfo_template=nfo_template,
+        announce_url=announce_url,
+    )
 
 
 def _selector(templates: dict[str, str]) -> Any:
@@ -68,6 +74,16 @@ def test_profile_problems_name_each_tracker_and_reason() -> None:
         f"{HUNO}: NFO template 'deleted' no longer exists",
         f"{TrackerSelection.LST}: not configured in this config",
     ]
+
+
+def test_an_announce_url_that_is_none_is_a_problem() -> None:
+    tracker_map = {
+        AITHER: _tracker(announce_url="fix: not what was to be pasted"),
+        HUNO: _tracker(announce_url="https://example.invalid/announce"),
+    }
+
+    (problem,) = tracker_profile_problems([AITHER, HUNO], tracker_map, _selector({}))
+    assert problem.startswith(f"{AITHER}: the configured announce URL is not a valid")
 
 
 def test_no_template_at_all_is_left_to_missing_nfo_templates() -> None:

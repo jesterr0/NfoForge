@@ -26,6 +26,7 @@ import socket
 import sys
 import tempfile
 import time
+import traceback
 from typing import Any
 from unittest.mock import patch
 
@@ -98,7 +99,9 @@ def _profile() -> None:
     from nfoforge.cli.main import main
     from nfoforge.config.paths import default_paths
     from nfoforge.core import templates
+    from nfoforge.logger.nfo_forge_logger import LOG
 
+    LOG.file_logging = True  # conftest turned it off; here it goes to the sandbox
     assert default_paths().state_root.is_relative_to(SANDBOX)
     assert main(["--no-input", "setup", "--no-import"], io.StringIO()) == 0
     templates.create("basic", "{{ title }}\n{{ release_notes }}\n")
@@ -119,7 +122,9 @@ def _profile() -> None:
         for field in form.fields().values():
             if not field.path.startswith(f"tracker.{tracker}."):
                 continue
-            if field.kind == "secret":
+            if field.key == "announce_url":
+                changes[field.path] = "https://example.invalid/not-a-real-key"
+            elif field.kind == "secret":
                 changes[field.path] = "not-a-real-key"
             elif field.key == "nfo_template":
                 changes[field.path] = "basic"
@@ -236,8 +241,26 @@ def _serve(uvicorn: Any, media: Path, port: int) -> None:
                 raise RuntimeError("The pretend tracker is down")
             time.sleep(0.2)
             if "Slow" in name:
+                say = kwargs["queued_text_update"]
+                say("<h3>🌐 Trackers:</h3>")
+                for number in range(1, 41):
+                    say(f"<br /><span>Pretend step {number}</span>")
+                kwargs["queued_status_update"](
+                    next(iter(kwargs["process_dict"])), "⚠️ Failed - awaiting action"
+                )
+                try:
+                    raise RuntimeError("The pretend tracker is slow")
+                except RuntimeError:
+                    kwargs["caught_error"].emit(
+                        f"Upload Error: {traceback.format_exc()}"
+                    )
+                percent = 0
                 while not kwargs["stop_requested"]():
                     time.sleep(0.05)
+                    percent = (percent + 1) % 100
+                    kwargs["progress_bar_cb"](percent)
+                    if percent % 20 == 0:
+                        say("<br /><span>Still at it</span>")
                 raise ProcessCancelled("Stopped when asked")
             self.uploaded = []
             super().process_trackers(**kwargs)

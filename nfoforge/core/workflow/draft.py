@@ -149,7 +149,7 @@ from nfoforge.enums.torrent_client import TorrentClientSelection
 from nfoforge.enums.tracker_selection import TrackerSelection
 from nfoforge.exceptions import TrackerClientError, plain_error
 from nfoforge.logger.nfo_forge_logger import LOG
-from nfoforge.packages.custom_types import DISABLED_HOST, ImageHostRef
+from nfoforge.packages.custom_types import DISABLED_HOST, ImageHostRef, ImageUploadData
 from nfoforge.utils.secret_redaction import scrub_secrets
 from nfotokens.link_files import unlink_release
 from nfotokens.rename_files import RenameExecutor, RenamePlan
@@ -321,6 +321,11 @@ class _Policy:
         return None
 
 
+def _content(file: Path) -> str:
+    with file.open("rb") as opened:
+        return hashlib.file_digest(opened, "sha256").hexdigest()
+
+
 def _digest(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
@@ -485,6 +490,8 @@ class ReleaseDraft:
         """The trackers its upload goes to, on disk only while it runs."""
         self._plan: RenamePlan | None = None
         """The rename the review was made with."""
+        self._online: dict[str, dict[Any, ImageUploadData]] = {}
+        """The screenshots uploaded so far: by content, then by host."""
         self._shown: dict[str, Any] | None = None
         with self.lock:
             self._read(job)
@@ -1054,8 +1061,52 @@ class ReleaseDraft:
             self._write()
         return True
 
+    def _remember_uploads(self, context: ProcessingContext) -> None:
+        """Keep where the screenshots of `context` are online by what is in
+        them, since their positions, and the context itself, can go."""
+        shared = context.shared_data
+        if not shared.uploaded_images_by_host:
+            return
+        for index, image in enumerate(sorted(shared.loaded_images or ())):
+            if not image.is_file():
+                continue
+            hosts = self._online.setdefault(_content(image), {})
+            for host, images in shared.uploaded_images_by_host.items():
+                if index in images:
+                    hosts[host] = images[index]
+
+    def _recall_uploads(self, context: ProcessingContext) -> None:
+        """File what `_remember_uploads` kept under the positions of now, so
+        only a picture that is not online yet is uploaded."""
+        shared = context.shared_data
+        if not self._online:
+            return
+        # in the order they are uploaded in
+        for index, image in enumerate(sorted(shared.loaded_images or ())):
+            if image.is_file():
+                for host, sent in self._online.get(_content(image), {}).items():
+                    shared.uploaded_images_by_host.setdefault(host, {})[index] = sent
+
     def _context_for(self, part: Part) -> ProcessingContext:
         if part is Part.INPUT:
+            try:
+                before = self._context
+                saved = self._job.context.get("shared_data") or {}
+                if before is None and saved.get("uploaded_images_by_host"):
+                    before = self._new_context()
+                    context_from_dict(
+                        self._job.context,
+                        before,
+                        lambda name: read_job_asset(self.path, name),
+                    )
+                if before is not None:
+                    self._remember_uploads(before)
+            except Exception as error:
+                # they are only uploaded again then
+                LOG.warning(
+                    LOG.LOG_SOURCE.BE,
+                    f"The uploaded screenshots could not be kept: {error}",
+                )
             clear_restored_mediainfo()
             self._context = self._new_context()
             with self.lock:
@@ -1919,6 +1970,7 @@ def _notes(draft: ReleaseDraft, run: Run) -> dict[str, Any]:
 def _screenshots(draft: ReleaseDraft, run: Run) -> dict[str, Any]:
     shared, shots = run.context.shared_data, run.settings.screenshots
     media_input = run.context.media_input
+    draft._remember_uploads(run.context)
     # filed by a screenshot's position, which is about to change
     run.context.uploaded_images.clear()
     shared.uploaded_images.clear()
@@ -1942,6 +1994,7 @@ def _screenshots(draft: ReleaseDraft, run: Run) -> dict[str, Any]:
     # cleaned up; the ones not picked stay there to pick from
     shutil.rmtree(draft.path / JOB_IMAGES_DIR_NAME, ignore_errors=True)
     shared.loaded_images = copy_images(draft.path, list(shared.loaded_images or ()))
+    draft._recall_uploads(run.context)
     with draft.lock:
         draft._screenshots = choice.output_directory if choice else None
     return {

@@ -78,7 +78,7 @@ class Run:
     state: str = "running"
     """running, waiting (at a question), stopping, or ended."""
     events: list[dict[str, Any]] = field(default_factory=list)
-    """Every event but progress, numbered by `seq`."""
+    """Every event but progress, numbered by `seq`, with when it was (`at`)."""
     progress: dict[str, Any] | None = None
     """The latest progress, cleared when a stage starts or ends."""
     question: Decision | None = None
@@ -274,7 +274,7 @@ class Runs:
     def _record(self, run: Run, event: dict[str, Any]) -> None:
         """Number and keep `event`. The lock is held."""
         run.seq += 1
-        run.events.append({"seq": run.seq, **event})
+        run.events.append({"seq": run.seq, "at": _now(), **event})
         if len(run.events) > _KEPT_EVENTS:
             del run.events[: len(run.events) - _KEPT_EVENTS]
         self._lock.notify_all()

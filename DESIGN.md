@@ -329,6 +329,10 @@ A tracker's tick and name, its title in Exact text, and a well with its NFO and 
 
 An 8px track in Muted with an orange fill, the message above it and the count or percentage at the right. When the share is not known, a bar travels across it instead of standing still.
 
+### Log
+
+A well of a fixed height, always open, so nothing moves as it grows. Its first row has its name and small ghost actions. Lines are 12px monospace with the time in Quiet Ink before them; a stage is a title in the page's own font, and a warning, an error or a success has its icon and color. A traceback is its last line, with the rest folded. It follows its end until it is scrolled.
+
 ### Motion
 
 Colors, borders and chevrons change over 150ms (`cubic-bezier(0.4, 0, 0.2, 1)`), tooltips and menus appear in about 100 to 150ms, and nothing bounces. What is being made again dims to 60% only after 400ms, so quick changes do not flicker. With reduced motion, transitions are cut to nothing, spinners turn slowly and the travelling bar stands still.
