@@ -9,6 +9,7 @@
   import { api, followRun, type RunEvent, type RunView } from '$lib/api'
   import { router } from '$lib/router.svelte'
   import { runs } from '$lib/runs.svelte'
+  import CancelRun from '../CancelRun.svelte'
   import ProgressBar from '../ProgressBar.svelte'
   import QuestionForm from '../QuestionForm.svelte'
   import RunLog from '../RunLog.svelte'
@@ -88,7 +89,8 @@
   let next = $state(false)
   let stopError = $state('')
   let asking = $state(false)
-  const stopping = $derived(asking || view?.state === 'stopping')
+  const cancelling = $derived(Boolean(view?.cancelled))
+  const stopping = $derived(cancelling || asking || view?.state === 'stopping')
   async function stop() {
     asking = true
     stopError = ''
@@ -120,8 +122,9 @@
   <p class="text-base font-semibold" role="status">
     {#if !view}Starting the upload
     {:else if question}The upload has a question
-    {:else if !ended}{stopping ? 'Stopping' : 'Uploading'}
+    {:else if !ended}{cancelling ? 'Cancelling' : stopping ? 'Stopping' : 'Uploading'}
     {:else if outcome?.state === 'complete'}Uploaded to {done} {done === 1 ? 'tracker' : 'trackers'}
+    {:else if view.cancelled}The upload was cancelled
     {:else}The upload failed{/if}
   </p>
   {#if lost}<p class="text-warning">Reconnecting to the server…</p>{/if}
@@ -163,9 +166,16 @@
   {#if view?.progress}<ProgressBar progress={view.progress} />{/if}
   {#if view && !ended}
     <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
-      <Button variant="outline" disabled={stopping} onclick={stop}>{stopping ? 'Stopping…' : 'Stop the upload'}</Button>
+      <Button variant="outline" disabled={stopping} onclick={stop}>
+        {stopping && !cancelling ? 'Stopping…' : 'Stop the upload'}
+      </Button>
+      <CancelRun {id} cancelled={cancelling} />
       <p class="min-w-0 flex-1 basis-60 text-sm text-muted-foreground">
-        {stopping ? 'It finishes the step it is at.' : 'It finishes the tracker it is at, and leaves the rest.'}
+        {#if cancelling}Nothing more is sent. A tracker that was just sent the release gets a few seconds to answer.
+        {:else}{stopping
+            ? 'It finishes the step it is at.'
+            : 'Stop finishes the tracker it is at, and leaves the rest.'}
+          Cancel ends everything at once, but cannot take back what a tracker was sent already.{/if}
       </p>
     </div>
     {#if stopError}<p class="text-destructive wrap-anywhere" role="alert">{stopError}</p>{/if}

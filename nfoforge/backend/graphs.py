@@ -12,6 +12,7 @@ import subprocess
 import tempfile
 from typing import Any, BinaryIO, cast
 
+from nfoforge.backend.utils import cancellation
 from nfoforge.backend.utils.subprocess_flags import get_subprocess_creation_flags
 from nfoforge.core.audio_spectrum import AudioSpectrumError, draw_spectrum
 from nfoforge.logger.nfo_forge_logger import LOG
@@ -145,7 +146,7 @@ def _hdr_graphs(
         )
         drawn = work / f"{graph}.png"
         try:
-            done = subprocess.run(  # noqa: S603 - list argv, no shell; the configured tool
+            done = cancellation.run(
                 [
                     programs[graph],
                     "plot",
@@ -194,6 +195,7 @@ def _read_once(
                 stderr=logs[graph],
                 creationflags=flags,
             )
+            cancellation.track(running[graph])
         reader = subprocess.Popen(  # noqa: S603 - list argv, no shell
             source,
             stdin=subprocess.DEVNULL,
@@ -201,6 +203,7 @@ def _read_once(
             stderr=reader_log,
             creationflags=flags,
         )
+        cancellation.track(reader)
         listening = set(running)
         done, shown = 0, -1
         while listening and reader.stdout and (chunk := reader.stdout.read(_CHUNK)):
@@ -237,6 +240,7 @@ def _read_once(
                 _close(process)
         for log in (*logs.values(), reader_log):
             log.close()
+    cancellation.raise_if_cancelled()
     return failed
 
 

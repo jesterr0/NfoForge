@@ -14,6 +14,7 @@ from nfoforge.backend.trackers.utils import (
     looks_like_torrent,
 )
 from nfoforge.backend.upload_retry import classify_upload_post_error
+from nfoforge.backend.utils import cancellation
 from nfoforge.backend.utils.file_utilities import release_stem
 from nfoforge.backend.utils.http_client import new_http_session
 from nfoforge.core.disc import DiscRelease
@@ -329,6 +330,7 @@ class HDBUploader:
                 status_code=status_code if isinstance(status_code, int) else None,
             )
 
+        cancellation.accepted()
         hdb_id = match.group(1)
         LOG.info(LOG.LOG_SOURCE.BE, f"Successfully uploaded to HDBits: id={hdb_id}")
         self._download_new_torrent(hdb_id)

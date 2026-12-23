@@ -225,7 +225,13 @@ async def stream(request: Request, run_id: str, after: int = 0) -> StreamingResp
         while True:
             view = _view(runs, run, seq)
             question = view["question"]["id"] if view["question"] else None
-            mark = (view["seq"], view["state"], json.dumps(view["progress"]), question)
+            mark = (
+                view["seq"],
+                view["state"],
+                view["cancelled"],
+                json.dumps(view["progress"]),
+                question,
+            )
             if mark != last:
                 last = mark
                 seq = view["seq"]
@@ -270,6 +276,16 @@ def stop(request: Request, run_id: str) -> dict[str, Any]:
     runs = _runs(request)
     run = _run(request, run_id)
     runs.stop(run)
+    return _view(runs, run, after=run.seq)
+
+
+@router.post("/runs/{run_id}/cancel")
+def cancel(request: Request, run_id: str) -> dict[str, Any]:
+    """Stop at once, whatever the run is doing. What a tracker was sent already
+    cannot be taken back."""
+    runs = _runs(request)
+    run = _run(request, run_id)
+    runs.cancel(run)
     return _view(runs, run, after=run.seq)
 
 

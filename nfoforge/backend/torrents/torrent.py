@@ -8,6 +8,7 @@ import urllib.parse
 
 from torf import Torrent
 
+from nfoforge.backend.utils import cancellation
 from nfoforge.backend.utils.subprocess_flags import get_subprocess_creation_flags
 from nfoforge.enums.tracker_selection import TrackerSelection
 from nfoforge.exceptions import MkbrrTorrentError, ProcessError
@@ -77,7 +78,13 @@ def generate_torrent(
         created_by=NFO_FORGE_CREATOR,
         exclude_globs=INDEX_SIDECAR_GLOBS,
     )
-    torrent.generate(callback=cb, interval=0)
+
+    def hashed(*progress: Any) -> Any:
+        # anything but None ends the hashing
+        return True if cancellation.cancelled() else cb(*progress)
+
+    torrent.generate(callback=hashed, interval=0)
+    cancellation.raise_if_cancelled()
     _validate_torrent_contents(torrent)
     return torrent
 
@@ -271,6 +278,7 @@ def mkbrr_generate_torrent(
         bufsize=1,
         creationflags=get_subprocess_creation_flags(new_process_group=True),
     ) as job:
+        cancellation.track(job)
         try:
             result = None
             if job.stdout:

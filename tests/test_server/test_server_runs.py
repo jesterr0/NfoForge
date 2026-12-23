@@ -16,6 +16,7 @@ import pytest
 from nfoforge.backend.jobs import build_job, save_job
 from nfoforge.backend.jobs.models import JobSummary
 from nfoforge.backend.upload_retry import TrackerRunOutcome
+from nfoforge.backend.utils import cancellation
 from nfoforge.cli import serve
 from nfoforge.cli.main import main
 from nfoforge.config.paths import default_paths
@@ -26,6 +27,7 @@ from nfoforge.core.workflow.events import LogLine, ProgressEvent, StageStarted
 from nfoforge.core.workflow.stages import Stage
 from nfoforge.enums.automation import AutomationMode, JobState
 from nfoforge.enums.tracker_selection import TrackerSelection
+from nfoforge.exceptions import ProcessCancelled
 from nfoforge.server.app import create_app
 from nfoforge.server.questions import file_link, files_of, question_payload
 from nfoforge.server.runs import NoQuestion, RunBusy, Runs
@@ -125,6 +127,35 @@ def test_stopping_while_working_declines_the_next_question() -> None:
     go.set()
     _wait(lambda: run.ended)
     assert given == [DECLINED]
+
+
+def test_cancelling_reaches_the_work_and_declines_its_question() -> None:
+    runs = Runs()
+    given: list[Any] = []
+
+    def job(ask: Any, sink: Any) -> WorkflowResult:
+        with pytest.raises(ProcessCancelled):
+            cancellation.sleep(30)
+        given.append(ask(CHOICE))
+        return WorkflowResult(JobState.FAILED, Stage.PROCESS)
+
+    run = runs.start("config", "Movie", job)
+    assert not runs.snapshot(run)["cancelled"]
+    runs.cancel(run)
+    assert runs.stopping()
+    _wait(lambda: run.ended)
+    assert given == [DECLINED]
+    assert runs.snapshot(run)["cancelled"]
+
+
+def test_cancelling_a_run_that_ended_changes_nothing() -> None:
+    runs = Runs()
+    run = runs.start(
+        "config", "Movie", lambda *_: WorkflowResult(JobState.COMPLETE, Stage.PROCESS)
+    )
+    _wait(lambda: run.ended)
+    runs.cancel(run)
+    assert not runs.snapshot(run)["cancelled"]
 
 
 def test_a_run_that_raises_ends_failed() -> None:
@@ -366,6 +397,18 @@ def test_stop_ends_the_run_at_its_question(
     assert client.post(f"/api/runs/{run_id}/stop").status_code == 200
     assert _ended(client, run_id)["outcome"]["state"] == "failed"
     assert fake.seen["answer"] is DECLINED
+
+
+def test_cancel_ends_the_run(client: TestClient, fake: type[_FakeWorkflow]) -> None:
+    run_id = client.post("/api/profiles/config/upload", json={"path": "x.mkv"}).json()[
+        "id"
+    ]
+    _waiting(client, run_id)
+    response = client.post(f"/api/runs/{run_id}/cancel")
+    assert response.status_code == 200
+    assert response.json()["cancelled"] is True
+    assert _ended(client, run_id)["outcome"]["state"] == "failed"
+    assert client.post("/api/runs/none/cancel").status_code == 404
 
 
 def test_the_stream_sends_the_run_until_it_ends(

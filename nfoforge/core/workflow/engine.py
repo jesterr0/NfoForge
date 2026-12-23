@@ -41,6 +41,7 @@ from nfoforge.backend.jobs import (
 from nfoforge.backend.media_search import MediaSearchBackEnd
 from nfoforge.backend.process import ProcessBackEnd
 from nfoforge.backend.upload_retry import TrackerRunOutcome
+from nfoforge.backend.utils import cancellation
 from nfoforge.context.factory import create_processing_context
 from nfoforge.core.workflow.answers import secret_fields
 from nfoforge.core.workflow.decisions import (
@@ -347,6 +348,7 @@ class Workflow:
             run.stage = stage
             self.sink.emit(StageStarted(str(stage)))
             try:
+                cancellation.raise_if_cancelled()
                 STEPS[stage](run)
             except DecisionStop as stop:
                 return self._stopped(run, stop, answers, job_path)
@@ -356,7 +358,13 @@ class Workflow:
                 self.sink.emit(
                     LogLine(scrub_secrets(traceback.format_exc()), LogLevel.DEBUG)
                 )
-                return self._failed(run, plain_error(error), answers, job_path)
+                # what a killed program or a dropped request says is no news
+                told = (
+                    cancellation.CANCELLED
+                    if cancellation.cancelled()
+                    else plain_error(error)
+                )
+                return self._failed(run, told, answers, job_path)
             self.sink.emit(StageFinished(str(stage)))
             stage = next_stage(stage, context.media_search.media_type, routing)
 

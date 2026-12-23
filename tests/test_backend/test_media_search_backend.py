@@ -347,7 +347,7 @@ def test_tvdb_sync_and_async_clients_use_timeouts_and_reuse_token(
 ) -> None:
     fake_session = _FakeTVDBSession()
     monkeypatch.setattr(
-        "nfoforge.backend.utils.http_client.niquests.Session",
+        "nfoforge.backend.utils.http_client.HttpSession",
         lambda **_kwargs: fake_session,
     )
     client = TVDBClient("api-key", timeout=7)
@@ -937,7 +937,7 @@ def test_tvdb_episodes_are_read_across_every_page(
 ) -> None:
     fake_session = _FakePagedTVDBSession()
     monkeypatch.setattr(
-        "nfoforge.backend.utils.http_client.niquests.Session",
+        "nfoforge.backend.utils.http_client.HttpSession",
         lambda **_kwargs: fake_session,
     )
     client = TVDBClient("api-key", timeout=7)

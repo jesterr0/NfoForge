@@ -23,6 +23,7 @@ from nfoforge.backend.trackers.utils import (
     looks_like_torrent,
 )
 from nfoforge.backend.upload_retry import RETRY_ATTEMPTS, classify_upload_post_error
+from nfoforge.backend.utils import cancellation
 from nfoforge.backend.utils.file_utilities import release_stem
 from nfoforge.backend.utils.http_client import new_http_session
 from nfoforge.core.disc import DiscRelease
@@ -279,6 +280,7 @@ class Unit3dBaseUploader:
                         and isinstance(message, str)
                         and "successfully" in message
                     ):
+                        cancellation.accepted()
                         response_context = context
                     else:
                         error_msg = f"Message='{message}' Context='{context}'"

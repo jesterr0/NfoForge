@@ -109,6 +109,7 @@ from nfoforge.backend.upload_retry import (
     UploadFailurePhase,
     UploadRetryAction,
 )
+from nfoforge.backend.utils import cancellation
 from nfoforge.backend.utils.file_utilities import release_stem
 from nfoforge.backend.utils.hdr_identity import resolve_hdr_identity
 from nfoforge.backend.utils.image_optimizer import MultiProcessImageOptimizer
@@ -968,12 +969,27 @@ class ProcessBackEnd:
                     stop=stop_after_attempt(RETRY_ATTEMPTS),
                     wait=wait_exponential(multiplier=0.5, min=0.5, max=4),
                     before_sleep=before_sleep,
+                    sleep=cancellation.sleep,
                     reraise=True,
                 )
-                result = retrying(upload_once), False
+                result = (
+                    retrying(lambda: cancellation.run_upload(upload_once)),
+                    False,
+                )
                 report(TrackerRunOutcome.UPLOADED)
                 return result
-            except ProcessCancelled:
+            except ProcessCancelled as stop:
+                landed = may_have_landed or getattr(stop, "may_have_landed", False)
+                report(
+                    TrackerRunOutcome.MAY_HAVE_UPLOADED
+                    if landed
+                    else TrackerRunOutcome.NOT_ATTEMPTED
+                )
+                if landed:
+                    queued_text_update(
+                        f"<br /><span>{tracker} was sent the release and had not "
+                        "answered yet: check there whether it has it</span>"
+                    )
                 raise
             except Exception as error:
                 retryable = self._is_automatic_upload_retryable(error)
@@ -1513,7 +1529,8 @@ class ProcessBackEnd:
         stand-in screenshot links in them become the uploaded ones.
         `stop_requested` is asked before each tracker: once it says so, the
         rest are left alone and ProcessCancelled is raised. One that is being
-        uploaded to is finished first.
+        uploaded to is finished first. A run that is cancelled
+        (`cancellation`) does not wait for that.
         """
         if getattr(context.media_input, "rename_plan", None) is not None:
             raise ProcessError(
@@ -1571,6 +1588,8 @@ class ProcessBackEnd:
             progress_bar_cb,
             image_retry_cb,
         )
+
+        cancellation.raise_if_cancelled()
 
         self.progress_bar_cb = progress_bar_cb
         # A resumed job can carry a torrent it already hashed; the caller has
@@ -1695,6 +1714,7 @@ class ProcessBackEnd:
             self.disconnect_from_clients()
             raise ProcessCancelled("Stopped when asked")
 
+        cancellation.raise_if_cancelled()
         stop_before(list(process_dict))
 
         # Hash once, here, before any tracker is touched, and only when there is
@@ -1972,7 +1992,8 @@ class ProcessBackEnd:
                 f"<br /><span>Generated {nfo_generated_str}torrent output directory:\n{torrent_path.parent}</span><br />",
             )
 
-        self._check_seeding(queued_text_update, queued_status_update)
+        if not cancellation.cancelled():
+            self._check_seeding(queued_text_update, queued_status_update)
 
         # disconnect from clients and reset related variables after use
         self.disconnect_from_clients()
@@ -2419,7 +2440,11 @@ class ProcessBackEnd:
             asyncio.set_event_loop(async_loop)
             try:
                 upload_results = async_loop.run_until_complete(
-                    self.handle_image_upload(pending, files, progress_bar_cb, timeouts)
+                    cancellation.until_cancelled(
+                        self.handle_image_upload(
+                            pending, files, progress_bar_cb, timeouts
+                        )
+                    )
                 )
             finally:
                 async_loop.close()
@@ -3002,6 +3027,9 @@ class ProcessBackEnd:
             else:
                 raise Exception("mkbrr not configured or not found")
         except Exception as mkbrr_error:
+            if cancellation.cancelled():
+                base_path.unlink(missing_ok=True)
+                cancellation.raise_if_cancelled()
             # only show error if mkbrr was available but failed
             if (
                 self.config.settings.dependencies.enable_mkbrr

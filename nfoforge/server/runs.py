@@ -9,6 +9,8 @@ reaches the page two ways:
 - `ask` puts the question up and blocks the run's thread until the page
   answers it (`answer`), or the run is stopped there (`stop`).
 
+`cancel` ends a run at once instead (see `cancellation`).
+
 One run at a time: a run reads and writes process-wide state (MediaInfo's cache,
 the profile's working folder). The
 run lives in the server, not the page, so closing the tab leaves it waiting at
@@ -26,6 +28,8 @@ import traceback
 from typing import Any
 import uuid
 
+from nfoforge.backend.utils import cancellation
+from nfoforge.backend.utils.cancellation import Cancellation
 from nfoforge.core.workflow.answers import check_answer
 from nfoforge.core.workflow.decisions import DECLINED, Decision
 from nfoforge.core.workflow.engine import WorkflowResult
@@ -87,6 +91,7 @@ class Run:
     """What the run raised, when it did not return."""
     seq: int = 0
     stopping: bool = False
+    cancellation: Cancellation = field(default_factory=Cancellation)
     _answer: Future[Any] | None = None
 
     @property
@@ -169,6 +174,7 @@ class Runs:
                 "started_at": run.started_at,
                 "ended_at": run.ended_at,
                 "state": run.state,
+                "cancelled": run.cancellation.cancelled,
                 "seq": run.seq,
                 "events": [event for event in run.events if event["seq"] > after],
                 "progress": run.progress,
@@ -210,10 +216,18 @@ class Runs:
                 run.state = "stopping"
                 self._lock.notify_all()
 
+    def cancel(self, run: Run) -> None:
+        """Stop at once: kill the programs it runs, and send nothing more."""
+        with self._lock:
+            if run.ended:
+                return
+        run.cancellation.cancel()
+        self.stop(run)
+
     # -- the run's side ----------------------------------------------------
     def _run(self, run: Run, job: Job) -> None:
         try:
-            with self.gate:
+            with self.gate, cancellation.use(run.cancellation):
                 result = job(
                     lambda decision: self._ask(run, decision), _Sink(self, run)
                 )

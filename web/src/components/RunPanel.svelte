@@ -8,6 +8,7 @@
   import { Button } from '$lib/components/ui/button'
   import { api, followRun, type RunEvent, type RunView } from '$lib/api'
   import { router } from '$lib/router.svelte'
+  import CancelRun from './CancelRun.svelte'
   import ProgressBar from './ProgressBar.svelte'
   import QuestionForm from './QuestionForm.svelte'
   import RunLog from './RunLog.svelte'
@@ -68,6 +69,7 @@
     }
   }
 
+  const cancelling = $derived(Boolean(view?.cancelled))
   const ended = $derived(view?.state === 'ended')
   const outcome = $derived(view?.outcome ?? null)
   const outcomeClass: Record<string, string> = {
@@ -82,6 +84,7 @@
     <Card.Title class="break-all">{view?.title ?? 'Run'}</Card.Title>
     <Card.Description>
       {#if !view}Connecting…
+      {:else if cancelling && view.state !== 'ended'}Cancelling
       {:else if view.state === 'waiting'}Waiting for your answer
       {:else if view.state === 'stopping'}Stopping at the next question
       {:else if view.state === 'running'}Working
@@ -155,11 +158,14 @@
       </div>
     {/if}
 
-    <div class="flex gap-2">
+    <div class="flex flex-wrap gap-2">
       {#if ended}
         <Button onclick={onnew}>Start another upload</Button>
-      {:else if view && !view.question && view.state !== 'stopping'}
-        <Button variant="outline" disabled={stopping} onclick={stop}>Stop at the next question</Button>
+      {:else if view}
+        {#if !view.question && view.state !== 'stopping'}
+          <Button variant="outline" disabled={stopping} onclick={stop}>Stop at the next question</Button>
+        {/if}
+        <CancelRun {id} cancelled={cancelling} />
       {/if}
     </div>
   </Card.Content>

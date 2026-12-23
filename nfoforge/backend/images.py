@@ -6,6 +6,7 @@ from typing import Any
 
 from pymediainfo import MediaInfo
 
+from nfoforge.backend.utils import cancellation
 from nfoforge.backend.utils.frameforge_progress import FrameForgeProgress
 from nfoforge.backend.utils.images import (
     compare_res,
@@ -23,6 +24,7 @@ from nfoforge.backend.utils.working_dir import asset_root
 from nfoforge.core.signals import ProgressSignal
 from nfoforge.enums.cropping import Cropping
 from nfoforge.enums.subtitles import SubtitleAlignment
+from nfoforge.exceptions import ProcessCancelled
 from nfoforge.logger.nfo_forge_logger import LOG
 from nfoforge.packages.crop_detect import CropDetect
 from nfoforge.packages.custom_types import AdvancedResize, CropValues, SubNames
@@ -81,6 +83,7 @@ class ImageGeneration(ABC):
             text=True,
             errors="replace",
         ) as job:
+            cancellation.track(job)
             if job and job.stdout:
                 for line in job.stdout:
                     LOG.info(LOG.LOG_SOURCE.BE, line.rstrip())
@@ -95,6 +98,7 @@ class ImageGeneration(ABC):
                     LOG.error(LOG.LOG_SOURCE.BE, f"FrameForge error: {tracker.error}")
                 if tracker.completed and job.returncode == 0:
                     return job.returncode
+        cancellation.raise_if_cancelled()
         return 1
 
 
@@ -270,7 +274,7 @@ class BasicImageGeneration(ImageGeneration):
 
             # run the command
             try:
-                result = subprocess.run(  # noqa: S603 - list argv, no shell; ffmpeg path is the configured binary, return code checked
+                result = cancellation.run(
                     command,
                     capture_output=True,
                     text=True,
@@ -294,6 +298,8 @@ class BasicImageGeneration(ImageGeneration):
                         f"Failed to extract frame at {timestamp}: {result.stderr}",
                     )
 
+            except ProcessCancelled:
+                raise
             except subprocess.TimeoutExpired:
                 LOG.error(LOG.LOG_SOURCE.BE, f"Timeout extracting frame at {timestamp}")
             except Exception as e:
@@ -630,7 +636,7 @@ class ComparisonImageGeneration(ImageGeneration):
 
             # run the command
             try:
-                result = subprocess.run(  # noqa: S603 - list argv, no shell; ffmpeg path is the configured binary, return code checked
+                result = cancellation.run(
                     command,
                     capture_output=True,
                     text=True,
@@ -654,6 +660,8 @@ class ComparisonImageGeneration(ImageGeneration):
                         f"Failed to extract frame at {timestamp}: {result.stderr}",
                     )
 
+            except ProcessCancelled:
+                raise
             except subprocess.TimeoutExpired:
                 LOG.error(LOG.LOG_SOURCE.BE, f"Timeout extracting frame at {timestamp}")
             except Exception as e:
@@ -665,7 +673,7 @@ class ComparisonImageGeneration(ImageGeneration):
 
     @staticmethod
     def check_draw_text(ffmpeg_path: Path) -> bool:
-        result = subprocess.run(  # noqa: S603 - list argv, no shell; ffmpeg path is the configured binary, return code checked
+        result = cancellation.run(
             [str(ffmpeg_path), "-filters"],
             text=True,
             capture_output=True,
@@ -950,7 +958,7 @@ class ComparisonImageGeneration(ImageGeneration):
     ) -> None:
         """Run one required frame command and fail before creating a broken set."""
         try:
-            result = subprocess.run(  # noqa: S603 - list argv, no shell; ffmpeg path is the configured binary, return code checked
+            result = cancellation.run(
                 command,
                 capture_output=True,
                 text=True,

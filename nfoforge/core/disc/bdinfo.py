@@ -13,6 +13,7 @@ import subprocess
 import threading
 from typing import Protocol
 
+from nfoforge.backend.utils import cancellation
 from nfoforge.backend.utils.subprocess_flags import get_subprocess_creation_flags
 from nfotokens.disc.bdinfo_report import (
     BDInfoReport,
@@ -93,6 +94,7 @@ class BdinfoRsScanner:
         except OSError as error:
             raise BDInfoError(f"BDInfo could not be started: {error}") from error
 
+        cancellation.track(process)
         messages = _ProgressReader(process, progress)
         messages.start()
         try:
@@ -107,6 +109,7 @@ class BdinfoRsScanner:
         finally:
             messages.join(timeout=5)
 
+        cancellation.raise_if_cancelled()
         if exit_code != 0:
             reason = messages.last_message() or "no reason given"
             raise BDInfoError(f"BDInfo failed on {disc.label} ({exit_code}): {reason}")

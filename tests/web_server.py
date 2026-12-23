@@ -86,6 +86,7 @@ def _media() -> Path:
     pack = more / "Season.Gap.S01.1080p.WEB-DL-GRP"
     pack.mkdir(parents=True)
     write_sample_media(more / "Slow.2024.1080p.BluRay.x264-GRP.mkv")
+    write_sample_media(more / "Slow.Cancel.2024.1080p.BluRay.x264-GRP.mkv")
     write_sample_media(more / f"{LONG}.mkv")
     for number in range(1, 13):
         if number != 2:

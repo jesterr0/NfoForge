@@ -214,6 +214,17 @@ Changing an approved release takes its approval back. So does anything else that
 
 When nobody could tell whether an upload went through, the release's page asks: look on the tracker, then say whether it is there. Until then it is not sent there again. A release can also be renamed there, or deleted from NfoForge, which forgets which trackers it went to.
 
+## Stopping an Upload
+
+There are two buttons while a release uploads:
+
+- **Stop the upload** finishes the tracker it is at, and leaves the rest.
+- **Cancel now** ends everything at once, after you confirm it. The program that hashes or takes screenshots is killed, image uploads are dropped, and nothing more is sent to a tracker.
+
+What a tracker was sent already cannot be taken back. If it has not answered within five seconds, its row says that it may have the release: look there before you upload again. A tracker that took the release keeps it, and the torrent is still added to your torrent client. Images that were uploaded stay on their host.
+
+A plugin that is at work is not interrupted: the upload ends once it is done.
+
 ## When NfoForge Stops During an Upload
 
 If NfoForge is closed while it sends a release, nobody can tell from here which trackers got it. The release's page lists the ones it was going to:

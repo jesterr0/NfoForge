@@ -27,7 +27,7 @@ from nfoforge.backend.rename_encode_series import RenameEncodeSeriesBackEnd
 from nfoforge.backend.template_selector import TemplateSelectorBackEnd
 from nfoforge.backend.trackers.media_support import disc_refusal
 from nfoforge.backend.upload_retry import TrackerRunOutcome
-from nfoforge.backend.utils import enc0re_client
+from nfoforge.backend.utils import cancellation, enc0re_client
 from nfoforge.backend.utils.arr_client import (
     Library,
     LibraryError,
@@ -2212,6 +2212,8 @@ def _publish(
             stop_requested=run.stopping,
         )
     except ProcessCancelled as error:
+        if cancellation.cancelled():
+            raise WorkflowError(cancellation.CANCELLED) from error
         reason = live.stopped_at if live else ""
         raise WorkflowError(
             f"Stopped when asked, after {reason}"

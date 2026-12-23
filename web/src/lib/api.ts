@@ -340,6 +340,8 @@ export type RunView = {
   started_at: string
   ended_at: string | null
   state: 'running' | 'waiting' | 'stopping' | 'ended'
+  /** It was told to end at once. */
+  cancelled: boolean
   seq: number
   events: RunEvent[]
   /** The draft it uploads, whose page shows it. */
@@ -1037,6 +1039,7 @@ export const api = {
   answer: (run: string, id: string, value: unknown) =>
     request<RunView>('POST', `/api/runs/${run}/answer`, { id, value }),
   stop: (run: string) => request<RunView>('POST', `/api/runs/${run}/stop`),
+  cancel: (run: string) => request<RunView>('POST', `/api/runs/${run}/cancel`),
   folders: () => request<Folders>('GET', '/api/folders'),
   usedFolder: (path: string) => request<Folders>('POST', '/api/folders/recent', { path }),
   pinFolder: (path: string, pinned: boolean) => request<Folders>('PUT', '/api/folders/pinned', { path, pinned }),
