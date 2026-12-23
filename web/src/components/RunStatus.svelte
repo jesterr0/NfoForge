@@ -2,8 +2,7 @@
   // The foot of the side menu: the run going on, a click from its page, and whether the server still answers.
   import CircleHelpIcon from '@lucide/svelte/icons/circle-help'
   import LoaderIcon from '@lucide/svelte/icons/loader-circle'
-  import { router } from '$lib/router.svelte'
-  import { runs } from '$lib/runs.svelte'
+  import { runHref, runs } from '$lib/runs.svelte'
   import Tip from './Tip.svelte'
 
   let { compact = false }: { compact?: boolean } = $props()
@@ -26,7 +25,7 @@
   {#if run}
     <Tip side="right" class="grid grid-cols-1" text={compact ? `${run.title}: ${doing}` : undefined}>
       <a
-        href={router.href('upload', run.id)}
+        href={runHref(run)}
         class={['block rounded-sm hover:underline', run.state === 'waiting' ? 'text-warning' : 'text-info']}
         aria-label={compact ? `${run.title}: ${doing}` : undefined}
       >

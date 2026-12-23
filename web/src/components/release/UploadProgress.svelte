@@ -12,8 +12,21 @@
   import ProgressBar from '../ProgressBar.svelte'
   import QuestionForm from '../QuestionForm.svelte'
   import RunLog from '../RunLog.svelte'
+  import NextRelease from './NextRelease.svelte'
 
-  let { id }: { id: string } = $props()
+  let {
+    id,
+    profile,
+    release,
+    titles = {},
+  }: {
+    id: string
+    profile: string
+    /** The release it uploads. */
+    release: string
+    /** What each tracker is sent it as, by the tracker's name. */
+    titles?: Record<string, string>
+  } = $props()
 
   let view = $state.raw<RunView | null>(null)
   let events = $state.raw<RunEvent[]>([])
@@ -70,6 +83,22 @@
   const onRow = $derived(rows.some((row) => row.name === about))
   const done = $derived(rows.filter((row) => ['uploaded', 'injection_failed'].includes(row.outcome)).length)
 
+  let next = $state(false)
+  let stopError = $state('')
+  let asking = $state(false)
+  const stopping = $derived(asking || view?.state === 'stopping')
+  async function stop() {
+    asking = true
+    stopError = ''
+    try {
+      await api.stop(id)
+    } catch (err) {
+      stopError = err instanceof Error ? err.message : String(err)
+    } finally {
+      asking = false
+    }
+  }
+
   async function answer(value: unknown) {
     if (!view?.question) return
     const next = await api.answer(id, view.question.id, value)
@@ -89,7 +118,7 @@
   <p class="text-base font-semibold" role="status">
     {#if !view}Starting the upload
     {:else if question}The upload has a question
-    {:else if !ended}Uploading
+    {:else if !ended}{stopping ? 'Stopping' : 'Uploading'}
     {:else if outcome?.state === 'complete'}Uploaded to {done} {done === 1 ? 'tracker' : 'trackers'}
     {:else}The upload failed{/if}
   </p>
@@ -119,6 +148,9 @@
               {end?.word ?? (ended ? 'Not reached' : row.status || 'Waiting')}
             </span>
           </div>
+          {#if titles[row.name] && ['uploaded', 'injection_failed', 'may_have_uploaded'].includes(row.outcome)}
+            <p class="font-mono text-sm wrap-anywhere"><span class="sr-only">Title: </span>{titles[row.name]}</p>
+          {/if}
           {#if asks}{@render asked()}{/if}
         </li>
       {/each}
@@ -127,6 +159,15 @@
   {#if !onRow}{@render asked()}{/if}
 
   {#if view?.progress}<ProgressBar progress={view.progress} />{/if}
+  {#if view && !ended}
+    <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
+      <Button variant="outline" disabled={stopping} onclick={stop}>{stopping ? 'Stopping…' : 'Stop the upload'}</Button>
+      <p class="min-w-0 flex-1 basis-60 text-sm text-muted-foreground">
+        {stopping ? 'It finishes the step it is at.' : 'It finishes the tracker it is at, and leaves the rest.'}
+      </p>
+    </div>
+    {#if stopError}<p class="text-destructive wrap-anywhere" role="alert">{stopError}</p>{/if}
+  {/if}
   {#if outcome?.error}<p class="wrap-anywhere whitespace-pre-wrap text-destructive" role="alert">
       {outcome.error}
     </p>{/if}
@@ -137,8 +178,9 @@
   </details>
 
   {#if ended}
-    <div class="flex gap-2">
-      <Button onclick={() => router.go('upload')}>Upload another release</Button>
+    <div class="flex flex-wrap gap-2">
+      <NextRelease {profile} id={release} bind:found={next} button />
+      <Button variant={next ? 'outline' : 'default'} onclick={() => router.go('upload')}>Upload another release</Button>
       <Button variant="outline" onclick={() => router.go('releases')}>All releases</Button>
     </div>
   {/if}

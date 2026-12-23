@@ -127,6 +127,71 @@
   transition: opacity 0.15s 0.4s;
 }
 
+/* A list that scrolls: a shadow at the edge it goes on past. The browsers without scroll-state queries get the same from
+   a scroll-driven animation. */
+.more-below {
+  container-type: scroll-state;
+}
+.more-below::before,
+.more-below::after {
+  content: '';
+  display: block;
+  position: sticky;
+  z-index: 1;
+  block-size: 0.75rem;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+.more-below::before {
+  inset-block-start: 0;
+  margin-block-end: -0.75rem;
+  background: radial-gradient(farthest-side at 50% 0, rgb(0 0 0 / 0.25), transparent);
+}
+.more-below::after {
+  inset-block-end: 0;
+  margin-block-start: -0.75rem;
+  background: radial-gradient(farthest-side at 50% 100%, rgb(0 0 0 / 0.25), transparent);
+}
+.dark .more-below::before {
+  background: radial-gradient(farthest-side at 50% 0, rgb(0 0 0 / 0.7), transparent);
+}
+.dark .more-below::after {
+  background: radial-gradient(farthest-side at 50% 100%, rgb(0 0 0 / 0.7), transparent);
+}
+@container scroll-state(scrollable: block-start) {
+  .more-below::before {
+    opacity: 1;
+  }
+}
+@container scroll-state(scrollable: block-end) {
+  .more-below::after {
+    opacity: 1;
+  }
+}
+@supports not (container-type: scroll-state) {
+  .more-below::before,
+  .more-below::after {
+    animation: more-below linear both;
+    animation-timeline: scroll();
+  }
+  .more-below::before {
+    animation-range: 0 2rem;
+  }
+  .more-below::after {
+    animation-direction: reverse;
+    animation-range: calc(100% - 2rem) 100%;
+  }
+}
+@keyframes more-below {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
 /* The same for what says so. */
 .appear-late {
   animation: appear-late 0.15s 0.4s both;

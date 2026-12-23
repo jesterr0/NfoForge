@@ -9,7 +9,7 @@
   import { api, ApiError, type DraftRow, type DraftView, type JobDetail, type JobListing } from '$lib/api'
   import { title, when } from '$lib/jobs'
   import { router } from '$lib/router.svelte'
-  import { runs } from '$lib/runs.svelte'
+  import { runHref, runs } from '$lib/runs.svelte'
   import { Slide } from '$lib/slide.svelte'
   import ApprovedBar from '../components/ApprovedBar.svelte'
   import BulkBar from '../components/BulkBar.svelte'
@@ -17,6 +17,7 @@
   import SavedRelease from '../components/SavedRelease.svelte'
   import UploadDraft from '../components/UploadDraft.svelte'
   import StateBadge from '../components/StateBadge.svelte'
+  import NextRelease from '../components/release/NextRelease.svelte'
   import ReleasePage from './ReleasePage.svelte'
 
   let { name }: { name: string } = $props()
@@ -61,11 +62,14 @@
     return { jobs, drafts, watching }
   }
 
+  const DRAFTS = { working: 'working', needs_input: 'needs you', error: 'needs you', ready: 'ready' } as const
   /** What a draft is waiting for, once more is known than that it is one. */
   function stateOf(job: JobListing, draft: DraftRow | undefined): string {
     if (draft?.state === 'uploading') return 'uploading'
     if (draft?.queued) return 'queued'
-    return draft?.approved_at ? 'approved' : job.state
+    if (draft?.approved_at) return 'approved'
+    // one not opened since the server started has no state of its own yet
+    return draft?.state && draft.state !== 'closed' ? DRAFTS[draft.state] : job.state
   }
 
   type Opened = { draft: DraftView; job?: undefined } | { job: JobDetail; draft?: undefined }
@@ -85,13 +89,16 @@
 <svelte:window onpointermove={slide.move} onpointerup={slide.end} onblur={slide.end} onkeydown={slide.key} />
 
 {#if router.jobId}
-  <a
-    href={router.href('releases')}
-    class="mb-4 inline-flex items-center gap-1 text-muted-foreground hover:text-foreground"
-  >
-    <ArrowLeftIcon class="size-4" /> All releases
-  </a>
   {const id = $derived(router.jobId)}
+  <div class="mb-4 flex flex-wrap justify-between gap-x-4 gap-y-1">
+    <a
+      href={router.href('releases')}
+      class="inline-flex items-center gap-1 text-muted-foreground hover:text-foreground"
+    >
+      <ArrowLeftIcon class="size-4" /> All releases
+    </a>
+    <NextRelease profile={name} {id} />
+  </div>
   <Loader load={() => open(id)}>
     {#snippet children(opened, reload)}
       {#if opened.draft}
@@ -102,7 +109,7 @@
 {:else}
   {#if runs.current}
     <a
-      href={router.href('upload', runs.current.id)}
+      href={runHref(runs.current)}
       class="mb-4 flex flex-wrap items-center gap-3 rounded-lg border border-primary/50 bg-card p-4 hover:bg-accent"
     >
       <span class="min-w-0 flex-1 truncate font-medium">{runs.current.title}</span>

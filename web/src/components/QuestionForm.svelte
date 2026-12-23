@@ -31,12 +31,14 @@
     release?: Release
   } = $props()
 
+  const uid = $props.id()
   let busy = $state(false)
   let problem = $state('')
 
   // one value per shape; each starts at the question's default (a new question remounts the form: {#key})
   const q = untrack(() => question)
-  let choice = $state(typeof q.default === 'string' ? q.default : (q.options[0]?.value ?? ''))
+  // with none suggested the first is not ticked either: it would look like the right one
+  let choice = $state(typeof q.default === 'string' ? q.default : q.options.length === 1 ? q.options[0].value : '')
   let ticked = $state<string[]>(Array.isArray(q.default) ? (q.default as string[]) : [])
   let text = $state(typeof q.default === 'string' || typeof q.default === 'number' ? String(q.default) : '')
   let fields = $state<Record<string, string>>(
@@ -151,13 +153,69 @@
       </Button>
     </div>
   {:else if question.shape === 'choice' && question.options.length}
-    <fieldset class="max-h-96 space-y-1 overflow-y-auto">
+    <fieldset
+      class={['space-y-1 overflow-y-auto', question.options.some((o) => o.about) ? 'max-h-[32rem]' : 'max-h-96']}
+    >
       <legend class="sr-only">Choices</legend>
-      {#each question.options as option (option.value)}
-        <label class="flex cursor-pointer items-start gap-2 rounded-md px-2 py-1.5 hover:bg-accent">
-          <input type="radio" class="mt-1 accent-primary" name="choice" value={option.value} bind:group={choice} />
-          <span>{option.label}</span>
-        </label>
+      {#each question.options as option, i (option.value)}
+        {#if option.about}
+          {const { title, year, kind, original, plot, poster, source, link } = $derived(option.about)}
+          <div class="flex items-start gap-3 rounded-md px-2 py-1.5 hover:bg-accent">
+            <label class="flex min-w-0 flex-1 cursor-pointer items-start gap-3">
+              <input
+                type="radio"
+                class="mt-1 accent-primary"
+                name="choice"
+                required
+                aria-labelledby="{uid}-{i}-title"
+                aria-describedby="{uid}-{i}-plot"
+                value={option.value}
+                bind:group={choice}
+              />
+              {#if poster.startsWith('https://')}
+                <img
+                  src={poster}
+                  alt=""
+                  class="h-24 w-16 shrink-0 rounded bg-muted object-cover"
+                  width="64"
+                  height="96"
+                  loading="lazy"
+                  referrerpolicy="no-referrer"
+                />
+              {:else}
+                <span class="grid h-24 w-16 shrink-0 place-items-center rounded bg-muted text-xs text-muted-foreground">
+                  No poster
+                </span>
+              {/if}
+              <span class="min-w-0 space-y-1">
+                <span id="{uid}-{i}-title" class="block">
+                  <span class="font-medium">{title}{year ? ` (${year})` : ''}</span>
+                  <span class="block text-sm text-muted-foreground">
+                    {[kind, original && `originally ${original}`, source].filter(Boolean).join(' · ')}
+                  </span>
+                </span>
+                <span id="{uid}-{i}-plot" class="line-clamp-3 max-w-prose text-sm">{plot || 'No plot is listed.'}</span>
+              </span>
+            </label>
+            {#if link.startsWith('https://')}
+              <a class="shrink-0 text-sm text-primary underline" href={link} target="_blank" rel="noopener noreferrer">
+                Its page<span class="sr-only"> on {source}</span>
+              </a>
+            {/if}
+          </div>
+        {:else}
+          <label class="flex cursor-pointer items-start gap-2 rounded-md px-2 py-1.5 hover:bg-accent">
+            <input
+              type="radio"
+              class="mt-1 accent-primary"
+              name="choice"
+              required
+              value={option.value}
+              bind:group={choice}
+            />
+            <span>{option.label}</span>
+          </label>
+        {/if}
       {/each}
     </fieldset>
   {:else if question.shape === 'multi'}

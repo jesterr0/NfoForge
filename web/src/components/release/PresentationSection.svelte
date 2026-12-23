@@ -10,11 +10,11 @@
 
   // one that is out already keeps its names and screenshots
   const whole = $derived(!release.view.archive)
-  const notes = $derived(release.parts.names.details.notes?.length ?? 0)
+  const notes = $derived(release.toCheck.presentation)
   const shots = $derived(release.parts.screenshots)
 </script>
 
-<Section id="presentation" title="Presentation" warning={whole && notes ? `${notes} to check` : ''}>
+<Section id="presentation" title="Presentation" warning={notes ? `${notes} to check` : ''}>
   {#if whole}
     {#if release.parts.names.details.enabled !== undefined || release.needsYou.includes('names')}<Names
         {release}

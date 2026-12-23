@@ -78,7 +78,7 @@
   const playlists = $derived(input.details.playlists ?? [])
 </script>
 
-<Section id="release" title="Release">
+<Section id="release" title="Release" warning={release.toCheck.release ? `${release.toCheck.release} to check` : ''}>
   <ClaimsNotice {release} />
 
   <div class="space-y-3 p-4">

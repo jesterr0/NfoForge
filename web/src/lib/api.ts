@@ -215,7 +215,22 @@ export type JobListing = {
   archived: boolean
 }
 
-export type Choice = { value: string; label: string }
+export type Choice = {
+  value: string
+  label: string
+  /** What tells a title from others called the same; each is "" when it is not known. */
+  about?: {
+    title: string
+    year: string
+    kind: string
+    original: string
+    plot: string
+    poster: string
+    /** Who lists it and its number there, such as "TMDB 603", and its page. */
+    source: string
+    link: string
+  }
+}
 
 export type QuestionField = {
   name: string
@@ -327,6 +342,8 @@ export type RunView = {
   state: 'running' | 'waiting' | 'stopping' | 'ended'
   seq: number
   events: RunEvent[]
+  /** The draft it uploads, whose page shows it. */
+  draft: string | null
   progress: Progress | null
   question: Question | null
   outcome: RunOutcome | null

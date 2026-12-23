@@ -234,7 +234,7 @@ A fixed side menu (14rem, or 3.5rem as icons) beside one scrolling column. The c
 
 - **Rhythm:** 4, 8, 12, 16, 20 and 24px. 8px between controls, 16px inside a panel, 12px between the panels of a release, 20px between the blocks of a page.
 - **Rows:** 32px controls; fold and list rows of about 40px (8 to 10px above and below, 16px at the sides), divided by hairlines.
-- **Release page:** a bar pinned to the top from 640px on, holding the name, the status, what goes out and the main action. Under it, one box for what is going on or asked, then Release, Presentation and Trackers.
+- **Release page:** a bar pinned to the top from 640px on, holding the name, the status, the way to each section and the main action. Under it, one box for what is going on or asked, then Release, Presentation and Trackers.
 - **Settings:** a 12rem section list beside the form from 768px on; below that, the list is a select.
 - **Breakpoints:** 640, 768, 1024 and 1280px. Parts that live in panels of different widths use container queries instead (576 and 672px).
 - **Narrow windows:** rows wrap, and wide tables scroll in their own box. The page itself does not scroll sideways at 420px.
@@ -310,7 +310,7 @@ Compact and plain; the fill says how much a button matters.
 
 ### Pinned Release Bar
 
-The release's name, its status as a colored sentence ("Ready to upload.", "1 question needs you."), what goes out in Exact text, and the actions, with one primary at the right. When something is made again, a 2px orange line runs along its bottom edge, so nothing moves.
+The release's name, its status as a colored sentence ("Ready to upload.", "1 question needs you.") with what Upload does, a link to each section with an amber count of what there is to check in it, and the actions, with one primary at the right. Rare ones and deleting are in the More menu, by name. What goes out, in Exact text, is under the bar and scrolls away, so the bar stays under about 130px. Its height is the scroller's scroll padding: nothing the keyboard reaches ends up under it. Below 640px it is not pinned; Approve and Upload are in a bar at the bottom. When something is made again, a 2px orange line runs along its bottom edge, so nothing moves.
 
 ### Now Box
 

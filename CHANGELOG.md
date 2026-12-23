@@ -4,6 +4,12 @@
 
 ### Added
 
+- **Web UI: the pinned bar leads down the release's page.** It has a link to each section, with how much there is to check in it (**11 to check**), and it is smaller, so it no longer covers what the Tab key reaches. The audio check, saving as a preset and deleting the draft are under **More**. On a phone, **Approve** and **Upload** stay at the bottom of the screen.
+- **Web UI: stop an upload.** **Stop the upload** finishes the tracker it is at and leaves the rest. Saved jobs that upload stop between trackers too.
+- **Web UI: from one release to the next.** **Next release** on a release's page, and after an upload, goes to the next draft that waits. The Releases page says which drafts are ready and which need you. More releases can be started while one uploads: the Upload page no longer shows the upload in place of its form.
+- **Web UI: titles with the same name and year are told apart.** The question shows each one's poster, plot, original title and TMDB page, and no longer has the first one ticked. The command line adds the original title and the TMDB number.
+- **Web UI: more keyboard shortcuts.** `A` approves a release, `Ctrl+Enter` uploads it and `N` goes to the next one. **Help** in the side menu opens the documentation.
+- **Errors in plain words.** An error is shown without the name of its class; the log has the details. An upload that fails says why once.
 - **Web UI: a release's page that reads from top to bottom.** It has three sections instead of seven cards: Release, Presentation and Trackers. One box at the top shows what is being worked out, and asks there too, with the title search or the files without an episode right in it. It goes away once the release is ready. Names, screenshots, trackers and their dupes stay open; the rest is folded to one line that says what it holds. Each tracker's title, dupes and NFO are together, and several can be open at once. A later change no longer moves the page.
 - **Fewer requests to TMDB, TVDB and AniList.** What they answer is kept in memory for an hour and shared by all releases, so choosing another title or adding the next episode of a show is quicker. **Refresh metadata** on the Match card asks them again.
 - **Web UI: each encode beside its source.** When an input plugin says which source belongs to which encode, its question draws the two side by side with their lengths, frames, picture and size, and points out a pair that looks wrong. The plugin's checks are one mark for each file, with the details on hover, tap or focus. Plugins give it as `context["pairs"]`.

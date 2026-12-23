@@ -6,6 +6,7 @@
   import type { Snippet } from 'svelte'
 
   let {
+    id,
     title,
     summary = '',
     given = false,
@@ -14,6 +15,8 @@
     dim = false,
     children,
   }: {
+    /** Its button's, to `jump` to. */
+    id?: string
     title: string
     summary?: string
     /** Something in it was set by hand. */
@@ -36,6 +39,7 @@
   <!-- not <details>: a heading in a <summary> is lost to some screen readers -->
   <h4>
     <button
+      {id}
       type="button"
       class="flex w-full items-center gap-2 px-4 py-2.5 text-left outline-none hover:bg-accent/50 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset"
       aria-expanded={open}

@@ -51,7 +51,9 @@ The page has four parts, with a picker for the profile when there are several:
 - **Presets** makes, changes and deletes [presets](../cli/command-line.md#presets). A release's page can also be saved as one, without what fits that release alone. Picking a preset with trackers on Upload ticks them.
 - **Settings** edits the profile, a section at a time (or find a setting by name). It also holds the profile's check and where its files are (`config check`, `config path`), whether each tracker is set up, the plugins that loaded or why one did not, and the page's login.
 
-One run goes at a time, in the server: closing the tab leaves it waiting at its question until the page is opened again. The side menu shows it from every page, and the browser tab's title follows its progress. Press `?` for the keyboard shortcuts.
+One run goes at a time, in the server: closing the tab leaves it waiting at its question until the page is opened again. The side menu shows it from every page, and the browser tab's title follows its progress. More releases can be started meanwhile; they are worked out once it is done.
+
+Press `?` for the keyboard shortcuts. On a release's page, `A` approves it, `Ctrl+Enter` uploads it and `N` goes to the next release that waits. **Help** in the side menu opens these pages.
 
 In Settings, Save writes only what changed, keeps the previous file in `old_configs`, and refuses a change that would stop the profile loading, saying why. Changes not saved yet are kept in the browser, also when the tab is closed or reloaded, except for passwords and keys, which have to be typed again. **Appearance** has the page's colors, size and corners, for this browser. If `config edit` saved the file since the page read it, Save refuses and asks for a reload, which keeps your changes. Credentials are never shown, only whether each is filled in; type a new one to replace it. A profile that does not load opens there too, to be fixed. Plugins are installed, updated and removed there too, from a ZIP or a [plugin repository](../plugins/repositories.md).
 
@@ -71,11 +73,13 @@ A release started on the Upload page gets a page of its own, in three sections: 
 
 The box at the top says what is being worked out. Questions and problems come up in that same box, with what it takes to settle them: the title search when TMDB has no match, or the files that have no episode. It goes away once the release is ready. Scrolled down, press **1 question needs you** in the pinned bar to get back to it. When you change something later, a thin line in that bar shows it is being worked out, and only what is made again is dimmed.
 
+The bar at the top stays in view, with the main buttons and a link to each section. A section with something odd in it says so there, such as **11 to check**: press it to go to what it is about. It holds nothing up, so look and then upload. On a phone, **Approve** and **Upload** are at the bottom. **More** has the audio check, saving as a preset and deleting the draft, and **Next release** goes on to the next one that waits.
+
 What you rarely change is folded to one line with what it holds now, and says **set by you** if you changed it.
 
 ### Release
 
-- **The title** is what TMDB found. **Not this one** searches again, or takes an ID. **Title to use** offers the other titles TMDB has for it, and a Blu-ray with several playlists can be switched to another one. What TMDB, TVDB and AniList answer is kept for an hour; **Refresh metadata** asks them again, for when something was just added or corrected there.
+- **The title** is what TMDB found. When several titles have the same name and year, the page asks which one it is, with each one's poster, plot, original title and page. **Not this one** searches again, or takes an ID. **Title to use** offers the other titles TMDB has for it, and a Blu-ray with several playlists can be switched to another one. What TMDB, TVDB and AniList answer is kept for an hour; **Refresh metadata** asks them again, for when something was just added or corrected there.
 - **Episodes**, for a series, says which episode each file is. Change a season, its episodes (`1-2` or `1,3` for a file with several) or a title in the list; the arrow takes a file back to how it was matched. **Numbered in** picks which of TVDB's orderings the files follow, with how well each fits them, and **Named as** the pattern their names use. A file with no episode, two files on the same one, and a file name with another episode's title are pointed out. So are a special or another season's file in a pack, and episodes missing from the middle of a season, though a pack can be right as it is. **Look an episode up on TVDB** searches the show's episodes. Choosing another match clears what was changed here.
 
 ### Presentation
@@ -91,7 +95,7 @@ What you rarely change is folded to one line with what it holds now, and says **
 - **Its NFO** can be edited. If the release changes after that, the page says so and lets you keep yours or take the new one.
 - **Upload options** turns the search for dupes and adding to your torrent client off for this release. With qBittorrent in use, the folder it finds the release in can be changed here too.
 
-Every change is saved at once, and only the parts that depend on it are worked out again, so a release can be left and opened later from **Releases**. Nothing is sent and no file is renamed until you press **Upload**, which lists what it is about to do. With **Review each upload before it goes out** turned off in Settings (General), or `review = false` in the preset, a release uploads by itself once it is ready. It still waits when something needs you, when a tracker may already have it, or once you change anything on its page. The page then shows how each tracker goes, with a failure's question on its tracker. An upload that fails before it reaches a tracker leaves the release as it was, to change and upload again. **Give the files their old names back** undoes the rename.
+Every change is saved at once, and only the parts that depend on it are worked out again, so a release can be left and opened later from **Releases**. Nothing is sent and no file is renamed until you press **Upload**, which lists what it is about to do. With **Review each upload before it goes out** turned off in Settings (General), or `review = false` in the preset, a release uploads by itself once it is ready. It still waits when something needs you, when a tracker may already have it, or once you change anything on its page. The page then shows how each tracker goes, with a failure's question on its tracker, and in the end the title each one got. **Stop the upload** finishes the tracker it is at and leaves the rest. An upload that fails before it reaches a tracker leaves the release as it was, to change and upload again. **Give the files their old names back** undoes the rename.
 
 ## Updating
 

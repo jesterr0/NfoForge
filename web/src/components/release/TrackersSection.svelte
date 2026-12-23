@@ -14,10 +14,7 @@
 
   const at = $derived(release.parts.trackers)
   const asked = $derived(release.asked)
-  // one taken off goes at once, not when the rest was checked again
-  const rows = $derived(
-    (at.details.trackers ?? []).filter((row) => !release.trackers.length || asked.some((t) => t.code === row.code)),
-  )
+  const rows = $derived(release.rows)
   const unchecked = $derived(asked.filter((t) => !rows.some((row) => row.code === t.code)))
   let all = $state(false)
   // a release that is out already does not go there again
@@ -26,14 +23,11 @@
   const others = $derived(free.filter((t) => all || t.credentials === 'set'))
   const hidden = $derived(free.filter((t) => t.credentials !== 'set').length)
 
-  const warned = $derived(rows.filter((row) => row.problem || hostless(row.name)))
-  const warning = $derived(
-    !warned.length ? '' : warned.length === 1 ? 'Look at 1 tracker' : `Look at ${warned.length} trackers`,
-  )
+  const odd = $derived(release.toCheck.trackers)
+  const warning = $derived(!odd ? '' : odd === 1 ? 'Look at 1 tracker' : `Look at ${odd} trackers`)
 
   const setTrackers = (codes: string[]) => void release.change({ trackers: codes })
   const codes = $derived(asked.map((t) => t.code))
-  const hostless = (name: string) => release.homeless.some((t) => t.name === name)
   const clients = $derived(release.options?.clients ?? [])
   const location = $derived(release.parts.review.details.save_path)
   const lost = $derived(Boolean(location?.problem && !release.request.save_path && !release.request.no_inject))
@@ -84,7 +78,7 @@
     {#each asked.filter((t) => !t.nfo_template) as tracker (tracker.code)}
       <p class="p-4 text-muted-foreground">
         {tracker.name} has no NFO template.
-        <a class="text-primary hover:underline" href={router.href('settings', 'tracker')}>Give it one in Settings</a>
+        <a class="text-primary underline" href={router.href('settings', 'tracker')}>Give it one in Settings</a>
       </p>
     {/each}
   {/if}
@@ -98,7 +92,7 @@
       {/each}
       {#if hidden}
         <Button size="sm" variant="ghost" aria-expanded={all} onclick={() => (all = !all)}>
-          {all ? 'Hide the ones not set up' : `${hidden} not set up`}
+          {all ? 'Hide the ones not set up' : `Show ${hidden} ${hidden === 1 ? 'tracker' : 'trackers'} not set up`}
         </Button>
       {/if}
     </div>

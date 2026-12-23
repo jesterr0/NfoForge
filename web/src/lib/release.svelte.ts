@@ -102,6 +102,25 @@ export class Release {
     )
   })
   series = $derived(Boolean(this.parts?.episodes.details.series))
+  /** Its rows under Trackers. One taken off goes at once, not when the rest was checked again. */
+  rows = $derived(
+    (this.parts?.trackers.details.trackers ?? []).filter(
+      (row) => !this.trackers.length || this.asked.some((tracker) => tracker.code === row.code),
+    ),
+  )
+  /** The files whose episode is worth a second look. With no list to hold them against, "not listed" says nothing. */
+  oddEpisodes = $derived.by(() => {
+    const { files = [], orders = [] } = this.parts?.episodes.details ?? {}
+    return files.filter((file) => file.problem && (orders.length || file.problem !== 'unlisted'))
+  })
+  /** The trackers to look at: they may have it already, or get no screenshots. */
+  odd = $derived(this.rows.filter((row) => row.problem || this.homeless.some((one) => one.name === row.name)))
+  /** How much there is to look at in each section. None of it holds the upload up. */
+  toCheck = $derived({
+    release: this.oddEpisodes.length + (this.parts?.episodes.details.notes?.length ?? 0),
+    presentation: this.view?.archive ? 0 : (this.parts?.names.details.notes?.length ?? 0),
+    trackers: this.odd.length,
+  })
 
   /** The trackers it is to go to. The request names them by code, label or name, as whoever started it did. */
   asked = $derived.by(() => {

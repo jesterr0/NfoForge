@@ -17,8 +17,7 @@
   const at = $derived(release.parts.episodes)
   const files = $derived(at.details.files ?? [])
   const orders = $derived(at.details.orders ?? [])
-  // with no list to hold them against, "not listed" says nothing about one file
-  const problems = $derived(files.filter((file) => file.problem && (orders.length || file.problem !== 'unlisted')))
+  const problems = $derived(release.oddEpisodes)
   // what is asked about them is at the top of the page
   const asks = $derived(release.needsYou.includes('episodes'))
   const seasons = $derived([...new Set(files.flatMap((file) => file.season ?? []))].sort((a, b) => a - b))
@@ -49,6 +48,7 @@
 {/snippet}
 
 <Fold
+  id="episodes"
   title="Episodes"
   {summary}
   given={Boolean(

@@ -18,9 +18,21 @@
     [['G', 'P'], 'Presets'],
     [['G', 'S'], 'Settings'],
     [['/'], 'Find a release or a setting'],
+    [['A'], 'Approve the release, or take that back'],
+    [['Ctrl / ⌘ + Enter'], 'Upload the release'],
+    [['N'], 'Go to the next release that waits'],
     [['Ctrl / ⌘ + S'], 'Save the settings'],
     [['?'], 'This list'],
   ]
+
+  /** Presses the page's own button or link for it, if it has one that can be pressed now. */
+  function press(what: 'approve' | 'upload' | 'next'): boolean {
+    const found = [...document.querySelectorAll<HTMLElement>(`[data-key="${what}"]`)].find(
+      (item) => item.checkVisibility() && !item.matches(':disabled'),
+    )
+    found?.click()
+    return Boolean(found)
+  }
 
   let gAt = 0
 
@@ -32,8 +44,12 @@
   }
 
   function onkeydown(e: KeyboardEvent) {
-    if (e.ctrlKey || e.altKey || e.metaKey || e.defaultPrevented || typing(e.target)) return
-    if (document.querySelector('dialog[open]')) return
+    if (e.altKey || e.defaultPrevented || typing(e.target)) return
+    if (document.querySelector('dialog[open], [role=menu]')) return
+    if (e.ctrlKey || e.metaKey) {
+      if (e.key === 'Enter' && !e.repeat && !open && press('upload')) e.preventDefault()
+      return
+    }
     if (e.key === '?') {
       e.preventDefault()
       open = !open
@@ -46,6 +62,7 @@
       gAt = 0
       router.go(PAGE_KEYS[key])
     } else if (key === 'g') gAt = Date.now()
+    else if ((key === 'a' || key === 'n') && !e.repeat) press(key === 'a' ? 'approve' : 'next')
     else if (e.key === '/') {
       const find = document.querySelector<HTMLInputElement>('[data-find]')
       if (find) {

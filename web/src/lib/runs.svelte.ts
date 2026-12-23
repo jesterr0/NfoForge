@@ -6,6 +6,10 @@ import { router } from './router.svelte'
 
 type RunSummary = RunList['runs'][number]
 
+/** Where a run is shown: an upload on its release's own page, any other on the Upload page. */
+export const runHref = (run: Pick<RunSummary, 'id' | 'draft'>) =>
+  run.draft ? router.href('releases', run.draft) : router.href('upload', run.id)
+
 class RunsState {
   current = $state<RunSummary | null>(null)
   connected = $state(true)
@@ -48,15 +52,15 @@ class RunsState {
     const told = this.#ended
     this.#ended = new Set(list.runs.filter((run) => run.outcome).map((run) => run.id))
     if (!told || router.page === 'upload') return // from before this page was opened, or it shows there
-    const open = (id: string) => ({ label: 'Open', onClick: () => router.go('upload', id) })
+    const open = (run: RunSummary) => ({ label: 'Open', onClick: () => (location.hash = runHref(run)) })
     if (now?.state === 'waiting' && now.id !== this.watched && (before?.id !== now.id || before.state !== 'waiting')) {
-      toast.info(`${now.title} has a question`, { action: open(now.id), duration: 15000 })
+      toast.info(`${now.title} has a question`, { action: open(now), duration: 15000 })
     }
     for (const run of list.runs) {
       if (!run.outcome || told.has(run.id) || run.id === this.watched) continue
-      if (run.outcome.state === 'complete') toast.success(`${run.title} finished`, { action: open(run.id) })
+      if (run.outcome.state === 'complete') toast.success(`${run.title} finished`, { action: open(run) })
       else if (run.outcome.state === 'failed')
-        toast.error(`${run.title} failed`, { action: open(run.id), duration: 15000 })
+        toast.error(`${run.title} failed`, { action: open(run), duration: 15000 })
     }
   }
 }

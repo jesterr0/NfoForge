@@ -1,6 +1,6 @@
 <script lang="ts">
   // Where a release starts, or several at once: its path, a preset and its trackers, which open its own page (ReleasePage). Shows the log of
-  // a run instead when there is one to show (one that is going, or picked in Releases).
+  // a run instead when its address says so. One that is going holds nothing up: more releases can be started meanwhile.
   import PlusIcon from '@lucide/svelte/icons/plus'
   import XIcon from '@lucide/svelte/icons/x'
   import { onMount } from 'svelte'
@@ -9,13 +9,14 @@
   import { api, type Plugins, type Preset, type Tracker } from '$lib/api'
   import { checksClass } from '$lib/form'
   import { router } from '$lib/router.svelte'
+  import { runHref, runs } from '$lib/runs.svelte'
   import PathInput from '../components/PathInput.svelte'
   import PluginOptionInput from '../components/PluginOptionInput.svelte'
   import RunPanel from '../components/RunPanel.svelte'
 
   let { name }: { name: string } = $props()
 
-  let runId = $state<string | null>(router.runId)
+  const runId = $derived(router.runId)
   let checking = $state(true)
   let trackers = $state<Tracker[]>([])
   let presets = $state<Preset[]>([])
@@ -34,13 +35,7 @@
 
   onMount(async () => {
     try {
-      const [list, t, p, plugins] = await Promise.all([
-        api.runs(),
-        api.trackers(name),
-        api.presets(name),
-        api.plugins(name),
-      ])
-      if (!runId && list.current) runId = list.current
+      const [t, p, plugins] = await Promise.all([api.trackers(name), api.presets(name), api.plugins(name)])
       trackers = t
       presets = p
       pluginInput = plugins.input
@@ -52,10 +47,6 @@
     } finally {
       checking = false
     }
-  })
-
-  $effect(() => {
-    if (router.runId) runId = router.runId
   })
 
   // a preset's trackers are ticked with it, to change like any others
@@ -107,18 +98,23 @@
     }
   }
   let startedBefore = $state(0)
-
-  function startAnother() {
-    runId = null
-    router.go('upload')
-  }
 </script>
 
 {#if checking}
   <p class="text-muted-foreground" role="status">Loading…</p>
 {:else if runId}
-  <RunPanel id={runId} onnew={startAnother} />
+  <RunPanel id={runId} onnew={() => router.go('upload')} />
 {:else}
+  {#if runs.current}
+    <p class="mb-4 rounded-lg border bg-card p-4 wrap-anywhere">
+      <a class="font-medium text-primary underline" href={runHref(runs.current)}>{runs.current.title}</a>
+      {runs.current.state === 'waiting'
+        ? 'has a question for you'
+        : runs.current.draft
+          ? 'is uploading'
+          : 'is going on'}. A release you start now is worked out once that is done.
+    </p>
+  {/if}
   <Card.Root>
     <Card.Header>
       <Card.Title>Upload a release</Card.Title>

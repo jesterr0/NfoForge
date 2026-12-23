@@ -3,7 +3,7 @@
   // takes to put it right. Gone once the release is there to look at and nothing is asked.
   import RefreshCwIcon from '@lucide/svelte/icons/refresh-cw'
   import SearchIcon from '@lucide/svelte/icons/search'
-  import { tick } from 'svelte'
+  import { tick, type Snippet } from 'svelte'
   import { Button } from '$lib/components/ui/button'
   import type { PartName, Progress } from '$lib/api'
   import { jump } from '$lib/jump'
@@ -14,7 +14,14 @@
   import EpisodeTable from './EpisodeTable.svelte'
   import TitleSearch from './TitleSearch.svelte'
 
-  let { release }: { release: Release } = $props()
+  let {
+    release,
+    failed,
+  }: {
+    release: Release
+    /** What there is to do about an upload that failed for the reason shown here. */
+    failed?: Snippet
+  } = $props()
 
   const PARTS: Record<PartName, { doing: string; about: string; section: [id: string, title: string] | null }> = {
     input: { doing: 'Checking the files', about: 'the files', section: null },
@@ -108,7 +115,13 @@
       <section class="space-y-4 p-4" aria-label="About {about}">
         {#if at.problem}
           <div class="flex flex-wrap items-start gap-3 rounded-md border border-destructive/40 bg-destructive/5 p-3">
-            <p class="min-w-0 flex-1 wrap-anywhere whitespace-pre-wrap text-destructive">{at.problem}</p>
+            <p class="min-w-0 flex-1 basis-60 wrap-anywhere whitespace-pre-wrap text-destructive">
+              {#if failed && at.problem === view.error}
+                <span class="block font-medium">The upload stopped before anything reached a tracker.</span>
+              {/if}
+              {at.problem}
+            </p>
+            {#if at.problem === view.error}{@render failed?.()}{/if}
             {#if at.state === 'error'}
               <Button size="sm" variant="outline" disabled={release.saving > 0} onclick={() => release.redo(part)}>
                 <RefreshCwIcon />Try again

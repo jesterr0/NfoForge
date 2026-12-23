@@ -26,7 +26,20 @@ test('a release with two matches asks which it is', async ({ page }) => {
   await start(page, 'Remake')
   await expect(page.locator('#upload-plan')).toContainText('needs you')
   await expect(page.getByRole('button', { name: 'Upload', exact: true })).toBeDisabled()
-  await now(page).getByRole('radio').nth(1).check()
+  // they are called the same, so what tells them apart is shown and none is ticked beforehand
+  const radios = now(page).getByRole('radio')
+  await expect(radios).toHaveCount(2)
+  for (const radio of await radios.all()) await expect(radio).not.toBeChecked()
+  await expect(radios.nth(0)).toHaveAccessibleName(/^Remake.*TMDB 1$/)
+  await expect(radios.nth(1)).toHaveAccessibleName(/^Remake.*originally Das Remake · TMDB 2$/)
+  await expect(radios.nth(1)).toHaveAccessibleDescription('The same story, told again.')
+  await expect(now(page).getByRole('link', { name: 'Its page on TMDB 2' })).toHaveAttribute('href', /\/movie\/2$/)
+  const { violations } = await new AxeBuilder({ page }).analyze()
+  expect(violations.map((v) => `${v.id} ${v.nodes.map((n) => n.target).join(' ')}`)).toEqual([])
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/remake.png` })
+  await now(page).getByRole('button', { name: 'Answer' }).click()
+  await expect(radios.nth(0)).toBeFocused() // the browser asks for one
+  await radios.nth(1).check()
   await now(page).getByRole('button', { name: 'Answer' }).click()
   await ready(page)
   // nothing left to say, and the keyboard is still where the question was
@@ -116,6 +129,12 @@ test('a tracker without an image host says so', async ({ page }) => {
   await expect(trackers).toContainText('Look at 1 tracker')
   await ready(page)
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/hostless.png`, fullPage: true })
+  const { violations } = await new AxeBuilder({ page }).analyze()
+  expect(violations.map((v) => `${v.id} ${v.nodes.map((n) => n.target).join(' ')}`)).toEqual([])
+  // the line at the top leads to where it is picked
+  const top = page.getByRole('paragraph').filter({ hasText: 'No screenshots go to' })
+  await top.getByRole('button', { name: 'Aither' }).click()
+  await expect(trackers.getByLabel('Image host')).toBeFocused()
   await trackers.getByLabel('Image host').selectOption('Disabled')
   await expect(trackers).not.toContainText('No image host is set up')
 })
@@ -223,13 +242,17 @@ test('the frequencies of an audio track are shown', async ({ page }) => {
       ? route.fulfill({ status: 409, json: { detail: 'FFmpeg is not set up' } })
       : route.fulfill({ contentType: 'image/png', body: Buffer.from(png, 'base64') }),
   )
-  const open = page.getByRole('button', { name: 'Check the audio' })
-  await open.click()
+  const open = async () => {
+    await page.getByRole('button', { name: 'More' }).click()
+    await page.getByRole('menuitem', { name: 'Check the audio' }).click()
+  }
+  await open()
   const dialog = page.getByRole('dialog')
   await expect(dialog.getByRole('status')).toHaveText('FFmpeg is not set up')
   await dialog.getByRole('button', { name: 'Close' }).last().click()
+  await expect(page.getByRole('button', { name: 'More' })).toBeFocused()
   fails = false
-  await open.click()
+  await open()
   await expect(dialog.getByLabel('Track')).toContainText('1. PCM, 2 channels')
   await expect(dialog.getByRole('img', { name: 'Frequencies of 1. PCM, 2 channels' })).toBeVisible()
   await expect(dialog.getByRole('status')).toContainText('A hard edge')

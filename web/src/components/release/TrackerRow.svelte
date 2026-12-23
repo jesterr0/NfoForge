@@ -126,7 +126,7 @@
           onclick={() => (byHand = !open)}
         >
           <ChevronRightIcon class={['transition-transform', open && 'rotate-90']} />
-          NFO<span class="sr-only"> and options of {row.label}</span>
+          NFO and options<span class="sr-only"> of {row.label}</span>
         </Button>
         {@render actions()}
       </span>
@@ -178,7 +178,7 @@
               <p id="host-{row.name}-help" class="mt-1 text-sm text-warning">
                 {#if noHosts}
                   No image host is set up, so it gets no screenshots.
-                  <a class="text-primary hover:underline" href={router.href('settings', 'image_hosts')}>
+                  <a class="text-primary underline" href={router.href('settings', 'image_hosts')}>
                     Set one up in Settings
                   </a>
                 {:else}

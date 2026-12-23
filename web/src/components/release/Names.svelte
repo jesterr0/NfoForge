@@ -128,7 +128,8 @@
         </p>
       {:else if renames.length && names.folder}
         <p class="mt-1.5 text-sm text-muted-foreground wrap-anywhere">
-          They will be in <span class="font-mono text-xs">{names.folder}</span>
+          {(names.names?.length ?? renames.length) > 1 ? 'They will be in' : 'It will be in'}
+          <span class="font-mono text-xs">{names.folder}</span>
         </p>
       {/if}
     </div>
