@@ -192,6 +192,22 @@
   }
 }
 
+/* A bar that the page scrolls under. In light its shadow says so; on dark a shadow is hardly seen, so there the bar is
+   lighter than the panels, and what is drawn on it is lighter by as much. */
+@utility raised {
+  box-shadow:
+    0 1px 3px 0 rgb(0 0 0 / 0.1),
+    0 1px 2px -1px rgb(0 0 0 / 0.1);
+  @variant dark {
+    --muted: color-mix(in oklab, var(--card), var(--foreground) 18%);
+    --border: color-mix(in oklab, var(--card), var(--foreground) 20%);
+    --input: color-mix(in oklab, var(--card), var(--foreground) 26%);
+    border-color: var(--border);
+    background-color: color-mix(in oklab, var(--card), var(--foreground) 8%);
+    box-shadow: 0 6px 16px -2px rgb(0 0 0 / 0.55);
+  }
+}
+
 /* The name of the tracker that is read, right under the release's pinned bar (--pinned-top has 12px of space below that).
    Only once it is stuck, a line under it. */
 .tracker-name {

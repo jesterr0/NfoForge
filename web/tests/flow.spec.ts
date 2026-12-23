@@ -55,6 +55,34 @@ test('nothing the keyboard reaches is under the pinned bar', async ({ page }) =>
   }
 })
 
+test('in dark, the pinned bar is lighter than the panels that go under it', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await startAt(page, await more(page, 'Season.Gap.S01.1080p.WEB-DL-GRP'))
+  await ready(page)
+  await sections(page).getByRole('button', { name: 'Trackers' }).click()
+  for (const palette of ['', 'gold', 'indigo', 'ocean', 'forest', 'ember', 'rose', 'slate', 'black']) {
+    await page.evaluate((name) => {
+      document.documentElement.dataset.theme = name
+      document.documentElement.toggleAttribute('data-black', name === 'black')
+    }, palette)
+    // how light each is, from 0 to 1
+    const [bar, panel] = await page.evaluate(() => {
+      const light = (item: Element) => {
+        const canvas = document.createElement('canvas').getContext('2d')!
+        canvas.fillStyle = getComputedStyle(item).backgroundColor
+        canvas.fillRect(0, 0, 1, 1)
+        const [r, g, b] = canvas.getImageData(0, 0, 1, 1).data
+        return (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255
+      }
+      const bar = document.querySelector('#upload-plan')!.parentElement!
+      return [light(bar), light(document.querySelector('main section')!)]
+    })
+    expect(bar - panel, palette || 'forge').toBeGreaterThan(0.04)
+    await axe(page)
+    await shot(page, `dark-${palette || 'forge'}`)
+  }
+})
+
 test('the bar leads to each section, and says what there is to check', async ({ page }) => {
   await startAt(page, await more(page, 'Season.Gap.S01.1080p.WEB-DL-GRP'))
   await ready(page)

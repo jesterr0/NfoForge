@@ -181,7 +181,8 @@ Warm neutrals with one hot accent, in a light and a dark theme of equal standing
 ### Neutral
 
 - **Bench Gray** (`#f1efed` light, `#121214` dark): the page itself, and wells inside a panel.
-- **Panel** (`#ffffff` light, `#1c1c20` dark): panels, the side menu, dialogs and the pinned bar.
+- **Panel** (`#ffffff` light, `#1c1c20` dark): panels, the side menu, dialogs and, in light, the pinned bar.
+- **Raised** (Panel in light; in dark, Panel with 8% Ink mixed in): the pinned bar, which content scrolls under.
 - **Ink** (`#1c1917` light, `#e7e5e4` dark): text, and the ground of tooltips.
 - **Quiet Ink** (`#5f5f66` light, `#a1a1aa` dark): secondary text, summaries, labels in a list of facts, menu items not chosen.
 - **Muted** (`#ebe9e6` light, `#29292e` dark): hover grounds, neutral badges, the track of a progress bar. At 50% it is the ground of a header strip.
@@ -251,7 +252,7 @@ Flat. A 1px border and a change of surface show what is inside what; panels cast
 
 ### Shadow Vocabulary
 
-- **Pinned** (`box-shadow: 0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1)`): the release's bar, which content scrolls under.
+- **Pinned** (`box-shadow: 0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1)`): the release's bar, which content scrolls under. In dark a shadow is hardly seen, so the bar is lighter than the panels as well and its shadow is deeper (`0 6px 16px -2px rgb(0 0 0 / 0.55)`). Use the `raised` class, which also lifts the hairlines, fields and hover grounds on it.
 - **Floating** (`box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1)`): hints, popovers, a row being dragged.
 - **Over the page** (`box-shadow: 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1)`): dialogs, and the bar for unsaved settings.
 
@@ -259,7 +260,7 @@ Flat. A 1px border and a change of surface show what is inside what; panels cast
 
 **The Shadow Means Floating Rule.** A shadow says that something lies above the page and that content can pass under it. Anything that scrolls along with the page has a border instead.
 
-**The Alternating Well Rule.** Nested boxes alternate between the two surfaces. Use the `well` class; do not add a third gray.
+**The Alternating Well Rule.** Nested boxes alternate between the two surfaces. Use the `well` class; do not add a third gray. Raised is not one of them: it is only for a bar that is pinned over the page.
 
 ## Shapes
 

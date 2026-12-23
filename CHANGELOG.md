@@ -4,7 +4,7 @@
 
 ### Added
 
-- **Web UI: the pinned bar leads down the release's page.** It has a link to each section, with how much there is to check in it (**11 to check**), and it is smaller, so it no longer covers what the Tab key reaches. The audio check, saving as a preset and deleting the draft are under **More**. On a phone, **Approve** and **Upload** stay at the bottom of the screen.
+- **Web UI: the pinned bar leads down the release's page.** It has a link to each section, with how much there is to check in it (**11 to check**), and it is smaller, so it no longer covers what the Tab key reaches. The audio check, saving as a preset and deleting the draft are under **More**. On a phone, **Approve** and **Upload** stay at the bottom of the screen. In dark mode the bar is lighter than the panels that scroll under it.
 - **Web UI: every tracker of a release in sight.** The first tracker no longer opens by itself when there are more, so its NFO does not push the others, or its own name, out of view. **NFO and options** is a line of its own that says which template and how many screenshots the tracker gets, and the tracker's name stays at the top while you read. The trackers you can add line up in equal columns.
 - **Web UI: stop an upload.** **Stop the upload** finishes the tracker it is at and leaves the rest. Saved jobs that upload stop between trackers too.
 - **Web UI: from one release to the next.** **Next release** on a release's page, and after an upload, goes to the next draft that waits. The Releases page says which drafts are ready and which need you. More releases can be started while one uploads: the Upload page no longer shows the upload in place of its form. **Upload** pressed meanwhile has a release wait for its turn instead of being refused.

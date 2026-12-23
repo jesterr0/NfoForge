@@ -233,7 +233,7 @@
     <div
       bind:this={bar}
       bind:offsetHeight={barHeight}
-      class="relative top-0 z-20 space-y-1.5 rounded-lg border bg-card px-4 py-3 shadow-sm sm:sticky"
+      class="relative top-0 z-20 space-y-1.5 rounded-lg border bg-card px-4 py-3 sm:raised sm:sticky"
     >
       <div class="flex items-start gap-x-4 gap-y-2">
         <h2 class="min-w-0 flex-1 self-center text-base font-semibold wrap-anywhere">{heading}</h2>
@@ -385,7 +385,7 @@
     <TrackersSection {release} />
     <div
       bind:offsetHeight={footHeight}
-      class="sticky bottom-0 z-20 flex gap-2 rounded-lg border bg-card p-3 shadow-sm sm:hidden"
+      class="raised sticky bottom-0 z-20 flex gap-2 rounded-lg border bg-card p-3 sm:hidden"
       role="group"
       aria-label="Send it"
     >
