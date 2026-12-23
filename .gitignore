@@ -29,3 +29,10 @@ site/
 Makefile
 make.bat
 node_modules
+# the impeccable design skill, installed on each machine; what it wrote about NfoForge is in .impeccable
+.claude/settings.local.json
+.claude/agents/impeccable-*
+.claude/skills/impeccable/
+.github/agents/impeccable-*
+.github/hooks/impeccable.json
+.github/skills/impeccable/
