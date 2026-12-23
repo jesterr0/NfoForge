@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import http.client
 import io
 import json
 from pathlib import Path
@@ -15,6 +16,7 @@ import pytest
 from nfoforge.backend.jobs import build_job, save_job
 from nfoforge.backend.jobs.models import JobSummary
 from nfoforge.backend.upload_retry import TrackerRunOutcome
+from nfoforge.cli import serve
 from nfoforge.cli.main import main
 from nfoforge.config.paths import default_paths
 from nfoforge.core.workflow.answers import AnswerError
@@ -377,6 +379,34 @@ def test_the_stream_sends_the_run_until_it_ends(
         "stage_started",
         "question",
     ]
+
+
+def test_the_server_stops_at_once_with_a_stream_open(
+    client: TestClient, fake: type[_FakeWorkflow]
+) -> None:
+    app: Any = client.app
+    server = serve._uvicorn(app, ServerSettings(app.state.settings.data_dir, port=0))
+    thread = threading.Thread(target=server.run, daemon=True)
+    thread.start()
+    _wait(lambda: server.started)
+    port = server.servers[0].sockets[0].getsockname()[1]
+    run_id = client.post("/api/profiles/config/upload", json={"path": "x.mkv"}).json()[
+        "id"
+    ]
+    _waiting(client, run_id)
+    connection = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+    try:
+        connection.request("GET", f"/api/runs/{run_id}/stream")
+        response = connection.getresponse()
+        assert response.readline().startswith(b"data: ")
+        server.should_exit = True
+        # it ends as a whole response does; cut off, this raises IncompleteRead
+        response.read()
+        thread.join(3)  # less than uvicorn waits before it cancels what is left
+        assert not thread.is_alive()
+    finally:
+        connection.close()
+        client.post(f"/api/runs/{run_id}/stop")
 
 
 def test_resume_checks_the_answer_and_carries_the_job_on(

@@ -1436,12 +1436,15 @@ class ReleaseDraft:
         """Whether the profile was read again since, as `config`."""
         return self._workflow.config is not config
 
-    def wait(self, seq: int, progress: str, timeout: float) -> None:
+    def wait(self, seq: int, progress: str, timeout: float) -> bool:
         """Wait up to `timeout` for a change after `seq`, or for progress
-        other than `progress` (as JSON)."""
+        other than `progress` (as JSON). Returns whether there was one."""
         with self.lock:
-            if self.seq <= seq and json.dumps(self.progress) == progress:
-                self.lock.wait(timeout)
+            return (
+                self.seq > seq
+                or json.dumps(self.progress) != progress
+                or self.lock.wait(timeout)
+            )
 
     @property
     def state(self) -> str:

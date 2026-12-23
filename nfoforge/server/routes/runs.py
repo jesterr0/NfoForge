@@ -8,8 +8,8 @@ command line does, so it can be answered later from the Jobs page.
 
 from __future__ import annotations
 
-import asyncio
 from collections.abc import AsyncIterator
+from functools import partial
 import json
 from pathlib import Path
 from typing import Any
@@ -31,10 +31,9 @@ from nfoforge.enums.automation import AutomationMode
 from nfoforge.server.questions import file_link, files_of, question_payload
 from nfoforge.server.routes.profiles import _config
 from nfoforge.server.runs import NoQuestion, Run, RunBusy, RunNotFound, Runs
+from nfoforge.server.streams import wait_for_change
 
 router = APIRouter(prefix="/api")
-
-_PING_SECONDS = 10.0
 
 
 def _runs(request: Request) -> Runs:
@@ -212,6 +211,7 @@ async def stream(request: Request, run_id: str, after: int = 0) -> StreamingResp
     events not sent yet. Ends once the run has."""
     runs = _runs(request)
     run = _run(request, run_id)
+    stopping = request.app.state.stopping
 
     async def changes() -> AsyncIterator[str]:
         seq = after
@@ -228,7 +228,9 @@ async def stream(request: Request, run_id: str, after: int = 0) -> StreamingResp
                 yield ": ping\n\n"
             if view["state"] == "ended" or await request.is_disconnected():
                 return
-            await asyncio.to_thread(runs.wait, run, seq, _PING_SECONDS)
+            if stopping.is_set():
+                return  # the page opens the stream again once it can
+            await wait_for_change(partial(runs.wait, run, seq), stopping)
 
     return StreamingResponse(
         changes(),

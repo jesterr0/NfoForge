@@ -11,6 +11,7 @@ from __future__ import annotations
 import asyncio
 from collections.abc import AsyncIterator, Iterator
 from contextlib import contextmanager
+from functools import partial
 import json
 from pathlib import Path
 from typing import Annotated, Any
@@ -31,10 +32,9 @@ from nfoforge.server.questions import file_link, files_of, question_payload
 from nfoforge.server.routes.profiles import _config
 from nfoforge.server.routes.runs import UploadBody, _path, _runs, _view, release_request
 from nfoforge.server.runs import RunBusy
+from nfoforge.server.streams import wait_for_change
 
 router = APIRouter(prefix="/api/profiles/{name}/drafts")
-
-_PING_SECONDS = 10.0
 
 
 @contextmanager
@@ -332,6 +332,7 @@ async def stream(
     """Server-sent events: the draft each time it changes, with only the parts
     and log lines that are new. Ends once it is uploaded or deleted."""
     found = await asyncio.to_thread(_draft, request, name, draft)
+    stopping = request.app.state.stopping
 
     async def changes() -> AsyncIterator[str]:
         seq = after
@@ -353,7 +354,9 @@ async def stream(
                 yield ": ping\n\n"
             if view["state"] == "closed" or await request.is_disconnected():
                 return
-            await asyncio.to_thread(found.wait, seq, progress, _PING_SECONDS)
+            if stopping.is_set():
+                return  # the page opens the stream again once it can
+            await wait_for_change(partial(found.wait, seq, progress), stopping)
 
     return StreamingResponse(
         changes(),

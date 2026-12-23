@@ -159,7 +159,13 @@ def _open_running(instance: Instance, out: TextIO, *, open_page: bool) -> None:
 def _uvicorn(app: Any, settings: ServerSettings) -> Any:
     import uvicorn
 
-    return uvicorn.Server(
+    class Server(uvicorn.Server):
+        async def shutdown(self, sockets: list[socket.socket] | None = None) -> None:
+            # it waits for every open response, and a page's stream has no end
+            app.state.stopping.set()
+            await super().shutdown(sockets)
+
+    return Server(
         uvicorn.Config(
             app,
             host=settings.host,

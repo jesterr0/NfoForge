@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+import threading
 
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse, HTMLResponse
@@ -86,6 +87,8 @@ def create_app(settings: ServerSettings) -> FastAPI:
     """Changes to plugins that failed as this server started."""
     app.state.updates = Updates()
     app.state.updates.busy = app.state.runs.busy
+    app.state.stopping = threading.Event()
+    """Set as the server stops, for the streams that pages keep open to end."""
     app.state.restart = None
     """Starts NfoForge again; None where nothing can."""
     for module in (

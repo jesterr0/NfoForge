@@ -156,12 +156,12 @@ class Runs:
                 "outcome": outcome_of(run),
             }
 
-    def wait(self, run: Run, seq: int, timeout: float) -> None:
+    def wait(self, run: Run, seq: int, timeout: float) -> bool:
         """Wait up to `timeout` for anything to change in `run` (an event, its
-        progress, its state), unless it has events above `seq` already."""
+        progress, its state), unless it has events above `seq` already.
+        Returns whether something did."""
         with self._lock:
-            if run.seq <= seq and not run.ended:
-                self._lock.wait(timeout)
+            return run.seq > seq or run.ended or self._lock.wait(timeout)
 
     def answer(self, run: Run, decision_id: str, value: Any) -> Any:
         """Give the run's open question its answer, held to its shape.
