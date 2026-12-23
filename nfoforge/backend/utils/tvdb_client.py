@@ -6,6 +6,7 @@ from urllib.parse import quote
 import niquests
 
 from nfoforge.backend.utils.http_client import new_http_session
+from nfoforge.backend.utils.lookup_cache import LOOKUPS
 from nfoforge.exceptions import MediaSearchError, MediaSearchUnavailableError
 
 # TVDB keys languages by ISO 639-2/T, plus a few regional codes of its own
@@ -145,6 +146,18 @@ class TVDBClient:
         self, path: str, params: Mapping[str, str] | None = None
     ) -> dict[str, Any]:
         """The whole response body, for callers that need `links` too."""
+        return cast(
+            dict[str, Any],
+            LOOKUPS.fetch(
+                (self.BASE_URL, self.api_key, path, *sorted((params or {}).items())),
+                lambda: self._request_uncached(path, params),
+                lambda envelope: bool(envelope["data"]),
+            ),
+        )
+
+    def _request_uncached(
+        self, path: str, params: Mapping[str, str] | None
+    ) -> dict[str, Any]:
         token = self._token or self._authenticate()
         try:
             with self.session.get(

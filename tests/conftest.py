@@ -27,6 +27,7 @@ from nfoforge.backend.utils.example_parsed_movie_data import (
 from nfoforge.backend.utils.example_parsed_series_data import (
     EXAMPLE_MEDIA_INPUT_PAYLOAD as SERIES_EXAMPLE_PAYLOAD,
 )
+from nfoforge.backend.utils.lookup_cache import LOOKUPS
 from nfoforge.config.paths import (
     DATA_DIR_ENV_VAR,
     DEV_PLUGINS_ENV_VAR,
@@ -85,6 +86,12 @@ def _clear_example_payload_analysis_caches() -> None:
     """
     MOVIE_EXAMPLE_PAYLOAD.analysis_cache.clear()
     SERIES_EXAMPLE_PAYLOAD.analysis_cache.clear()
+
+
+@pytest.fixture(autouse=True)
+def _forget_lookups() -> None:
+    """One test's TMDB, TVDB and AniList answers are not another's."""
+    LOOKUPS.clear()
 
 
 # --------------------------------------------------------------------------

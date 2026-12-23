@@ -12,6 +12,7 @@ from rapidfuzz import fuzz
 from unidecode import unidecode
 
 from nfoforge.backend.utils.http_client import new_http_session
+from nfoforge.backend.utils.lookup_cache import LOOKUPS
 from nfoforge.backend.utils.tvdb_client import (
     AsyncTVDBClient,
     TVDBClient,
@@ -421,10 +422,28 @@ class MediaSearchBackEnd:
         this handling: its wording differs ("metadata lookup failed" rather
         than "metadata failed") and its messages are asserted directly.
         """
+        params = params if params is not None else self.params
+        return cast(
+            dict[str, Any],
+            LOOKUPS.fetch(
+                self._lookup_key(url, params),
+                lambda: self._request_tmdb_json(url, params, subject),
+                # an empty search is asked again: the title may be new
+                lambda answer: bool(answer.get("results", True)),
+            ),
+        )
+
+    @staticmethod
+    def _lookup_key(url: str, params: Mapping[str, Any]) -> tuple[Any, ...]:
+        return (url, *sorted((name, str(value)) for name, value in params.items()))
+
+    def _request_tmdb_json(
+        self, url: str, params: Mapping[str, Any], subject: str
+    ) -> dict[str, Any]:
         try:
             with self.session.get(
                 url,
-                params=params if params is not None else self.params,
+                params=params,
                 timeout=self.timeout,
             ) as response:
                 response.raise_for_status()
@@ -493,10 +512,21 @@ class MediaSearchBackEnd:
             image_params["language"] = base_language
         image_params["append_to_response"] = "alternative_titles,images,external_ids"
 
+        return cast(
+            dict[str, Any],
+            LOOKUPS.fetch(
+                self._lookup_key(url, image_params),
+                lambda: self._request_complete_tmdb_data(
+                    url, image_params, validated_media_id
+                ),
+            ),
+        )
+
+    def _request_complete_tmdb_data(
+        self, url: str, params: Mapping[str, Any], validated_media_id: str
+    ) -> dict[str, Any]:
         try:
-            with self.session.get(
-                url, params=image_params, timeout=self.timeout
-            ) as response:
+            with self.session.get(url, params=params, timeout=self.timeout) as response:
                 response.raise_for_status()
                 response_json = response.json()
                 if not isinstance(response_json, dict):
@@ -1080,16 +1110,32 @@ class MatchAnilistTitle:
                 }
             }
         """
-        variables = {"search": tmdb_title}
-        response = await asyncio.to_thread(
-            _ANILIST_SESSION.post,
-            "https://graphql.anilist.co",
-            json={"query": query, "variables": variables},
-            timeout=self.timeout,
+        url = "https://graphql.anilist.co"
+
+        def request() -> Any:
+            response = _ANILIST_SESSION.post(
+                url,
+                json={"query": query, "variables": {"search": tmdb_title}},
+                timeout=self.timeout,
+            )
+            response.raise_for_status()
+            return response.json()
+
+        answer = await asyncio.to_thread(
+            LOOKUPS.fetch,
+            (url, tmdb_title),
+            request,
+            lambda answer: bool(self._media(answer)),
         )
-        response.raise_for_status()
-        response_json = response.json()
-        return cast(dict[str, Any], response_json)
+        return cast(dict[str, Any], answer)
+
+    @staticmethod
+    def _media(answer: Any) -> list[dict[str, Any]] | None:
+        """The titles in AniList's answer; None when it is not a proper one."""
+        api_data = answer.get("data") if isinstance(answer, dict) else None
+        page_data = api_data.get("Page") if isinstance(api_data, dict) else None
+        media = page_data.get("media") if isinstance(page_data, dict) else None
+        return media if isinstance(media, list) else None
 
     def normalize_text(self, text: str) -> str:
         """Normalize text by removing accents, lowercasing, and stripping non-alphanumeric characters."""
@@ -1129,13 +1175,8 @@ class MatchAnilistTitle:
         self.data = response_data
 
         # filter by year
-        if self.data is None:
-            return None
-
-        api_data = self.data.get("data")
-        page_data = api_data.get("Page") if isinstance(api_data, dict) else None
-        media = page_data.get("media") if isinstance(page_data, dict) else None
-        if not isinstance(media, list):
+        media = self._media(self.data)
+        if media is None:
             return None
 
         filtered_media = self.filter_by_year(

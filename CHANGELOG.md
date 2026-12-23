@@ -4,6 +4,7 @@
 
 ### Added
 
+- **Fewer requests to TMDB, TVDB and AniList.** What they answer is kept in memory for an hour and shared by all releases, so choosing another title or adding the next episode of a show is quicker. **Refresh metadata** on the Match card asks them again.
 - **Web UI: each encode beside its source.** When an input plugin says which source belongs to which encode, its question draws the two side by side with their lengths, frames, picture and size, and points out a pair that looks wrong. The plugin's checks are one mark for each file, with the details on hover, tap or focus. Plugins give it as `context["pairs"]`.
 - **Web UI: compare frames, and pick another source.** **Compare frames** shows the same moment of an encode and its source, and steps through a season. **Wrong source?** swaps two episodes' sources or takes another file, and everything is checked again. Both also work when a plugin's checks fail, and after the files have moved. Plugins use `request.show_pairs` and `request.offer` for it.
 - **Web UI: what a yes does to the files.** An input plugin's question says which folder they go to, how large they are, whether they are copied to another drive and whether there is room. The Names card says which folder they end up in.

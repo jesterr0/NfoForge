@@ -72,6 +72,7 @@ from nfoforge.backend.torrent_clients.qbittorrent.save_path import (
     get_qbittorrent_save_path_warning,
     resolve_configured_qbittorrent_save_path,
 )
+from nfoforge.backend.utils.lookup_cache import LOOKUPS
 from nfoforge.config.config import ConfigManager
 from nfoforge.context.factory import create_processing_context
 from nfoforge.context.processing_context import ProcessingContext
@@ -894,8 +895,8 @@ class ReleaseDraft:
             self._edited()
 
     def redo(self, part: Part) -> None:
-        """Work `part` out again: after a problem outside it was fixed, or for
-        new screenshots."""
+        """Work `part` out again: after a problem outside it was fixed, for
+        new screenshots, or for what TMDB, TVDB and AniList say now."""
         with self.lock:
             self._editable()
             self._changeable(part)
@@ -903,7 +904,12 @@ class ReleaseDraft:
                 self._fresh_screenshots = True
                 # the numbers were of the old ones
                 self.request = replace(self.request, picks=())
-            self._invalidate(part)
+            drop_answers = True
+            if part is Part.MATCH:
+                LOOKUPS.clear()
+                # which title it is still holds, unless that was the problem
+                drop_answers = self._parts[part].state is PartState.ERROR
+            self._invalidate(part, drop_answers=drop_answers)
             self._edited()
 
     def rebase(self, workflow: Workflow) -> None:

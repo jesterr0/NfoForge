@@ -1,6 +1,7 @@
 <script lang="ts">
   // What the release is: its TMDB match, changed by picking another result or giving an ID. Also what is asked while
   // its files are read (a disc's playlist, an input plugin's questions).
+  import RefreshCwIcon from '@lucide/svelte/icons/refresh-cw'
   import SearchIcon from '@lucide/svelte/icons/search'
   import { Button } from '$lib/components/ui/button'
   import { Input } from '$lib/components/ui/input'
@@ -178,6 +179,11 @@
       <Button variant="outline" size="sm" aria-expanded={changing} onclick={change}>
         <SearchIcon />{title ? 'Not this one' : 'Find it on TMDB'}
       </Button>
+      {#if title && at.state === 'ready'}
+        <Button variant="outline" size="sm" disabled={release.saving > 0} onclick={() => void release.redo('match')}>
+          <RefreshCwIcon />Refresh metadata
+        </Button>
+      {/if}
       {#if match.known_by && title}
         <span class="text-sm text-muted-foreground">{match.known_by} has it as this.</span>
       {/if}

@@ -10,6 +10,7 @@ import pytest
 
 from nfoforge.backend.images import ImagesBackEnd
 from nfoforge.backend.jobs import load_job
+from nfoforge.backend.utils.lookup_cache import LOOKUPS
 from nfoforge.config.config import ConfigManager
 from nfoforge.core.screenshots.plan import move_to_selected, restore_candidates
 from nfoforge.core.series.match import checked_episode_map, file_labels
@@ -162,6 +163,25 @@ def test_a_question_holds_up_only_what_needs_it(
     draft.change(answers={"search_result": "1"})
     _work(draft)
     assert _part(draft, "match")["details"]["tmdb_id"] == "1"
+
+
+def test_refreshing_the_match_asks_again_but_keeps_the_title(
+    config: ConfigManager, movie: Path
+) -> None:
+    draft = ReleaseDraft.create(
+        _workflow(config, NamedProcess(), REMAKES), _request(movie)
+    )
+    _work(draft)
+    draft.change(answers={"search_result": "2"})
+    _work(draft)
+    LOOKUPS.fetch("kept", lambda: "before")
+
+    draft.redo(Part.MATCH)
+
+    assert LOOKUPS.fetch("kept", lambda: "now") == "now"
+    assert "match" in _work(draft)
+    assert draft.ready
+    assert _part(draft, "match")["details"]["tmdb_id"] == "2"
 
 
 @pytest.mark.parametrize(

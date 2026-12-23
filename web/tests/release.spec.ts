@@ -31,6 +31,12 @@ test('a release with two matches asks which it is', async ({ page }) => {
   await match.getByRole('radio').nth(1).check()
   await match.getByRole('button', { name: 'Answer' }).click()
   await ready(page)
+
+  // asks TMDB again, not which title it is
+  const redone = page.waitForResponse((r) => r.url().endsWith('/parts/match/redo'))
+  await match.getByRole('button', { name: 'Refresh metadata' }).click()
+  expect((await redone).ok()).toBe(true)
+  await ready(page)
 })
 
 test('a tracker with a dupe is left out until it is ticked, also after a reload', async ({ page }) => {
