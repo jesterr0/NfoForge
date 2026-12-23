@@ -299,11 +299,7 @@ def mediainfo_sources(context: ProcessingContext) -> dict[Path, MediaInfo]:
     sources: dict[Path, MediaInfo] = dict(context.media_input.file_list_mediainfo)
     known: set[int] = {id(mi) for mi in sources.values()}
 
-    for label, container in (
-        ("dynamic_data", context.shared_data.dynamic_data),
-        ("plugin_data", context.media_search.plugin_data),
-        ("series_episode_map", context.media_input.series_episode_map),
-    ):
+    for label, container in _mediainfo_containers(context):
         for mi in _walk_mediainfo(container, set()):
             if id(mi) in known:
                 continue
@@ -318,6 +314,31 @@ def mediainfo_sources(context: ProcessingContext) -> dict[Path, MediaInfo]:
                 continue
             sources.setdefault(path, mi)
     return sources
+
+
+def _mediainfo_containers(context: ProcessingContext) -> tuple[tuple[str, Any], ...]:
+    """Where a `MediaInfo` can be besides the file list."""
+    return (
+        ("dynamic_data", context.shared_data.dynamic_data),
+        ("plugin_data", context.media_search.plugin_data),
+        ("series_episode_map", context.media_input.series_episode_map),
+    )
+
+
+def _mediainfo_index(
+    context: ProcessingContext, sources: dict[Path, MediaInfo]
+) -> MediaInfoIndex:
+    """Which of `sources` each `MediaInfo` and `Track` of this run belongs to.
+
+    A plugin may read one file twice, for a question and again for its checks.
+    One dump is kept per file, so the other reading refers to that one.
+    """
+    index = MediaInfoIndex(sources)
+    for _label, container in _mediainfo_containers(context):
+        for mi in _walk_mediainfo(container, set()):
+            if index.ref(mi) is None and (path := _mediainfo_path(mi)) in sources:
+                index.add_reading(path, mi)
+    return index
 
 
 def _walk_mediainfo(value: Any, seen: set[int]) -> Iterable[MediaInfo]:
@@ -990,7 +1011,7 @@ def context_to_dict(
     # that a plugin left on `dynamic_data` is stored as a reference to the path
     # whose dump was captured, so encoding has to agree with what was written.
     sources = mediainfo_sources(context)
-    index = MediaInfoIndex(sources)
+    index = _mediainfo_index(context, sources)
 
     return {
         "media_input": _media_input_to_dict(context, mediainfo_assets, sources, index),

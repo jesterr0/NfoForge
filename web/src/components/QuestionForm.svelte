@@ -6,6 +6,9 @@
   import { Button } from '$lib/components/ui/button'
   import { Input } from '$lib/components/ui/input'
   import type { Question, ReviewAnswer } from '$lib/api'
+  import type { Release } from '$lib/release.svelte'
+  import MovePreview from './MovePreview.svelte'
+  import PairList from './PairList.svelte'
   import PathInput from './PathInput.svelte'
   import ReviewForm from './ReviewForm.svelte'
 
@@ -15,6 +18,7 @@
     onstop,
     stopLabel = 'Stop here',
     hints = true,
+    release,
   }: {
     question: Question
     /** Gives the answer; throws (with the server's reason) when it does not fit. */
@@ -23,6 +27,8 @@
     stopLabel?: string
     /** Show how the command line answers it, and its id. */
     hints?: boolean
+    /** The release it is about, to look into its files and change what was matched. */
+    release?: Release
   } = $props()
 
   let busy = $state(false)
@@ -118,11 +124,14 @@
   <p class="font-medium wrap-anywhere whitespace-pre-wrap">{question.prompt}</p>
 
   {#if question.shape === 'confirm'}
-    {#if question.listing?.length}
+    {#if question.pairs?.length}
+      <PairList pairs={question.pairs} {release} />
+    {:else if question.listing?.length}
       <ul class="max-h-60 overflow-y-auto rounded-md border bg-muted/30 p-2 font-mono text-xs">
         {#each question.listing as line, i (i)}<li class="break-all">{line}</li>{/each}
       </ul>
     {/if}
+    {#if question.move}<MovePreview move={question.move} />{/if}
     <div class="flex gap-2">
       <Button
         type="button"

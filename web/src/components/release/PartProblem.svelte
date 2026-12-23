@@ -32,6 +32,11 @@
 {/if}
 {#if at.question && asks}
   {#key at.question.id}
-    <QuestionForm question={at.question} hints={false} onanswer={(value) => release.answer(at.question!.id, value)} />
+    <QuestionForm
+      question={at.question}
+      {release}
+      hints={false}
+      onanswer={(value) => release.answer(at.question!.id, value)}
+    />
   {/key}
 {/if}

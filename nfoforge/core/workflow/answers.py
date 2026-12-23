@@ -8,7 +8,9 @@ every way of answering accepts and rejects the same things.
 
 What each shape reads from a decision:
 
-- `CONFIRM`: nothing. Takes a bool, or yes/no/y/n/true/false.
+- `CONFIRM`: nothing. Takes a bool, or yes/no/y/n/true/false. An interface
+  lists `context["files"]` above it; the web UI draws `context["pairs"]`
+  instead when there are any, each encode beside its source.
 - `CHOICE`: `options`. Labels for them, if any, in `context["labels"]`.
 - `MULTI`: `options`, and `context["minimum"]` / `["maximum"]` if set. Takes a
   list, or a comma-separated string.

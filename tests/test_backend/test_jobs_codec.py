@@ -449,6 +449,40 @@ def test_a_shared_mediainfo_object_is_stored_once_and_shared_again(
     )
 
 
+def test_a_track_of_a_second_reading_of_a_file_is_kept(sample_media: Path) -> None:
+    """A plugin that reads a file for a question and again for its checks."""
+    again = MediaInfo.parse(sample_media, legacy_stream_display=True)
+    source = _new_context()
+    _populate(source, sample_media)
+    source.shared_data.dynamic_data["map"] = {
+        "parent": again,
+        "track": again.tracks[1],
+    }
+
+    restored = _new_context()
+    context_from_dict(context_to_dict(source), restored)
+
+    (mi,) = restored.media_input.file_list_mediainfo.values()
+    entry = restored.shared_data.dynamic_data["map"]
+    assert entry["parent"] is mi
+    assert entry["track"] is mi.tracks[1]
+
+
+def test_a_reading_from_before_a_file_changed_is_not_taken_for_it(
+    sample_media: Path,
+) -> None:
+    before = MediaInfo.parse(sample_media, legacy_stream_display=True)
+    source = _new_context()
+    _populate(source, sample_media)
+    before.tracks.append(before.tracks[1])
+    source.shared_data.dynamic_data["map"] = {"parent": before}
+
+    restored = _new_context()
+    context_from_dict(context_to_dict(source), restored)
+
+    assert restored.shared_data.dynamic_data["map"] == {"parent": None}
+
+
 def test_a_value_outside_the_whitelist_still_drops_only_its_key(
     sample_media: Path,
 ) -> None:

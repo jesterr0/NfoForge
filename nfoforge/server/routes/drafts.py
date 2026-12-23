@@ -14,9 +14,16 @@ from contextlib import contextmanager
 from functools import partial
 import json
 from pathlib import Path
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, HTTPException, Path as PathParam, Request, Response
+from fastapi import (
+    APIRouter,
+    HTTPException,
+    Path as PathParam,
+    Query,
+    Request,
+    Response,
+)
 from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel, ConfigDict
 
@@ -24,9 +31,11 @@ from nfoforge.backend.jobs import JobAssetError, JobStoreError
 from nfoforge.core.audio_spectrum import AudioSpectrumError
 from nfoforge.core.listings import JobAmbiguous, JobNotFound
 from nfoforge.core.templates import template_names
+from nfoforge.core.video_frame import VideoFrameError
 from nfoforge.core.workflow.answers import AnswerError
 from nfoforge.core.workflow.decisions import Decision
 from nfoforge.core.workflow.draft import DraftError, Part, ReleaseDraft
+from nfoforge.core.workflow.pairs import shown_pairs
 from nfoforge.server.drafts import Drafts
 from nfoforge.server.questions import file_link, files_of, question_payload
 from nfoforge.server.routes.profiles import _config
@@ -53,6 +62,7 @@ def refusals() -> Iterator[None]:
         JobAssetError,
         JobStoreError,
         RunBusy,
+        VideoFrameError,
     ) as error:
         raise HTTPException(409, str(error)) from None
     except ValueError as error:
@@ -77,6 +87,9 @@ def _show(request: Request, draft: ReleaseDraft, after: int = 0) -> dict[str, An
             part["question"] = question_payload(
                 question, file_link(files_of(question), base)
             )
+        if pairs := part["details"].get("pairs"):
+            # a copy: the details are the draft's own
+            part["details"] = {**part["details"], "pairs": shown_pairs(pairs)}
     view["blocked_by"] = (
         drafts_of(request).blocked_by() if view["state"] == "working" else None
     )
@@ -253,6 +266,24 @@ def spectrum(
     with refusals():
         picture = _draft(request, name, draft).spectrum(track)
     return Response(picture, media_type="image/png")
+
+
+@router.get("/{draft}/pairs/{number}/{side}")
+def pair_frame(
+    request: Request,
+    name: str,
+    draft: str,
+    number: Annotated[int, PathParam(ge=0)],
+    side: Literal["source", "encode"],
+    at: Annotated[float, Query(ge=0, le=1)] = 0.5,
+) -> Response:
+    """A frame of an encode or its source, the same moment in both."""
+    with refusals():
+        try:
+            picture = _draft(request, name, draft).pair_frame(number, side, at)
+        except IndexError:
+            raise HTTPException(404) from None
+    return Response(picture, media_type="image/jpeg")
 
 
 @router.get("/{draft}/nfo/{tracker}")

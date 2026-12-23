@@ -26,6 +26,7 @@ from nfoforge.core.workflow.answers import (
     text_rules,
 )
 from nfoforge.core.workflow.decisions import Decision, DecisionKind, DecisionShape
+from nfoforge.core.workflow.pairs import clean_move, shown_pairs
 
 _LISTED = 500
 """At most this many items of a question's listing go to the page."""
@@ -64,6 +65,8 @@ def question_payload(
     }
     if shape is DecisionShape.CONFIRM:
         payload["listing"] = _listing(decision)
+        payload["pairs"] = shown_pairs(context.get("pairs"))
+        payload["move"] = clean_move(context.get("move"))
     elif shape is DecisionShape.MULTI:
         payload["minimum"] = int(context.get("minimum") or 0)
         payload["maximum"] = int(context.get("maximum") or 0)

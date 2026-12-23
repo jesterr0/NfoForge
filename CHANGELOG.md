@@ -4,6 +4,9 @@
 
 ### Added
 
+- **Web UI: each encode beside its source.** When an input plugin says which source belongs to which encode, its question draws the two side by side with their lengths, frames, picture and size, and points out a pair that looks wrong. The plugin's checks are one mark for each file, with the details on hover, tap or focus. Plugins give it as `context["pairs"]`.
+- **Web UI: compare frames, and pick another source.** **Compare frames** shows the same moment of an encode and its source, and steps through a season. **Wrong source?** swaps two episodes' sources or takes another file, and everything is checked again. Both also work when a plugin's checks fail, and after the files have moved. Plugins use `request.show_pairs` and `request.offer` for it.
+- **Web UI: what a yes does to the files.** An input plugin's question says which folder they go to, how large they are, whether they are copied to another drive and whether there is room. The Names card says which folder they end up in.
 - **Web UI: a quicker file browser.** Filter a folder by name, and sort it by name, date or size. To pick several releases, hold the left button and slide over them, Shift+click a range, or press Ctrl+A for all that is shown. The list scrolls by itself at its edge while you slide. The arrow keys, Enter and Backspace work too, and it opens in the folder you were last in.
 - **Web UI: recent and pinned folders.** A menu in the file browser (Alt+R) has the folders you pinned and the last ten you picked from, the same in every browser.
 - **Web UI: what is already in NfoForge is marked.** When you browse for a release to upload, those with a draft or a finished upload have a badge, and can be hidden.
@@ -100,6 +103,8 @@
 
 ### Fixed
 
+- **Undoing a rename when a plugin reads the release.** After a failed upload, giving the files their old names back also changed the draft's path to the folder the plugin had moved them to, where it then found nothing. The path you gave stays now.
+- **A plugin's MediaInfo is no longer lost when a release is saved.** A file that a plugin read twice came back without the second reading, so an NFO that needed it could fail at the upload.
 - **Screenshots left out because no image host was remembered.** Only the desktop app remembered the host a tracker used last, so a release from the web UI or the command line went without screenshots, or failed when a plugin needs them. A tracker now gets the profile's image host when there is just one, the web UI remembers the one you pick, and a release's page says when a tracker has none, also when its NFO could not be made.
 - **An announce URL is no longer needed where the tracker puts in its own:** the UNIT3D trackers, HDBits and SpeedApp, whose torrent is downloaded again after the upload. Without one they counted as not set up and were hidden.
 - **Go in the file browser** no longer sends the form behind it.

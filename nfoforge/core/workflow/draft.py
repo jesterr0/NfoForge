@@ -98,6 +98,7 @@ from nfoforge.core.series.match import (
     find_ordering,
 )
 from nfoforge.core.templates import Preview, fill
+from nfoforge.core.video_frame import VideoFrameError, draw_frame
 from nfoforge.core.workflow.answers import AnswerError, check_answer, secret_fields
 from nfoforge.core.workflow.decisions import (
     Answered,
@@ -110,6 +111,7 @@ from nfoforge.core.workflow.decisions import (
 )
 from nfoforge.core.workflow.engine import NO_BASE_TORRENT, Workflow, routing_for
 from nfoforge.core.workflow.events import Event, LogLevel, LogLine, ProgressEvent
+from nfoforge.core.workflow.pairs import clean_pairs
 from nfoforge.core.workflow.request import ReleaseRequest
 from nfoforge.core.workflow.review import dupes_shown, overview_decision, renames_shown
 from nfoforge.core.workflow.stages import Stage
@@ -306,13 +308,16 @@ class _Policy:
         self._part = part
 
     def resolve(self, decision: Decision, /) -> Resolution:
+        return self.given(decision) or Pending(decision)
+
+    def given(self, decision: Decision, /) -> Answered | None:
         draft = self._draft
         with draft.lock:
             draft._asked[decision.id] = (self._part, decision)
             for answers in (draft._secrets, draft.answers):
                 if decision.id in answers:
                     return Answered(answers[decision.id])
-        return Pending(decision)
+        return None
 
 
 def _digest(text: str) -> str:
@@ -854,6 +859,9 @@ class ReleaseDraft:
                     continue
                 kept = self._secrets if secret_fields(decision) else self.answers
                 kept[key] = value
+                for other in decision.context.get("reopens") or ():
+                    if other not in checked:
+                        self.answers.pop(other, None)
                 self._asked[key] = (part, decision)
             self._touch()
             by_itself = self.by_itself and not changes  # an answer only helps it on
@@ -1411,9 +1419,12 @@ class ReleaseDraft:
             if not result.success:
                 raise DraftError(result.message or "The files could not be renamed")
             self._renamed = None
-            self.request = replace(
-                self.request, path=plan.input_path or self.request.path
-            )
+            # an input plugin's release can be elsewhere than the path it was
+            # given, and that path was not renamed
+            if plan.input_path and self.request.path == plan.final_path(
+                plan.input_path
+            ):
+                self.request = replace(self.request, path=plan.input_path)
             self._relabel([back.final_path(path) for path in self._files()], plan)
             self._invalidate(Part.INPUT, drop_answers=False)
             self._edited()
@@ -1530,6 +1541,22 @@ class ReleaseDraft:
             self._workflow.config.settings.dependencies.ffmpeg, self._sounding(), track
         )
 
+    def pair_frame(self, number: int, side: str, at: float) -> bytes:
+        """The same moment of a pair's `source` or `encode`, `at` of the way in.
+        IndexError when there is no such pair."""
+        with self.lock:
+            pairs = self._parts[Part.INPUT].details.get("pairs") or []
+            pair = pairs[number]
+        file = pair.get(f"{side}_path")
+        if not file:
+            raise VideoFrameError(f"It is not known where the {side} is")
+        return draw_frame(
+            self._workflow.config.settings.dependencies.ffmpeg,
+            Path(file),
+            at,
+            min(pair.get("lengths") or [0]),
+        )
+
     def _sounding(self) -> Path:
         with self.lock:
             files = self._files()
@@ -1628,6 +1655,19 @@ class ReleaseDraft:
 # what each part does, and what it shows
 # --------------------------------------------------------------------------
 def _input(draft: ReleaseDraft, run: Run) -> dict[str, Any]:
+    with draft.lock:
+        before = {
+            key: value
+            for key, value in draft._parts[Part.INPUT].details.items()
+            if key != "pairs"
+        }
+    pairs: list[dict[str, Any]] = []
+
+    def show_pairs(given: Any) -> None:
+        pairs[:] = clean_pairs(given)
+        draft._shown = {**before, "pairs": list(pairs)}
+
+    run.show_pairs = show_pairs
     read_input(run)
     media_input, shared = run.context.media_input, run.context.shared_data
     # an input plugin can set these, and later parts write over them
@@ -1657,6 +1697,7 @@ def _input(draft: ReleaseDraft, run: Run) -> dict[str, Any]:
         if disc
         else [],
         "comparison": pair.source.name if pair else None,
+        "pairs": pairs,
     }
 
 
@@ -1800,6 +1841,7 @@ def _names(draft: ReleaseDraft, run: Run) -> dict[str, Any]:
         "notes": list(run.notes),
         "names": list(planned.names),
         "renames": renames_shown(context.media_input.rename_plan),
+        "folder": _final_folder(context),
         "link_folder": str(run.settings.general.link_folder or ""),
         "choices": choices_to_dict(planned.choices),
         "detected": choices_to_dict(planned.detected),
@@ -1811,6 +1853,16 @@ def _names(draft: ReleaseDraft, run: Run) -> dict[str, Any]:
         # the profile's group tag goes before the file name's
         "from_profile": ["release_group"] if run.settings.general.release_group else [],
     }
+
+
+def _final_folder(context: ProcessingContext) -> str:
+    """Where the files are once they have their names."""
+    media_input = context.media_input
+    if not media_input.file_list:
+        return ""
+    file = media_input.file_list[0]
+    plan = media_input.rename_plan
+    return str((plan.final_path(file) if plan else file).parent)
 
 
 def _trackers(draft: ReleaseDraft, run: Run) -> dict[str, Any]:

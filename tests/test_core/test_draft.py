@@ -23,6 +23,7 @@ from nfoforge.enums.automation import AutomationMode, JobState
 from nfoforge.enums.image_host import ImageHost
 from nfoforge.enums.tracker_selection import TrackerSelection
 from nfoforge.packages.custom_types import ImageHostRef
+from nfoforge.plugins.api import InputPrepareRequest, PluginDefinition
 from tests.test_core.test_upload_review import ReviewedProcess
 from tests.test_core.test_workflow_engine import (
     FakeSearch,
@@ -587,6 +588,41 @@ def test_the_rename_of_a_failed_upload_can_be_undone(
     _work(opened)
     assert opened.ready, _states(opened)
     assert _part(opened, "review")["details"]["renames"] == renamed
+
+
+def test_undoing_a_rename_leaves_an_input_plugins_path_alone(
+    config: ConfigManager, movie: Path, tmp_path: Path
+) -> None:
+    """A plugin is given a working folder and releases files from another."""
+    work = tmp_path / "working"
+    work.mkdir()
+    folder = movie.parent
+
+    def prepare(request: InputPrepareRequest) -> None:
+        assert request.path == work
+        release = next(folder.glob("*.mkv"))
+        request.context.media_input.input_path = release
+        request.context.media_input.file_list[:] = [release]
+
+    config.settings.general.enable_plugins = True
+    config.settings.plugins.wizard_page = "demo"
+    config.plugin_manager.register(
+        "demo",
+        PluginDefinition(display_name="Demo", version="1.0", input_preparer=prepare),
+        "test",
+    )
+    config.settings.movie.filename_token = "{title_clean}{:opt=-:release_group}"  # noqa: S105
+    process = NamedProcess(fails=True)
+    draft = ReleaseDraft.create(_workflow(config, process), _request(work, rename=True))
+    _work(draft)
+    assert _upload(draft, config, process).state is JobState.FAILED
+    assert not movie.exists()
+
+    draft.undo_rename()
+    assert movie.exists()
+    assert draft.request.path == work
+    _work(draft)
+    assert draft.ready, _states(draft)
 
 
 def test_a_note_kept_for_reuse_redoes_nothing(

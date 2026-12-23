@@ -254,6 +254,8 @@ class Run:
     """TMDB's own title for the release, whichever one is used."""
     library_match: tuple[str, LibraryMatch] | None = None
     """The Radarr, Sonarr or Scryer that knew the release, and as what."""
+    show_pairs: Callable[[Any], None] = lambda _pairs: None
+    """Given each encode and its source by an input plugin, for a page."""
 
     @property
     def settings(self) -> Any:
@@ -265,7 +267,17 @@ class Run:
         An answer that does not fit refuses the run at that question, so it
         can be answered again and resumed.
         """
-        value = require(self.policy, decision)
+        return self._held(decision, require(self.policy, decision))
+
+    def offer(self, decision: Decision) -> Any:
+        """The answer to `decision` if there is one; None without asking.
+
+        For what a run gets by without, but a person may want to change.
+        """
+        answer = self.policy.given(decision)
+        return None if answer is None else self._held(decision, answer.value)
+
+    def _held(self, decision: Decision, value: Any) -> Any:
         try:
             return check_answer(decision, value)
         except AnswerError as error:
@@ -540,6 +552,8 @@ def _prepare_with_plugin(
         log=run.log,
         warn=lambda message: run.log(message, LogLevel.WARNING),
         progress=lambda message, percent=None: run.progress(message, percent=percent),
+        offer=run.offer,
+        show_pairs=run.show_pairs,
     )
     try:
         preparer(request)

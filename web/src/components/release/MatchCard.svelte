@@ -7,6 +7,7 @@
   import { api, type SearchResult } from '$lib/api'
   import { selectClass } from '$lib/form'
   import type { Release } from '$lib/release.svelte'
+  import PairList from '../PairList.svelte'
   import PartCard from './PartCard.svelte'
   import PartProblem from './PartProblem.svelte'
 
@@ -14,6 +15,7 @@
 
   const input = $derived(release.parts.input)
   const at = $derived(release.parts.match)
+  const pairs = $derived(input.details.pairs ?? [])
   const match = $derived(at.details)
   const title = $derived(match.title ? `${match.title}${match.year ? ` (${match.year})` : ''}` : '')
   const given = $derived(Boolean(release.request.tmdb_id || release.request.imdb_id || release.request.tvdb_id))
@@ -87,6 +89,15 @@
 
 <PartCard title="Match" states={[input.state, at.state]} summary={title || release.view.name}>
   <PartProblem {release} part="input" />
+  <!-- with the question they are in it -->
+  {#if pairs.length && input.state === 'error'}
+    <PairList {pairs} {release} />
+  {:else if pairs.length && !input.question}
+    <details class="rounded-md border">
+      <summary class="cursor-pointer rounded-md px-3 py-2 font-medium hover:bg-accent"> Sources and encodes </summary>
+      <div class="border-t p-3"><PairList {pairs} {release} /></div>
+    </details>
+  {/if}
   <PartProblem {release} part="match" />
 
   {#if title}

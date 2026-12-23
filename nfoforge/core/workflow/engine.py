@@ -117,6 +117,9 @@ class _RecordingPolicy:
             self._answers[decision.id] = resolution.value
         return resolution
 
+    def given(self, decision: Decision, /) -> Answered | None:
+        return self._inner.given(decision)
+
 
 def routing_for(request: ReleaseRequest, settings: Any) -> RoutingOptions:
     """The optional stages this run goes through, with the request's say."""

@@ -165,6 +165,21 @@ class MediaInfoIndex:
             for position, track in enumerate(getattr(media_info, "tracks", ()) or ()):
                 self._tracks[id(track)] = (reference, position)
 
+    def add_reading(self, path: Path, media_info: MediaInfo) -> None:
+        """Let another reading of an indexed file stand for the same dump.
+
+        Only while it has as many tracks: a track is stored as its position,
+        which means nothing in the dump of a file that has changed since.
+        """
+        reference = str(path)
+        tracks = getattr(media_info, "tracks", ()) or ()
+        known = sum(1 for ref, _position in self._tracks.values() if ref == reference)
+        if len(tracks) != known:
+            return
+        self._media_info.setdefault(id(media_info), reference)
+        for position, track in enumerate(tracks):
+            self._tracks.setdefault(id(track), (reference, position))
+
     def ref(self, media_info: MediaInfo) -> str | None:
         return self._media_info.get(id(media_info))
 

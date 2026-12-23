@@ -241,6 +241,30 @@ export type ReviewedTracker = {
 
 export type ReviewAnswer = { trackers: string[]; nfos: Record<string, string> }
 
+export type PairCheck = { group: string; name: string; state: 'pass' | 'warn' | 'fail'; message: string }
+
+/** An encode and the source it was made from, as an input plugin matched them. */
+export type Pair = {
+  title: string
+  source: string
+  encode: string
+  /** Both in seconds, source first; empty when either is unknown. */
+  lengths: number[]
+  /** `match`: whether both sides agree; null when they need not. */
+  facts: { label: string; source: string; encode: string; match: boolean | null }[]
+  /** Why the two may not belong together. */
+  problems: string[]
+  notes: string[]
+  checks: PairCheck[]
+  /** A frame of each can be shown. */
+  frames?: boolean
+  /** The question that changes its source, and the one it has now; `given` when a person picked it. */
+  fix?: { id: string; path: string; given: boolean } | null
+}
+
+/** Where a plugin's files go once its question is answered with yes; no `files` when they are there already. */
+export type FileMove = { folder: string; files: number; bytes: number; free: number | null; copies: boolean }
+
 // A run's question, with what its shape's form needs (nfoforge/server/questions.py).
 export type Question = {
   id: string
@@ -251,6 +275,8 @@ export type Question = {
   options: Choice[]
   default: unknown
   listing?: string[]
+  pairs?: Pair[]
+  move?: FileMove | null
   minimum?: number
   maximum?: number
   numeric?: boolean
@@ -387,6 +413,8 @@ export type PartDetails = {
     /** The disc's playlist that is used, and those it has. */
     playlist: string | null
     playlists: Choice[]
+    /** Each encode with its source, when an input plugin says. */
+    pairs: Pair[]
   }
   match: {
     title: string | null
@@ -424,6 +452,8 @@ export type PartDetails = {
     names: string[]
     renames: Rename[]
     /** The new names go to hard links in this folder, and the files keep theirs; empty when not. */
+    /** Where the files are once they have their names. */
+    folder: string
     link_folder?: string
     choices: RenameChoices
     detected: RenameChoices
@@ -974,6 +1004,8 @@ export const api = {
     request<{ file: string; tracks: string[] }>('GET', `${draftBase(profile, id)}/audio`),
   draftSpectrum: (profile: string, id: string, track: number) =>
     answer('GET', `${draftBase(profile, id)}/audio/${track}`).then((response) => response.blob()),
+  pairFrame: (profile: string, id: string, pair: number, side: 'source' | 'encode', at: number) =>
+    answer('GET', `${draftBase(profile, id)}/pairs/${pair}/${side}?at=${at}`).then((response) => response.blob()),
   draftNfo: (profile: string, id: string, tracker: string) =>
     request<DraftNfo>('GET', `${draftBase(profile, id)}/nfo/${tracker}`),
   editDraftNfo: (profile: string, id: string, tracker: string, nfo: string | null) =>

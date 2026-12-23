@@ -259,6 +259,13 @@ class InputPrepareRequest:
     warn: Callable[[str], None]
     progress: Callable[[str, float | None], None]
     """A status line, and a percentage when there is one."""
+    offer: Callable[[Decision], Any] = lambda _decision: None
+    """The answer to a question the preparer gets by without, or None when it
+    was not given. Never asks. Name the ids of questions the answer would make
+    outdated in `context["reopens"]`, and they are asked again."""
+    show_pairs: Callable[[Sequence[Mapping[str, Any]]], None] = lambda _pairs: None
+    """Each encode with its source, for the web UI to draw beside the question,
+    problem or release it belongs to. Call it again when something changes."""
 
     @property
     def path(self) -> Path:

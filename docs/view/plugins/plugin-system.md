@@ -180,12 +180,34 @@ def prepare_input(request: InputPrepareRequest) -> None:
 
 | Shape | Answer `ask` returns | What the decision gives |
 | --- | --- | --- |
-| `CONFIRM` | `bool` |  |
+| `CONFIRM` | `bool` | `context["files"]`: lines to list above it; `context["pairs"]`: encodes to show beside their sources (below) |
 | `CHOICE` | one of `options` | labels in `context["labels"]` |
 | `MULTI` | list of `options` | `context["minimum"]`, `["maximum"]` |
 | `TEXT` | `str`, or `int` with `context["numeric"]`; `None` if `context["optional"]` and empty | for a path, `context["path"]`: `"file"`, `"folder"` or `"any"`, which gives the web UI's question a file browser, and `context["start"]`: the folder it opens in |
 | `FIELDS` | `dict` of field name to `str` | `context["fields"]`: a list of `Field(...).to_dict()` (`nfoforge.core.workflow.answers`); a `FieldKind.SECRET` field is never shown or saved |
 | `MAPPING` | `dict` of row to one of `options` (or `None` if `context["optional"]`) | `context["rows"]`, labels in `context["row_labels"]` |
+
+A `CONFIRM` can show what the preparer matched, for a person to check before anything moves. Give `context["pairs"]`, a list with a `dict` per encode, and the web UI draws each encode beside its source, with its checks folded into one mark that shows them on hover. Every key is optional:
+
+| Key | What it holds |
+| --- | --- |
+| `title` | a short name, such as `S01E03` |
+| `source`, `encode` | the two file names |
+| `source_path`, `encode_path` | where the two files are; with both, frames of the two can be compared. The page is never told them |
+| `lengths` | both lengths in seconds, source first; drawn as bars |
+| `facts` | a list of `label`, `source`, `encode` and `match`: `False` marks a difference, `None` says the two need not agree |
+| `problems` | why the two may not belong together, a sentence each |
+| `notes` | anything else worth a line |
+| `checks` | a list of `group`, `name`, `state` (`"pass"`, `"warn"` or `"fail"`) and `message` |
+| `fix` | how to pick another source: `id`, the question that takes its path, `path`, the one it has now, and `given`, whether a person picked that |
+
+`context["move"]` says what a yes does to the files: the `folder` they go to, how many `files`, their `bytes`, the `free` bytes there, and `copies`, `True` when it is another drive. With no `files` they are there already.
+
+Give the same list to `request.show_pairs(pairs)` too, before the checks can fail. The release's page then shows it beside a failure and keeps it once the question is answered. Call it again when the files have moved.
+
+`request.offer(decision)` returns the answer to a question the preparer gets by without, or `None`. It never asks. A `fix` needs it: offer a `TEXT` question with that `id`, `context["optional"]` and, in `context["reopens"]`, the ids of the questions a new source makes outdated, which are then asked again. On the command line it is answered with `--answer`. `offer` and `show_pairs` were added after NfoForge 2.0.1, so use `getattr(request, "offer", None)` in a plugin that should work with an older one.
+
+Use plain values only: a saved job keeps them as JSON. The terminal shows `context["files"]`, so give a short form there too. An older NfoForge ignores `pairs`.
 
 Every interface -- the terminal prompt, `--answer`, `jobs answer` -- holds the answer to its shape before `ask` returns it. When nobody can answer (a safe or unattended run), `ask` raises to stop the run: let it through, never catch it. A stopped run is resumed by calling the preparer again from the start, with every answer given so far, so ask every question before moving or writing any file. The question's id, `plugin:` and its subject, must come out the same on every call, or the resumed run cannot find its answer.
 

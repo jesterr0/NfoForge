@@ -172,8 +172,13 @@ export class Release {
   }
 
   /** Answers a part's question; throws what is wrong with an answer that does not fit. */
-  async answer(id: string, value: unknown): Promise<void> {
-    await this.#send(() => api.changeDraft(this.profile, this.id, { answers: { [id]: value } }), true)
+  answer(id: string, value: unknown): Promise<void> {
+    return this.answers({ [id]: value })
+  }
+
+  /** The same for several at once: all are taken, or none. */
+  async answers(answers: Record<string, unknown>): Promise<void> {
+    await this.#send(() => api.changeDraft(this.profile, this.id, { answers }), true)
   }
 
   /** Says what a file is, or with null goes back to how it was matched. Throws why, when it does not fit. */

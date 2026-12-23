@@ -251,6 +251,10 @@ type Resolution = Answered | Pending | Refused
 class DecisionPolicy(Protocol):
     def resolve(self, decision: Decision, /) -> Resolution: ...
 
+    def given(self, decision: Decision, /) -> Answered | None:
+        """The answer given in advance, if any. Never asks for one."""
+        ...
+
 
 class _Declined:
     def __repr__(self) -> str:
@@ -294,6 +298,9 @@ class InteractivePolicy:
             return Refused(decision, "Declined")
         return Answered(answer)
 
+    def given(self, decision: Decision, /) -> Answered | None:
+        return _preset(self.answers, decision)
+
 
 @dataclass(frozen=True, slots=True)
 class SafePolicy:
@@ -301,6 +308,9 @@ class SafePolicy:
 
     def resolve(self, decision: Decision, /) -> Resolution:
         return _preset(self.answers, decision) or Pending(decision)
+
+    def given(self, decision: Decision, /) -> Answered | None:
+        return _preset(self.answers, decision)
 
 
 @dataclass(frozen=True, slots=True)
@@ -311,6 +321,9 @@ class UnattendedPolicy:
         return _preset(self.answers, decision) or Refused(
             decision, _unanswered(decision)
         )
+
+    def given(self, decision: Decision, /) -> Answered | None:
+        return _preset(self.answers, decision)
 
 
 def policy_for(

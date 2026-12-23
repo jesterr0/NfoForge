@@ -129,6 +129,11 @@
       <div>
         <p id="names-renames" class="mb-1.5 text-sm font-medium">New names</p>
         <RenameList {renames} labelledby="names-renames" />
+        {#if names.folder && !names.link_folder}
+          <p class="mt-1.5 text-sm text-muted-foreground wrap-anywhere">
+            They will be in <span class="font-mono text-xs">{names.folder}</span>
+          </p>
+        {/if}
         {#if names.link_folder}
           <p class="mt-1.5 text-sm text-muted-foreground wrap-anywhere">
             Your files stay as they are. Hard links with these names go to {names.link_folder}
