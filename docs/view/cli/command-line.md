@@ -88,6 +88,16 @@ nfoforge config set tracker.aither.api_key  # asks for it, unseen
 
 `config get` never shows a credential, only whether it is set. Leave a credential's value out of `config set`, so it stays out of your shell's history: it is asked for, or read from standard input. A change that would stop the profile loading is refused, and the old file is kept in `old_configs`.
 
+### More Than One Profile
+
+```bash
+nfoforge config new anime               # with the settings NfoForge comes with
+nfoforge config new anime --from main   # a copy, credentials included
+nfoforge config delete anime
+```
+
+A copy does not take over the folder for new releases. A deleted profile's file is kept in `old_configs`. The last one cannot be deleted, and while the web UI is running it is done there, under **Settings → Profiles**.
+
 ### Backing Up
 
 ```sh

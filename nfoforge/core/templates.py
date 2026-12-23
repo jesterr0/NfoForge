@@ -83,16 +83,21 @@ def _version(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
 
 
-def _checked(name: str) -> str:
-    name = name.strip()
-    if (
+def is_file_name(name: str) -> bool:
+    """Whether a file can be called this, on any system."""
+    return not (
         not name
         or len(name) > 120
         or name.startswith(".")
         or name.endswith(".")
         or _BAD_NAME.search(name)
         or _RESERVED.fullmatch(name)
-    ):
+    )
+
+
+def _checked(name: str) -> str:
+    name = name.strip()
+    if not is_file_name(name):
         raise TemplateProblem(
             "A template's name is a file name: it can't be blank, start or end "
             'with a dot, or have any of < > : " / \\ | ? *'

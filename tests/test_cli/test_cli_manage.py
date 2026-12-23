@@ -65,6 +65,41 @@ def test_every_setting_can_be_written_back_as_it_is_shown(profile: Path) -> None
     assert save_changes("config", profile, form.version, same).changed == []
 
 
+def test_a_profile_is_made_copied_and_deleted(profile: Path, tmp_path: Path) -> None:
+    assert _run("config", "set", "general.timeout", "91")[0] == 0
+    folder = str(tmp_path)
+    assert _run("config", "set", "general.release_folder", folder)[0] == 0
+    assert _run("config", "new", "fresh")[0] == 0
+    assert _run("config", "new", "second", "--from", "config")[0] == 0
+
+    def setting(name: str, path: str) -> str:
+        return _run("--config", name, "config", "get", path)[1].strip()
+
+    assert setting("fresh", "general.timeout") != "91"
+    assert setting("second", "general.timeout") == "91"
+    # one folder is not watched by two profiles
+    assert setting("second", "general.release_folder") == ""
+    assert setting("config", "general.release_folder") == folder
+
+    for taken in ("second", "a/b", " ", "con"):
+        assert _run("config", "new", taken)[0] == ExitCode.FAILED
+    assert _run("config", "new", "other", "--from", "nope")[0] == ExitCode.FAILED
+
+    server = Instance(default_paths().state_root)
+    assert server.acquire()
+    try:
+        code, _out, err = _run("config", "delete", "second")
+        assert (code, "web UI is running" in err) == (ExitCode.FAILED, True)
+    finally:
+        server.release()
+    code, out, _err = _run("config", "delete", "second")
+    assert (code, "old_configs" in out) == (0, True)
+    assert _run("config", "delete", "fresh")[0] == 0
+    code, _out, err = _run("config", "delete", "config")
+    assert (code, "only profile" in err) == (ExitCode.FAILED, True)
+    assert [path.name for path in profile.parent.glob("*.toml")] == ["config.toml"]
+
+
 def test_a_backup_goes_and_comes_back(profile: Path, tmp_path: Path) -> None:
     paths = default_paths()
     paths.templates.mkdir(parents=True, exist_ok=True)

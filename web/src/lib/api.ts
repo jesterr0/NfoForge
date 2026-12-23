@@ -902,6 +902,9 @@ export const api = {
   setup: (importFrom: string) =>
     request<{ said: string; needed: Profiles['setup'] }>('POST', '/api/setup', { import_from: importFrom }),
   profiles: () => request<Profiles>('GET', '/api/profiles'),
+  createProfile: (name: string, copyOf: string | null) =>
+    request<{ name: string }>('POST', '/api/profiles', { name, copy_of: copyOf }),
+  deleteProfile: (profile: string) => request<{ kept: string }>('DELETE', base(profile)),
   check: (profile: string, trackers?: string) =>
     request<ProfileCheck>('GET', `${base(profile)}/check${query({ trackers })}`),
   trackers: (profile: string) => request<Tracker[]>('GET', `${base(profile)}/trackers`),

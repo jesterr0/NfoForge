@@ -30,6 +30,7 @@
   import LogSettings from '../components/LogSettings.svelte'
   import PluginList from '../components/PluginList.svelte'
   import ProfileCheck from '../components/ProfileCheck.svelte'
+  import ProfileList from '../components/ProfileList.svelte'
   import SettingGroup from '../components/SettingGroup.svelte'
   import SettingsCard from '../components/SettingsCard.svelte'
   import StorageSettings from '../components/StorageSettings.svelte'
@@ -81,7 +82,17 @@
     const known = new Set(AREAS.flatMap((area) => area.sections))
     const other = sections.filter((s) => !known.has(s.path)).map((s) => ({ id: s.path, title: s.title }))
     return [
-      ...(name ? [{ title: 'Profile', entries: [{ id: 'check', title: 'Check' }] }] : []),
+      ...(name
+        ? [
+            {
+              title: 'Profile',
+              entries: [
+                { id: 'check', title: 'Check' },
+                { id: 'profiles', title: 'Profiles' },
+              ],
+            },
+          ]
+        : []),
       ...placed,
       { title: 'Other', entries: other },
       {
@@ -279,7 +290,7 @@
   </div>
 
   <div class="min-w-0 space-y-4">
-    {#if loadError && !['access', 'backup', 'logs', 'appearance'].includes(section)}
+    {#if loadError && !['profiles', 'access', 'backup', 'logs', 'appearance'].includes(section)}
       <p class="rounded-md border border-destructive/40 bg-destructive/5 p-3 text-destructive" role="alert">
         {loadError}
       </p>
@@ -310,6 +321,8 @@
       <LogSettings profile={name} />
     {:else if section === 'appearance'}
       <AppearanceSettings />
+    {:else if section === 'profiles' && name && info}
+      <ProfileList current={name} names={info.profiles} />
     {:else if section === 'check' && name && info}
       <ProfileCheck {name} {info} />
     {:else if open}

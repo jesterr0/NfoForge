@@ -191,6 +191,16 @@ If your group uses [Enc0re](https://github.com/jesterr0/enc0re) (0.5.0 or newer)
 
 To install the group's plugins from the same site, see [Plugin Repositories](../plugins/repositories.md#on-an-enc0re-site).
 
+## Several Profiles
+
+A profile has its own trackers, credentials, names and other settings. **Settings → Profiles** makes a new one, copies one, opens another, and deletes one. With more than one, the picker at the top of the side menu changes between them too.
+
+- **A copy** has every saved setting and credential of the first, except **Folder for new releases**: two profiles on one folder would each start a draft of the same release.
+- **Deleting** moves the profile's file to `old_configs` inside the profiles folder. Its releases stay in its working folder. It is refused while something of it is being worked on, and the last profile cannot be deleted.
+- **To rename one**, copy it under the new name and delete the old one.
+
+Templates and plugins are shared by every profile.
+
 ## Testing Your Torrent Client
 
 Under **Settings → Torrent clients**, open a client and press **Test**. NfoForge logs in with what is on the form, saved or not, and says why when it does not work. A saved password or API key is only sent to the address it was saved with: to test another address, type it again or save first.

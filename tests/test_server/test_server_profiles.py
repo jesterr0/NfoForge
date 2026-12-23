@@ -566,6 +566,37 @@ def test_a_saved_library_key_goes_nowhere_but_its_own_address(
     assert len(asked) == 1
 
 
+def test_profiles_are_made_copied_and_deleted(
+    client: TestClient, profile: Path
+) -> None:
+    _edit(profile, {"tracker.aither.api_key": "very-secret", "general.timeout": 91})
+    made = client.post("/api/profiles", json={"name": " second ", "copy_of": "config"})
+    assert made.json() == {"name": "second"}
+    copy = profile.with_name("second.toml")
+    assert "very-secret" in copy.read_text(encoding="utf-8")
+    assert client.post("/api/profiles", json={"name": "third"}).is_success
+    assert client.get("/api/profiles").json()["profiles"] == [
+        "config",
+        "second",
+        "third",
+    ]
+    assert client.get("/api/profiles/third/trackers").is_success
+
+    for name in ("config", "../x", "", ".hidden"):
+        assert client.post("/api/profiles", json={"name": name}).status_code == 422
+    unknown = client.post("/api/profiles", json={"name": "x", "copy_of": "nope"})
+    assert unknown.status_code == 404
+
+    kept = client.delete("/api/profiles/second").json()["kept"]
+    assert "very-secret" in Path(kept).read_text(encoding="utf-8")
+    assert not copy.exists()
+    assert client.delete("/api/profiles/second").status_code == 404
+    assert client.delete("/api/profiles/third").is_success
+    last = client.delete("/api/profiles/config")
+    assert (last.status_code, "only profile" in last.json()["detail"]) == (409, True)
+    assert profile.exists()
+
+
 def test_a_torrent_client_is_tested_with_what_is_on_the_form(
     client: TestClient, profile: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

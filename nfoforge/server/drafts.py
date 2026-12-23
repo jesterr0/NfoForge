@@ -273,6 +273,24 @@ class Drafts:
         except Exception as error:
             LOG.error(LOG.LOG_SOURCE.BE, f"An approved draft did not start: {error}")
 
+    def leave(self, profile: str) -> None:
+        """Let go of a profile that is about to be deleted. Its drafts stay in
+        the working folder. DraftError while something of it goes on."""
+        run = self._runs.current()
+        if run is not None and not run.ended and run.profile == profile:
+            raise DraftError(f"{run.title} is running with this profile")
+        with self._lock:
+            own = [d for d in self._open.values() if d.profile == profile]
+            waiting = [draft for _, draft in self._queue if draft.profile == profile]
+            busy = next((d for d in own if d.state in ("working", "uploading")), None)
+            if busy or waiting:
+                raise DraftError(
+                    f"{(busy or waiting[0]).name} is being worked on with this profile"
+                )
+            for draft in own:
+                self._open.pop(draft.path.name, None)
+                self._untold.pop(draft.path.name, None)
+
     def delete(self, draft: ReleaseDraft) -> None:
         draft.delete()
         with self._lock:

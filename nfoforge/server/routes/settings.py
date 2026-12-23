@@ -20,6 +20,11 @@ from nfoforge.config.config import ConfigManager
 from nfoforge.config.operations import LIBRARIES
 from nfoforge.config.paths import default_paths
 from nfoforge.core.listings import plugin_choices
+from nfoforge.core.profile_files import (
+    ProfileFileError,
+    create_profile,
+    delete_profile,
+)
 from nfoforge.core.profile_settings import (
     SettingsConflict,
     SettingsError,
@@ -34,6 +39,7 @@ from nfoforge.core.profile_settings import (
     save_release_note,
 )
 from nfoforge.core.templates import template_names
+from nfoforge.core.workflow.draft import DraftError
 from nfoforge.enums.torrent_client import QBittorrentAuthMode, TorrentClientSelection
 from nfoforge.payloads.clients import QBittorrentConfig, TorrentClient
 from nfoforge.server.notify import Notice, NoticeKind, WebhookProblem, deliver
@@ -80,6 +86,36 @@ def _as_dict(request: Request, name: str, form: SettingsForm) -> dict[str, Any]:
         offer_plugins(form, choices)
     offer_templates(form, template_names())
     return form.as_dict()
+
+
+class NewProfile(BaseModel):
+    name: str
+    copy_of: str | None = None
+    """The profile to take every setting from; NfoForge's own without one."""
+
+
+@router.post("/profiles")
+def create(request: Request, body: NewProfile) -> dict[str, str]:
+    if body.copy_of is not None:
+        _profile_path(request, body.copy_of)
+    try:
+        require_data_folder_ready()
+        return {"name": create_profile(body.name, body.copy_of)}
+    except CliError as error:
+        raise HTTPException(409, str(error)) from None
+    except ProfileFileError as error:
+        raise HTTPException(422, str(error)) from None
+
+
+@router.delete("/profiles/{name}")
+def delete(request: Request, name: str) -> dict[str, str]:
+    """Take a profile out of use. Its file is kept, and so are its releases."""
+    _profile_path(request, name)
+    try:
+        request.app.state.drafts.leave(name)
+        return {"kept": str(delete_profile(name))}
+    except (DraftError, ProfileFileError) as error:
+        raise HTTPException(409, str(error)) from None
 
 
 @router.get("/profiles/{name}/settings")

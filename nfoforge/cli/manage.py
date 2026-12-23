@@ -35,6 +35,11 @@ from nfoforge.config.transfer import (
     render_export_summary,
     render_import_summary,
 )
+from nfoforge.core.profile_files import (
+    ProfileFileError,
+    create_profile,
+    delete_profile,
+)
 from nfoforge.core.profile_settings import (
     Field,
     SettingsError,
@@ -70,6 +75,18 @@ def add_config_parsers(actions: argparse._SubParsersAction) -> None:
         help="The new value. Leave it out for a credential: it is asked for, or "
         "read from standard input, and so stays out of the shell's history.",
     )
+    new = actions.add_parser("new", help="Make another profile.")
+    new.add_argument("name", metavar="NAME")
+    new.add_argument(
+        "--from",
+        dest="copy_of",
+        metavar="PROFILE",
+        help="Copy this one, with its credentials, instead of starting empty.",
+    )
+    gone = actions.add_parser(
+        "delete", help="Delete a profile. Its file is kept in old_configs."
+    )
+    gone.add_argument("name", metavar="NAME")
     backup = actions.add_parser(
         "backup", help="Save every profile and NFO template to a ZIP."
     )
@@ -233,6 +250,35 @@ def cmd_set(args: argparse.Namespace, out: TextIO, *, interactive: bool) -> Exit
         return ExitCode.OK
     out.write(f"{found.path} = {shown(saved.form.fields()[found.path])}\n")
     out.write(f"The old profile is kept at {saved.backup}\n")
+    return ExitCode.OK
+
+
+def cmd_new(args: argparse.Namespace, out: TextIO) -> ExitCode:
+    require_data_folder_ready()
+    try:
+        name = create_profile(args.name, args.copy_of)
+    except ProfileFileError as error:
+        raise CliError(str(error)) from None
+    out.write(f"Made {default_paths().user_configs / f'{name}.toml'}\n")
+    if args.copy_of:
+        out.write(
+            "It does not watch a folder for new releases, even if that one does.\n"
+        )
+    return ExitCode.OK
+
+
+def cmd_delete(args: argparse.Namespace, out: TextIO) -> ExitCode:
+    require_data_folder_ready()
+    if web_ui_running():
+        raise CliError(
+            "The web UI is running and may be using it. Delete it there, under "
+            "Settings > Profiles."
+        )
+    try:
+        kept = delete_profile(args.name)
+    except ProfileFileError as error:
+        raise CliError(str(error)) from None
+    out.write(f"Deleted {args.name}. Its file is kept at {kept}\n")
     return ExitCode.OK
 
 

@@ -78,6 +78,28 @@ test('the webhook is saved unseen and tested', async ({ page }) => {
   expect(await page.content()).not.toContain('secret-part')
 })
 
+test('a profile is made, copied, opened and deleted', async ({ page }) => {
+  await page.goto('/#/settings/profiles')
+  const list = page.getByRole('list', { name: 'Profiles' })
+  await expect(list.getByRole('listitem')).toHaveCount(1)
+  await expect(page.getByRole('button', { name: 'Delete config' })).toHaveCount(0)
+  const dialog = page.getByRole('dialog')
+  await page.getByRole('button', { name: 'Copy config' }).click()
+  await dialog.getByLabel('Name').fill('config')
+  await dialog.getByRole('button', { name: 'Copy', exact: true }).click()
+  await expect(dialog.getByRole('alert')).toContainText('already a profile')
+  await dialog.getByLabel('Name').fill('second')
+  await dialog.getByRole('button', { name: 'Copy', exact: true }).click()
+  await expect(dialog).toBeHidden()
+  // the new one is open
+  await expect(page.getByRole('combobox', { name: 'Profile', exact: true })).toHaveValue('second')
+  await expect(list.getByRole('listitem').filter({ hasText: 'second' })).toContainText('open now')
+  await page.getByRole('button', { name: 'Delete second' }).click()
+  await dialog.getByRole('button', { name: 'Delete', exact: true }).click()
+  await expect(list.getByRole('listitem')).toHaveCount(1)
+  await expect(list).toContainText('open now')
+})
+
 test('a torrent client is tested before it is saved', async ({ page }) => {
   await page.goto('/#/settings/torrent_client')
   await page.getByText('Deluge', { exact: true }).click()

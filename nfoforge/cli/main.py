@@ -1090,6 +1090,10 @@ def main(
         if args.command == "config" and args.config_command == "set":
             interactive = is_interactive(no_input=args.no_input)
             return int(manage.cmd_set(args, stdout, interactive=interactive))
+        if args.command == "config" and args.config_command == "new":
+            return int(manage.cmd_new(args, stdout))
+        if args.command == "config" and args.config_command == "delete":
+            return int(manage.cmd_delete(args, stdout))
         if args.command == "config" and args.config_command == "backup":
             return int(manage.cmd_backup(args, stdout))
         if args.command == "config" and args.config_command == "restore":

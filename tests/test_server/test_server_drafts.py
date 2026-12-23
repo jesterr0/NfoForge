@@ -616,3 +616,27 @@ def test_the_image_host_picked_is_remembered_for_the_next_release(
     assert load("config").settings.trackers.last_used_image_host == {
         TrackerSelection.AITHER: ImageHostRef(ImageHost.PIXHOST)
     }
+
+
+def test_a_profile_in_use_is_not_deleted_and_its_drafts_stay(
+    client: TestClient, process: NamedProcess, movie: Path, profile: Path
+) -> None:
+    other = {"name": "other", "copy_of": "config"}
+    assert client.post("/api/profiles", json=other).is_success
+    draft = _create(client, movie)
+    _settled(client, draft)
+    done = threading.Event()
+    runs = client.app.state.runs  # type: ignore[attr-defined]
+    runs.start("config", "Something", lambda *_args: done.wait(20))
+    try:
+        refused = client.delete("/api/profiles/config")
+        assert refused.status_code == 409
+        assert "Something is running" in refused.json()["detail"]
+        assert profile.exists()
+    finally:
+        done.set()
+    _wait(lambda: not runs.busy(), 20)
+    assert client.delete("/api/profiles/config").is_success
+    # both use the same working folder, which still has it
+    rows = client.get("/api/profiles/other/drafts").json()
+    assert [row["id"] for row in rows] == [draft]
