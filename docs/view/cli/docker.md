@@ -1,6 +1,6 @@
 # Docker
 
-NfoForge's [command line](command-line.md) comes as a container image for servers, such as Unraid, a seedbox or a NAS. The image has everything a run needs:
+NfoForge comes as a container image for servers, such as Unraid, a seedbox or a NAS. It serves the [web UI](#the-web-ui), and runs the [command line](command-line.md) when you give it a command. The image has everything a run needs:
 
 | Tool | Used for |
 | --- | --- |

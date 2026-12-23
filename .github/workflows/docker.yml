@@ -1,6 +1,6 @@
 name: Docker image
 
-# Builds the command line's image and pushes it to GitHub's container registry as
+# Builds the image of the web UI and command line and pushes it to GitHub's container registry as
 # ghcr.io/<owner>/nfoforge:<version> and :latest.
 on:
   release:
