@@ -348,7 +348,7 @@ test('while the files are read there is no pile of waiting cards, and trackers c
   await expect(match.getByRole('list', { name: 'TMDB results' })).toBeVisible()
   await page.locator('h2').first().click()
   reading = false
-  await trackers.getByRole('button', { name: '+ HUNO' }).click()
+  await trackers.getByRole('button', { name: /^HUNO/ }).click()
   await ready(page)
   await expect(match.getByLabel('Title to search for')).toHaveCount(0)
   await match.getByRole('button', { name: 'Not this one' }).click()
@@ -493,6 +493,32 @@ test('files without an episode are given one, one after the other, and a change 
   expect(await top()).toBe(before)
 })
 
+test('it says whose NFO is read, and the trackers to add line up', async ({ page }) => {
+  await start(page, 'Start')
+  await ready(page)
+  const row = await trackerRow(page, 'Aither')
+  const tick = row.getByRole('checkbox', { name: 'Aither' })
+  const nfo = row.getByRole('textbox', { name: 'NFO for Aither' })
+  await page.setViewportSize({ width: 1280, height: 500 })
+  await nfo.evaluate((box) => box.scrollIntoView({ block: 'end' }))
+  await expect(tick).toBeInViewport({ ratio: 1 })
+  // and it is not under the pinned bar
+  await tick.click({ trial: true })
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/tracker-stuck.png` })
+
+  await page.setViewportSize({ width: 1280, height: 900 })
+  const add = section(page, 'Trackers').getByRole('group', { name: 'Add a tracker' })
+  await add.getByRole('button', { name: /^Show \d+ trackers not set up/ }).click()
+  const boxes = await add
+    .getByRole('button', { name: /not set up$/ })
+    .filter({ hasNotText: 'Hide' })
+    .evaluateAll((all) => all.map((one) => one.getBoundingClientRect().width))
+  expect(boxes.length).toBeGreaterThan(4)
+  expect(Math.max(...boxes) - Math.min(...boxes)).toBeLessThan(1)
+  await add.scrollIntoViewIfNeeded()
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/tracker-add.png` })
+})
+
 test('two trackers are open at once, each with its own NFO', async ({ page }) => {
   await start(page, 'Start')
   await ready(page)
@@ -505,6 +531,10 @@ test('two trackers are open at once, each with its own NFO', async ({ page }) =>
   await expect(two).toContainText('NFO edited')
   await page.reload()
   await ready(page)
+  // none is open by itself, so each one's name is in sight
+  for (const row of [one, two])
+    await expect(row.getByRole('button', { name: /^NFO and options/ })).toHaveAttribute('aria-expanded', 'false')
+  await trackerRow(page, 'Aither')
   await trackerRow(page, 'HUNO')
   await expect(two.getByRole('textbox', { name: 'NFO for HUNO' })).toHaveValue('For the second')
   await expect(one.getByRole('textbox', { name: 'NFO for Aither' })).toHaveValue('For the first')

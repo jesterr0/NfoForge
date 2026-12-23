@@ -320,6 +320,10 @@ The one place that says what is being worked out and asks what only the user kno
 
 A full-width row: a chevron, a title in Label weight, a one-line summary in Quiet Ink, and "set by you" or an amber warning at the end. The chevron turns 90 degrees. The browser's own find still finds what is folded away.
 
+### Tracker Row
+
+A tracker's tick and name, its title in Exact text, and a well with its NFO and options. The well's first line is a fold of its own, with the template and the screenshots as its summary. Rows are folded, so every tracker is seen at once; a lone one is open. While one is read, its name stays under the pinned bar. Trackers to add are outline buttons in equal columns, with "not set up" in Quiet Ink at their end.
+
 ### Progress
 
 An 8px track in Muted with an orange fill, the message above it and the count or percentage at the right. When the share is not known, a bar travels across it instead of standing still.

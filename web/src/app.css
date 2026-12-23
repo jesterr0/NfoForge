@@ -192,6 +192,18 @@
   }
 }
 
+/* The name of the tracker that is read, right under the release's pinned bar (--pinned-top has 12px of space below that).
+   Only once it is stuck, a line under it. */
+.tracker-name {
+  top: calc(var(--pinned-top, 12px) - 13px);
+  container: tracker-name / scroll-state;
+}
+@container tracker-name scroll-state(stuck: top) {
+  .tracker-name > * {
+    box-shadow: inset 0 -1px var(--border);
+  }
+}
+
 /* The same for what says so. */
 .appear-late {
   animation: appear-late 0.15s 0.4s both;

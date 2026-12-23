@@ -90,7 +90,7 @@ What you rarely change is folded to one line with what it holds now, and says **
 
 ### Trackers
 
-- **Each tracker** has a tick, its title, and the possible dupes. The first one is open; open as many as you like to compare. Take one off with its cross, or add another below. That works from the start, while the files are still read.
+- **Each tracker** has a tick, its title, and the possible dupes. **NFO and options** under it says what it gets and opens the rest; open as many as you like to compare. With only one tracker, it is open already. Take one off with its cross, or add another below. That works from the start, while the files are still read.
 - **Its image host and NFO template** are for this release only, but the host you pick is used again for that tracker's next release. A tracker that has used none yet gets the profile's image host when there is just one; with several, the page asks you to pick. A tracker that may already have the release is left out until you tick **Upload to … anyway**. So is one whose list of groups it does not take has this release's group; fill that list in under the tracker in Settings. Ticks are remembered in this browser until the duplicate check finds something else.
 - **Its NFO** can be edited. If the release changes after that, the page says so and lets you keep yours or take the new one.
 - **Upload options** turns the search for dupes and adding to your torrent client off for this release. With qBittorrent in use, the folder it finds the release in can be changed here too.

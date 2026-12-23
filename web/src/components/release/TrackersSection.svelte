@@ -3,6 +3,7 @@
   // for all.
   import { Button } from '$lib/components/ui/button'
   import { Input } from '$lib/components/ui/input'
+  import PlusIcon from '@lucide/svelte/icons/plus'
   import XIcon from '@lucide/svelte/icons/x'
   import type { Release } from '$lib/release.svelte'
   import { router } from '$lib/router.svelte'
@@ -58,8 +59,8 @@
 
   {#if asked.length || rows.length}
     <ul class="divide-y" aria-label="Goes to">
-      {#each rows as row, i (row.name)}
-        <TrackerRow {release} {row} first={i === 0}>
+      {#each rows as row (row.name)}
+        <TrackerRow {release} {row} only={asked.length === 1}>
           {#snippet actions()}{@render takeOff(row.label, row.code)}{/snippet}
         </TrackerRow>
       {/each}
@@ -84,16 +85,31 @@
   {/if}
 
   {#if others.length || hidden}
-    <div class="flex flex-wrap items-center gap-2 px-4 py-3" role="group" aria-label="Add a tracker">
-      {#each others as tracker (tracker.code)}
-        <Button size="sm" variant="outline" onclick={() => setTrackers([...codes, tracker.code])}>
-          + {tracker.name}{tracker.credentials === 'set' ? '' : ' (not set up)'}
-        </Button>
-      {/each}
-      {#if hidden}
-        <Button size="sm" variant="ghost" aria-expanded={all} onclick={() => (all = !all)}>
-          {all ? 'Hide the ones not set up' : `Show ${hidden} ${hidden === 1 ? 'tracker' : 'trackers'} not set up`}
-        </Button>
+    <div class="space-y-2 px-4 py-3" role="group" aria-labelledby="add-tracker">
+      <div class="flex min-h-7 flex-wrap items-center justify-between gap-2">
+        <h4 id="add-tracker" class="font-medium">Add a tracker</h4>
+        {#if hidden}
+          <Button size="sm" variant="ghost" aria-expanded={all} onclick={() => (all = !all)}>
+            {all ? 'Hide the ones not set up' : `Show ${hidden} ${hidden === 1 ? 'tracker' : 'trackers'} not set up`}
+          </Button>
+        {/if}
+      </div>
+      {#if others.length}
+        <div class="grid grid-cols-[repeat(auto-fill,minmax(min(100%,14rem),1fr))] gap-2">
+          {#each others as tracker (tracker.code)}
+            <Button
+              variant="outline"
+              class="min-w-0 justify-start"
+              onclick={() => setTrackers([...codes, tracker.code])}
+            >
+              <PlusIcon />
+              <span class="min-w-0 flex-1 truncate text-left">{tracker.name}</span>
+              {#if tracker.credentials !== 'set'}
+                <span class="text-xs font-normal text-muted-foreground">not set up</span>
+              {/if}
+            </Button>
+          {/each}
+        </div>
       {/if}
     </div>
   {/if}

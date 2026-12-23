@@ -1,6 +1,6 @@
 <script lang="ts">
   // One tracker, and all that is about it: whether it goes there, what it may have already, and what it is sent. Its
-  // title is always seen. An NFO changed here is kept until it is undone, and says so when the one made from the
+  // title is always seen, and its name stays in sight while what it is sent is read. An NFO changed here is kept until it is undone, and says so when the one made from the
   // template has changed since.
   import ChevronRightIcon from '@lucide/svelte/icons/chevron-right'
   import { onDestroy, type Snippet } from 'svelte'
@@ -16,13 +16,13 @@
   let {
     release,
     row,
-    first,
+    only,
     actions,
   }: {
     release: Release
     row: DraftTracker
-    /** The first one is open. */
-    first: boolean
+    /** It goes nowhere else, so there is no other to push out of sight: it is open. */
+    only: boolean
     actions: Snippet
   } = $props()
 
@@ -46,7 +46,17 @@
   }
 
   let byHand = $state<boolean | null>(null)
-  const open = $derived(byHand ?? (first || hostless || Boolean(sent?.outdated)))
+  const open = $derived(byHand ?? (only || hostless || Boolean(sent?.outdated)))
+
+  const template = $derived(release.request.tracker_templates[row.name] || own)
+  const shots = $derived(
+    !sent
+      ? ''
+      : !sent.screenshots
+        ? 'no screenshots'
+        : `${sent.screenshots} ${sent.screenshots === 1 ? 'screenshot' : 'screenshots'}${sent.image_host ? ` to ${sent.image_host}` : ''}`,
+  )
+  const summary = $derived([template && `${template} template`, shots].filter(Boolean).join(', '))
 
   const graphs = $derived(
     (at.details.graphs ?? []).map(({ file, label }) => ({
@@ -94,8 +104,8 @@
 </script>
 
 <li>
-  <div class="space-y-2 px-4 py-2">
-    <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+  <div class={['tracker-name z-10 bg-card', open && 'sm:sticky']}>
+    <div class="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2">
       {#if row.problem}
         <span class="min-w-0 flex-1 basis-32 font-medium">{row.label}</span>
       {:else}
@@ -109,28 +119,17 @@
           <span>{row.label}</span>
         </label>
       {/if}
-      {#if sent?.outdated}<span class="text-xs font-medium text-warning">edited NFO out of date</span>
-      {:else if sent?.edited}<span class="text-xs text-primary">NFO edited</span>{/if}
       {#if !release.selected(row)}<span class="text-xs text-muted-foreground">left out</span>{/if}
       {#if !row.problem}
         <span class="text-xs text-muted-foreground">
           {release.parts.trackers.details.checked ? 'No dupes found' : 'Not checked for dupes'}
         </span>
       {/if}
-      <span class="flex items-center">
-        <Button
-          variant="ghost"
-          size="sm"
-          aria-expanded={open}
-          aria-controls="{uid}-more"
-          onclick={() => (byHand = !open)}
-        >
-          <ChevronRightIcon class={['transition-transform', open && 'rotate-90']} />
-          NFO and options<span class="sr-only"> of {row.label}</span>
-        </Button>
-        {@render actions()}
-      </span>
+      {@render actions()}
     </div>
+  </div>
+
+  <div class="space-y-3 px-4 pb-4">
     {#if sent}
       <p class={['font-mono text-sm wrap-anywhere', !done && 'dimmed']}>
         <span class="sr-only">Title: </span>
@@ -154,126 +153,143 @@
         </label>
       </div>
     {/if}
-  </div>
 
-  <div id="{uid}-more" hidden={open ? false : 'until-found'} onbeforematch={() => (byHand = true)}>
-    <div class="space-y-4 px-4 pt-1 pb-4" onfocusin={() => (byHand = true)}>
-      <div class="grid gap-3 sm:grid-cols-2">
-        {#if shown && hosts.length}
-          <div>
-            <label for="host-{row.name}" class="mb-1 block text-sm text-muted-foreground">Image host</label>
-            <select
-              id="host-{row.name}"
-              class={[selectClass, hostless && 'border-warning']}
-              aria-describedby={hostless ? `host-${row.name}-help` : undefined}
-              value={release.request.tracker_hosts[row.name] ?? ''}
-              onchange={(e) => release.forTracker('tracker_hosts', row.name, e.currentTarget.value)}
-            >
-              <option value="">{automatic(row.name)}</option>
-              {#each hosts as host (host)}
-                <option value={host}>{host === 'Disabled' ? 'None: send no screenshots' : host}</option>
-              {/each}
-            </select>
-            {#if hostless}
-              <p id="host-{row.name}-help" class="mt-1 text-sm text-warning">
-                {#if noHosts}
-                  No image host is set up, so it gets no screenshots.
-                  <a class="text-primary underline" href={router.href('settings', 'image_hosts')}>
-                    Set one up in Settings
-                  </a>
-                {:else}
-                  It gets no screenshots until you pick a host. The one you pick is remembered for the next release.
-                {/if}
-              </p>
-            {/if}
-          </div>
-        {/if}
-        <div>
-          <label for="template-{row.name}" class="mb-1 block text-sm text-muted-foreground">NFO template</label>
-          <select
-            id="template-{row.name}"
-            class={selectClass}
-            value={release.request.tracker_templates[row.name] ?? ''}
-            onchange={(e) => release.forTracker('tracker_templates', row.name, e.currentTarget.value)}
-          >
-            <option value="">{own ? `${own} (the profile's)` : "The profile's"}</option>
-            {#each release.options?.templates ?? [] as template (template)}
-              {#if template !== own}<option value={template}>{template}</option>{/if}
-            {/each}
-          </select>
-        </div>
-      </div>
-
-      {#if error}<p class="text-destructive" role="alert">{error}</p>{/if}
-      {#if sent}
-        <div inert={!done} class={['space-y-4', !done && 'dimmed']}>
-          {#if nfo}
-            <div class="space-y-1.5">
-              <div class="flex min-h-7 flex-wrap items-center gap-2">
-                <label for="nfo-{row.name}" class="text-sm font-medium">
-                  NFO<span class="sr-only"> for {row.label}</span>
-                </label>
-                {#if nfo.edited || typed !== null}
-                  <Button variant="ghost" size="sm" onclick={() => send(null)}>Undo my changes</Button>
-                {/if}
-                {#if nfo.edited || typed !== null || others.length}
-                  <Button variant="ghost" size="sm" onclick={() => (comparing = true)}>Compare</Button>
+    <div class="well rounded-md border">
+      <button
+        type="button"
+        class="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left outline-none hover:bg-accent/50 focus-visible:ring-3 focus-visible:ring-ring/50"
+        aria-expanded={open}
+        aria-controls="{uid}-more"
+        onclick={() => (byHand = !open)}
+      >
+        <ChevronRightIcon class={['size-4 shrink-0 transition-transform', open && 'rotate-90']} />
+        <span class="shrink-0 font-medium">NFO and options<span class="sr-only"> of {row.label}</span></span>
+        <span class="min-w-0 flex-1 truncate text-muted-foreground">{summary}</span>
+        {#if sent?.outdated}<span class="shrink-0 text-xs font-medium text-warning">edited NFO out of date</span>
+        {:else if hostless}<span class="shrink-0 text-xs font-medium text-warning">no image host</span>
+        {:else if sent?.edited}<span class="shrink-0 text-xs text-primary">NFO edited</span>{/if}
+      </button>
+      <div id="{uid}-more" hidden={open ? false : 'until-found'} onbeforematch={() => (byHand = true)}>
+        <!-- what the keyboard reaches in here stays out from under the name too -->
+        <div class="space-y-4 border-t p-3 sm:**:scroll-mt-14" onfocusin={() => (byHand = true)}>
+          <div class="grid gap-3 sm:grid-cols-2">
+            {#if shown && hosts.length}
+              <div>
+                <label for="host-{row.name}" class="mb-1 block text-sm text-muted-foreground">Image host</label>
+                <select
+                  id="host-{row.name}"
+                  class={[selectClass, hostless && 'border-warning']}
+                  aria-describedby={hostless ? `host-${row.name}-help` : undefined}
+                  value={release.request.tracker_hosts[row.name] ?? ''}
+                  onchange={(e) => release.forTracker('tracker_hosts', row.name, e.currentTarget.value)}
+                >
+                  <option value="">{automatic(row.name)}</option>
+                  {#each hosts as host (host)}
+                    <option value={host}>{host === 'Disabled' ? 'None: send no screenshots' : host}</option>
+                  {/each}
+                </select>
+                {#if hostless}
+                  <p id="host-{row.name}-help" class="mt-1 text-sm text-warning">
+                    {#if noHosts}
+                      No image host is set up, so it gets no screenshots.
+                      <a class="text-primary underline" href={router.href('settings', 'image_hosts')}>
+                        Set one up in Settings
+                      </a>
+                    {:else}
+                      It gets no screenshots until you pick a host. The one you pick is remembered for the next release.
+                    {/if}
+                  </p>
                 {/if}
               </div>
-              {#if nfo.outdated}
-                <div class="flex flex-wrap items-center gap-2 rounded-md border border-warning/60 p-3">
-                  <p class="min-w-0 flex-1 text-warning">
-                    The release changed after you edited this NFO, so parts of it may be wrong now.
-                  </p>
-                  <Button size="sm" variant="outline" onclick={() => send(null)}>Use the new NFO</Button>
-                  <Button size="sm" variant="outline" onclick={() => send(nfo!.nfo)}>Keep mine</Button>
+            {/if}
+            <div>
+              <label for="template-{row.name}" class="mb-1 block text-sm text-muted-foreground">NFO template</label>
+              <select
+                id="template-{row.name}"
+                class={selectClass}
+                value={release.request.tracker_templates[row.name] ?? ''}
+                onchange={(e) => release.forTracker('tracker_templates', row.name, e.currentTarget.value)}
+              >
+                <option value="">{own ? `${own} (the profile's)` : "The profile's"}</option>
+                {#each release.options?.templates ?? [] as template (template)}
+                  {#if template !== own}<option value={template}>{template}</option>{/if}
+                {/each}
+              </select>
+            </div>
+          </div>
+
+          {#if error}<p class="text-destructive" role="alert">{error}</p>{/if}
+          {#if sent}
+            <div inert={!done} class={['space-y-4', !done && 'dimmed']}>
+              {#if nfo}
+                <div class="space-y-1.5">
+                  <div class="flex min-h-7 flex-wrap items-center gap-2">
+                    <label for="nfo-{row.name}" class="text-sm font-medium">
+                      NFO<span class="sr-only"> for {row.label}</span>
+                    </label>
+                    {#if nfo.edited || typed !== null}
+                      <Button variant="ghost" size="sm" onclick={() => send(null)}>Undo my changes</Button>
+                    {/if}
+                    {#if nfo.edited || typed !== null || others.length}
+                      <Button variant="ghost" size="sm" onclick={() => (comparing = true)}>Compare</Button>
+                    {/if}
+                  </div>
+                  {#if nfo.outdated}
+                    <div class="flex flex-wrap items-center gap-2 rounded-md border border-warning/60 p-3">
+                      <p class="min-w-0 flex-1 text-warning">
+                        The release changed after you edited this NFO, so parts of it may be wrong now.
+                      </p>
+                      <Button size="sm" variant="outline" onclick={() => send(null)}>Use the new NFO</Button>
+                      <Button size="sm" variant="outline" onclick={() => send(nfo!.nfo)}>Keep mine</Button>
+                    </div>
+                  {/if}
+                  <textarea
+                    id="nfo-{row.name}"
+                    class={[textClass, 'max-h-[32rem] min-h-40 text-xs']}
+                    rows="12"
+                    spellcheck="false"
+                    value={text}
+                    oninput={(e) => type(e.currentTarget.value)}
+                    onchange={(e) => void send(e.currentTarget.value)}></textarea>
+                  {#if text.includes('nfoforge.invalid')}
+                    <p class="text-xs text-muted-foreground">
+                      Links to nfoforge.invalid stand in for the screenshots. They become the real ones once those are
+                      uploaded.
+                    </p>
+                  {/if}
                 </div>
               {/if}
-              <textarea
-                id="nfo-{row.name}"
-                class={[textClass, 'max-h-[32rem] min-h-40 text-xs']}
-                rows="12"
-                spellcheck="false"
-                value={text}
-                oninput={(e) => type(e.currentTarget.value)}
-                onchange={(e) => void send(e.currentTarget.value)}></textarea>
-              {#if text.includes('nfoforge.invalid')}
-                <p class="text-xs text-muted-foreground">
-                  Links to nfoforge.invalid stand in for the screenshots. They become the real ones once those are
-                  uploaded.
-                </p>
+
+              {#if nfo && comparing}
+                <NfoCompare
+                  {release}
+                  tracker={sent}
+                  {others}
+                  {text}
+                  made={lines(nfo.made)}
+                  onclose={() => (comparing = false)}
+                />
               {/if}
-            </div>
-          {/if}
 
-          {#if nfo && comparing}
-            <NfoCompare
-              {release}
-              tracker={sent}
-              {others}
-              {text}
-              made={lines(nfo.made)}
-              onclose={() => (comparing = false)}
-            />
-          {/if}
-
-          <p class="text-sm">
-            <span class="font-medium">Screenshots:</span>
-            {sent.screenshots || 'none'}{sent.image_host ? `, to ${sent.image_host}` : ''}
-          </p>
-          {#if graphs.length || at.details.graph_problems?.length}
-            <div class="space-y-1.5">
-              <p class="text-sm font-medium">
-                Graphs: <span class="font-normal">in the NFOs whose template has their token</span>
+              <p class="text-sm">
+                <span class="font-medium">Screenshots:</span>
+                {sent.screenshots || 'none'}{sent.image_host ? `, to ${sent.image_host}` : ''}
               </p>
-              {#if graphs.length}<ShotStrip shots={graphs} />{/if}
-              {#each at.details.graph_problems ?? [] as problem (problem)}
-                <p class="text-sm text-warning wrap-anywhere">{problem}</p>
-              {/each}
+              {#if graphs.length || at.details.graph_problems?.length}
+                <div class="space-y-1.5">
+                  <p class="text-sm font-medium">
+                    Graphs: <span class="font-normal">in the NFOs whose template has their token</span>
+                  </p>
+                  {#if graphs.length}<ShotStrip shots={graphs} />{/if}
+                  {#each at.details.graph_problems ?? [] as problem (problem)}
+                    <p class="text-sm text-warning wrap-anywhere">{problem}</p>
+                  {/each}
+                </div>
+              {/if}
             </div>
           {/if}
         </div>
-      {/if}
+      </div>
     </div>
   </div>
 </li>
