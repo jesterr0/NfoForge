@@ -1,6 +1,6 @@
 [project]
 name = "NfoForge"
-version = "2.0.1"
+version = "3.0.0"
 description = "NFO generator and upload assistant"
 license = "GPL-3.0-or-later"
 readme = "README.md"
@@ -189,3 +189,4 @@ format-code = "ruff format ."
 format.sequence = ["lint-fix", "format-code"]
 format-docs = "npm run format:md"
 sync-dev = "scripts/sync_dev.py"
+bump = "scripts/bump.py"

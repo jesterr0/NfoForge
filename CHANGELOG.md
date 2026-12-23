@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [3.0.0] - 2026-12-23
 
 **NfoForge now runs in your browser.** The new web UI takes the place of the desktop app and does the same work, from choosing a release to uploading it. See the [web UI documentation](docs/view/web-ui/web-ui.md).
 
