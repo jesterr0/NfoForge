@@ -403,13 +403,13 @@ class Tokens:
     )
 
     # nfo forge specific tokens
-    PROGRAM_INFO = NfoToken("{program_info}", "Program and version (NfoForge v2.0.1)")
-    SHARED_WITH = NfoToken("{shared_with}", "Shared with NfoForge v2.0.1")
+    PROGRAM_INFO = NfoToken("{program_info}", "Program and version")
+    SHARED_WITH = NfoToken("{shared_with}", "Shared with NfoForge and its version")
     SHARED_WITH_BBCODE = NfoToken(
-        "{shared_with_bbcode}", "Shared with NfoForge v2.0.1 (hyperlink)"
+        "{shared_with_bbcode}", "Shared with NfoForge and its version (hyperlink)"
     )
     SHARED_WITH_HTML = NfoToken(
-        "{shared_with_html}", "Shared with NfoForge v2.0.1 (hyperlink)"
+        "{shared_with_html}", "Shared with NfoForge and its version (hyperlink)"
     )
 
     @classmethod

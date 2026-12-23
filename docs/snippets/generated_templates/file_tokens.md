@@ -55,7 +55,7 @@
 | `{re_release}` | Repack/Proper |
 | `{region}` | Disc region (USA/GBR/EUR), full discs only |
 | `{release_date}` | Release date (movies - UTC) |
-| `{release_group}` | Release group (from Settings > General, or the rename page) |
+| `{release_group}` | Release group (from Settings > General, or the release's names) |
 | `{release_year}` | Release year |
 | `{release_year_parentheses}` | Release year with parentheses |
 | `{releasers_name}` | Releaser's name (Anonymous) |

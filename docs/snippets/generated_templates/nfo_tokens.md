@@ -34,7 +34,7 @@
 | `{{ media_info_short }}` | Shortened Mediainfo output with filepath cleansed |
 | `{{ media_type }}` | Media type (Movie/Series) |
 | `{{ plot }}` | Plot/overview text (already follows the selected TMDB language) |
-| `{{ program_info }}` | Program and version (NfoForge v2.0.1) |
+| `{{ program_info }}` | Program and version |
 | `{{ proper }}` | Returns 'PROPER' if proper was detected |
 | `{{ proper_n }}` | Proper and proper number if exists (PROPER2) |
 | `{{ proper_reason }}` | Reason for PROPER if provided |
@@ -48,9 +48,9 @@
 | `{{ screen_shots_even_str }}` | Even screenshot URLs as strings (medium_url if available, else url) |
 | `{{ screen_shots_odd_obj }}` | Odd screenshot URLs in a list with both obj.url and obj.medium_url (both are not guaranteed) |
 | `{{ screen_shots_odd_str }}` | Odd screenshot URLs as strings (medium_url if available, else url) |
-| `{{ shared_with }}` | Shared with NfoForge v2.0.1 |
-| `{{ shared_with_bbcode }}` | Shared with NfoForge v2.0.1 (hyperlink) |
-| `{{ shared_with_html }}` | Shared with NfoForge v2.0.1 (hyperlink) |
+| `{{ shared_with }}` | Shared with NfoForge and its version |
+| `{{ shared_with_bbcode }}` | Shared with NfoForge and its version (hyperlink) |
+| `{{ shared_with_html }}` | Shared with NfoForge and its version (hyperlink) |
 | `{{ source_file }}` | Source filename with extension |
 | `{{ source_file_no_ext }}` | Source filename without extension |
 | `{{ subtitle_s }}` | English, French, ... |
