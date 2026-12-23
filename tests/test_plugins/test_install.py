@@ -7,6 +7,7 @@ matter because an archive came from someone else -- nothing escapes the
 destination, and nothing is imported on the way in.
 """
 
+from importlib import machinery
 from pathlib import Path
 import sys
 import zipfile
@@ -142,6 +143,48 @@ def test_a_single_module_file_is_accepted(tmp_path: Path) -> None:
     root.mkdir()
     (root / "nfoforge-plugin.toml").write_text(MANIFEST, encoding="utf-8")
     (root / "plugin_my_plugin.py").write_text("plugin = object()\n", encoding="utf-8")
+
+    assert inspect_folder(root).module == "plugin_my_plugin"
+
+
+@pytest.mark.parametrize("ending", machinery.EXTENSION_SUFFIXES)
+def test_a_compiled_module_in_this_platforms_form_is_accepted(
+    tmp_path: Path, ending: str
+) -> None:
+    root = tmp_path / "my-plugin"
+    root.mkdir()
+    (root / "nfoforge-plugin.toml").write_text(MANIFEST, encoding="utf-8")
+    (root / f"plugin_my_plugin{ending}").write_bytes(b"\x00")
+
+    assert inspect_folder(root).module == "plugin_my_plugin"
+
+
+def test_a_bytecode_only_plugin_is_accepted(tmp_path: Path) -> None:
+    # A plugin shipped as .pyc with no source: one build serves every platform,
+    # since bytecode is tied to the Python version, not the OS.
+    root = tmp_path / "my-plugin"
+    package = root / "plugin_my_plugin"
+    package.mkdir(parents=True)
+    (root / "nfoforge-plugin.toml").write_text(MANIFEST, encoding="utf-8")
+    (package / "__init__.pyc").write_bytes(b"\x00")
+
+    assert inspect_folder(root).module == "plugin_my_plugin"
+
+
+def test_a_linux_compiled_plugin_installs_even_from_another_platform(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The loader uses importlib's machinery, so a .so plugin loads on Linux
+    # (the Docker image); the installer must accept it there too, not only the
+    # .pyd of the host these tests happen to run on.
+    monkeypatch.setattr(
+        machinery, "EXTENSION_SUFFIXES", [".cpython-313-x86_64-linux-gnu.so", ".so"]
+    )
+    root = tmp_path / "my-plugin"
+    package = root / "plugin_my_plugin"
+    package.mkdir(parents=True)
+    (root / "nfoforge-plugin.toml").write_text(MANIFEST, encoding="utf-8")
+    (package / "__init__.cpython-313-x86_64-linux-gnu.so").write_bytes(b"\x00")
 
     assert inspect_folder(root).module == "plugin_my_plugin"
 

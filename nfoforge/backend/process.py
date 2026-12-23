@@ -1,15 +1,18 @@
 import asyncio
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from html import escape
 from pathlib import Path
 import shutil
+import time
 import traceback
+from types import MappingProxyType
 from typing import Any, TypeVar
 
 from tenacity import Retrying, retry_if_exception, stop_after_attempt
 from tenacity.wait import wait_exponential
 from torf import Torrent
 
+from nfoforge.backend.graphs import GRAPHS_DIR_NAME, Graph, graphs_in, make_graphs
 from nfoforge.backend.image_host_uploading.base_image_host import (
     BaseImageHostUploader,
     ImageUploadRequest,
@@ -29,9 +32,8 @@ from nfoforge.backend.image_host_uploading.pixhost import PixhostUploader
 from nfoforge.backend.jobs.assets import template_fingerprint
 from nfoforge.backend.template_selector import TemplateSelectorBackEnd
 from nfoforge.backend.token_replacer import TokenReplacer
-from nfoforge.backend.tokens import FileToken, TokenSelection
 from nfoforge.backend.torrent_clients.deluge import DelugeClient
-from nfoforge.backend.torrent_clients.qbittorrent import QBittorrentClient
+from nfoforge.backend.torrent_clients.qbittorrent import QBittorrentClient, Seeding
 from nfoforge.backend.torrent_clients.qbittorrent.save_path import (
     resolve_qbittorrent_save_path,
 )
@@ -107,9 +109,8 @@ from nfoforge.backend.upload_retry import (
     UploadFailurePhase,
     UploadRetryAction,
 )
-from nfoforge.backend.utils.anime import is_anime_release
+from nfoforge.backend.utils import cancellation
 from nfoforge.backend.utils.file_utilities import release_stem
-from nfoforge.backend.utils.filename_claims import detect_filename_claims
 from nfoforge.backend.utils.hdr_identity import resolve_hdr_identity
 from nfoforge.backend.utils.image_optimizer import MultiProcessImageOptimizer
 from nfoforge.backend.utils.images import (
@@ -118,9 +119,12 @@ from nfoforge.backend.utils.images import (
     get_parity_images,
     get_parity_images_to_str,
 )
-from nfoforge.backend.utils.media_info_utils import MinimalMediaInfo
-from nfoforge.backend.utils.token_utils import get_prompt_tokens
-from nfoforge.backend.utils.tvdb_episodes import season_episode_numbers
+from nfoforge.backend.utils.stand_in_images import (
+    fill_stand_ins,
+    stand_in_graph,
+    stand_in_image,
+    stand_ins_in,
+)
 from nfoforge.config.config import ConfigManager
 from nfoforge.config.tv_tokens import get_tvr_title_token
 from nfoforge.context.processing_context import ProcessingContext
@@ -137,6 +141,7 @@ from nfoforge.exceptions import (
     ImageHostError,
     PluginExecutionError,
     ProcessCancelled,
+    ProcessError,
     TrackerError,
 )
 from nfoforge.logger.nfo_forge_logger import LOG
@@ -166,8 +171,21 @@ from nfoforge.plugins.api import (
     UploadReporter,
 )
 from nfoforge.utils.secret_redaction import scrub_secrets
+from nfotokens.tokens import FileToken, TokenSelection
+from nfotokens.utils.anime import is_anime_release
+from nfotokens.utils.filename_claims import detect_filename_claims
+from nfotokens.utils.media_info_utils import MinimalMediaInfo
+from nfotokens.utils.token_utils import get_prompt_tokens
+from nfotokens.utils.tvdb_episodes import season_episode_numbers
 
 PayloadT = TypeVar("PayloadT", bound=CheveretoV3Payload | CheveretoV4Payload)
+
+
+# how long an upload waits for qBittorrent to check the files it seeds: a whole
+# release has to be read, but the run holds up the next one
+SEEDING_WAIT_SECONDS = 120
+SEEDING_SETTLE_SECONDS = 8
+SEEDING_POLL_SECONDS = 2
 
 
 def _media_source_available(media_input: Any) -> bool:
@@ -229,6 +247,9 @@ def upload_disc_release(context: ProcessingContext) -> DiscRelease | None:
 
 
 class ProcessBackEnd:
+    nfo_templates: Mapping[TrackerSelection, str] = MappingProxyType({})
+    """One run's own NFO templates, over the profile's."""
+
     def __init__(
         self,
         config: ConfigManager,
@@ -249,11 +270,21 @@ class ProcessBackEnd:
 
         # clients
         self.qbit_client: QBittorrentClient | None = None
+        # what this run handed to qBittorrent: each tracker's torrent file
+        self._qbit_torrents: dict[str, Path] = {}
         self.deluge_client: DelugeClient | None = None
         self.rtorrent_client: RTorrentClient | None = None
         self.transmission_client: TransmissionClient | None = None
         self.watch_folder_counter = 0
         self.clients_can_logout = (self.qbit_client, self.deluge_client)
+
+    def _nfo_template(self, tracker: str | TrackerSelection) -> str | None:
+        """The name of the NFO template `tracker` is given."""
+        selection = TrackerSelection(tracker)
+        return (
+            self.nfo_templates.get(selection)
+            or self.config.settings.trackers.by_selection()[selection].nfo_template
+        )
 
     def unresolved_prompt_tokens(
         self, trackers: Iterable[str | TrackerSelection], answered: Mapping[str, str]
@@ -262,17 +293,13 @@ class ProcessBackEnd:
         `answered` does not cover, in template order, without repeats."""
         all_prompt_tokens: list[str] = []
         for tracker_name in trackers:
-            tracker_info = self.config.settings.trackers.by_selection()[
-                TrackerSelection(tracker_name)
-            ]
+            template_name = self._nfo_template(tracker_name)
             # An unassigned template is a legitimate state -- the tracker
             # simply uploads without an NFO. Reading one by an empty name is
             # not: `read_template` treats that as a programmer error and raises.
-            if not tracker_info.nfo_template:
+            if not template_name:
                 continue
-            nfo_template = self.template_selector_be.read_template(
-                name=tracker_info.nfo_template
-            )
+            nfo_template = self.template_selector_be.read_template(name=template_name)
             if nfo_template:
                 all_prompt_tokens.extend(get_prompt_tokens(nfo_template))
         return [
@@ -280,10 +307,10 @@ class ProcessBackEnd:
         ]
 
     def _seed_claim_overrides(self, context: ProcessingContext) -> None:
-        """Run stage 1 for a run that never reached a rename page.
+        """Run stage 1 for a run that did not rename.
 
         Renaming is optional (`mvr_enabled`/`tvr_enabled`), and with it off
-        the wizard routes straight past the page that detects claims and
+        a run goes straight past the stage that detects claims and
         populates the overrides. Nothing else did it, so the NFO and the
         tracker titles rendered as though the filenames claimed nothing --
         every claim token empty, including the group.
@@ -293,7 +320,7 @@ class ProcessBackEnd:
         still govern: a category the user turned off is not detected, which
         is the whole point of it being a switch.
 
-        A run that *did* reach the rename page is left alone. Its overrides
+        A run that *did* rename is left alone. Its overrides
         are the user's stage-2 decisions, and a blank there is one of them.
         """
         if context.shared_data.dynamic_data.get("override_tokens") is not None:
@@ -889,6 +916,9 @@ class ProcessBackEnd:
 
         total_attempts = 0
         manual_retries = 0
+        # Once any attempt may have reached the tracker, a later one that
+        # provably did not cannot make the release safe to upload again.
+        may_have_landed = False
 
         while True:
 
@@ -939,16 +969,34 @@ class ProcessBackEnd:
                     stop=stop_after_attempt(RETRY_ATTEMPTS),
                     wait=wait_exponential(multiplier=0.5, min=0.5, max=4),
                     before_sleep=before_sleep,
+                    sleep=cancellation.sleep,
                     reraise=True,
                 )
-                result = retrying(upload_once), False
+                result = (
+                    retrying(lambda: cancellation.run_upload(upload_once)),
+                    False,
+                )
                 report(TrackerRunOutcome.UPLOADED)
                 return result
-            except ProcessCancelled:
+            except ProcessCancelled as stop:
+                landed = may_have_landed or getattr(stop, "may_have_landed", False)
+                report(
+                    TrackerRunOutcome.MAY_HAVE_UPLOADED
+                    if landed
+                    else TrackerRunOutcome.NOT_ATTEMPTED
+                )
+                if landed:
+                    queued_text_update(
+                        f"<br /><span>{tracker} was sent the release and had not "
+                        "answered yet: check there whether it has it</span>"
+                    )
                 raise
             except Exception as error:
                 retryable = self._is_automatic_upload_retryable(error)
                 safe_message = scrub_secrets(str(error))
+                may_have_landed = may_have_landed or bool(
+                    getattr(error, "server_accepted", False)
+                )
                 failure = UploadFailure(
                     tracker=tracker,
                     phase=self._upload_error_phase(error),
@@ -956,7 +1004,7 @@ class ProcessBackEnd:
                     attempt=total_attempts,
                     automatic_attempts=RETRY_ATTEMPTS,
                     retryable=retryable,
-                    server_accepted=bool(getattr(error, "server_accepted", False)),
+                    server_accepted=may_have_landed,
                     torrent_path=torrent_path,
                 )
                 queued_status_update(str(tracker), "⚠️ Failed - awaiting action")
@@ -1093,6 +1141,368 @@ class ProcessBackEnd:
                 )
                 return False, safe_message
 
+    def stand_in_images(
+        self, context: ProcessingContext, trackers: Iterable[TrackerSelection]
+    ) -> dict[TrackerSelection, dict[int, ImageUploadData]]:
+        """Each tracker's images as `handle_images_for_trackers` will return
+        them, with stand-in links for those not uploaded yet. Sends nothing."""
+        shared = context.shared_data
+        count = _expected_image_count(context)
+        images: dict[TrackerSelection, dict[int, ImageUploadData]] = {}
+        for tracker in trackers:
+            selection = shared.tracker_image_hosts.get(tracker)
+            if selection is None:
+                continue
+            destination = selection.img_to
+            if destination is ImageSource.URLS:
+                own = dict(enumerate(shared.url_data))
+            elif isinstance(destination, ImageHostRef) and destination != DISABLED_HOST:
+                have = self._reusable_uploaded_images(context, tracker, destination)
+                missing = {
+                    position: stand_in_image(position) for position in range(count or 0)
+                }
+                own = dict(sorted((missing | (have or {})).items()))
+            else:
+                continue
+            if own:
+                images[tracker] = own
+        return images
+
+    def graphs_wanted(
+        self,
+        context: ProcessingContext,
+        trackers: Iterable[TrackerSelection],
+        template_text: str | None = None,
+    ) -> tuple[dict[TrackerSelection, set[Graph]], list[TrackerSelection]]:
+        """The graphs each tracker's template has a token for, and those whose
+        images go to no host, so that they cannot have any."""
+        wanted: dict[TrackerSelection, set[Graph]] = {}
+        homeless: list[TrackerSelection] = []
+        for tracker in trackers:
+            text = template_text
+            if text is None and (name := self._nfo_template(tracker)):
+                text = self.template_selector_be.read_template(name=name)
+            if not (graphs := graphs_in(text)):
+                continue
+            if self._graph_host(context, tracker) is None:
+                homeless.append(tracker)
+            else:
+                wanted[tracker] = graphs
+        return wanted, homeless
+
+    @staticmethod
+    def _graph_host(
+        context: ProcessingContext, tracker: TrackerSelection
+    ) -> ImageHostRef | None:
+        selection = context.shared_data.tracker_image_hosts.get(tracker)
+        host = selection.img_to if selection else None
+        return (
+            host if isinstance(host, ImageHostRef) and host != DISABLED_HOST else None
+        )
+
+    def make_graphs(
+        self,
+        context: ProcessingContext,
+        wanted: Collection[Graph],
+        progress: Callable[[str, float], None],
+    ) -> tuple[dict[Graph, Path], list[str]]:
+        """The pictures of the release, and what stood in the way of any."""
+        media = context.media_input.primary_media_file()
+        if not wanted or media is None:
+            return {}, []
+        if not media.is_file():
+            return {}, ["No graphs can be made: the release's file is not there"]
+        made, problems = make_graphs(
+            wanted,
+            media,
+            context.media_input.get_mediainfo(media),
+            context.media_input.require_working_dir() / GRAPHS_DIR_NAME,
+            self.config.settings.dependencies,
+            progress,
+        )
+        return made, [
+            f"{graph.label} left out: {why}" for graph, why in problems.items()
+        ]
+
+    def stand_in_graphs(
+        self,
+        context: ProcessingContext,
+        wanted: Mapping[TrackerSelection, set[Graph]],
+        made: Collection[Graph],
+    ) -> dict[TrackerSelection, dict[Graph, ImageUploadData]]:
+        """Each tracker's graphs, with stand-in links for those not uploaded
+        yet. Sends nothing."""
+        links: dict[TrackerSelection, dict[Graph, ImageUploadData]] = {}
+        for tracker, graphs in wanted.items():
+            host = self._graph_host(context, tracker)
+            have = context.shared_data.uploaded_graphs.get(host, {}) if host else {}
+            links[tracker] = {
+                graph: have.get(graph) or stand_in_graph(graph)
+                for graph in sorted(graphs)
+                if graph in made or graph in have
+            }
+        return links
+
+    def handle_graphs(
+        self,
+        context: ProcessingContext,
+        trackers: Iterable[TrackerSelection],
+        nfo_edits: Mapping[TrackerSelection, str],
+        queued_text_update: Callable[[str], None],
+        progress_bar_cb: Callable[[float], None],
+        image_retry_cb: Callable[[ImageUploadFailure], ImageRetryDecision]
+        | None = None,
+    ) -> dict[TrackerSelection, dict[Graph, ImageUploadData]]:
+        """Upload the graphs the trackers' NFOs have, each once to a host.
+
+        Kept apart from the screenshots, which are counted and filed by their
+        position. One that cannot be made is left out; one that cannot be
+        uploaded stops the run, as a screenshot does.
+        """
+        trackers = list(trackers)
+        wanted, _homeless = self.graphs_wanted(
+            context, [tracker for tracker in trackers if tracker not in nfo_edits]
+        )
+        for tracker in trackers:
+            # one that was edited has the links it is to have
+            linked = stand_ins_in(nfo_edits.get(tracker, ""))
+            if graphs := {graph for graph in Graph if graph in linked}:
+                wanted[tracker] = graphs
+        if not wanted:
+            return {}
+        uploaded = context.shared_data.uploaded_graphs
+        hosts: dict[ImageHostRef, dict[TrackerSelection, set[Graph]]] = {}
+        for tracker, graphs in wanted.items():
+            if host := self._graph_host(context, tracker):
+                hosts.setdefault(host, {})[tracker] = graphs
+        missing = {
+            graph
+            for host, waiting in hosts.items()
+            for graph in set().union(*waiting.values()) - set(uploaded.get(host, {}))
+        }
+        made, problems = self.make_graphs(
+            context, missing, lambda _message, percent: progress_bar_cb(percent)
+        )
+        for problem in problems:
+            LOG.warning(LOG.LOG_SOURCE.BE, problem)
+            queued_text_update(f"<br /><span>{escape(problem)}</span>")
+
+        links: dict[TrackerSelection, dict[Graph, ImageUploadData]] = {}
+        for host, waiting in hosts.items():
+            asked = set().union(*waiting.values())
+            order = [
+                g for g in sorted(asked) if g in made or g in uploaded.get(host, {})
+            ]
+            carried = {
+                host: {
+                    index: uploaded[host][graph]
+                    for index, graph in enumerate(order)
+                    if graph in uploaded.get(host, {})
+                }
+            }
+            sent_to: dict[TrackerSelection, ImageHostRef | ImageSource] = dict.fromkeys(
+                waiting, host
+            )
+            try:
+                self._upload_images_for_hosts(
+                    context=context,
+                    hosts={host},
+                    # a position that is carried is never read
+                    files=[made.get(graph, Path()) for graph in order],
+                    carried=carried,
+                    tracker_to_host_map=sent_to,
+                    queued_text_update=queued_text_update,
+                    progress_bar_cb=progress_bar_cb,
+                    image_retry_cb=image_retry_cb,
+                    record={},
+                )
+            finally:
+                for where, images in carried.items():
+                    if images:
+                        uploaded.setdefault(where, {}).update(
+                            {order[index]: data for index, data in images.items()}
+                        )
+            for tracker, graphs in waiting.items():
+                where = sent_to[tracker]
+                have = (
+                    uploaded.get(where, {}) if isinstance(where, ImageHostRef) else {}
+                )
+                links[tracker] = {
+                    g: have[g] for g in order if g in graphs and g in have
+                }
+                if lost := [g.label for g in order if g in graphs and g not in have]:
+                    raise ImageHostError(
+                        f"{', '.join(lost)} for {tracker} could not be uploaded to {where}"
+                    )
+        return links
+
+    def render_release_data(
+        self,
+        context: ProcessingContext,
+        trackers: Iterable[TrackerSelection],
+        images: Mapping[TrackerSelection, dict[int, ImageUploadData]],
+        prompt_answers: Mapping[str, str],
+        graphs: Mapping[TrackerSelection, Mapping[Graph, ImageUploadData]]
+        | None = None,
+        template_text: str | None = None,
+    ) -> dict[TrackerSelection, dict[str, str | None]]:
+        """Each tracker's title and NFO, with its `images` and `graphs` in the NFO.
+
+        `template_text` is used in place of the trackers' own templates, to see
+        what one that is being edited makes of the release.
+
+        Changes nothing and sends nothing, so it can be run for a review and
+        again for the upload. A tracker whose NFO is already on the context (a
+        prepared job) keeps it.
+        """
+        release_info = build_series_release_info(context.media_input)
+        rendered: dict[TrackerSelection, dict[str, str | None]] = {}
+        for cur_tracker in trackers:
+            tracker_info = self.config.settings.trackers.by_selection()[cur_tracker]
+
+            # Generate the tracker title first. It arrives already
+            # normalised -- the entry's separator, colon and vocabulary are
+            # part of rendering it now, rather than a second pass applied
+            # here and again in the uploader.
+            tracker_title = self.resolve_tracker_title(
+                cur_tracker,
+                self.generate_tracker_title(
+                    tracker=cur_tracker,
+                    context=context,
+                    release_info=release_info,
+                ),
+                context.media_input.require_input_path(),
+            )
+
+            # Everything below renders an NFO, which a prepared tracker
+            # already has. Its stored body is kept verbatim and only the
+            # freshly built title replaces what was saved.
+            reused = context.shared_data.tracker_release_data.get(cur_tracker)
+            if reused is not None and template_text is None:
+                rendered[cur_tracker] = {**reused, "title": tracker_title}
+                continue
+
+            template_name = self._nfo_template(cur_tracker)
+            nfo_template = template_text
+            if nfo_template is None and template_name:
+                nfo_template = self.template_selector_be.read_template(
+                    name=template_name
+                )
+            user_tokens = dict(prompt_answers) | {
+                k: v for k, (v, _) in self.config.settings.user_tokens.tokens.items()
+            }
+            nfo = ""
+            tracker_images = None
+            format_images_to_str: str | None = None
+            formatted_screens = None
+            comparison_screens = None
+            even_screens = None
+            even_screens_str = None
+            odd_screens = None
+            odd_screens_str = None
+            if cur_tracker in images:
+                tracker_images = images[cur_tracker]
+                format_images_to_str = format_image_data_to_str(
+                    cur_tracker,
+                    tracker_images,
+                    tracker_info.url_type,
+                    tracker_info.column_s,
+                    tracker_info.column_space,
+                    tracker_info.row_space,
+                )
+                formatted_screens = format_image_tag(
+                    cur_tracker,
+                    format_images_to_str,
+                    getattr(tracker_info, "image_width", 350),
+                )
+                if context.shared_data.is_comparison_images:
+                    comparison_screens = format_image_data_to_comparison(tracker_images)
+                    even_screens = get_parity_images(data=tracker_images)
+                    odd_screens = get_parity_images(data=tracker_images, even=False)
+                    even_screens_str = get_parity_images_to_str(data=tracker_images)
+                    odd_screens_str = get_parity_images_to_str(
+                        data=tracker_images, even=False
+                    )
+            formatted_graphs = {
+                str(graph): format_image_tag(
+                    cur_tracker,
+                    format_image_data_to_str(
+                        cur_tracker, {0: link}, tracker_info.url_type, 1, 0, 0
+                    ),
+                    getattr(tracker_info, "image_width", 350),
+                )
+                for graph, link in (graphs or {}).get(cur_tracker, {}).items()
+            }
+            if nfo_template:
+                nfo_output = TokenReplacer(
+                    media_input_obj=context.media_input,
+                    jinja_engine=context.jinja_engine,
+                    token_string=nfo_template,
+                    media_search_obj=context.media_search,
+                    unfilled_token_mode=UnfilledTokenRemoval.KEEP,
+                    releasers_name=self.config.settings.general.releasers_name,
+                    group_tag=self.config.settings.general.release_group,
+                    screen_shots=formatted_screens,
+                    screen_shots_comparison=comparison_screens,
+                    screen_shots_even_obj=even_screens,
+                    screen_shots_odd_obj=odd_screens,
+                    screen_shots_even_str=even_screens_str,
+                    screen_shots_odd_str=odd_screens_str,
+                    graphs=formatted_graphs,
+                    release_notes=context.shared_data.release_notes,
+                    encode_logs=context.shared_data.encode_logs,
+                    edition_override=context.shared_data.dynamic_data.get(
+                        "edition_override"
+                    ),
+                    frame_size_override=context.shared_data.dynamic_data.get(
+                        "frame_size_override"
+                    ),
+                    override_tokens=context.shared_data.dynamic_data.get(
+                        "override_tokens"
+                    ),
+                    user_tokens=user_tokens,
+                    title_clean_rules=self.config.settings.global_management.title_clean_rules,
+                    video_dynamic_range=self.config.settings.global_management.video_dynamic_range,
+                    **self._release_info_token_kwargs(
+                        release_info,
+                        self.config.settings.series.multi_episode_style,
+                    ),
+                ).get_output()
+                if not isinstance(nfo_output, str):
+                    raise ValueError("NFO should be a string")
+                nfo = nfo_output
+
+            # run token replacer plugin if available
+            if self.config.settings.general.enable_plugins:
+                token_replacer_plugin = self.config.settings.plugins.token_replacer
+                if token_replacer_plugin:
+                    record = self.config.plugin_manager.get(token_replacer_plugin)
+                    if record and record.definition.token_replacer is not None:
+                        LOG.info(
+                            LOG.LOG_SOURCE.BE,
+                            f"Running token replacer plugin for tracker: {cur_tracker}",
+                        )
+                        nfo = self.config.plugin_manager.replace_tokens(
+                            token_replacer_plugin,
+                            TokenReplaceRequest(
+                                config=self.config,
+                                context=context,
+                                text=nfo,
+                                trackers=(cur_tracker,),
+                                tracker_images=(
+                                    tracker_images if cur_tracker in images else None
+                                ),
+                                formatted_screens=formatted_screens,
+                                preview=False,
+                                source_available=_media_source_available(
+                                    context.media_input
+                                ),
+                            ),
+                        )
+
+            rendered[cur_tracker] = {"title": tracker_title, "nfo": nfo}
+        return rendered
+
     def process_trackers(
         self,
         process_dict: dict[str, Any],
@@ -1104,20 +1514,33 @@ class ProcessBackEnd:
         context: ProcessingContext,
         token_prompt_cb: Callable[[Sequence[str] | None], dict[str, str] | None]
         | None = None,
-        overview_cb: Callable[
-            [dict[TrackerSelection, dict[str, str | None]] | None],
-            dict[TrackerSelection, dict[str, str | None]] | None,
-        ]
-        | None = None,
         upload_retry_cb: Callable[[UploadFailure], UploadRetryAction] | None = None,
         image_retry_cb: Callable[[ImageUploadFailure], ImageRetryDecision]
         | None = None,
         run_outcome_cb: Callable[[TrackerSelection, TrackerRunOutcome], None]
         | None = None,
         phase: RunPhase = RunPhase.FULL,
+        nfo_edits: Mapping[TrackerSelection, str] | None = None,
+        stop_requested: Callable[[], bool] | None = None,
     ) -> None:
-        # make sure we have all the latest templates in case changes was made during the wizard
+        """Upload to every tracker in `process_dict`.
+
+        `nfo_edits` are NFOs changed in a review held before this was called;
+        stand-in screenshot links in them become the uploaded ones.
+        `stop_requested` is asked before each tracker: once it says so, the
+        rest are left alone and ProcessCancelled is raised. One that is being
+        uploaded to is finished first. A run that is cancelled
+        (`cancellation`) does not wait for that.
+        """
+        if getattr(context.media_input, "rename_plan", None) is not None:
+            raise ProcessError(
+                "This release's files are still to be renamed. Resume its job "
+                "where it was started: from the web UI or with nfoforge jobs."
+            )
+
+        # make sure we have all the latest templates in case one was changed meanwhile
         self.template_selector_be.load_templates()
+        self._qbit_torrents = {}
 
         # Before anything reads the overrides -- the qBittorrent save path
         # below is the first to.
@@ -1137,7 +1560,10 @@ class ProcessBackEnd:
                 run_outcome_cb(tracker, outcome)
 
         qbittorrent_save_path = None
-        if self.config.settings.torrent_clients.qbittorrent.enabled:
+        if (
+            self.config.settings.torrent_clients.qbittorrent.enabled
+            and not self.skip_injection
+        ):
             qbittorrent_save_path = resolve_qbittorrent_save_path(
                 self.config.settings,
                 context,
@@ -1147,6 +1573,23 @@ class ProcessBackEnd:
         images = self.handle_images_for_trackers(
             context, process_dict, queued_text_update, progress_bar_cb, image_retry_cb
         )
+        graphs = self.handle_graphs(
+            context,
+            [
+                tracker
+                for name in process_dict
+                # one that is prepared has its NFO, links and all
+                if (tracker := TrackerSelection(name))
+                not in context.shared_data.tracker_release_data
+                or tracker in (nfo_edits or {})
+            ],
+            nfo_edits or {},
+            queued_text_update,
+            progress_bar_cb,
+            image_retry_cb,
+        )
+
+        cancellation.raise_if_cancelled()
 
         self.progress_bar_cb = progress_bar_cb
         # A resumed job can carry a torrent it already hashed; the caller has
@@ -1226,168 +1669,35 @@ class ProcessBackEnd:
         )
         if not already_prepared:
             queued_text_update("<br /><span>Generating tracker titles and NFOs</span>")
-        for tracker_name in process_dict:
-            cur_tracker = TrackerSelection(tracker_name)
-            tracker_info = self.config.settings.trackers.by_selection()[cur_tracker]
-
-            # Generate the tracker title first. It arrives already
-            # normalised -- the entry's separator, colon and vocabulary are
-            # part of rendering it now, rather than a second pass applied
-            # here and again in the uploader.
-            tracker_title = self.resolve_tracker_title(
-                cur_tracker,
-                self.generate_tracker_title(
-                    tracker=cur_tracker,
-                    context=context,
-                    release_info=release_info,
-                ),
-                context.media_input.require_input_path(),
+        tracker_release_data.update(
+            self.render_release_data(
+                context,
+                [TrackerSelection(name) for name in process_dict],
+                images,
+                base_usr_tokens,
+                graphs,
             )
-
-            # Everything below renders an NFO, which a prepared tracker
-            # already has. Its stored body is kept verbatim and only the
-            # freshly built title replaces what was saved.
-            reused = tracker_release_data.get(cur_tracker)
-            if reused is not None:
-                tracker_release_data[cur_tracker] = {**reused, "title": tracker_title}
+        )
+        for tracker, edited in (nfo_edits or {}).items():
+            if tracker not in tracker_release_data:
                 continue
-
-            nfo_template = (
-                self.template_selector_be.read_template(name=tracker_info.nfo_template)
-                if tracker_info.nfo_template
-                else None
-            )
-            user_tokens = base_usr_tokens | {
-                k: v for k, (v, _) in self.config.settings.user_tokens.tokens.items()
-            }
-            nfo = ""
-            tracker_images = None
-            format_images_to_str: str | None = None
-            formatted_screens = None
-            comparison_screens = None
-            even_screens = None
-            even_screens_str = None
-            odd_screens = None
-            odd_screens_str = None
-            if cur_tracker in images:
-                tracker_images = images[cur_tracker]
-                format_images_to_str = format_image_data_to_str(
-                    cur_tracker,
-                    tracker_images,
-                    tracker_info.url_type,
-                    tracker_info.column_s,
-                    tracker_info.column_space,
-                    tracker_info.row_space,
+            try:
+                nfo = fill_stand_ins(
+                    edited, images.get(tracker, {}), graphs.get(tracker)
                 )
-                formatted_screens = format_image_tag(
-                    cur_tracker,
-                    format_images_to_str,
-                    getattr(tracker_info, "image_width", 350),
-                )
-                if context.shared_data.is_comparison_images:
-                    comparison_screens = format_image_data_to_comparison(tracker_images)
-                    even_screens = get_parity_images(data=tracker_images)
-                    odd_screens = get_parity_images(data=tracker_images, even=False)
-                    even_screens_str = get_parity_images_to_str(data=tracker_images)
-                    odd_screens_str = get_parity_images_to_str(
-                        data=tracker_images, even=False
-                    )
-            if nfo_template:
-                nfo_output = TokenReplacer(
-                    media_input_obj=context.media_input,
-                    jinja_engine=context.jinja_engine,
-                    token_string=nfo_template,
-                    media_search_obj=context.media_search,
-                    unfilled_token_mode=UnfilledTokenRemoval.KEEP,
-                    releasers_name=self.config.settings.general.releasers_name,
-                    group_tag=self.config.settings.general.release_group,
-                    screen_shots=formatted_screens,
-                    screen_shots_comparison=comparison_screens,
-                    screen_shots_even_obj=even_screens,
-                    screen_shots_odd_obj=odd_screens,
-                    screen_shots_even_str=even_screens_str,
-                    screen_shots_odd_str=odd_screens_str,
-                    release_notes=context.shared_data.release_notes,
-                    encode_logs=context.shared_data.encode_logs,
-                    edition_override=context.shared_data.dynamic_data.get(
-                        "edition_override"
-                    ),
-                    frame_size_override=context.shared_data.dynamic_data.get(
-                        "frame_size_override"
-                    ),
-                    override_tokens=context.shared_data.dynamic_data.get(
-                        "override_tokens"
-                    ),
-                    user_tokens=user_tokens,
-                    title_clean_rules=self.config.settings.global_management.title_clean_rules,
-                    video_dynamic_range=self.config.settings.global_management.video_dynamic_range,
-                    **self._release_info_token_kwargs(
-                        release_info,
-                        self.config.settings.series.multi_episode_style,
-                    ),
-                ).get_output()
-                if not isinstance(nfo_output, str):
-                    raise ValueError("NFO should be a string")
-                nfo = nfo_output
-
-            # run token replacer plugin if available
-            if self.config.settings.general.enable_plugins:
-                token_replacer_plugin = self.config.settings.plugins.token_replacer
-                if token_replacer_plugin:
-                    record = self.config.plugin_manager.get(token_replacer_plugin)
-                    if record and record.definition.token_replacer is not None:
-                        LOG.info(
-                            LOG.LOG_SOURCE.BE,
-                            f"Running token replacer plugin for tracker: {tracker_name}",
-                        )
-                        nfo = self.config.plugin_manager.replace_tokens(
-                            token_replacer_plugin,
-                            TokenReplaceRequest(
-                                config=self.config,
-                                context=context,
-                                text=nfo,
-                                trackers=(cur_tracker,),
-                                tracker_images=(
-                                    tracker_images if cur_tracker in images else None
-                                ),
-                                formatted_screens=formatted_screens,
-                                preview=False,
-                                source_available=_media_source_available(
-                                    context.media_input
-                                ),
-                            ),
-                        )
-
-            tracker_release_data[cur_tracker] = {"title": tracker_title, "nfo": nfo}
-
-        # update nfos with user updates from front end if enabled
-        if (
-            self.config.settings.general.enable_prompt_overview
-            and overview_cb
-            and not already_prepared
-        ):
-            generated_release_data = {
-                TrackerSelection(name): tracker_release_data[TrackerSelection(name)]
-                for name in trackers_to_generate
+            except ValueError as error:
+                raise ProcessError(
+                    f"The edited NFO for {tracker} cannot be used: {error}. "
+                    "Nothing was uploaded to a tracker."
+                ) from error
+            tracker_release_data[tracker] = {
+                **tracker_release_data[tracker],
+                "nfo": nfo,
             }
-            confirm_overview = overview_cb(generated_release_data)
-            if confirm_overview:
-                nfo_updates = [
-                    str(k)
-                    for k in generated_release_data
-                    if k in confirm_overview
-                    and tracker_release_data[k] != confirm_overview[k]
-                ]
-                if nfo_updates:
-                    queued_text_update(
-                        "<br /><i><span>Applying user edits from overview to trackers "
-                        f'<span style="font-weight: bold;">{", ".join(nfo_updates)}</span></span></i><br />'
-                    )
-                tracker_release_data.update(confirm_overview)
 
-        # Record the finished titles/NFOs (including any overview edits) and the
-        # prompt answers onto the context, so saving after this point produces a
-        # prepared job rather than one that would regenerate and re-ask.
+        # Record the finished titles/NFOs and the prompt answers onto the
+        # context, so saving after this point produces a prepared job rather
+        # than one that would regenerate and re-ask.
         context.shared_data.tracker_release_data.clear()
         context.shared_data.tracker_release_data.update(tracker_release_data)
         context.shared_data.prompt_token_answers.clear()
@@ -1395,10 +1705,20 @@ class ProcessBackEnd:
         if not already_prepared:
             self._record_template_fingerprints(process_dict, context)
 
-        # Hash once, here, before any tracker is touched. This runs after the
-        # overview prompt so the user is never left waiting on a dialog partway
-        # through hashing, and only when there is at least one tracker to stamp
-        # for -- with none, there is nothing to hash for.
+        def stop_before(remaining: Sequence[str]) -> None:
+            if stop_requested is None or not stop_requested():
+                return
+            for name in remaining:
+                queued_status_update(name, "⏹ Cancelled")
+                record_outcome(TrackerSelection(name), TrackerRunOutcome.NOT_ATTEMPTED)
+            self.disconnect_from_clients()
+            raise ProcessCancelled("Stopped when asked")
+
+        cancellation.raise_if_cancelled()
+        stop_before(list(process_dict))
+
+        # Hash once, here, before any tracker is touched, and only when there is
+        # at least one tracker to stamp for.
         if process_dict:
             base_torrent_file = self._prepare_base_torrent(
                 working_dir=context.media_input.require_working_dir(),
@@ -1410,15 +1730,11 @@ class ProcessBackEnd:
 
         # loop from the start and process jobs
         for idx, (tracker_name, path_data) in enumerate(process_dict.items()):
+            stop_before(list(process_dict)[idx:])
             queued_status_update(tracker_name, "▶️ Processing")
             queued_text_update(
                 f'<br /><span>Starting work for <span style="font-weight: bold;">{tracker_name}</span></span>'
             )
-
-            # screenshots stuff, updated below for each tracker in the loop
-            tracker_images = None
-            format_images_to_str = None
-            formatted_screens = None
 
             # get tracker object and tracker info
             cur_tracker = TrackerSelection(tracker_name)
@@ -1675,6 +1991,9 @@ class ProcessBackEnd:
             queued_text_update(
                 f"<br /><span>Generated {nfo_generated_str}torrent output directory:\n{torrent_path.parent}</span><br />",
             )
+
+        if not cancellation.cancelled():
+            self._check_seeding(queued_text_update, queued_status_update)
 
         # disconnect from clients and reset related variables after use
         self.disconnect_from_clients()
@@ -2080,6 +2399,8 @@ class ProcessBackEnd:
         queued_text_update: Callable[[str], None],
         progress_bar_cb: Callable[[float], None],
         image_retry_cb: Callable[[ImageUploadFailure], ImageRetryDecision] | None,
+        record: dict[ImageHostRef | ImageSource, dict[int, ImageUploadData]]
+        | None = None,
     ) -> set[ImageHostRef]:
         """Upload every position each host still owes, asking about the gaps.
 
@@ -2092,6 +2413,8 @@ class ProcessBackEnd:
         given: switching hosts names one the caller has never seen, and its
         trackers would otherwise be read as having no images at all.
         """
+        if record is None:
+            record = context.shared_data.uploaded_images_by_host
         total = len(files)
         default_timeout = self.config.settings.general.timeout
         timeouts: dict[ImageHostRef, int] = {}
@@ -2117,7 +2440,11 @@ class ProcessBackEnd:
             asyncio.set_event_loop(async_loop)
             try:
                 upload_results = async_loop.run_until_complete(
-                    self.handle_image_upload(pending, files, progress_bar_cb, timeouts)
+                    cancellation.until_cancelled(
+                        self.handle_image_upload(
+                            pending, files, progress_bar_cb, timeouts
+                        )
+                    )
                 )
             finally:
                 async_loop.close()
@@ -2139,9 +2466,7 @@ class ProcessBackEnd:
                 if not usable:
                     continue
                 carried.setdefault(img_host, {}).update(usable)
-                context.shared_data.uploaded_images_by_host.setdefault(
-                    img_host, {}
-                ).update(usable)
+                record.setdefault(img_host, {}).update(usable)
 
             pending = {
                 host: missing for host in pending if (missing := outstanding(host))
@@ -2259,10 +2584,7 @@ class ProcessBackEnd:
         """
         context.shared_data.template_fingerprints.clear()
         for tracker_name in process_dict:
-            tracker_info = self.config.settings.trackers.by_selection()[
-                TrackerSelection(tracker_name)
-            ]
-            name = tracker_info.nfo_template
+            name = self._nfo_template(tracker_name)
             if not name:
                 continue
             template = self.template_selector_be.read_template(name=name)
@@ -2270,31 +2592,6 @@ class ProcessBackEnd:
                 context.shared_data.template_fingerprints[name] = template_fingerprint(
                     template
                 )
-
-    @staticmethod
-    def needs_local_images(
-        context: ProcessingContext,
-        tracker: TrackerSelection,
-        destination: ImageHostRef | ImageSource,
-    ) -> bool:
-        """Whether this tracker still needs screenshot files on disk.
-
-        Defined in terms of `_reusable_uploaded_images` rather than
-        re-deriving the rule, so "will this upload?" and "does this need the
-        files?" cannot drift apart. Two cases need no files: a destination that
-        uploads nothing (a URL passthrough, or `DISABLED`), and one whose
-        images already went to that same host.
-
-        "Already went there" means all of them. A record covering nine of
-        twelve is worth keeping but is not a reason to let the run proceed
-        without the files the missing three have to be uploaded from.
-        """
-        if not isinstance(destination, ImageHostRef) or destination == DISABLED_HOST:
-            return False
-        reusable = ProcessBackEnd._reusable_uploaded_images(
-            context, tracker, destination
-        )
-        return not ProcessBackEnd._uploads_cover_run(context, reusable or {})
 
     @staticmethod
     def _uploads_cover_run(
@@ -2730,6 +3027,9 @@ class ProcessBackEnd:
             else:
                 raise Exception("mkbrr not configured or not found")
         except Exception as mkbrr_error:
+            if cancellation.cancelled():
+                base_path.unlink(missing_ok=True)
+                cancellation.raise_if_cancelled()
             # only show error if mkbrr was available but failed
             if (
                 self.config.settings.dependencies.enable_mkbrr
@@ -2771,8 +3071,8 @@ class ProcessBackEnd:
         media_type = context.media_input.require_media_type()
         if media_type is MediaType.SERIES and tracker in UNSUPPORTED_SERIES_TRACKERS:
             raise TrackerError(f"{tracker} does not support series uploads yet")
-        # backstop for paths that skip the Series Match wizard page (the sandbox
-        # wizard, restored jobs): UNIT3D rejects a TV upload outright when
+        # backstop for paths that skip the series match stage (restored
+        # jobs): UNIT3D rejects a TV upload outright when
         # season_number/episode_number are absent, so fail here with the same
         # explanation rather than letting the payload go out incomplete.
         if media_type is MediaType.SERIES and tracker in UNIT3D_TRACKERS:
@@ -3522,6 +3822,7 @@ class ProcessBackEnd:
                             "<br />qBittorrent save location: "
                             f"{escape(qbittorrent_save_path)}"
                         )
+                    self._qbit_torrents[tracker_name] = torrent_path
                     inj_success, inj_msg = self.qbittorrent_inject(
                         torrent_path,
                         qbittorrent_save_path,
@@ -3563,6 +3864,71 @@ class ProcessBackEnd:
             if not login_success:
                 return False, login_message
         return self.qbit_client.inject_torrent(torrent_path, save_path)
+
+    def _check_seeding(
+        self,
+        queued_text_update: Callable[[str], None],
+        queued_status_update: Callable[[str, str], None],
+    ) -> None:
+        """Say for each torrent given to qBittorrent whether it seeds.
+
+        A torrent can be added and still not seed, most often because its files
+        are not where qBittorrent looks for them. The uploads are done, so
+        nothing found here fails anything.
+        """
+        if not self._qbit_torrents:
+            return
+        client = self.qbit_client
+        if (
+            client is None
+            or not self.config.settings.torrent_clients.qbittorrent.check_seeding
+        ):
+            return
+        queued_text_update("<br /><span>Checking that qBittorrent is seeding</span>")
+        try:
+            hashes = {
+                name: str(Torrent.read(path).infohash)
+                for name, path in self._qbit_torrents.items()
+            }
+            states = self._wait_for_seeding(client, set(hashes.values()))
+        except Exception as error:
+            safe_message = scrub_secrets(str(error))
+            LOG.warning(LOG.LOG_SOURCE.BE, f"Seeding check failed: {safe_message}")
+            queued_text_update(
+                f"<br /><span>Could not check the seeding: {escape(safe_message)}</span>"
+            )
+            return
+        for name, torrent in hashes.items():
+            state = states[torrent]
+            if state is Seeding.YES:
+                queued_text_update(f"<br /><span>{name}: seeding</span>")
+                queued_status_update(name, "✅ Complete, seeding")
+                continue
+            LOG.warning(LOG.LOG_SOURCE.BE, f"{name} is not seeding: {state.value}")
+            queued_text_update(
+                f"<br /><span>{name}: uploaded, but not seeding: {state.value}</span>"
+            )
+            queued_status_update(name, f"⚠️ Uploaded, not seeding: {state.value}")
+
+    def _wait_for_seeding(
+        self, client: QBittorrentClient, hashes: set[str]
+    ) -> dict[str, Seeding]:
+        """Each torrent's state once qBittorrent is done with its files, or as it
+        is when the wait is up."""
+        started = time.monotonic()
+        while True:
+            states = client.seeding(hashes)
+            waited = time.monotonic() - started
+            # one just added passes through other states before it is checked
+            unsettled = {
+                state
+                for state in states.values()
+                if state is Seeding.CHECKING
+                or (state is not Seeding.YES and waited < SEEDING_SETTLE_SECONDS)
+            }
+            if not unsettled or waited >= SEEDING_WAIT_SECONDS:
+                return states
+            time.sleep(SEEDING_POLL_SECONDS)
 
     def deluge_inject(self, torrent_path: Path) -> tuple[bool, str]:
         if not self.deluge_client:

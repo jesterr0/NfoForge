@@ -10,7 +10,6 @@ from typing import TYPE_CHECKING, Any
 
 from jinja2 import Environment
 
-from nfoforge.backend.utils.rename_normalizations import EDITION_INFO
 from nfoforge.exceptions import PluginError, PluginExecutionError
 from nfoforge.plugins.api import (
     PLUGIN_API_VERSION,
@@ -20,7 +19,10 @@ from nfoforge.plugins.api import (
     InputPreparer,
     MetadataTransformer,
     MetadataTransformRequest,
+    PluginAction,
     PluginDefinition,
+    PluginOption,
+    PluginOptionKind,
     PluginRecord,
     PostUploadRequest,
     PreUploadDecision,
@@ -30,9 +32,10 @@ from nfoforge.plugins.api import (
     ReleaseNameSeverity,
     TokenReplaceRequest,
 )
+from nfotokens.utils.rename_normalizations import EDITION_INFO
 
 if TYPE_CHECKING:
-    from nfoforge.frontend.wizards.wizard_base_page import BaseWizardPage
+    from nfoforge.config.config import ConfigManager
     from nfoforge.packages.custom_types import RenameNormalization
     from nfoforge.payloads.media_search import MediaSearchPayload
     from nfoforge.payloads.tracker_search_result import TrackerSearchResult
@@ -40,41 +43,17 @@ if TYPE_CHECKING:
 
 PLUGIN_ID_PATTERN = re.compile(r"^[a-z0-9]+(?:[._-][a-z0-9]+)*$")
 
-_WIZARD_PAGE_REFERENCE = re.compile(
+_REFERENCE = re.compile(
     r"[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*:[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*"
 )
-"""`package.module:ClassName`, the form an entry point is written in."""
-
-
-def resolve_wizard_page(page: type[BaseWizardPage] | str) -> type[BaseWizardPage]:
-    """The page class a plugin's `wizard_page` names, imported if it is a string.
-
-    Imports Qt, so only the desktop app calls this -- and registration, for a
-    plugin that named the class outright and so imported Qt already.
-    """
-    from nfoforge.frontend.wizards.wizard_base_page import BaseWizardPage
-
-    resolved: object = page
-    if isinstance(page, str):
-        module_name, _, attribute = page.partition(":")
-        try:
-            resolved = import_module(module_name)
-            for part in attribute.split("."):
-                resolved = getattr(resolved, part)
-        except (ImportError, AttributeError) as error:
-            raise PluginError(
-                f"wizard_page {page!r} cannot be loaded: {error}"
-            ) from error
-    if not isinstance(resolved, type) or not issubclass(resolved, BaseWizardPage):
-        raise PluginError("wizard_page must be a BaseWizardPage subclass")
-    return resolved
+"""`package.module:function`, the form an entry point is written in."""
 
 
 def resolve_input_preparer(preparer: InputPreparer | str) -> InputPreparer:
     """The function a plugin's `input_preparer` names, imported if a string."""
     resolved: object = preparer
     if isinstance(preparer, str):
-        if not _WIZARD_PAGE_REFERENCE.fullmatch(preparer):
+        if not _REFERENCE.fullmatch(preparer):
             raise PluginError(
                 f"input_preparer {preparer!r} must be written package.module:function"
             )
@@ -83,7 +62,8 @@ def resolve_input_preparer(preparer: InputPreparer | str) -> InputPreparer:
             resolved = import_module(module_name)
             for part in attribute.split("."):
                 resolved = getattr(resolved, part)
-        except (ImportError, AttributeError) as error:
+        except Exception as error:
+            # the plugin's own module runs here, so anything can come out of it
             raise PluginError(
                 f"input_preparer {preparer!r} cannot be loaded: {error}"
             ) from error
@@ -271,6 +251,18 @@ class PluginManager:
                 TypeError("token replacer must return str or None"),
             )
         return result if result is not None else request.text
+
+    def run_action(self, plugin_id: str, name: str, config: ConfigManager) -> str:
+        """Run one of the plugin's `actions`; what it did, in its own words."""
+        record = self.get(plugin_id)
+        actions = record.definition.actions if record else ()
+        action = next((one for one in actions if one.name == name), None)
+        if action is None:
+            raise PluginError(f"The plugin {plugin_id!r} has no action {name!r}")
+        try:
+            return str(action.run(config) or "Done.")
+        except Exception as error:
+            raise PluginExecutionError(plugin_id, name, error) from error
 
     def run_pre_upload(
         self, plugin_id: str, request: PreUploadRequest
@@ -536,7 +528,6 @@ class PluginManager:
             )
 
         capabilities = (
-            definition.wizard_page,
             definition.input_preparer,
             definition.token_replacer,
             definition.pre_upload,
@@ -553,21 +544,9 @@ class PluginManager:
         if not any(capabilities):
             raise PluginError("Plugin must provide at least one capability")
 
-        if isinstance(definition.wizard_page, str):
-            # checked for shape only: importing it here would import Qt, which
-            # is what naming it by string avoids
-            if not _WIZARD_PAGE_REFERENCE.fullmatch(definition.wizard_page):
-                raise PluginError(
-                    "wizard_page must be a BaseWizardPage subclass or a "
-                    "'package.module:ClassName' reference, got "
-                    f"{definition.wizard_page!r}"
-                )
-        elif definition.wizard_page is not None:
-            resolve_wizard_page(definition.wizard_page)
-
         if isinstance(definition.input_preparer, str):
-            # imported when a run needs it, like the wizard page
-            if not _WIZARD_PAGE_REFERENCE.fullmatch(definition.input_preparer):
+            # checked for shape only: it is imported when a run needs it
+            if not _REFERENCE.fullmatch(definition.input_preparer):
                 raise PluginError(
                     "input_preparer must be a function or a "
                     "'package.module:function' reference, got "
@@ -577,6 +556,9 @@ class PluginManager:
             definition.input_preparer
         ):
             raise PluginError("input_preparer must be a function")
+
+        PluginManager._validate_input_options(definition)
+        PluginManager._validate_actions(definition)
 
         if definition.image_host_uploader is not None:
             from nfoforge.backend.image_host_uploading.base_image_host import (
@@ -631,6 +613,52 @@ class PluginManager:
                 raise PluginError(
                     f"{name} must contain non-empty string names and callables"
                 )
+
+    @staticmethod
+    def _validate_input_options(definition: PluginDefinition) -> None:
+        options = definition.input_options
+        if not isinstance(options, Sequence) or isinstance(options, str | bytes):
+            raise PluginError("input_options must be a sequence")
+        if options and definition.input_preparer is None:
+            raise PluginError("input_options needs an input_preparer to read them")
+        seen: set[str] = set()
+        for option in options:
+            if not isinstance(option, PluginOption) or not isinstance(
+                option.kind, PluginOptionKind
+            ):
+                raise PluginError("input_options entries must be PluginOption")
+            # given as NAME=VALUE on the command line
+            if not re.fullmatch(r"[^\s=]+", option.name):
+                raise PluginError(
+                    f"input_options name {option.name!r} must not be empty or "
+                    "contain spaces or '='"
+                )
+            if not option.label.strip():
+                raise PluginError(f"input_options {option.name!r} needs a label")
+            if option.name in seen:
+                raise PluginError(f"input_options lists {option.name!r} twice")
+            seen.add(option.name)
+
+    @staticmethod
+    def _validate_actions(definition: PluginDefinition) -> None:
+        actions = definition.actions
+        if not isinstance(actions, Sequence) or isinstance(actions, str | bytes):
+            raise PluginError("actions must be a sequence")
+        seen: set[str] = set()
+        for action in actions:
+            if not isinstance(action, PluginAction) or not callable(action.run):
+                raise PluginError("actions entries must be PluginAction")
+            # part of an address
+            if not re.fullmatch(r"[a-z0-9_-]+", action.name):
+                raise PluginError(
+                    f"actions name {action.name!r} must be lowercase letters, "
+                    "digits, '-' and '_'"
+                )
+            if not action.label.strip():
+                raise PluginError(f"actions {action.name!r} needs a label")
+            if action.name in seen:
+                raise PluginError(f"actions lists {action.name!r} twice")
+            seen.add(action.name)
 
     def _check_contribution_conflicts(
         self, plugin_id: str, definition: PluginDefinition

@@ -9,6 +9,7 @@ import tomlkit
 from nfoforge.cli.exit_codes import ExitCode
 from nfoforge.cli.main import main
 from nfoforge.config.paths import default_paths
+from nfoforge.logger.nfo_forge_logger import LOG
 
 
 @pytest.fixture(autouse=True)
@@ -65,6 +66,25 @@ def test_trackers_lists_each_with_its_code_and_setup(profile: Path) -> None:
     assert "secret" not in out
 
 
+def test_an_announce_url_is_only_needed_where_the_torrent_is_not_returned(
+    profile: Path,
+) -> None:
+    _edit(
+        profile,
+        {
+            "tracker.aither.api_key": "secret",
+            "tracker.speedapp.api_token": "secret",
+            "tracker.beyond_hd.api_key": "secret",
+        },
+    )
+
+    _code, out, _err = _run("trackers")
+
+    assert "set" in _row(out, "ATH")
+    assert "set" in _row(out, "SPD")
+    assert "set" not in _row(out, "BHD")
+
+
 def test_presets_says_how_to_add_one_when_there_are_none() -> None:
     code, out, _err = _run("presets")
 
@@ -91,3 +111,12 @@ def test_presets_lists_only_what_each_sets(profile: Path) -> None:
     assert "  token_overrides: edition=Directors Cut\n" in out
     assert "image_host" not in out
     assert "empty\n  (sets nothing)" in out
+
+
+def test_a_command_logs_at_the_level_of_its_profile(
+    monkeypatch: pytest.MonkeyPatch, profile: Path
+) -> None:
+    monkeypatch.setattr(LOG, "to_console", False)
+    _edit(profile, {"general.log_level": "ERROR"})
+    _run("trackers")
+    assert LOG.logger.level == 40

@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from nfoforge.backend.template_selector import TemplateSelectorBackEnd
+from nfoforge.backend.trackers.media_support import RETURNS_ITS_TORRENT
 from nfoforge.core.trackers.image_hosts import available_image_hosts, find_image_host
 from nfoforge.core.trackers.validate import (
     known_tracker_names,
@@ -66,14 +67,6 @@ def check_profile(
     selector = template_selector or TemplateSelectorBackEnd()
     findings: list[Finding] = []
 
-    if not settings.api_keys.tmdb_api_key:
-        findings.append(
-            Finding(
-                Severity.PROBLEM,
-                "TMDB",
-                "no API key is set, and every run searches TMDB",
-            )
-        )
     findings += _tool_findings(settings.dependencies)
     findings += _working_dir_findings(Path(settings.general.working_dir))
     findings += _image_host_findings(settings)
@@ -98,6 +91,8 @@ def _tool_findings(dependencies: Any) -> list[Finding]:
             else None,
         ),
         "BDInfo": (dependencies.bdinfo, None),
+        "dovi_tool": (dependencies.dovi_tool, None),
+        "hdr10plus_tool": (dependencies.hdr10plus_tool, None),
     }
     for name, (path, needed_for) in tools.items():
         if path is None or not str(path):
@@ -175,6 +170,18 @@ def tracker_credentials(info: object) -> dict[str, str]:
     }
 
 
+def required_credentials(tracker: TrackerSelection, info: object) -> dict[str, str]:
+    """Those of `tracker_credentials` that `tracker` does not work without."""
+    optional = OPTIONAL_CREDENTIALS
+    if tracker in RETURNS_ITS_TORRENT:
+        optional = optional | {"announce_url"}
+    return {
+        name: value
+        for name, value in tracker_credentials(info).items()
+        if name not in optional
+    }
+
+
 def trackers_to_check(
     settings: Any, named: Sequence[str] | None
 ) -> tuple[list[TrackerSelection], list[str]]:
@@ -241,8 +248,10 @@ def _empty_credentials(
     for tracker in trackers:
         empty = [
             name
-            for name, value in tracker_credentials(tracker_map[tracker]).items()
-            if not value and name not in OPTIONAL_CREDENTIALS
+            for name, value in required_credentials(
+                tracker, tracker_map[tracker]
+            ).items()
+            if not value
         ]
         if empty:
             findings.append(

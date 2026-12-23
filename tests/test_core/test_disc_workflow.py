@@ -7,7 +7,6 @@ from typing import Any, cast
 
 import pytest
 
-from nfoforge.backend.rename_files import RenameExecutor
 from nfoforge.cli.console import TerminalPrompter
 from nfoforge.core.disc import (
     Disc,
@@ -23,6 +22,7 @@ from nfoforge.core.rename.movie import disc_rename_plan, movie_rename_map
 from nfoforge.core.workflow.decisions import DECLINED, Decision, DecisionKind
 from nfoforge.core.workflow.steps import Run, WorkflowError, _settle_playlist
 from nfoforge.payloads.media_inputs import MediaInputPayload
+from nfotokens.rename_files import RenameExecutor
 from tests.disc_helpers import make_bluray, make_dvd
 
 FEATURE = [("00001", 0, 7200)]

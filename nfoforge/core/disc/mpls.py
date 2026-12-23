@@ -12,7 +12,7 @@ from collections import Counter
 from pathlib import Path
 import struct
 
-from nfoforge.core.disc.model import DiscPlaylist, PlaylistItem
+from nfotokens.disc.model import DiscPlaylist, PlaylistItem
 
 #: Playlist times are counted in ticks of a 45 kHz clock.
 _TICKS_PER_SECOND = 45000.0
@@ -53,13 +53,6 @@ def parse_mpls(data: bytes) -> list[tuple[str, int, int]]:
     except (struct.error, UnicodeDecodeError) as error:
         raise MplsError("truncated or corrupt MPLS playlist") from error
     return items
-
-
-def read_playlist(mpls_path: Path, stream_dir: Path | None) -> DiscPlaylist:
-    """One playlist, with its clips resolved to the files in `STREAM`."""
-    return _build_playlist(
-        mpls_path, parse_mpls(mpls_path.read_bytes()), _stream_index(stream_dir)
-    )
 
 
 def _build_playlist(

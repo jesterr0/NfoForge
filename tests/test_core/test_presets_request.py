@@ -2,7 +2,7 @@
 
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, cast
 
 import pytest
 
@@ -107,6 +107,36 @@ def test_a_named_host_is_every_trackers_host(monkeypatch: pytest.MonkeyPatch) ->
     assert {host.img_to for host in hosts.values()} == {PIXHOST}
     assert all(host.img_from is ImageSource.IMAGES for host in hosts.values())
     assert notes == []
+
+
+@pytest.mark.parametrize(
+    ("hosts", "last_used", "expected"),
+    [
+        ({PIXHOST}, None, PIXHOST),
+        ({PIXHOST}, ImageSource.URLS, PIXHOST),
+        ({PIXHOST}, DISABLED_HOST, DISABLED_HOST),
+        ({PIXHOST}, CHEV_A, DISABLED_HOST),
+        ({PIXHOST, CHEV_A}, None, DISABLED_HOST),
+        ({PIXHOST, CHEV_A}, CHEV_A, CHEV_A),
+    ],
+)
+def test_a_tracker_without_a_last_host_gets_the_only_one(
+    monkeypatch: pytest.MonkeyPatch, hosts: Any, last_used: Any, expected: Any
+) -> None:
+    monkeypatch.setattr(
+        "nfoforge.core.trackers.image_hosts.available_image_hosts",
+        lambda *_a: set(hosts),
+    )
+    context = ProcessingContext()
+    context.shared_data.loaded_images = [Path("shot.png")]
+    aither = TrackerSelection.AITHER
+    used = {aither: last_used} if last_used else {}
+    settings: Any = SimpleNamespace(trackers=SimpleNamespace(last_used_image_host=used))
+    chosen, notes = default_image_hosts(
+        context, settings, cast(Any, SimpleNamespace()), [aither]
+    )
+    assert chosen[aither].img_to == expected
+    assert bool(notes) == (expected == DISABLED_HOST)
 
 
 def test_plugin_options_merge_with_the_runs_winning() -> None:

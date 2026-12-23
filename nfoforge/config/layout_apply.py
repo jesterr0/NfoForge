@@ -119,8 +119,8 @@ protection the crash dump relies on.
 def render_summary(run: MigrationRun, saved_to: Path | None = None) -> str:
     """Everything that happened, and everything still wanting attention.
 
-    Lives here rather than in the dialog that shows it, so the window and the
-    saved copy cannot become two accounts of the same run that disagree. The
+    What is shown and what is saved are both this text, so they cannot become
+    two accounts of the same run that disagree. The
     moved and copied entries come from the same renderer the plan itself uses,
     for the same reason.
     """
@@ -383,7 +383,7 @@ def _record(plan: MigrationPlan, outcome: MigrationOutcome) -> dict[str, object]
     """What happened, in the form someone reads afterwards.
 
     Where the data came from, when, and every entry that moved, was copied, or
-    collided. Without it the only account of a migration is a dialog nobody
+    collided. Without it the only account of a migration is a message nobody
     kept, and "where did my templates go" has no answer.
     """
     return {

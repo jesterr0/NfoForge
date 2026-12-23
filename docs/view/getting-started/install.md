@@ -6,7 +6,16 @@ Run from [Release](#run-from-release) or [Run From Source](#run-from-source).
 
 1. Download the latest [release](https://github.com/jesterr0/NfoForge/releases) for your operating system.
 2. Extract the contents of the release.
-3. Execute **NfoForge**.
+3. Run **NfoForge.exe** (Windows) or `./nfoforge` (Linux and macOS) for the web UI, or `nfoforge-cli` for the command line.
+
+| Download | What it is |
+| --- | --- |
+| `NfoForge-Web-<version>-<system>` | The [web UI](../web-ui/web-ui.md#start-it), which runs in your browser, for Windows, macOS (Apple silicon) and Linux. It has the command line in it too |
+| `NfoForge-CLI-<version>-<system>` | The [command line](../cli/command-line.md), for Windows, macOS and Linux |
+
+For a server or a NAS there is a [Docker image](../cli/docker.md) with both.
+
+The desktop app of earlier versions is gone; the web UI does its work, with the same settings.
 
 !!! info "Already using an older version?" From 1.2.0 onward your settings and data live outside the application folder, so replacing a release leaves them alone. The first launch offers to bring your existing settings across. See [Upgrading](upgrading.md).
 
@@ -35,18 +44,19 @@ Run from [Release](#run-from-release) or [Run From Source](#run-from-source).
 
     ```powershell
     $env:URLLIB3_NO_OVERRIDE = "1"
-    uv sync --locked --extra gui
+    uv sync --locked --extra server --extra tui
     ```
 
     On macOS or Linux:
 
     ```sh
-    URLLIB3_NO_OVERRIDE=1 uv sync --locked --extra gui
+    URLLIB3_NO_OVERRIDE=1 uv sync --locked --extra server --extra tui
     ```
 
-    The `gui` extra is Qt, which the desktop app needs. Leave it out on a
-    server where you only want the [command line](../cli/command-line.md),
-    and add the `tui` extra there for its full-screen interface. Use
+    The `server` extra is what the web UI needs, and `tui` is the
+    [command line](../cli/command-line.md)'s full-screen interface. The web
+    page itself is built with Node: run `npm ci` and `npm run build` in `web`.
+    Use
     `uv sync --locked --all-extras` instead when you also need every optional
     extra. The extras control which optional dependencies are installed; they
     do not replace the environment variable above.
@@ -54,7 +64,7 @@ Run from [Release](#run-from-release) or [Run From Source](#run-from-source).
 4. Start the application.
 
     ```sh
-    uv run nfoforge-gui
+    uv run nfoforge serve --open
     ```
 
 ### Updating the locked HTTP dependencies
@@ -86,38 +96,38 @@ NfoForge keeps your profiles, templates, cookies, plugins, tools and saved jobs 
 
 A source checkout uses `nfoforge-dev` in the same place, so running from source never shares data with an installed release.
 
-The desktop app and the command line use the same folder, so a profile set up in one works in the other.
+The web UI and the command line use the same folder, so a profile set up in one works in the other.
 
 ### Keeping Them Somewhere Else
 
-For a portable release or a single launch, use these options. Both work for the desktop app and the command line alike.
+For a portable release or a single launch, use these options. Both work for the web UI and the command line alike.
 
-**Portable mode.** Create a folder named `data` beside the NfoForge executable (on macOS, beside `NfoForge.app`). That release then keeps everything in it instead. Nothing is written beside a release unless you create the folder, and removing it goes back to the usual location.
+**Portable mode.** Create a folder named `data` beside the NfoForge executable. That release then keeps everything in it instead. Nothing is written beside a release unless you create the folder, and removing it goes back to the usual location.
 
-The command line is a separate download. To have both use the same portable folder, unpack the command line into the same folder as the desktop app; their files do not overlap.
+The web UI's download has the command line in it too, as `nfoforge.cmd` on Windows and `nfoforge` elsewhere, and both use the same `data` folder.
 
 !!! warning "Keep the `data` folder when you upgrade" In portable mode your settings live inside the release folder. When you replace a release, move its `data` folder into the new one rather than deleting the old folder.
 
 **For one launch.** Pass `--data-dir PATH`:
 
 ```sh
-NfoForge --data-dir D:\nfoforge-data
 nfoforge-cli --data-dir /config upload ...
+nfoforge-cli --data-dir D:\nfoforge-data upload ...
 ```
 
 This is the one to use in a container or a script. It takes priority over portable mode, and the folder is created if it does not exist.
 
 Either way, the folder starts empty. To bring your existing settings across, copy the contents of your current data folder into it before the first launch.
 
-### Moving Your Data from Settings
+### Moving Your Data for Good
 
-To keep your data on another drive, use the change button beside **Data Folder** in **Settings -> General**:
+To keep your data on another drive, quit NfoForge, copy the data folder there, and name it in a file called `location.toml` in the default location above:
 
-- **An empty folder:** NfoForge copies your data into it and restarts using it. Settings that name paths inside the old folder, such as the working directory and tools, are updated to match. Generated run output is not copied. Your old folder is left as it was, so remove it yourself once the new one works.
-- **A folder that already holds NfoForge data:** NfoForge uses that data as it is and copies nothing.
+```toml
+data_dir = 'E:\nfoforge'
+plugins_dir = 'E:\nfoforge-plugins' # optional: the plugins folder on its own
+```
 
-The plugins folder can be moved separately with the same button in **Settings -> Plugins**. Plugin settings and credentials stay in the data folder.
+Both are whole paths to folders that exist. The desktop app wrote this file when you moved your data in its Settings, and it is still followed. If a folder is missing, for example because its drive is not connected, NfoForge says so instead of starting with an empty one. Settings that name paths inside the old folder, such as the working directory and tools, have to be changed by hand.
 
-Your choices are saved in `location.toml` in the default location above, which is the one file that never moves. If a chosen folder is missing at launch, for example because its drive is not connected, NfoForge asks before doing anything else. You can retry, go back to the default folders, or quit.
-
-An explicit `--data-dir` takes priority over portable mode. Both take priority over saved Settings folder choices, including the plugins folder.
+`--data-dir` takes priority over portable mode, and both take priority over this file.

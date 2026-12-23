@@ -223,20 +223,6 @@ You can also chain multiple filters together.
 160kb's
 ```
 
-### Sandbox
+### Preview
 
-In NfoForge, open **Settings → Templates** to build templates and use the sandbox feature. Once you have created a new template, you can click the icon to preview your filled template.
-
-![Token Example Pre](../../images/tokens/jinja-preview-pre.png){ width=100%, style="max-width: 500px;" }
-
-Open a file to test out the sandbox (this brings up the search widget to parse the file's details).
-
-![Token Example Search](../../images/tokens/jinja-sandbox-in.png){ width=100%, style="max-width: 500px;" }
-
-<!-- prettier-ignore -->
-!!! tip
-    As long as you stay in the settings window, the file is cached and won't have to be reloaded for each change to your template when modifying or testing things out.
-
-You will see the filled template. Here, you can deselect the preview button to make changes to the template and test things out as many times as you'd like.
-
-![Token Example Post](../../images/tokens/jinja-preview-post.png){ width=100%, style="max-width: 500px;" }
+**Settings → Templates** in the [web UI](../web-ui/web-ui.md) edits your templates, with a preview filled in from an example release or from one of your drafts.

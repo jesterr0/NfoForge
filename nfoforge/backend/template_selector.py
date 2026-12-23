@@ -1,8 +1,6 @@
-from os import PathLike
 from pathlib import Path
 
 from nfoforge.config.paths import default_paths
-from nfoforge.enums.media_type import MediaType
 from nfoforge.logger.nfo_forge_logger import LOG
 
 TEMPLATE_SUFFIX = ".txt"
@@ -144,24 +142,3 @@ class TemplateSelectorBackEnd:
                     self.templates.pop(_key, None)
                 return None
         return None
-
-    def create_template(self, path: PathLike[str] | str, media_type: MediaType) -> Path:
-        Path(path).parent.mkdir(parents=True, exist_ok=True)
-        with open(path, "w", encoding="utf-8") as new_template:
-            # determine correct template based on media type selection from frontend
-            new_template.write(
-                DEF_MV_TEMPLATE
-                if media_type is MediaType.MOVIE
-                else DEF_SERIES_TEMPLATE
-            )
-        self.load_templates()
-        return Path(path)
-
-    def save_template(self, path: PathLike[str] | str, text: str) -> None:
-        Path(path).parent.mkdir(parents=True, exist_ok=True)
-        with open(path, "w", encoding="utf-8") as save_file:
-            save_file.write(text)
-
-    def delete_template(self, path: PathLike[str] | str) -> None:
-        Path(path).unlink(missing_ok=True)
-        self.load_templates()

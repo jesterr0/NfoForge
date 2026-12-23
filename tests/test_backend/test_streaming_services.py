@@ -9,7 +9,7 @@ table empties and every Aither/LST web title quietly loses its service.
 
 import pytest
 
-from nfoforge.backend.utils.streaming_services import (
+from nfotokens.utils.streaming_services import (
     STREAMING_SERVICE_ABBREVIATIONS,
     STREAMING_SERVICE_CHOICES,
     _first_literal,
@@ -116,7 +116,7 @@ def test_detection_reads_the_abbreviation_out_of_a_release_name(
     assert detect_streaming_service(release_name) == expected
 
 
-def test_the_wizard_and_the_token_gate_on_the_same_sources() -> None:
+def test_the_choices_and_the_token_gate_on_the_same_sources() -> None:
     """The Service combo is enabled for exactly the sources the token will
     render a service for.
 
@@ -136,7 +136,7 @@ def test_the_wizard_and_the_token_gate_on_the_same_sources() -> None:
 
 
 def test_movies_anywhere_is_offered_but_not_detected():
-    from nfoforge.backend.utils.streaming_services import (
+    from nfotokens.utils.streaming_services import (
         STREAMING_SERVICE_CHOICES,
         abbreviate_streaming_service,
         detect_streaming_service,

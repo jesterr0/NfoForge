@@ -49,6 +49,7 @@ from nfoforge.core.workflow.decisions import (
     DecisionKind,
     DecisionShape,
 )
+from nfoforge.core.workflow.review import review_text
 
 _SHOWN = 200
 """At most this many items of a question's context are listed with it."""
@@ -300,6 +301,48 @@ class MappingForm(Form):
         self.submit()
 
 
+class ReviewForm(Form):
+    """What each tracker is sent, to read, and the trackers to go ahead with.
+
+    Uploading takes the button: Enter elsewhere does nothing, so it cannot be
+    pressed by reflex.
+    """
+
+    def compose(self) -> ComposeResult:
+        with VerticalScroll(classes="review", can_focus=True):
+            yield Static(Text(review_text(self.decision)))
+        yield SelectionList[str](
+            *(
+                (
+                    Text(
+                        item["label"]
+                        + (f" ({item['problem']})" if item["problem"] else "")
+                    ),
+                    item["name"],
+                    bool(item["selected"]),
+                )
+                for item in self.decision.context["trackers"]
+            )
+        )
+        with Horizontal(classes="buttons"):
+            yield Button("Upload", id="upload", variant="primary")
+        yield Label(
+            "Tab moves between the text, the trackers (Space ticks) and Upload",
+            classes="help",
+        )
+
+    def on_mount(self) -> None:
+        self.query_one(VerticalScroll).focus()
+
+    def value(self) -> Any:
+        return {"trackers": list(self.query_one(SelectionList).selected)}
+
+    @on(Button.Pressed, "#upload")
+    def _pressed(self, event: Button.Pressed) -> None:
+        event.stop()
+        self.submit()
+
+
 class EpisodesForm(Form):
     """A season and episode for each file."""
 
@@ -351,6 +394,8 @@ def form_for(decision: Decision) -> Form:
         if decision.kind is DecisionKind.EPISODE_MAPPING and not decision.options:
             return EpisodesForm(decision)
         return MappingForm(decision)
+    if shape is DecisionShape.REVIEW:
+        return ReviewForm(decision)
     if shape is DecisionShape.IMAGES:
         # imported here: it loads the image renderers
         from nfoforge.cli.tui.images import ImagesForm
@@ -375,6 +420,7 @@ class QuestionScreen(ModalScreen[Any]):
     QuestionScreen #hint, QuestionScreen .help { color: $text-muted; }
     QuestionScreen #problem { color: $error; height: auto; }
     QuestionScreen .listing { height: auto; max-height: 8; margin-bottom: 1; }
+    QuestionScreen .review { height: auto; max-height: 10; margin-bottom: 1; }
     QuestionScreen .rows { height: auto; max-height: 14; }
     QuestionScreen > #question.images { max-width: 100%; }
     QuestionScreen .buttons { height: auto; margin-top: 1; }

@@ -5,13 +5,14 @@ the release, whether to upload past a possible duplicate, what goes in a
 template's prompt tokens. A run raises each one as a `Decision` and hands it to
 a `DecisionPolicy`, which is where the interfaces differ:
 
-- `InteractivePolicy` asks someone -- a dialog, a terminal prompt -- and waits.
+- `InteractivePolicy` asks someone -- a page, a terminal prompt -- and waits.
 - `SafePolicy` stops the run. The job is kept, waiting for input, and resumes
   where it stopped once the question is answered.
 - `UnattendedPolicy` fails the run, naming how to answer it in advance.
 
 All three take answers given beforehand (the request's IDs, answers supplied on
-resume), keyed by `Decision.id`, and use them before doing anything else. No
+resume), keyed by `Decision.id`, and use them before doing anything else, except
+for `LIVE_KINDS`, which only a person there at the time can answer. No
 policy guesses: a run that nobody answered stops rather than picking for
 itself.
 
@@ -56,15 +57,24 @@ class DecisionKind(StrEnum):
     PROMPT_TOKENS = "prompt_tokens"
     """Values for the `prompt_*` tokens an NFO template asks for."""
     OVERVIEW = "overview"
-    """Review or edit the titles and NFOs before upload."""
+    """Review what each tracker is sent, and edit its NFO, before upload."""
+    BANNED_GROUP = "banned_group"
+    """The release's group is on the profile's list of those a tracker does
+    not take."""
+    CLAIMED = "claimed"
+    """Somebody else in the group has claimed this release."""
     DUPES_FOUND = "dupes_found"
-    """A tracker may already have this release."""
+    """A tracker may already have this release. Without a subject: every
+    tracker may, asked before a reviewed run makes screenshots."""
     DUPE_CHECK_FAILED = "dupe_check_failed"
     """A tracker could not be asked whether it has this release."""
     TORRENT_OVERWRITE = "torrent_overwrite"
     UPLOAD_RETRY = "upload_retry"
+    """An upload (or adding it to the torrent client) failed; what now?"""
     IMAGE_RETRY = "image_retry"
+    """Screenshots did not reach their image host; what now?"""
     TWO_FACTOR = "two_factor"
+    """A tracker's login wants a two-factor code."""
     PLUGIN = "plugin"
     """A plugin's own question. Its subject is `<plugin id>:<name>[:<item>]`
     and it always names its shape."""
@@ -89,6 +99,10 @@ class DecisionShape(StrEnum):
     lists the rows."""
     IMAGES = "images"
     """Screenshot numbers, 1-based, or `auto`."""
+    REVIEW = "review"
+    """The trackers to upload to and the NFOs that were changed: a dict of
+    `trackers` and `nfos`. `context["trackers"]` holds what is reviewed (see
+    `review.overview_decision`)."""
 
 
 _DEFAULT_SHAPES: Final = {
@@ -102,11 +116,24 @@ _DEFAULT_SHAPES: Final = {
     DecisionKind.SCREENSHOTS: DecisionShape.CONFIRM,
     DecisionKind.SCREENSHOT_PICK: DecisionShape.IMAGES,
     DecisionKind.PROMPT_TOKENS: DecisionShape.FIELDS,
+    DecisionKind.BANNED_GROUP: DecisionShape.CONFIRM,
+    DecisionKind.CLAIMED: DecisionShape.CONFIRM,
     DecisionKind.DUPES_FOUND: DecisionShape.CONFIRM,
     DecisionKind.DUPE_CHECK_FAILED: DecisionShape.CONFIRM,
     DecisionKind.TORRENT_OVERWRITE: DecisionShape.CONFIRM,
+    DecisionKind.OVERVIEW: DecisionShape.REVIEW,
+    DecisionKind.UPLOAD_RETRY: DecisionShape.CHOICE,
+    DecisionKind.IMAGE_RETRY: DecisionShape.CHOICE,
+    DecisionKind.TWO_FACTOR: DecisionShape.FIELDS,
 }
 """Each built-in kind's shape. Any other kind is free `TEXT`."""
+
+LIVE_KINDS: Final = frozenset(
+    {DecisionKind.UPLOAD_RETRY, DecisionKind.IMAGE_RETRY, DecisionKind.TWO_FACTOR}
+)
+"""Questions about something that just happened, raised only while a person
+follows the run. An answer settles that one time: it is never taken from
+answers given in advance, nor kept for a resumed run."""
 
 
 def plugin_subject(plugin_id: str, name: str, item: str | None = None) -> str:
@@ -224,6 +251,10 @@ type Resolution = Answered | Pending | Refused
 class DecisionPolicy(Protocol):
     def resolve(self, decision: Decision, /) -> Resolution: ...
 
+    def given(self, decision: Decision, /) -> Answered | None:
+        """The answer given in advance, if any. Never asks for one."""
+        ...
+
 
 class _Declined:
     def __repr__(self) -> str:
@@ -235,7 +266,7 @@ DECLINED: Final = _Declined()
 
 
 def _preset(answers: Mapping[str, Any], decision: Decision) -> Answered | None:
-    if decision.id in answers:
+    if decision.kind not in LIVE_KINDS and decision.id in answers:
         return Answered(answers[decision.id])
     return None
 
@@ -267,6 +298,9 @@ class InteractivePolicy:
             return Refused(decision, "Declined")
         return Answered(answer)
 
+    def given(self, decision: Decision, /) -> Answered | None:
+        return _preset(self.answers, decision)
+
 
 @dataclass(frozen=True, slots=True)
 class SafePolicy:
@@ -274,6 +308,9 @@ class SafePolicy:
 
     def resolve(self, decision: Decision, /) -> Resolution:
         return _preset(self.answers, decision) or Pending(decision)
+
+    def given(self, decision: Decision, /) -> Answered | None:
+        return _preset(self.answers, decision)
 
 
 @dataclass(frozen=True, slots=True)
@@ -284,6 +321,9 @@ class UnattendedPolicy:
         return _preset(self.answers, decision) or Refused(
             decision, _unanswered(decision)
         )
+
+    def given(self, decision: Decision, /) -> Answered | None:
+        return _preset(self.answers, decision)
 
 
 def policy_for(

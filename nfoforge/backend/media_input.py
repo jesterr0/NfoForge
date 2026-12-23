@@ -4,6 +4,7 @@ from pathlib import Path
 
 from pymediainfo import MediaInfo
 
+from nfoforge.backend.media_info_reader import MEDIA_INFO
 from nfoforge.core.signals import FileProgressSignal
 from nfoforge.logger.nfo_forge_logger import LOG
 
@@ -76,10 +77,9 @@ class MediaInputBackEnd:
         self, files: Sequence[Path]
     ) -> tuple[dict[Path, MediaInfo], dict[Path, str]]:
         """Sync wrapper that runs the async version."""
-        # we're in QThread context so we're safe to create a new async loop
+        # called on a run's thread, which has no event loop of its own
         return asyncio.run(self.get_media_info_files_async(files))
 
     @staticmethod
-    def get_media_info(file_input: Path) -> MediaInfo | None:
-        data = MediaInfo.parse(file_input, legacy_stream_display=True)
-        return data if isinstance(data, MediaInfo) else None
+    def get_media_info(file_input: Path) -> MediaInfo:
+        return MEDIA_INFO.read(file_input).parsed()

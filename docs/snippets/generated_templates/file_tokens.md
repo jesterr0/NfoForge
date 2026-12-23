@@ -1,5 +1,5 @@
 | Token | Description |
-| --- | --- |
+|-------|-------------|
 | `{air_date}` | Air date (series first aired - UTC) |
 | `{atmos}` | Returns 'Atmos' if Atmos was detected |
 | `{audio_bitrate}` | Audio bitrate (640000) |
@@ -24,6 +24,14 @@
 | `{audio_language_multi}` | Audio languages ('Multi' will be returned if there are 3 or more tracks with unique languages) |
 | `{audio_sample_rate}` | Audio sample rate (48.0 kHz) |
 | `{cut}` | Cut, e.g. Director's Cut/Extended/Unrated (subset of {edition}) |
+| `{disc_size}` | Disc size class (BD25/BD50/BD66/BD100/DVD5/DVD9) |
+| `{distributor}` | Disc distributor (Criterion), full discs only |
+| `{dv_base_layer}` | What the Dolby Vision base layer is by itself (HDR10/HLG/SDR), blank for profile 5 |
+| `{dv_cm_version}` | Dolby Vision content mapping version (2.9/4.0) |
+| `{dv_enhancement_layer}` | Type of the Dolby Vision enhancement layer (FEL/MEL), blank without one |
+| `{dv_layers}` | Dolby Vision layers (BL+FEL+RPU, BL+MEL+RPU, BL+RPU) |
+| `{dv_profile}` | Dolby Vision profile (7.6, 8.1, 5) |
+| `{dvd_standard}` | DVD video standard (PAL/NTSC) |
 | `{edition}` | Edition |
 | `{end_episode_number}` | End episode number for a multi-episode file (blank for single episodes). |
 | `{episode_air_date}` | Episode air date (UTC) |
@@ -45,15 +53,16 @@
 | `{original_title_fallback_title}` | Original title (fallback to {title}) |
 | `{original_title_fallback_title_clean}` | Original title (fallback to {title_clean}) |
 | `{re_release}` | Repack/Proper |
+| `{region}` | Disc region (USA/GBR/EUR), full discs only |
 | `{release_date}` | Release date (movies - UTC) |
-| `{release_group}` | Release group (from Settings > General, or the rename page) |
+| `{release_group}` | Release group (from Settings > General, or the release's names) |
 | `{release_year}` | Release year |
 | `{release_year_parentheses}` | Release year with parentheses |
 | `{releasers_name}` | Releaser's name (Anonymous) |
 | `{remux}` | REMUX |
 | `{resolution}` | Resolution (1080p) |
 | `{season_number}` | Season number (1, 2, 3, etc.) |
-| `{source}` | Source media (BluRay/DVD) |
+| `{source}` | Source media (BluRay/DVD; Blu-ray/UHD Blu-ray for a full disc) |
 | `{streaming_service}` | Streaming service abbreviation, web sources only (NF/AMZN/ATVP) |
 | `{title}` | Title parsed from media databases with minimal formatting |
 | `{title_clean}` | Clean title parsed from media databases |

@@ -9,9 +9,6 @@ from nfoforge.payloads.media_search import MediaSearchPayload
 
 current_year = datetime.now().year
 
-EXAMPLE_FOLDER_NAME = Path(
-    "Series.Name.S03.BluRay.1080p.TrueHD.5.1.AVC.REMUX-SomeGroup"
-)
 # Carries every switchable claim, so each of the six claim switches in
 # Series settings visibly changes the rendered example. The movie example
 # does the same; a switch that appears inert reads as broken.

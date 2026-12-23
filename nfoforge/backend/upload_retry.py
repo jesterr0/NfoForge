@@ -31,7 +31,7 @@ class UploadFailurePhase(Enum):
 class TrackerRunOutcome(Enum):
     """How one tracker ended up in a processing run.
 
-    The per-tracker status shown in the GUI is display text that is never read
+    The per-tracker status that is shown is display text that is never read
     back, so this exists to answer one question structurally: may this tracker
     be uploaded again? Only `NOT_ATTEMPTED`, `SKIPPED` and `UPLOAD_FAILED` may
     -- see `is_safe_to_reupload`.

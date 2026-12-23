@@ -123,7 +123,7 @@ def test_reset_clears_canonical_and_plugin_metadata() -> None:
 def test_populate_from_tmdb_normalizes_superscript_titles() -> None:
     """`populate_from_tmdb` re-reads raw TMDB JSON, so it must normalize too.
 
-    Both the search list and the wizard apply `normalize_super_sub` before
+    Both the search list and a run apply `normalize_super_sub` before
     this runs, and this overwrote `title`/`original_title` straight from
     `tmdb_data`, so the un-normalized API string was what actually got used
     downstream in filenames and NFO output.

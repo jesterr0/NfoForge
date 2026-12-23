@@ -10,6 +10,7 @@ import tomlkit
 
 from nfoforge.backend.utils.working_dir import (
     IS_FROZEN,
+    PORTABLE_ROOT,
     WORKSPACE_DIR_NAME,
     asset_root,
 )
@@ -27,7 +28,7 @@ behind when the data moves.
 DATA_DIR_ENV_VAR = "NFOFORGE_DATA_DIR"
 """Redirects every root this module resolves, for development and rehearsal.
 
-Honoured from source and by the debug executable, refused by a released build.
+Honoured from source, refused by a released build.
 Point it at a *copy* of an installation to rehearse a migration against real
 data; pointing it at the original defeats the purpose of rehearsing.
 
@@ -53,7 +54,7 @@ happen here, and a plugin that can be picked up from a copy the developer has
 forgotten about. Pointed somewhere else, the loader is doing exactly what it
 does in production.
 
-Honoured from source and by the debug executable, refused by a released build,
+Honoured from source, refused by a released build,
 which matters more here than it does for the data directory: a plugin is trusted
 Python executed inside NfoForge's process, so an environment variable must not be
 able to decide what a release imports.
@@ -102,10 +103,6 @@ class AppPaths:
     @property
     def default_program(self) -> Path:
         return self.asset_root / "config" / "defaults" / "default_program_conf.toml"
-
-    @property
-    def audio_conventions(self) -> Path:
-        return self.asset_root / "config" / "audio_conventions"
 
     @property
     def program(self) -> Path:
@@ -181,20 +178,8 @@ class AppPaths:
         return self.state_root / "tools"
 
     @property
-    def fonts(self) -> Path:
-        return self.asset_root / "fonts"
-
-    @property
     def images(self) -> Path:
         return self.asset_root / "images"
-
-    @property
-    def svg(self) -> Path:
-        return self.asset_root / "svg"
-
-    @property
-    def docs(self) -> Path:
-        return self.asset_root / "docs"
 
     @property
     def plugin_examples(self) -> Path:
@@ -240,7 +225,7 @@ ConfigPaths = AppPaths
 def overrides_allowed() -> bool:
     """Whether this process honours the development environment variables.
 
-    Honoured from source and in the debug executable, so the migration can be
+    Honoured from source, so the migration can be
     rehearsed against a copy of a real install rather than only against
     synthesised fixtures, and so a plugin can be run from its working tree.
     Refused by a released build, where an environment variable must not be able
@@ -251,9 +236,7 @@ def overrides_allowed() -> bool:
     -- is this a development process -- and a release that refused one while
     honouring the other would be a release with a hole in it.
     """
-    if not IS_FROZEN:
-        return True
-    return "debug" in Path(sys.executable).name.casefold()
+    return PORTABLE_ROOT is None and not IS_FROZEN
 
 
 def _override() -> Path | None:
@@ -328,12 +311,14 @@ def use_data_dir(path: Path | None) -> None:
 
 
 def release_dir() -> Path | None:
-    """The folder a frozen release was unpacked into, or None from source.
+    """The folder a release was unpacked into, or None from source.
 
     The executable's own folder on Windows and Linux. On macOS the executable
     sits inside `NfoForge.app/Contents/MacOS`, and the release is the folder
     holding the `.app`.
     """
+    if PORTABLE_ROOT is not None:
+        return PORTABLE_ROOT
     if not IS_FROZEN:
         return None
     executable = Path(sys.executable).resolve()
@@ -409,7 +394,7 @@ def default_data_root() -> Path:
     Where the location file lives, and where data goes when the user has not
     moved it.
     """
-    appname = "nfoforge" if IS_FROZEN else "nfoforge-dev"
+    appname = "nfoforge" if IS_FROZEN or PORTABLE_ROOT else "nfoforge-dev"
     return Path(user_data_dir(appname=appname, appauthor=False))
 
 
@@ -480,8 +465,8 @@ def write_data_location(location: DataLocation) -> None:
     document = tomlkit.document()
     document.add(
         tomlkit.comment(
-            "Where NfoForge keeps your data. Change it from Settings, which "
-            "copies your data across; editing this by hand only repoints."
+            "Where NfoForge keeps your data. Editing this only repoints: copy "
+            "the data across yourself."
         )
     )
     if location.data_dir is not None:
@@ -492,7 +477,7 @@ def write_data_location(location: DataLocation) -> None:
 
 
 def data_location_is_overridden() -> bool:
-    """Whether this launch is isolated from the saved Settings folder choices."""
+    """Whether this launch is isolated from the folders in `location.toml`."""
     return (
         _chosen_data_dir is not None
         or _override() is not None

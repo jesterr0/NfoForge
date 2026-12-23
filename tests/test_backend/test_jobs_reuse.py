@@ -122,9 +122,6 @@ def test_a_new_tracker_pointed_at_another_host_still_uploads() -> None:
         )
         is None
     )
-    assert ProcessBackEnd.needs_local_images(
-        context, TrackerSelection.HUNO, ImageHostRef(ImageHost.PIXHOST)
-    )
 
 
 def test_moving_a_tracker_to_a_host_the_job_already_served_reuses_it() -> None:
@@ -237,58 +234,6 @@ def test_reused_images_are_a_copy_not_the_stored_mapping() -> None:
     reusable[99] = ImageUploadData(url="https://host/injected.png", medium_url=None)
 
     assert 99 not in context.shared_data.uploaded_images[TrackerSelection.AITHER]
-
-
-# --------------------------------------------------------------------------
-# "does this tracker still need the screenshot files on disk?"
-# --------------------------------------------------------------------------
-def test_a_tracker_with_reusable_urls_needs_no_local_files() -> None:
-    context = _context_with_upload(
-        TrackerSelection.AITHER, ImageHostRef(ImageHost.CHEVERETO_V3)
-    )
-
-    assert not ProcessBackEnd.needs_local_images(
-        context, TrackerSelection.AITHER, ImageHostRef(ImageHost.CHEVERETO_V3)
-    )
-
-
-@pytest.mark.parametrize(
-    "destination", [ImageHostRef(ImageHost.DISABLED), ImageSource.URLS]
-)
-def test_a_tracker_that_uploads_nothing_needs_no_local_files(
-    destination: Any,
-) -> None:
-    """Regression guard: these have no recorded uploads, but need no files.
-
-    Counting them as needing screenshots made the queue refuse jobs over
-    images they were never going to send.
-    """
-    context = ProcessingContext()
-
-    assert not ProcessBackEnd.needs_local_images(
-        context, TrackerSelection.AITHER, destination
-    )
-
-
-def test_changing_the_image_host_puts_a_tracker_back_on_local_files() -> None:
-    """Regression guard: the stored URLs are the old host's, so they cannot be
-    reused -- a check that only asked "are there any recorded uploads?" let a
-    job with missing screenshots through and uploaded none."""
-    context = _context_with_upload(
-        TrackerSelection.AITHER, ImageHostRef(ImageHost.CHEVERETO_V3)
-    )
-
-    assert ProcessBackEnd.needs_local_images(
-        context, TrackerSelection.AITHER, ImageHostRef(ImageHost.PIXHOST)
-    )
-
-
-def test_a_tracker_with_no_uploads_yet_needs_local_files() -> None:
-    context = ProcessingContext()
-
-    assert ProcessBackEnd.needs_local_images(
-        context, TrackerSelection.AITHER, ImageHostRef(ImageHost.CHEVERETO_V3)
-    )
 
 
 def test_empty_recorded_uploads_do_not_count_as_reusable() -> None:
@@ -512,7 +457,6 @@ def _backend_for_torrent_seed() -> ProcessBackEnd:
             settings=SimpleNamespace(
                 general=SimpleNamespace(
                     timeout=60,
-                    enable_prompt_overview=False,
                 ),
                 torrent_clients=SimpleNamespace(
                     qbittorrent=SimpleNamespace(enabled=False)
@@ -659,35 +603,4 @@ def test_a_record_of_nothing_but_failures_is_no_record_at_all() -> None:
             context, TrackerSelection.AITHER, ImageHostRef(ImageHost.PIXHOST)
         )
         is None
-    )
-
-
-def test_a_partial_record_still_needs_the_screenshots_on_disk() -> None:
-    """Nine of twelve is worth keeping, but it is not a reason to skip the rest.
-
-    `needs_local_images` gates whether a run may proceed without the files. A
-    partial record answering "no files needed" would leave the missing three
-    with nowhere to be uploaded from.
-    """
-    context = ProcessingContext()
-    context.shared_data.loaded_images = [Path(f"shot_{i}.png") for i in range(3)]
-    context.shared_data.uploaded_images_by_host[ImageHostRef(ImageHost.PIXHOST)] = {
-        0: ImageUploadData(url="https://pixhost/0.png", medium_url=None)
-    }
-
-    assert ProcessBackEnd.needs_local_images(
-        context, TrackerSelection.AITHER, ImageHostRef(ImageHost.PIXHOST)
-    )
-
-
-def test_a_complete_record_needs_no_screenshots() -> None:
-    context = ProcessingContext()
-    context.shared_data.loaded_images = [Path(f"shot_{i}.png") for i in range(2)]
-    context.shared_data.uploaded_images_by_host[ImageHostRef(ImageHost.PIXHOST)] = {
-        index: ImageUploadData(url=f"https://pixhost/{index}.png", medium_url=None)
-        for index in range(2)
-    }
-
-    assert not ProcessBackEnd.needs_local_images(
-        context, TrackerSelection.AITHER, ImageHostRef(ImageHost.PIXHOST)
     )

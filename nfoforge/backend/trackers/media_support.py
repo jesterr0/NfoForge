@@ -1,6 +1,6 @@
-from nfoforge.core.disc.model import DiscType
 from nfoforge.enums.media_type import MediaType
 from nfoforge.enums.tracker_selection import TrackerSelection
+from nfotokens.disc.model import DiscType
 
 _MOVIE_AND_SERIES = frozenset({MediaType.MOVIE, MediaType.SERIES})
 _MOVIE_ONLY = frozenset({MediaType.MOVIE})
@@ -101,27 +101,6 @@ def supports_disc(
 DISC_KIND_NAMES = {DiscType.BDMV: "Blu-ray", DiscType.DVD: "DVD"}
 
 
-def unsupported_trackers(
-    media_type: MediaType | None,
-    disc_type: DiscType | None = None,
-    *,
-    image: bool = False,
-) -> dict[TrackerSelection, str]:
-    """Every tracker that cannot take this release, with the reason why."""
-    reasons: dict[TrackerSelection, str] = {}
-    for tracker in TRACKER_SUPPORTED_MEDIA:
-        if media_type is not None and not supports_media(tracker, media_type):
-            noun = "series" if media_type is MediaType.SERIES else "movie"
-            reasons[tracker] = (
-                f"{tracker} does not support {noun} uploads in NfoForge yet."
-            )
-        elif disc_type is not None and not supports_disc(
-            tracker, disc_type, image=image
-        ):
-            reasons[tracker] = disc_refusal(tracker, disc_type, image=image)
-    return reasons
-
-
 def disc_refusal(
     tracker: TrackerSelection, disc_type: DiscType, *, image: bool = False
 ) -> str:
@@ -152,7 +131,7 @@ def supports_series_upload(tracker: TrackerSelection) -> bool:
 
 
 # Derived exclusion sets, kept for callers that gate on a single media type
-# (dupe checks, the upload guard, the tracker-selection wizard). These always
+# (dupe checks, the upload guard, choosing trackers). These always
 # stay in sync with TRACKER_SUPPORTED_MEDIA above.
 UNSUPPORTED_SERIES_TRACKERS = frozenset(
     tracker
@@ -190,6 +169,13 @@ UNIT3D_TRACKERS: frozenset[TrackerSelection] = frozenset(
         TrackerSelection.YU_SCENE,
     }
 )
+
+# Trackers whose finished torrent is downloaded after the upload, with the
+# announce URL they put in it, so the profile needs none.
+RETURNS_ITS_TORRENT: frozenset[TrackerSelection] = UNIT3D_TRACKERS | {
+    TrackerSelection.HDB,
+    TrackerSelection.SPEEDAPP,
+}
 
 # Whether a tracker's upload has a release-name field at all is a title rule,
 # so it lives on that tracker's entry rather than here beside the media-type

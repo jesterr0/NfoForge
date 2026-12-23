@@ -1,8 +1,6 @@
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Literal, TypedDict, overload
 
-from nfoforge.backend.tokens import TokenSelection
 from nfoforge.config.presets import RunPreset
 from nfoforge.enums.cropping import Cropping
 from nfoforge.enums.image_host import ImageHost, ImageSource
@@ -11,7 +9,6 @@ from nfoforge.enums.media_search_mode import MediaSearchMode
 from nfoforge.enums.multi_episode_style import MultiEpisodeStyle
 from nfoforge.enums.screen_shot_mode import ScreenShotMode
 from nfoforge.enums.subtitles import SubtitleAlignment
-from nfoforge.enums.theme import NfoForgeTheme
 from nfoforge.enums.token_replacer import ColonReplace
 from nfoforge.enums.torrent_client import TorrentClientSelection
 from nfoforge.enums.tracker_selection import TrackerSelection
@@ -56,36 +53,22 @@ from nfoforge.payloads.trackers import (
     YuSceneInfo,
 )
 from nfoforge.payloads.watch_folder import WatchFolder
+from nfotokens.settings import (  # noqa: F401 - the engine's, taken from here too
+    ClaimSwitches,
+    DynamicRangeSettings,
+    DynamicRangeSettingsData,
+    HdrType,
+    ResolutionKey,
+)
+from nfotokens.tokens import TokenSelection
 
 ReplacementRule = tuple[str, str]
 UserToken = tuple[str, TokenSelection]
-type ResolutionKey = Literal["720p", "1080p", "2160p"]
-type HdrType = Literal[
-    "SDR",
-    "PQ",
-    "HLG",
-    "HDR10",
-    "HDR10+",
-    "DV",
-    "DV HDR10",
-    "DV HDR10+",
-]
-
-
-class DynamicRangeSettingsData(TypedDict):
-    resolutions: dict[ResolutionKey, bool]
-    hdr_types: dict[HdrType, bool]
-    custom_strings: dict[HdrType, str]
 
 
 @dataclass(slots=True)
 class ProgramConfig:
     current_config: str | None = None
-    main_window_position: str | None = None
-    suppress_template_token_prompt: bool = False
-    last_update_check: str | None = None  # ISO 8601 UTC timestamp, or None
-    latest_known_version: str | None = None  # cached tag string (no leading "v")
-    latest_release_url: str | None = None  # cached GitHub release page URL
 
 
 @dataclass(slots=True)
@@ -96,10 +79,36 @@ class ApiKeysSettings:
 
 
 @dataclass(slots=True)
+class LibrarySettings:
+    """A Radarr, Sonarr or Scryer, asked what a release is. There can be
+    several of each. Not asked without an address and a key."""
+
+    app: str
+    """Which of `operations.LIBRARIES` it is."""
+    label: str = ""
+    enabled: bool = False
+    base_url: str = ""
+    api_key: str = ""
+    instance_id: str = ""
+
+
+@dataclass(slots=True)
+class Enc0reSettings:
+    """A group's Enc0re site, asked who has claimed what is uploaded. There
+    can be several. Not asked without an address and a token."""
+
+    label: str = ""
+    enabled: bool = False
+    base_url: str = ""
+    api_key: str = ""
+    """A member's API token."""
+    claim: bool = False
+    """Claim what is uploaded, or renew the claim on it."""
+    instance_id: str = ""
+
+
+@dataclass(slots=True)
 class GeneralSettings:
-    ui_suffix: str
-    ui_scale_factor: float
-    theme: NfoForgeTheme
     enable_plugins: bool
     releasers_name: str
     # The group tag printed on output. The user's publishing identity, so it
@@ -108,15 +117,25 @@ class GeneralSettings:
     tmdb_language: str
     media_search_mode: MediaSearchMode
     timeout: int
-    enable_prompt_overview: bool
     log_level: LogLevel
     log_total: int
     working_dir: Path
     check_for_updates: bool
-    # Go straight from a clean dupe check into the upload instead of waiting
-    # for a second press of Process. Off by default: that press is the last
-    # chance to stop before a public upload.
-    auto_upload_no_dupes: bool = False
+    # The web UI's uploads wait for somebody to look at them. Off, one goes out
+    # by itself once it is worked out, unless something about it needs a person.
+    review_uploads: bool = True
+    # The web UI starts a draft of each release that appears here, filled in
+    # from the preset. They always wait for their review.
+    release_folder: Path | None = None
+    release_folder_preset: str = ""
+    # Where the web UI says a release needs somebody, or went out. Whoever has
+    # the address can post there, so it is kept like a credential.
+    webhook_url: str = ""
+    # A release gets its new names as hard links here, for seeding, and its own
+    # files stay as they are. None renames the files themselves.
+    link_folder: Path | None = None
+    # Asking sends the file's name to srrdb.com, so it is off until wanted.
+    check_scene: bool = False
 
 
 @dataclass(slots=True)
@@ -128,6 +147,9 @@ class DependencySettings:
     enable_mkbrr: bool
     # bdinfo-rs: scans a Blu-ray's playlist for the report trackers require
     bdinfo: Path | None = None
+    # for the HDR graphs, only when a template has their tokens
+    dovi_tool: Path | None = None
+    hdr10plus_tool: Path | None = None
 
 
 @dataclass(slots=True)
@@ -197,25 +219,6 @@ class TorrentClientSettings:
 
 
 @dataclass(slots=True)
-class ClaimSwitches:
-    """Which claims are read out of the input filename.
-
-    A claim is parsed if and only if `enabled` and its own switch are both
-    true. All seven are claims MediaInfo cannot verify; quality/source and
-    streaming service are always parsed and have no switch.
-    """
-
-    enabled: bool
-    edition: bool
-    frame_size: bool
-    localization: bool
-    re_release: bool
-    remux: bool
-    hybrid: bool
-    release_group: bool
-
-
-@dataclass(slots=True)
 class MovieSettings:
     enabled: bool
     filename_colon_replace: ColonReplace
@@ -275,102 +278,6 @@ class SeriesSettings:
 
 
 @dataclass(slots=True)
-class DynamicRangeSettings:
-    resolutions: dict[ResolutionKey, bool]
-    hdr_types: dict[HdrType, bool]
-    custom_strings: dict[HdrType, str]
-
-    def to_dict(
-        self,
-    ) -> DynamicRangeSettingsData:
-        return {
-            "resolutions": dict[ResolutionKey, bool](self.resolutions),
-            "hdr_types": dict[HdrType, bool](self.hdr_types),
-            "custom_strings": dict[HdrType, str](self.custom_strings),
-        }
-
-    @overload
-    def __getitem__(self, key: Literal["resolutions"]) -> dict[ResolutionKey, bool]: ...
-
-    @overload
-    def __getitem__(self, key: Literal["hdr_types"]) -> dict[HdrType, bool]: ...
-
-    @overload
-    def __getitem__(self, key: Literal["custom_strings"]) -> dict[HdrType, str]: ...
-
-    @overload
-    def __getitem__(
-        self, key: str
-    ) -> dict[ResolutionKey, bool] | dict[HdrType, bool] | dict[HdrType, str]: ...
-
-    def __getitem__(
-        self, key: str
-    ) -> dict[ResolutionKey, bool] | dict[HdrType, bool] | dict[HdrType, str]:
-        if key == "resolutions":
-            return self.resolutions
-        if key == "hdr_types":
-            return self.hdr_types
-        if key == "custom_strings":
-            return self.custom_strings
-        raise KeyError(key)
-
-    @overload
-    def get(
-        self, key: Literal["resolutions"], default: None = None
-    ) -> dict[ResolutionKey, bool] | None: ...
-
-    @overload
-    def get(
-        self, key: Literal["resolutions"], default: dict[ResolutionKey, bool]
-    ) -> dict[ResolutionKey, bool]: ...
-
-    @overload
-    def get(
-        self, key: Literal["hdr_types"], default: None = None
-    ) -> dict[HdrType, bool] | None: ...
-
-    @overload
-    def get(
-        self, key: Literal["hdr_types"], default: dict[HdrType, bool]
-    ) -> dict[HdrType, bool]: ...
-
-    @overload
-    def get(
-        self, key: Literal["custom_strings"], default: None = None
-    ) -> dict[HdrType, str] | None: ...
-
-    @overload
-    def get(
-        self, key: Literal["custom_strings"], default: dict[HdrType, str]
-    ) -> dict[HdrType, str]: ...
-
-    @overload
-    def get(
-        self,
-        key: str,
-        default: dict[ResolutionKey, bool]
-        | dict[HdrType, bool]
-        | dict[HdrType, str]
-        | None = None,
-    ) -> (
-        dict[ResolutionKey, bool] | dict[HdrType, bool] | dict[HdrType, str] | None
-    ): ...
-
-    def get(
-        self,
-        key: str,
-        default: dict[ResolutionKey, bool]
-        | dict[HdrType, bool]
-        | dict[HdrType, str]
-        | None = None,
-    ) -> dict[ResolutionKey, bool] | dict[HdrType, bool] | dict[HdrType, str] | None:
-        try:
-            return self[key]
-        except KeyError:
-            return default
-
-
-@dataclass(slots=True)
 class GlobalManagementSettings:
     title_clean_rules: list[ReplacementRule]
     title_clean_rules_modified: bool
@@ -380,6 +287,13 @@ class GlobalManagementSettings:
 @dataclass(slots=True)
 class UserTokenSettings:
     tokens: dict[str, UserToken]
+    descriptions: dict[str, str] = field(default_factory=dict)
+    """What each token is for, in its owner's words; the ones without are not
+    in it."""
+
+    def describe(self, name: str) -> str:
+        """What a list of tokens says about this one."""
+        return self.descriptions.get(name) or "User Token"
 
 
 @dataclass(slots=True)
@@ -444,10 +358,6 @@ class ImageHostSettings:
             hosts[ImageHostRef(kind=kind)] = payload
         return hosts
 
-    def instance_for(self, ref: ImageHostRef) -> ImagePayloadBase | None:
-        """The payload `ref` points at, or None once it has been deleted."""
-        return self.by_selection().get(ref)
-
 
 @dataclass(slots=True)
 class UrlSettings:
@@ -482,7 +392,6 @@ class TemplateSettings:
     lstrip_blocks: bool
     newline_sequence: str
     keep_trailing_newline: bool
-    enable_sandbox_prompt_tokens: bool
 
 
 @dataclass(slots=True)
@@ -493,14 +402,10 @@ class ReleaseNoteSettings:
 
 
 @dataclass(slots=True)
-class WidgetSettings:
-    prompt_token_editor_warn_on_missing: bool
-
-
-@dataclass(slots=True)
 class AppConfig:
     general: GeneralSettings
     api_keys: ApiKeysSettings
+    libraries: list[LibrarySettings]
     dependencies: DependencySettings
     trackers: TrackerSettings
     torrent_clients: TorrentClientSettings
@@ -514,7 +419,7 @@ class AppConfig:
     plugins: PluginSettings
     templates: TemplateSettings
     release_notes: ReleaseNoteSettings
-    widgets: WidgetSettings
     presets: dict[str, RunPreset] = field(default_factory=dict)
     """Named answers for headless runs; see `nfoforge.config.presets`."""
     disc: DiscSettings = field(default_factory=DiscSettings)
+    enc0re: list[Enc0reSettings] = field(default_factory=list)

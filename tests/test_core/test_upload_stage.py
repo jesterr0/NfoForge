@@ -9,7 +9,6 @@ from nfoforge.core.workflow.decisions import DecisionKind
 from nfoforge.core.workflow.upload import (
     DupeCheckResult,
     check_dupes,
-    check_dupes_blocking,
     dupe_decision,
 )
 from nfoforge.enums.tracker_selection import TrackerSelection
@@ -53,7 +52,6 @@ def test_found_unverified_and_clear_are_told_apart() -> None:
     assert result.errors[str(HUNO)] == "timed out"
     assert result.clears(LST)
     assert not result.clears(AITHER)
-    assert result.blocks_upload()
     assert result.failure is None
 
 
@@ -68,15 +66,10 @@ def test_a_check_that_falls_over_leaves_everything_unverified() -> None:
     async def broken(**_kwargs: object) -> dict:
         raise ConnectionError("no route to host")
 
-    result = check_dupes_blocking(
-        cast(Any, SimpleNamespace(dupe_checks=broken)),
-        ProcessingContext(),
-        [AITHER, HUNO],
-    )
+    result = _check(cast(Any, SimpleNamespace(dupe_checks=broken)), AITHER, HUNO)
 
     assert result.failure == "no route to host"
     assert result.unverified == [str(AITHER), str(HUNO)]
-    assert result.blocks_upload()
 
 
 def test_each_tracker_gets_its_own_decision() -> None:

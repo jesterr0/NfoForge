@@ -9,23 +9,23 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from nfoforge.backend.utils.media_info_utils import MinimalMediaInfo
 from nfoforge.core.disc.bdinfo import (
     BDInfoError,
     BdinfoRsScanner,
     BDInfoScanner,
     ProgressCallback,
 )
-from nfoforge.core.disc.bdinfo_report import (
+from nfotokens.disc.bdinfo_report import (
     BDInfoReport,
     BDInfoReportError,
     parse_bdinfo_report,
 )
-from nfoforge.core.disc.model import Disc, DiscType, normalize_playlist_id
+from nfotokens.disc.model import Disc, DiscType, normalize_playlist_id
+from nfotokens.utils.media_info_utils import MinimalMediaInfo
 
 MISSING_BDINFO = (
     "A full Blu-ray upload needs a BDInfo report, and no BDInfo (bdinfo-rs) "
-    "path is set. Set it under Settings -> Dependencies."
+    "path is set. Set it under Settings -> Tools."
 )
 
 

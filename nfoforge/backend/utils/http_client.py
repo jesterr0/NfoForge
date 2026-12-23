@@ -1,4 +1,17 @@
+from typing import Any
+
 import niquests
+
+from nfoforge.backend.utils import cancellation
+
+
+class HttpSession(niquests.Session):
+    """Sends nothing more to a tracker once its upload was cancelled."""
+
+    def request(self, method: Any, *args: Any, **kwargs: Any) -> Any:
+        if str(method).upper() in {"POST", "PUT", "PATCH"}:
+            cancellation.sending()
+        return super().request(method, *args, **kwargs)
 
 
 def new_http_session() -> niquests.Session:
@@ -10,4 +23,4 @@ def new_http_session() -> niquests.Session:
     Disabling it still allows normal HTTP/2 vs HTTP/1.1 ALPN negotiation per
     server.
     """
-    return niquests.Session(disable_http3=True)
+    return HttpSession(disable_http3=True)

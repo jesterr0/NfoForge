@@ -16,9 +16,11 @@ import nfoforge.backend.process as process_module
 from nfoforge.backend.process import ProcessBackEnd
 from nfoforge.backend.template_selector import TemplateSelectorBackEnd
 from nfoforge.backend.torrents import generate_torrent
+from nfoforge.backend.upload_retry import TrackerRunOutcome
 from nfoforge.context.processing_context import ProcessingContext
 from nfoforge.enums.tracker_selection import TrackerSelection
 from nfoforge.enums.upload_process import RunPhase
+from nfoforge.exceptions import ProcessCancelled
 
 
 def _tracker_info() -> Any:
@@ -41,7 +43,6 @@ def _backend(monkeypatch: pytest.MonkeyPatch) -> ProcessBackEnd:
                 general=SimpleNamespace(
                     timeout=60,
                     enable_plugins=False,
-                    enable_prompt_overview=True,
                     releasers_name="tester",
                     release_group="",
                 ),
@@ -184,20 +185,29 @@ def test_a_prepared_job_never_prompts_for_tokens(
     token_prompt.assert_not_called()
 
 
-def test_a_prepared_job_never_opens_the_overview(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize("asked", [[True], [False, True]])
+def test_a_stop_leaves_the_trackers_not_started_on(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, asked: list[bool]
 ) -> None:
+    """Before the torrent is made, or right before a tracker's turn."""
     context = _context(tmp_path)
     _prepare(context)
-    overview = MagicMock(return_value=None)
     backend = _backend(monkeypatch)
     _record_titles(backend, monkeypatch)
+    upload = MagicMock()
+    monkeypatch.setattr(backend, "upload", upload, raising=False)
+    outcomes: dict[TrackerSelection, TrackerRunOutcome] = {}
 
-    backend.process_trackers(
-        **_kwargs(context, tmp_path, overview_cb=overview), phase=RunPhase.PREPARE
-    )
+    with pytest.raises(ProcessCancelled):
+        backend.process_trackers(
+            **_kwargs(context, tmp_path),
+            run_outcome_cb=outcomes.__setitem__,
+            stop_requested=lambda: asked.pop(0),
+        )
 
-    overview.assert_not_called()
+    assert asked == []
+    assert outcomes == {TrackerSelection.AITHER: TrackerRunOutcome.NOT_ATTEMPTED}
+    upload.assert_not_called()
 
 
 def test_a_prepared_job_reuses_its_stored_nfo_untouched(
@@ -392,22 +402,16 @@ def test_generation_records_release_data_for_saving(
     )
     monkeypatch.setattr(process_module, "get_prompt_tokens", lambda _t: [])
 
-    assert not context.shared_data.is_prepared()
+    assert not context.shared_data.tracker_release_data
     backend.process_trackers(**_kwargs(context, tmp_path), phase=RunPhase.PREPARE)
 
-    assert context.shared_data.is_prepared()
     assert TrackerSelection.AITHER in context.shared_data.tracker_release_data
 
 
 def test_only_new_trackers_have_their_nfo_generated_in_a_mixed_archive(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, generating: None
 ) -> None:
-    """The two fields separate: every title is rebuilt, only new NFOs are.
-
-    The overview stays scoped to the trackers whose NFO was generated --
-    there is nothing to review on a tracker whose NFO is frozen and whose
-    title is read-only.
-    """
+    """The two fields separate: every title is rebuilt, only new NFOs are."""
     context = _context(tmp_path)
     _prepare(context)
     context.shared_data.selected_trackers = (
@@ -422,7 +426,6 @@ def test_only_new_trackers_have_their_nfo_generated_in_a_mixed_archive(
     }
     generated = _record_titles(backend, monkeypatch, value="Generated")
     monkeypatch.setattr(process_module, "get_prompt_tokens", lambda _t: [])
-    overview_payloads: list[dict[TrackerSelection, Any]] = []
     process_dict = {
         "Aither": {"path": tmp_path / "aither" / "release.torrent"},
         "LST": {"path": tmp_path / "lst" / "release.torrent"},
@@ -434,13 +437,11 @@ def test_only_new_trackers_have_their_nfo_generated_in_a_mixed_archive(
             context,
             tmp_path,
             process_dict=process_dict,
-            overview_cb=lambda data: (overview_payloads.append(data), data)[1],
         ),
         phase=RunPhase.PREPARE,
     )
 
     assert generated == [TrackerSelection.AITHER, TrackerSelection.LST]
-    assert list(overview_payloads[0]) == [TrackerSelection.LST]
     assert context.shared_data.tracker_release_data[TrackerSelection.AITHER] == {
         "title": "Generated",
         "nfo": "frozen nfo body",

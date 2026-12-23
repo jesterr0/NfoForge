@@ -7,13 +7,11 @@ nav:
   - Getting Started:
       - Install: view/getting-started/install.md
       - Upgrading: view/getting-started/upgrading.md
-      - Initial Setup: view/getting-started/initial-setup.md
-      - Sharing Configurations: view/getting-started/sharing-configs.md
-      - Using The Wizard: view/getting-started/using-the-wizard.md
       - How Torrents Are Built: view/getting-started/how-torrents-are-built.md
       - Series Support: view/getting-started/series-support.md
       - Command Line: view/cli/command-line.md
       - Docker: view/cli/docker.md
+  - Web UI: view/web-ui/web-ui.md
   - TokenReplacer:
       - Introduction: view/token-replacer/introduction.md
       - Tokens: view/token-replacer/tokens.md
@@ -21,8 +19,10 @@ nav:
       - Multi-Line Strings: view/token-replacer/multi-line.md
       - Prompt Tokens: view/token-replacer/prompt-tokens.md
       - Advanced: view/token-replacer/advanced.md
+      - Without NfoForge: view/token-replacer/standalone.md
   - Plugins:
       - Plugin System: view/plugins/plugin-system.md
+      - Plugin Repositories: view/plugins/repositories.md
       - Metadata Transformers: view/plugins/metadata-transformers.md
 
 not_in_nav: |

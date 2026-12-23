@@ -6,7 +6,6 @@ from typing import Any, TypeVar, cast
 import tomlkit
 from tomlkit.items import AbstractTable
 
-from nfoforge.backend.tokens import TokenSelection
 from nfoforge.config.codec import TomlConfigCodec
 from nfoforge.config.models import (
     DEFAULT_BLURAY_NAME_TEMPLATE,
@@ -17,10 +16,12 @@ from nfoforge.config.models import (
     DependencySettings,
     DiscSettings,
     DynamicRangeSettings,
+    Enc0reSettings,
     GeneralSettings,
     GlobalManagementSettings,
     HdrType,
     ImageHostSettings,
+    LibrarySettings,
     MovieSettings,
     PluginSettings,
     ProgramConfig,
@@ -33,11 +34,11 @@ from nfoforge.config.models import (
     TrackerSettings,
     UrlSettings,
     UserTokenSettings,
-    WidgetSettings,
 )
 from nfoforge.config.paths import ConfigPaths
 from nfoforge.config.persistence import atomic_write_text
 from nfoforge.config.presets import parse_presets
+from nfoforge.core.settings_text import TRACKER_TABLES
 from nfoforge.enums.cropping import Cropping
 from nfoforge.enums.image_host import ImageSource
 from nfoforge.enums.logging_settings import LogLevel
@@ -45,7 +46,6 @@ from nfoforge.enums.media_search_mode import MediaSearchMode
 from nfoforge.enums.multi_episode_style import MultiEpisodeStyle
 from nfoforge.enums.screen_shot_mode import ScreenShotMode
 from nfoforge.enums.subtitles import SubtitleAlignment
-from nfoforge.enums.theme import NfoForgeTheme
 from nfoforge.enums.token_replacer import ColonReplace
 from nfoforge.enums.torrent_client import QBittorrentAuthMode, QBittorrentSavePathMode
 from nfoforge.enums.tracker_selection import TrackerSelection
@@ -90,8 +90,12 @@ from nfoforge.payloads.trackers import (
 )
 from nfoforge.payloads.watch_folder import WatchFolder
 from nfoforge.utils.announce_url import ensure_torrentleech_announce_url
+from nfotokens.tokens import TokenSelection
 
 PayloadT = TypeVar("PayloadT", bound=CheveretoV3Payload | CheveretoV4Payload)
+
+_GRAPH_TOOLS = ("dovi_tool", "hdr10plus_tool")
+LIBRARIES = ("radarr", "sonarr", "scryer")
 
 # `migrations._CLAIM_NAMES` is a separate, frozen copy of the first six: the
 # v8->v9 hop must keep writing exactly the keys schema 9 defined, so a claim
@@ -207,6 +211,73 @@ class TypedTomlOperations:
             instances.append(payload_cls(**known))
         return instances
 
+    @staticmethod
+    def _libraries_table(libraries: Sequence[LibrarySettings]) -> AbstractTable:
+        """One TOML table per Radarr, Sonarr or Scryer, as the Chevereto sites."""
+        container = tomlkit.table()
+        for library in libraries:
+            if not library.instance_id:
+                continue
+            table = tomlkit.table()
+            table["label"] = library.label
+            table["enabled"] = library.enabled
+            table["base_url"] = library.base_url
+            table["app"] = library.app
+            table["api_key"] = library.api_key
+            container[library.instance_id] = table
+        return cast(AbstractTable, container)
+
+    @staticmethod
+    def _decode_libraries(table: Any) -> list[LibrarySettings]:
+        """The libraries of a profile. Nothing validates inside this table, so
+        an entry of an unknown app is skipped rather than trusted."""
+        if not isinstance(table, Mapping):
+            return []
+        return [
+            LibrarySettings(
+                app=str(values["app"]),
+                label=str(values.get("label", "")).strip(),
+                enabled=bool(values.get("enabled", False)),
+                base_url=str(values.get("base_url", "")).strip(),
+                api_key=str(values.get("api_key", "")).strip(),
+                instance_id=str(instance_id),
+            )
+            for instance_id, values in table.items()
+            if isinstance(values, Mapping) and values.get("app") in LIBRARIES
+        ]
+
+    @staticmethod
+    def _enc0re_table(sites: Sequence[Enc0reSettings]) -> AbstractTable:
+        container = tomlkit.table()
+        for site in sites:
+            if not site.instance_id:
+                continue
+            table = tomlkit.table()
+            table["label"] = site.label
+            table["enabled"] = site.enabled
+            table["base_url"] = site.base_url
+            table["api_key"] = site.api_key
+            table["claim"] = site.claim
+            container[site.instance_id] = table
+        return cast(AbstractTable, container)
+
+    @staticmethod
+    def _decode_enc0re(table: Any) -> list[Enc0reSettings]:
+        if not isinstance(table, Mapping):
+            return []
+        return [
+            Enc0reSettings(
+                label=str(values.get("label", "")).strip(),
+                enabled=bool(values.get("enabled", False)),
+                base_url=str(values.get("base_url", "")).strip(),
+                api_key=str(values.get("api_key", "")).strip(),
+                claim=bool(values.get("claim", False)),
+                instance_id=str(instance_id),
+            )
+            for instance_id, values in table.items()
+            if isinstance(values, Mapping)
+        ]
+
     @classmethod
     def _toml_mapping(
         cls,
@@ -225,11 +296,6 @@ class TypedTomlOperations:
             # Update the toml object
             # general
             general_data = self._toml_table(self._toml_data, "general")
-            general_data["ui_suffix"] = self.settings.general.ui_suffix
-            general_data["ui_scale_factor"] = self.settings.general.ui_scale_factor
-            general_data["nfo_forge_theme"] = NfoForgeTheme(
-                self.settings.general.theme
-            ).value
             general_data["enable_plugins"] = self.settings.general.enable_plugins
             general_data["releasers_name"] = self.settings.general.releasers_name
             general_data["release_group"] = self.settings.general.release_group
@@ -238,12 +304,16 @@ class TypedTomlOperations:
                 self.settings.general.media_search_mode.value
             )
             general_data["timeout"] = self.settings.general.timeout
-            general_data["enable_prompt_overview"] = (
-                self.settings.general.enable_prompt_overview
+            general_data["review_uploads"] = self.settings.general.review_uploads
+            general_data["release_folder"] = str(
+                self.settings.general.release_folder or ""
             )
-            general_data["auto_upload_no_dupes"] = (
-                self.settings.general.auto_upload_no_dupes
+            general_data["release_folder_preset"] = (
+                self.settings.general.release_folder_preset
             )
+            general_data["webhook_url"] = self.settings.general.webhook_url
+            general_data["check_scene"] = self.settings.general.check_scene
+            general_data["link_folder"] = str(self.settings.general.link_folder or "")
             general_data["check_for_updates"] = self.settings.general.check_for_updates
             general_data["log_level"] = LogLevel(self.settings.general.log_level).value
             general_data["log_total"] = self.settings.general.log_total
@@ -267,10 +337,22 @@ class TypedTomlOperations:
             dependencies_data["bdinfo"] = self.resolve_dependency(
                 self.settings.dependencies.bdinfo
             )
+            for tool in _GRAPH_TOOLS:
+                dependencies_data[tool] = self.resolve_dependency(
+                    getattr(self.settings.dependencies, tool)
+                )
 
             # api keys
             api_keys_data = self._ensure_toml_table(self._toml_data, "api_keys")
             api_keys_data["tmdb_api_key"] = self.settings.api_keys.tmdb_api_key
+
+            # Radarr, Sonarr and Scryer
+            libraries_data = self._ensure_toml_table(self._toml_data, "libraries")
+            libraries_data["instances"] = self._libraries_table(self.settings.libraries)
+
+            # Enc0re
+            enc0re_data = self._ensure_toml_table(self._toml_data, "enc0re")
+            enc0re_data["instances"] = self._enc0re_table(self.settings.enc0re)
 
             # trackers
             tracker_data = self._toml_table(self._toml_data, "tracker")
@@ -772,6 +854,12 @@ class TypedTomlOperations:
             speedapp_data["row_space"] = speedapp.row_space
             speedapp_data["api_token"] = speedapp.api_token
 
+            by_selection = self.settings.trackers.by_selection()
+            for tracker_key, selection in TRACKER_TABLES.items():
+                self._ensure_toml_table(tracker_data, tracker_key)["banned_groups"] = (
+                    list(by_selection[selection].banned_groups)
+                )
+
             for tracker_key in (
                 "torrent_leech",
                 "beyond_hd",
@@ -823,6 +911,9 @@ class TypedTomlOperations:
             )
             qbittorrent_specific["category"] = (
                 self.settings.torrent_clients.qbittorrent.category
+            )
+            qbittorrent_specific["check_seeding"] = (
+                self.settings.torrent_clients.qbittorrent.check_seeding
             )
             qbittorrent_specific["super_seeding"] = (
                 self.settings.torrent_clients.qbittorrent.super_seeding
@@ -1000,7 +1091,11 @@ class TypedTomlOperations:
             # user tokens
             user_token_data = self._toml_table(self._toml_data, "user_tokens")
             user_token_data["tokens"] = {
-                key: [value, str(selection)]
+                key: [
+                    value,
+                    str(selection),
+                    self.settings.user_tokens.descriptions.get(key, ""),
+                ]
                 for key, (value, selection) in self.settings.user_tokens.tokens.items()
             }
 
@@ -1181,11 +1276,6 @@ class TypedTomlOperations:
                 self.settings.templates.keep_trailing_newline
             )
 
-            # sandbox template setting
-            template_settings["enable_sandbox_prompt_tokens"] = (
-                self.settings.templates.enable_sandbox_prompt_tokens
-            )
-
             # release notes
             release_notes = self._toml_table(self._toml_data, "release_notes")
             release_notes["enable_release_notes"] = self.settings.release_notes.enabled
@@ -1193,12 +1283,6 @@ class TypedTomlOperations:
                 self.settings.release_notes.last_used
             )
             release_notes["notes"] = self.settings.release_notes.notes
-
-            # widget settings
-            widget_settings = self._toml_table(self._toml_data, "widget_settings")
-            widget_settings["prompt_token_editor_warn_on_missing"] = (
-                self.settings.widgets.prompt_token_editor_warn_on_missing
-            )
 
             if not save_path and self.program.current_config:
                 save_path = self.paths.user_configs / (
@@ -1240,7 +1324,6 @@ class TypedTomlOperations:
             self.codec.validate_schema(toml_data)
             # general
             general_data = self._toml_mapping(toml_data, "general")
-            nfo_forge_theme = NfoForgeTheme(general_data.get("nfo_forge_theme", 1))
 
             # dependencies
             dependencies_data = self._toml_mapping(toml_data, "dependencies")
@@ -1702,6 +1785,7 @@ class TypedTomlOperations:
                 password=str(qbittorrent_data["password"]),
                 category=str(qbit_specific["category"]),
                 super_seeding=bool(qbit_specific["super_seeding"]),
+                check_seeding=bool(qbit_specific["check_seeding"]),
                 save_path_mode=qbit_save_path_mode,
                 save_path_template=str(qbit_specific["save_path_template"]),
                 auth_mode=qbit_auth_mode,
@@ -1823,16 +1907,10 @@ class TypedTomlOperations:
             # release notes
             release_notes = self._toml_mapping(toml_data, "release_notes")
 
-            # widget settings
-            widget_settings = self._toml_mapping(toml_data, "widget_settings")
-
             # build payload
             dynamic_range = global_management["video_dynamic_range"]
             config_payload = AppConfig(
                 general=GeneralSettings(
-                    ui_suffix=str(general_data["ui_suffix"]),
-                    ui_scale_factor=float(general_data["ui_scale_factor"]),
-                    theme=nfo_forge_theme,
                     enable_plugins=bool(general_data["enable_plugins"]),
                     releasers_name=str(general_data["releasers_name"]),
                     release_group=str(general_data["release_group"]),
@@ -1841,11 +1919,19 @@ class TypedTomlOperations:
                         general_data["media_search_mode"]
                     ),
                     timeout=int(general_data["timeout"]),
-                    enable_prompt_overview=bool(general_data["enable_prompt_overview"]),
                     check_for_updates=bool(general_data["check_for_updates"]),
-                    auto_upload_no_dupes=bool(
-                        general_data.get("auto_upload_no_dupes", False)
+                    review_uploads=bool(general_data.get("review_uploads", True)),
+                    release_folder=Path(general_data["release_folder"])
+                    if general_data.get("release_folder")
+                    else None,
+                    release_folder_preset=str(
+                        general_data.get("release_folder_preset", "")
                     ),
+                    webhook_url=str(general_data.get("webhook_url", "")).strip(),
+                    check_scene=bool(general_data.get("check_scene", False)),
+                    link_folder=Path(general_data["link_folder"])
+                    if general_data.get("link_folder")
+                    else None,
                     log_level=LogLevel(general_data["log_level"]),
                     log_total=int(general_data["log_total"]),
                     working_dir=Path(general_data["working_dir"])
@@ -1857,6 +1943,12 @@ class TypedTomlOperations:
                         toml_data.get("api_keys", {}).get("tmdb_api_key", "")
                     )
                 ),
+                libraries=self._decode_libraries(
+                    toml_data.get("libraries", {}).get("instances")
+                ),
+                enc0re=self._decode_enc0re(
+                    toml_data.get("enc0re", {}).get("instances")
+                ),
                 dependencies=DependencySettings(
                     ffmpeg=ffmpeg,
                     ffprobe=ffprobe,
@@ -1864,6 +1956,11 @@ class TypedTomlOperations:
                     mkbrr=mkbrr,
                     enable_mkbrr=enable_mkbrr,
                     bdinfo=bdinfo,
+                    **{
+                        tool: Path(dependencies_data[tool])
+                        for tool in _GRAPH_TOOLS
+                        if dependencies_data.get(tool)
+                    },
                 ),
                 trackers=TrackerSettings(
                     order=tracker_order,
@@ -1988,7 +2085,12 @@ class TypedTomlOperations:
                     tokens={
                         str(key): (str(value[0]), TokenSelection(value[1]))
                         for key, value in user_token_data["tokens"].items()
-                    }
+                    },
+                    descriptions={
+                        str(key): str(value[2])
+                        for key, value in user_token_data["tokens"].items()
+                        if len(value) > 2 and value[2]
+                    },
                 ),
                 screenshots=ScreenshotSettings(
                     crop_mode=Cropping(screen_shot_data["crop_mode"]),
@@ -2077,9 +2179,6 @@ class TypedTomlOperations:
                     keep_trailing_newline=bool(
                         template_settings["keep_trailing_newline"]
                     ),
-                    enable_sandbox_prompt_tokens=bool(
-                        template_settings["enable_sandbox_prompt_tokens"]
-                    ),
                 ),
                 release_notes=ReleaseNoteSettings(
                     enabled=bool(release_notes["enable_release_notes"]),
@@ -2089,15 +2188,16 @@ class TypedTomlOperations:
                         for key, value in release_notes["notes"].items()
                     },
                 ),
-                widgets=WidgetSettings(
-                    prompt_token_editor_warn_on_missing=bool(
-                        widget_settings["prompt_token_editor_warn_on_missing"]
-                    )
-                ),
                 presets=parse_presets(toml_data.get("presets")),
             )
 
             # validate before ever assigning to instance state
+            by_selection = config_payload.trackers.by_selection()
+            for tracker_key, selection in TRACKER_TABLES.items():
+                by_selection[selection].banned_groups = [
+                    str(group) for group in tracker_data[tracker_key]["banned_groups"]
+                ]
+
             self.codec.validate_settings(config_payload)
             if dry_run:
                 return

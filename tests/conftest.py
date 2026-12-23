@@ -1,26 +1,7 @@
-"""Shared pytest fixtures/config for the whole suite.
-
-Qt is optional (the `gui` extra), and most of the suite runs without it. So
-nothing here imports Qt: its fixtures live in `tests/qt_fixtures.py` and are
-pulled in only when PySide6 is installed. Without it, every test file that
-imports Qt or the desktop app is skipped at collection, and the rest runs.
-
-Sets the Qt platform plugin to "offscreen" before Qt is ever imported so the
-suite is safe to run on a headless CI runner (no X server/display required).
-"""
+"""Shared pytest fixtures/config for the whole suite."""
 
 from dataclasses import dataclass
-import os
-
-# must be set before any PySide6/Qt import happens, anywhere in the test
-# session, so use setdefault to respect an explicit override (e.g. a
-# developer running with a real display) while still defaulting to
-# offscreen for CI/headless runs.
-os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
-
-from importlib.util import find_spec
 from pathlib import Path
-import re
 import struct
 import wave
 
@@ -46,7 +27,7 @@ from nfoforge.backend.utils.example_parsed_movie_data import (
 from nfoforge.backend.utils.example_parsed_series_data import (
     EXAMPLE_MEDIA_INPUT_PAYLOAD as SERIES_EXAMPLE_PAYLOAD,
 )
-from nfoforge.backend.utils.media_info_utils import clear_restored_mediainfo
+from nfoforge.backend.utils.lookup_cache import LOOKUPS
 from nfoforge.config.paths import (
     DATA_DIR_ENV_VAR,
     DEV_PLUGINS_ENV_VAR,
@@ -56,39 +37,16 @@ from nfoforge.context.processing_context import ProcessingContext
 from nfoforge.enums.image_host import ImageHost, ImageSource
 from nfoforge.enums.media_type import MediaType
 from nfoforge.enums.tracker_selection import TrackerSelection
+from nfoforge.logger.nfo_forge_logger import LOG
 from nfoforge.packages.custom_types import ImageUploadData, ImageUploadFromTo
+from nfotokens.utils.media_info_utils import clear_restored_mediainfo
 
-QT_AVAILABLE = find_spec("PySide6") is not None
-"""Whether the optional `gui` extra is installed."""
-
-if QT_AVAILABLE:
-    # bound here so pytest registers them for the whole suite
-    from tests.qt_fixtures import (  # noqa: F401
-        _fresh_global_signals,
-        _no_blocking_modals,
-        qapp,
-    )
-
-_NEEDS_QT = re.compile(
-    r"^\s*(?:from|import)\s+(?:PySide6|shiboken6|qtawesome|nfoforge\.frontend|"
-    r"nfoforge\.plugins\.plugin_wizard_base|tests\.qt_fixtures)\b|\bqapp\b",
-    re.MULTILINE,
-)
-"""A test file that imports Qt or the desktop app, or asks for the QApplication."""
-
-
-def pytest_ignore_collect(collection_path: Path) -> bool | None:
-    """Without Qt, skip every test file that needs it, rather than erroring.
-
-    Decided by reading the file, not by a folder list: a Qt test outside
-    `test_frontend` is still found, and a Qt-free one inside it still runs.
-    """
-    if QT_AVAILABLE or collection_path.suffix != ".py":
-        return None
-    if not collection_path.name.startswith("test_"):
-        return None
-    source = collection_path.read_text(encoding="utf-8", errors="replace")
-    return True if _NEEDS_QT.search(source) else None
+# The logger picks its file as it is imported, before any fixture can move the
+# data folder, so it would write to the developer's own logs and push real ones
+# out of those that are kept. pytest shows what a failed test logged anyway.
+# Set here rather than in a fixture to also cover collection, and the
+# `packages/nfotokens` tests when they run along with these.
+LOG.file_logging = False
 
 
 @pytest.fixture(autouse=True)
@@ -136,6 +94,18 @@ def _clear_example_payload_analysis_caches() -> None:
     """
     MOVIE_EXAMPLE_PAYLOAD.analysis_cache.clear()
     SERIES_EXAMPLE_PAYLOAD.analysis_cache.clear()
+
+
+@pytest.fixture(autouse=True)
+def _log_everything() -> None:
+    """The log level of one test's profile is not another's."""
+    LOG.logger.setLevel(LOG.log_level.value)
+
+
+@pytest.fixture(autouse=True)
+def _forget_lookups() -> None:
+    """One test's TMDB, TVDB and AniList answers are not another's."""
+    LOOKUPS.clear()
 
 
 # --------------------------------------------------------------------------

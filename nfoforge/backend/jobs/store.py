@@ -9,8 +9,8 @@ Each job is a *directory* under `<working_dir>/jobs/`, not a lone file:
         base.torrent        clone source, so the media is never re-hashed
 
 Bundling a job's inputs with it is what makes it survivable. Screenshots and
-torrents otherwise live under `processing/`, which Settings -> General "Clean
-Up" is meant to empty -- a saved job pointing into that tree would be quietly
+torrents otherwise live under `processing/`, which clearing storage is
+meant to empty -- a saved job pointing into that tree would be quietly
 gutted the first time a user reclaimed disk space. Owning its own copies also
 means deleting a job reclaims exactly what it was costing.
 
@@ -42,7 +42,7 @@ from nfoforge.backend.jobs.migrations import (
 )
 from nfoforge.backend.jobs.models import JobListing, JobSummary, SavedJob, job_state
 from nfoforge.backend.utils.working_dir import JOBS_DIR_NAME, jobs_dir
-from nfoforge.config.persistence import atomic_write_text
+from nfoforge.config.persistence import atomic_write_text, read_text
 from nfoforge.logger.nfo_forge_logger import LOG
 from nfoforge.version import __version__
 
@@ -220,7 +220,7 @@ def prune_unreferenced_nfos(directory: Path, context: dict[str, Any]) -> None:
 
 def _read_document(path: Path) -> dict:
     try:
-        raw = path.read_text(encoding="utf-8")
+        raw = read_text(path)
     except OSError as error:
         raise JobStoreError(f"Could not read job '{path}': {error}") from error
     try:
@@ -293,8 +293,7 @@ def _document_is_prepared(document: dict) -> bool:
     Read straight from the document so the picker can tell without paying to
     deserialize every job it lists.
 
-    Kept in step with `SharedPayload.is_prepared()`, including its answer for a
-    job that selects no tracker at all: there is nothing to be prepared for, so
+    A job that selects no tracker at all is not prepared: there is nothing to be prepared for, so
     retained release data does not make it runnable.
     """
     context = document.get("context")

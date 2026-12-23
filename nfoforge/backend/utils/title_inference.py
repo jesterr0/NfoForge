@@ -9,10 +9,10 @@ from typing import Any
 
 from guessit import guessit
 
-from nfoforge.backend.utils import media_files
-from nfoforge.backend.utils.guessit_helpers import get_guessit_title
 from nfoforge.core.disc.detect import holds_disc
 from nfoforge.exceptions import MediaParsingError
+from nfotokens.utils import media_files
+from nfotokens.utils.guessit_helpers import get_guessit_title
 
 
 class TitleWeight(IntEnum):
@@ -181,15 +181,6 @@ class MediaTitleInferer:
         self._score_directory_context(path, collected_video_files)
 
         return self._build_result(path)
-
-    def infer_title(
-        self,
-        input_path: Path | str,
-        video_files: Iterable[Path | str] | None = None,
-    ) -> str:
-        """Convenience method returning only the winning title."""
-
-        return self.infer(input_path, video_files=video_files).title
 
     def _normalize_video_files(self, video_files: Iterable[Path | str]) -> list[Path]:
         """Normalize an explicit selection of media files."""

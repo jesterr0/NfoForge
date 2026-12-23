@@ -23,9 +23,7 @@ class SharedPayload:
     release_notes: str | None = None
     encode_logs: str | None = None
     # Where each tracker's images are coming from and going to for this run.
-    # The process page's combo boxes are the UI for this, but the selection
-    # lives here so it can be carried with the run (and saved to a job file)
-    # instead of only existing inside the widgets.
+    # Kept here so it is carried with the run, and saved to its job file.
     tracker_image_hosts: dict[TrackerSelection, ImageUploadFromTo] = field(
         default_factory=dict
     )
@@ -54,14 +52,19 @@ class SharedPayload:
         ImageHostRef | ImageSource, dict[int, ImageUploadData]
     ] = field(default_factory=dict)
 
+    uploaded_graphs: dict[ImageHostRef, dict[str, ImageUploadData]] = field(
+        default_factory=dict
+    )
+    """The audio and HDR graphs already uploaded, by host and by their token."""
+
     base_torrent: Path | None = None
     """An already-hashed torrent a resumed job brought with it, if any."""
 
     # The finished title and NFO per tracker. Populating this is what makes a
     # job "prepared": a run that finds it already filled in skips generating
-    # titles/NFOs *and* skips both user prompts, which is what lets a prepared
+    # titles/NFOs *and* skips the prompts, which is what lets a prepared
     # job be uploaded unattended. It also preserves any edits made in the
-    # overview dialog, which would otherwise be regenerated away.
+    # review, which would otherwise be regenerated away.
     tracker_release_data: dict[TrackerSelection, dict[str, str | None]] = field(
         default_factory=dict
     )
@@ -76,27 +79,6 @@ class SharedPayload:
     purely to make that staleness visible instead of silent.
     """
 
-    def is_prepared(self, trackers: Sequence[TrackerSelection] | None = None) -> bool:
-        """Whether titles and NFOs are already generated for this run.
-
-        Derived rather than stored as its own flag, so there is no second piece
-        of state that can disagree with the data itself.
-
-        No trackers means nothing to be prepared *for*, so the answer is False
-        even when release data is present. An archive of a fully uploaded run
-        is exactly that: it keeps the title and NFO of any tracker whose upload
-        could not be confirmed, while selecting none of them. Reading that
-        leftover as "prepared" sent the job straight to the process page, which
-        then had no tracker to build a run from and failed there instead of
-        asking which tracker to add.
-        """
-        required = tuple(
-            trackers if trackers is not None else self.selected_trackers or ()
-        )
-        if not required:
-            return False
-        return all(tracker in self.tracker_release_data for tracker in required)
-
     def reset(self) -> None:
         self.url_data.clear()
         self.selected_trackers = None
@@ -110,6 +92,7 @@ class SharedPayload:
         self.uploaded_images.clear()
         self.uploaded_image_hosts.clear()
         self.uploaded_images_by_host.clear()
+        self.uploaded_graphs.clear()
         self.base_torrent = None
         self.tracker_release_data.clear()
         self.prompt_token_answers.clear()

@@ -27,12 +27,25 @@ from nfoforge.core.workflow.events import LogLevel, LogLine, ProgressEvent, Stag
 from nfoforge.core.workflow.request import ReleaseRequest
 from nfoforge.core.workflow.stages import Stage
 from nfoforge.enums.automation import AutomationMode, JobState
+from nfoforge.enums.logging_settings import LogLevel as LogFileLevel
 from nfoforge.enums.tracker_selection import TrackerSelection
 
 
 # --------------------------------------------------------------------------
 # small pieces
 # --------------------------------------------------------------------------
+def test_output_its_encoding_lacks_does_not_stop_a_run(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """As when Windows sends the output to a file or a pipe."""
+    written = io.BytesIO()
+    monkeypatch.setattr("sys.stdout", io.TextIOWrapper(written, encoding="cp1252"))
+    monkeypatch.setattr(cli_main.completion, "script", lambda *_: "\u2714 Amélie\n")
+    assert main(["completion", "bash"]) == ExitCode.OK
+    cli_main.sys.stdout.flush()
+    assert written.getvalue().split() == [b"?", "Amélie".encode("cp1252")]
+
+
 @pytest.mark.parametrize(
     ("text", "value"),
     [
@@ -70,6 +83,38 @@ def test_upload_arguments() -> None:
     assert args.rename is False
     assert args.no_screenshots is None
     assert args.token == ["prompt_notes=hi"]
+
+
+def _with_environment(*argv: str) -> Any:
+    args = build_parser().parse_args([*argv, "trackers"])
+    cli_main._apply_environment(args)
+    return args
+
+
+def test_global_options_from_the_environment(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv(cli_main.CONFIG_ENV_VAR, "main")
+    monkeypatch.setenv(cli_main.REVIEW_PORT_ENV_VAR, "9000")
+    monkeypatch.setenv("NFOFORGE_PLAIN", "true")
+    monkeypatch.setenv("NFOFORGE_NO_INPUT", "0")
+    monkeypatch.setenv("NFOFORGE_QUIET", "")
+
+    args = _with_environment()
+    assert (args.config, args.review_port) == ("main", 9000)
+    assert (args.plain, args.no_input, args.quiet) == (True, False, False)
+
+    args = _with_environment("-c", "other", "--review-port", "9001", "--no-input")
+    assert (args.config, args.review_port) == ("other", 9001)
+    assert args.no_input is True
+
+
+@pytest.mark.parametrize("name", ["NFOFORGE_REVIEW_PORT", "NFOFORGE_PLAIN"])
+def test_an_unreadable_variable_is_named(
+    monkeypatch: pytest.MonkeyPatch, name: str
+) -> None:
+    monkeypatch.setenv(name, "maybe")
+    err = io.StringIO()
+    assert main(["trackers"], io.StringIO(), err) == ExitCode.FAILED
+    assert name in err.getvalue()
 
 
 def test_several_profiles_need_a_choice(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -268,7 +313,7 @@ def stubbed(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> SimpleNamespace:
     config = SimpleNamespace(
         settings=SimpleNamespace(
             presets={"bhd": RunPreset(trackers=("BHD",), screenshot_count=6)},
-            general=SimpleNamespace(working_dir=tmp_path),
+            general=SimpleNamespace(working_dir=tmp_path, log_level=LogFileLevel.INFO),
         )
     )
     monkeypatch.setattr(cli_main, "load_config", lambda *_a, **_k: config)
@@ -455,6 +500,22 @@ def test_upload_passes_plugin_options_into_the_request() -> None:
     assert code == ExitCode.OK
     request, _answers = _Workflow.started[-1]
     assert request.plugin_options == {"root": "/srv/a"}
+
+
+@pytest.mark.usefixtures("stubbed")
+def test_release_notes_are_given_as_text_or_in_a_file(tmp_path: Path) -> None:
+    notes = tmp_path / "notes.txt"
+    notes.write_text("Line one\nLine two", encoding="utf-8")
+    upload = ("upload", "x.mkv", "--trackers", "AITHER", "--release-notes")
+
+    assert _run(*upload, "New audio.")[0] == ExitCode.OK
+    assert _Workflow.started[-1][0].release_notes == "New audio."
+    assert _run(*upload, f"@{notes}")[0] == ExitCode.OK
+    assert _Workflow.started[-1][0].release_notes == "Line one\nLine two"
+
+    code, _out, err = _run(*upload, f"@{tmp_path / 'gone.txt'}")
+    assert code == ExitCode.FAILED
+    assert "release notes" in err
 
 
 def _plugin_question(shape: DecisionShape, **kwargs: Any) -> Decision:

@@ -217,6 +217,33 @@ def test_ptp_2fa_declined_prompt_fails(tmp_path: Path) -> None:
         uploader._handle_2fa({}, "secret", tried_totp=True)
 
 
+@pytest.mark.parametrize("can_ask", [True, False])
+def test_ptp_login_without_a_totp_secret_asks_for_the_code(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, can_ask: bool
+) -> None:
+    uploader = _uploader(tmp_path)
+    uploader.totp = ""
+    uploader.prompt_2fa = (lambda: "654321") if can_ask else None
+    first = MagicMock()
+    first.__enter__.return_value = MagicMock(
+        ok=True, status_code=200, json=lambda: {"Result": "TfaRequired"}
+    )
+    first.__exit__.return_value = False
+    accepted = MagicMock(status_code=200, json=lambda: {"AntiCsrfToken": "token"})
+    session = MagicMock()
+    session.post.side_effect = [first, accepted]
+    uploader._session = session
+    monkeypatch.setattr(type(uploader), "_save_cookies", lambda _self: None)
+
+    if not can_ask:
+        with pytest.raises(TrackerError, match="Missing TOTP"):
+            uploader.login()
+        return
+
+    assert uploader.login() == "token"
+    assert session.post.call_args.kwargs["data"]["TfaCode"] == "654321"
+
+
 def test_ptp_2fa_attempts_are_bounded_and_backed_off(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

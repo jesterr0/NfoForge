@@ -1,13 +1,13 @@
 import pytest
 
-from nfoforge.backend.utils.filename_claims import (
+from nfoforge.config.models import ClaimSwitches
+from nfotokens.utils.filename_claims import (
     PER_FILE_CLAIM_KEYS,
     FilenameClaims,
     detect_file_claims,
     detect_filename_claims,
     resolve_file_claims,
 )
-from nfoforge.config.models import ClaimSwitches
 
 
 def _switches(**overrides: bool) -> ClaimSwitches:

@@ -1,18 +1,17 @@
 """Searching for a release, looking up its IDs, and merging it all into the run.
 
-The desktop Media Search page shows the search results, lets the user pick
-one and edit its IDs, then runs these on worker threads. A headless run calls
-them directly. Asking the user anything -- which result, a missing MAL ID,
+Asking the user anything -- which result, a missing MAL ID,
 whether to go on without TVDB -- stays with the caller.
 """
 
 from __future__ import annotations
 
 from collections import OrderedDict
-from collections.abc import Callable, Sequence
+from collections.abc import Callable
 from copy import deepcopy
 from dataclasses import dataclass
 from pathlib import Path
+import re
 from typing import TYPE_CHECKING, Any, Protocol
 
 from nfoforge.backend.media_search import MediaSearchBackEnd
@@ -30,7 +29,7 @@ from nfoforge.plugins.api import (
     MetadataTransformContext,
     MetadataTransformRequest,
 )
-from nfoforge.utils.super_sub import normalize_super_sub
+from nfotokens.utils.super_sub import normalize_super_sub
 
 if TYPE_CHECKING:
     from nfoforge.config.config import ConfigManager
@@ -304,6 +303,18 @@ def genre_enums_from_tmdb(
     return []
 
 
+_MAL_PAGE = re.compile(r"(?i)(?:https?://)?(?:www\.)?myanimelist\.net/anime/(\d+)\b.*")
+
+
+def mal_number(given: str) -> str:
+    """The MyAnimeList ID in `given`: the number, or its page's address."""
+    given = given.strip()
+    number = found.group(1) if (found := _MAL_PAGE.fullmatch(given)) else given
+    if not (number.isascii() and number.isdigit()):
+        raise ValueError(f"Not a MyAnimeList ID: {given!r}")
+    return number
+
+
 def apply_anilist_data(
     media_search: MediaSearchPayload, anilist_data: dict[str, Any]
 ) -> None:
@@ -438,13 +449,3 @@ def apply_search_result(
     if media_search.media_type is not None:
         context.media_input.media_type = media_search.media_type
     return True
-
-
-def choose_result(results: Sequence[str], preferred_key: str | None) -> str | None:
-    """The search result a headless run takes: the closest title and year.
-
-    None when there is no result, or no single best one to take.
-    """
-    if preferred_key is not None and preferred_key in results:
-        return preferred_key
-    return results[0] if len(results) == 1 else None

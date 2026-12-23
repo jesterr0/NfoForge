@@ -5,41 +5,12 @@ from typing import TYPE_CHECKING
 
 from nfoforge.backend.utils.get_os_executable_ext import get_executable_string_by_os
 from nfoforge.enums.dependencies import Dependencies
-from nfoforge.enums.screen_shot_mode import ScreenShotMode
 
 if TYPE_CHECKING:
     from nfoforge.config.models import DependencySettings
 
 # determine os exe
 OS_EXE = get_executable_string_by_os()
-
-
-def unavailable_screenshot_dependency(
-    mode: ScreenShotMode,
-    ffmpeg_path: Path | None,
-    frame_forge_path: Path | None,
-) -> Dependencies | None:
-    """Return the executable missing for ``mode``, if one is required.
-
-    Callers can pass either persisted paths or paths from an unsaved settings
-    draft. Keeping this check independent of the UI prevents the two paths
-    from applying different availability rules.
-    """
-    dependency: Dependencies
-    path: Path | None
-    if mode in (
-        ScreenShotMode.BASIC_SS_GEN,
-        ScreenShotMode.SIMPLE_SS_COMP,
-    ):
-        dependency = Dependencies.FFMPEG
-        path = ffmpeg_path
-    elif mode == ScreenShotMode.ADV_SS_COMP:
-        dependency = Dependencies.FRAME_FORGE
-        path = frame_forge_path
-    else:
-        return None
-
-    return dependency if path is None or not path.is_file() else None
 
 
 class FindDependencies:
@@ -67,6 +38,13 @@ class FindDependencies:
             )
             if find_dep:
                 setattr(dependencies, dep_map["cfg_var"], find_dep)
+
+        # the two come together, so choosing FFmpeg is enough
+        ffmpeg, ffprobe = dependencies.ffmpeg, dependencies.ffprobe
+        if ffmpeg and not (ffprobe and Path(ffprobe).is_file()):
+            beside = Path(ffmpeg).with_name(f"ffprobe{OS_EXE}")
+            if beside.is_file():
+                dependencies.ffprobe = beside
 
     def _find_dependency(
         self, app_folder_name: str, executable: str, user_defined: PathLike[str] | None

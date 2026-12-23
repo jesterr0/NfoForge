@@ -36,7 +36,6 @@ from nfoforge.backend.trackers.unit3d_base import Unit3dBaseUploader
 from nfoforge.backend.trackers.uploadcx import UploadCXUploader
 from nfoforge.backend.trackers.utp import UTPUploader
 from nfoforge.backend.trackers.yuscene import YuSceneUploader
-from nfoforge.backend.utils.anime import is_anime_release
 from nfoforge.context.processing_context import ProcessingContext
 from nfoforge.enums.media_type import MediaType
 from nfoforge.enums.series import EpisodeFormat
@@ -54,6 +53,7 @@ from nfoforge.exceptions import TrackerError
 from nfoforge.payloads.media_inputs import MediaInputPayload
 from nfoforge.payloads.media_search import MediaSearchPayload
 from nfoforge.payloads.series import SeriesReleaseInfo, build_series_release_info
+from nfotokens.utils.anime import is_anime_release
 
 
 @pytest.mark.parametrize(
@@ -668,7 +668,7 @@ def test_unit3d_series_upload_is_refused_without_a_season_or_episode(
     """UNIT3D marks season_number/episode_number required on every TV-category
     upload, so an unresolved release must fail here rather than going out with
     the fields dropped. Backstops the Series Match page guard for entry points
-    that skip it (the sandbox wizard, restored jobs)."""
+    that skip it (restored jobs)."""
     backend = _process_backend()
 
     with pytest.raises(TrackerError, match="Could not determine"):

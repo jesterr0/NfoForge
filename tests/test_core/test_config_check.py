@@ -27,7 +27,6 @@ def config(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> ConfigManager:
         lambda self, dependencies: None,
     )
     manager = ConfigManager("test", build_app_paths(tmp_path / "config"))
-    manager.settings.api_keys.tmdb_api_key = "key"
     return manager
 
 
@@ -57,10 +56,12 @@ def test_a_ready_profile_has_no_problems(config: ConfigManager) -> None:
     assert _problems(_check(config)) == []
 
 
-def test_a_missing_tmdb_key_is_a_problem(config: ConfigManager) -> None:
-    config.settings.api_keys.tmdb_api_key = ""
+def test_a_blank_tmdb_key_is_fine_as_one_comes_with_nfoforge(
+    config: ConfigManager,
+) -> None:
+    assert config.settings.api_keys.tmdb_api_key == ""
 
-    assert any("TMDB" in problem for problem in _problems(_check(config)))
+    assert not any("TMDB" in str(finding) for finding in _check(config))
 
 
 def test_a_profile_with_no_credentials_says_there_is_nothing_to_upload_to(
@@ -92,6 +93,20 @@ def test_empty_credentials_are_warnings_and_optional_ones_are_not_named(
     assert len(warnings) == 1
     assert "password" in warnings[0]
     assert "alt_2_fa_token" not in warnings[0]
+
+
+def test_an_empty_announce_url_is_only_pointed_out_where_it_is_needed(
+    config: ConfigManager,
+) -> None:
+    bhd = TrackerSelection.BEYOND_HD
+    for tracker in (AITHER, bhd):
+        _ready(config, tracker)
+        config.settings.trackers.by_selection()[tracker].announce_url = ""
+
+    warnings = [w for w in _warnings(_check(config)) if "announce_url" in w]
+
+    assert len(warnings) == 1
+    assert warnings[0].startswith(str(bhd))
 
 
 def test_named_trackers_are_checked_even_without_credentials(

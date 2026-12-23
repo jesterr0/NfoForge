@@ -11,7 +11,6 @@ from nfoforge.backend.utils.working_dir import (
     JOBS_DIR_NAME,
     PROCESSING_DIR_NAME,
     cleanable_items,
-    cleanable_size,
     jobs_dir,
     normalise_path,
     processing_dir,
@@ -141,7 +140,6 @@ def test_cleanup_skips_a_managed_directory_linking_to_saved_jobs(
         link.symlink_to(jobs, target_is_directory=True)
 
     assert cleanable_items(tmp_path, data_root) == []
-    assert cleanable_size(tmp_path, data_root) == 0
 
 
 def test_cleanup_refuses_when_it_would_reach_the_data_directory(
@@ -162,14 +160,12 @@ def test_cleanup_refuses_when_it_would_reach_the_data_directory(
     (data_root / "program.toml").write_bytes(b"x" * 10)
 
     assert cleanable_items(tmp_path, data_root) == []
-    assert cleanable_size(tmp_path, data_root) == 0
 
     # the data directory sits inside what cleanup would empty
     nested = data_root / "nfoforge"
     nested.mkdir()
 
     assert cleanable_items(tmp_path, nested) == []
-    assert cleanable_size(tmp_path, nested) == 0
 
 
 def test_cleanable_items_is_empty_for_a_missing_directory(
@@ -183,9 +179,7 @@ def test_cleanable_items_survives_the_directory_vanishing_before_iterdir(
 ) -> None:
     """The directory can be removed between the is_dir() check and iterdir().
 
-    Same race cleanable_size guards one level down; unguarded here it would
-    surface straight out of cleanable_items and out of cleanable_size too,
-    since cleanable_size iterates this function's result.
+    Unguarded it would surface straight out of cleanable_items.
     """
     working_dir = tmp_path / "nfoforge"
     processing = processing_dir(working_dir, ensure_exists=True)
@@ -200,104 +194,6 @@ def test_cleanable_items_survives_the_directory_vanishing_before_iterdir(
     monkeypatch.setattr(Path, "iterdir", vanishing)
 
     assert cleanable_items(working_dir, data_root) == []
-
-
-def test_cleanable_size_adds_up_what_clean_up_would_remove(
-    tmp_path: Path, data_root: Path
-) -> None:
-    processing = tmp_path / "processing" / "run"
-    processing.mkdir(parents=True)
-    (processing / "shot.png").write_bytes(b"x" * 100)
-    jobs = tmp_path / "jobs" / "abc"
-    jobs.mkdir(parents=True)
-    (jobs / "job.json").write_bytes(b"y" * 500)
-    (tmp_path / "stray.log").write_bytes(b"z" * 10)
-
-    # jobs/ is never reclaimable and the stray file is outside processing/,
-    # so only the screenshot counts
-    assert cleanable_size(tmp_path, data_root) == 100
-
-
-def test_cleanable_size_survives_a_file_disappearing(
-    tmp_path: Path, data_root: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    run = tmp_path / "processing" / "run"
-    run.mkdir(parents=True)
-    (run / "gone.png").write_bytes(b"x" * 100)
-
-    real_stat = Path.stat
-
-    def vanishing(self: Path, *args: object, **kwargs: object) -> object:
-        if self.name == "gone.png":
-            raise OSError("file vanished mid-scan")
-        return real_stat(self, *args, **kwargs)  # pyright: ignore[reportCallIssue]
-
-    monkeypatch.setattr(Path, "stat", vanishing)
-
-    assert cleanable_size(tmp_path, data_root) == 0
-
-
-def test_cleanable_size_survives_a_directory_disappearing_mid_walk(
-    tmp_path: Path, data_root: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """A whole subdirectory can vanish while walk() is descending into it.
-
-    That surfaces as an exception from the `for` statement driving the walk,
-    not from a stat() call inside the loop body, so it needs its own guard
-    one level up from the per-file one.
-    """
-    keep = tmp_path / "processing" / "keep"
-    keep.mkdir(parents=True)
-    (keep / "shot.png").write_bytes(b"x" * 50)
-
-    gone = tmp_path / "processing" / "gone"
-    gone.mkdir()
-    (gone / "trace.log").write_bytes(b"x" * 30)
-
-    real_walk = Path.walk
-
-    def vanishing(self: Path) -> object:
-        if self.name != "gone":
-            return real_walk(self)
-
-        def disappearing_walk() -> object:
-            # Yield the folder once, then fail as the walk attempts to descend.
-            yield self, [], []
-            raise FileNotFoundError("directory vanished mid-scan")
-
-        return disappearing_walk()
-
-    monkeypatch.setattr(Path, "walk", vanishing)
-
-    # "gone" disappears out from under the walk; only "keep" can still be measured
-    assert cleanable_size(tmp_path, data_root) == 50
-
-
-@pytest.mark.skipif(os.name != "nt", reason="only Windows has junctions")
-def test_cleanable_size_excludes_files_behind_a_nested_junction(
-    tmp_path: Path, data_root: Path
-) -> None:
-    winapi = pytest.importorskip("_winapi")
-    jobs = jobs_dir(tmp_path, ensure_exists=True)
-    (jobs / "job.json").write_bytes(b"saved job")
-    run = processing_dir(tmp_path, ensure_exists=True) / "run"
-    run.mkdir()
-    (run / "shot.png").write_bytes(b"shot")
-    winapi.CreateJunction(str(jobs), str(run / "link"))
-
-    assert cleanable_size(tmp_path, data_root) == 4
-
-
-def test_cleanable_size_is_zero_for_a_missing_directory(
-    tmp_path: Path, data_root: Path
-) -> None:
-    assert cleanable_size(tmp_path / "never-created", data_root) == 0
-
-
-def test_cleanable_size_is_zero_for_an_empty_directory(
-    tmp_path: Path, data_root: Path
-) -> None:
-    assert cleanable_size(tmp_path, data_root) == 0
 
 
 def test_nothing_in_the_application_reads_the_old_mutable_tree() -> None:

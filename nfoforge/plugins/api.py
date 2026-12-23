@@ -6,7 +6,11 @@ from enum import Enum
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Protocol
 
+from nfotokens.settings import FlatFilter
+
 if TYPE_CHECKING:
+    from pymediainfo import MediaInfo
+
     from nfoforge.backend.image_host_uploading.base_image_host import (
         BaseImageHostUploader,
     )
@@ -16,7 +20,6 @@ if TYPE_CHECKING:
     from nfoforge.core.workflow.request import ReleaseRequest
     from nfoforge.enums.media_type import MediaType
     from nfoforge.enums.tracker_selection import TrackerSelection
-    from nfoforge.frontend.wizards.wizard_base_page import BaseWizardPage
     from nfoforge.packages.custom_types import ImageUploadData, RenameNormalization
     from nfoforge.payloads.media_inputs import MediaInputPayload
     from nfoforge.payloads.media_search import MediaSearchPayload
@@ -146,10 +149,6 @@ class MetadataTransformer(Protocol):
     ) -> MediaSearchPayload | None: ...
 
 
-class FlatFilter(Protocol):
-    def __call__(self, value: str, *args: Any) -> str: ...
-
-
 @dataclass(frozen=True, slots=True)
 class DuplicateCheckRequest:
     """Inputs supplied to a duplicate-checker plugin, once per tracker."""
@@ -189,8 +188,7 @@ class ReleaseNameIssue:
 class ReleaseNameCheckRequest:
     """Inputs supplied to a release-name check, once per rename.
 
-    Runs when the rename is confirmed: on leaving the Rename page, and in
-    the command line's rename stage. The names are final but nothing on disk
+    Runs in a run's rename stage. The names are final but nothing on disk
     has moved yet, so a `BLOCK` leaves the files as they were.
     """
 
@@ -213,7 +211,7 @@ class CustomEditionContribution:
     """A plugin-contributed entry recognized by the `{edition}`/`{cut}` tokens.
 
     Merged with the built-in `EDITION_INFO`/`CUT_EDITION_NAMES` tables
-    (`nfoforge.backend.utils.rename_normalizations`) that back those two tokens.
+    (`nfotokens.utils.rename_normalizations`) that back those two tokens.
     `entry.normalized` is the display value the token resolves to when this
     entry matches; `entry.re_gex` are case-insensitive regexes checked
     against the filename and guessit's parsed edition field, the same way
@@ -229,6 +227,31 @@ class CustomEditionContribution:
     is_cut: bool = False
 
 
+def read_media_info(path: Path) -> MediaInfo:
+    """A file's `MediaInfo`, with `legacy_stream_display` as in every run.
+
+    It is remembered as long as the file has the same size and modification
+    time, also after it was moved, so a preparer that runs again does not wait
+    for a slow share again. Raises what opening the file raises.
+    """
+    from nfoforge.backend.media_info_reader import MEDIA_INFO
+
+    return MEDIA_INFO.read(path).parsed()
+
+
+def read_media_info_ahead(
+    paths: Sequence[Path], on_read: Callable[[int, int], None] | None = None
+) -> None:
+    """Read several files first, so `read_media_info` has them at hand.
+
+    `on_read` is told how many are done, and of how many. A file that cannot be
+    read is passed over: `read_media_info` says why when it is asked for.
+    """
+    from nfoforge.backend.media_info_reader import MEDIA_INFO
+
+    MEDIA_INFO.read_all(paths, on_read)
+
+
 class PluginInputError(Exception):
     """An input preparer cannot prepare this input; the message says why.
 
@@ -240,10 +263,10 @@ class PluginInputError(Exception):
 class InputPrepareRequest:
     """Inputs supplied to a plugin's input preparer, once per run.
 
-    The preparer does on the command line what the plugin's wizard page does
-    in the desktop app: it fills `context.media_input` -- `input_path`,
-    `file_list`, `working_dir`, and, as the page would, `comparison_pair`,
-    `series_episode_map` and its own `context.shared_data.dynamic_data`.
+    The preparer reads the input in place of the built-in way: it fills
+    `context.media_input` -- `input_path`, `file_list`, `working_dir`, and,
+    where it has them, `comparison_pair`, `series_episode_map` and its own
+    `context.shared_data.dynamic_data`.
     Files left out of `file_list_mediainfo` are read for it afterwards.
 
     Everything it needs from a person goes through `ask`, as a `Decision` of
@@ -263,6 +286,13 @@ class InputPrepareRequest:
     warn: Callable[[str], None]
     progress: Callable[[str, float | None], None]
     """A status line, and a percentage when there is one."""
+    offer: Callable[[Decision], Any] = lambda _decision: None
+    """The answer to a question the preparer gets by without, or None when it
+    was not given. Never asks. Name the ids of questions the answer would make
+    outdated in `context["reopens"]`, and they are asked again."""
+    show_pairs: Callable[[Sequence[Mapping[str, Any]]], None] = lambda _pairs: None
+    """Each encode with its source, for the web UI to draw beside the question,
+    problem or release it belongs to. Call it again when something changes."""
 
     @property
     def path(self) -> Path:
@@ -273,6 +303,47 @@ class InputPrepareRequest:
     def plugin_options(self) -> Mapping[str, str]:
         """`--plugin-opt KEY=VALUE` and the preset's `plugin_options`."""
         return self.release.plugin_options
+
+
+class PluginOptionKind(Enum):
+    """What an input option holds, and so how a form asks for it."""
+
+    TEXT = "text"
+    FILE = "file"
+    FOLDER = "folder"
+    FLAG = "flag"
+    """On or off: given as `yes`, left out when off."""
+
+
+@dataclass(frozen=True, slots=True)
+class PluginOption:
+    """One of an input preparer's `plugin_options`, described for a form.
+
+    The web UI's Upload page draws one input per option. Every option is
+    optional and reaches the preparer as text, exactly as `--plugin-opt
+    NAME=VALUE` does; anything it cannot do without is asked for with `ask`.
+    """
+
+    name: str
+    label: str
+    kind: PluginOptionKind = PluginOptionKind.TEXT
+    help: str = ""
+
+
+@dataclass(frozen=True, slots=True)
+class PluginAction:
+    """A button of the plugin's, on its row in Settings > Plugins.
+
+    For what belongs to no release, such as signing out. `run` gets the
+    profile's `ConfigManager` and says what it did in a sentence, which is
+    shown. What it raises is shown as the reason it failed.
+    """
+
+    name: str
+    label: str
+    run: Callable[[ConfigManager], str]
+    confirm: str = ""
+    """Asked before it runs, for what cannot be taken back."""
 
 
 class InputPreparer(Protocol):
@@ -287,19 +358,12 @@ class PluginDefinition:
     version: str
     api_version: int = PLUGIN_API_VERSION
     description: str = ""
-    wizard_page: type[BaseWizardPage] | str | None = None
-    """The page class, or where to find it as `"package.module:ClassName"`.
-
-    Prefer the string. A page is Qt, and naming the class means importing it,
-    and Qt with it, as the plugin loads -- which the command line cannot do, so
-    the whole plugin, token replacer and all, would fail to load there. The
-    string is only imported when the desktop app builds its wizard.
-    """
     input_preparer: InputPreparer | str | None = None
-    """What stands in for `wizard_page` on the command line: the function, or
-    where to find it as `"package.module:function"`, imported only when a run
-    needs it. A plugin with a wizard page and no preparer cannot be the input
-    plugin of a command-line run."""
+    """What makes this an input plugin: the function, or where to find it as
+    `"package.module:function"`, imported only when a run needs it."""
+    input_options: Sequence[PluginOption] = field(default_factory=tuple)
+    """The `plugin_options` the input preparer reads, for a form to offer."""
+    actions: Sequence[PluginAction] = field(default_factory=tuple)
     token_replacer: TokenReplacer | None = None
     pre_upload: PreUploadProcessor | None = None
     post_upload: PostUploadProcessor | None = None

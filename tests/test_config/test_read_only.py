@@ -1,6 +1,6 @@
 """A read-only ConfigManager never writes the program config or a profile.
 
-Headless runs share the profile with a desktop application that may be open at
+Headless runs share the profile with a web UI that may be running at
 the same time, and nothing locks the files.
 """
 

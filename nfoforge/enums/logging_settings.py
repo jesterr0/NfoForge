@@ -2,13 +2,6 @@ from enum import Enum
 from typing import override
 
 
-class DebugDataType(Enum):
-    """Debug data types"""
-
-    JSON = ".json"
-    TEXT = ".txt"
-
-
 class LogLevel(Enum):
     """Enum class for pythons built in logging class debug types"""
 

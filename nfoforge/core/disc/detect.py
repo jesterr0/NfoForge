@@ -7,9 +7,9 @@ import os
 from pathlib import Path
 
 from nfoforge.core.disc.dvd import DurationReader, ifo_duration, read_title_sets
-from nfoforge.core.disc.model import Disc, DiscError, DiscPlaylist, DiscType
 from nfoforge.core.disc.mount import MOUNTS, MountRegistry, is_disc_image
 from nfoforge.core.disc.mpls import read_playlists
+from nfotokens.disc.model import Disc, DiscError, DiscPlaylist, DiscType
 
 _MARKERS = {"bdmv": DiscType.BDMV, "video_ts": DiscType.DVD}
 

@@ -59,6 +59,8 @@ The versions so far:
 - 13 -> 14: choice settings (``crop_mode``, ``url_type``, ...) are written by
   name instead of as their enum's number, with the choices in a comment, and
   the template flags as true/false. See `nfoforge.config.choices`.
+- 14 -> 15: a user token holds a third text, what it is for, blank until its
+  owner writes one.
 
 When does a bump warrant a migration?
 -------------------------------------
@@ -80,8 +82,7 @@ benefit, so prefer leaving the version alone and letting the merge/validate
 path absorb the change. The 2 -> 3 hop below exists because that bump was
 already released, not because removing a key required it.
 
-This module is deliberately kept free of any Qt/UI imports so it can be unit
-tested without launching the application; ``ConfigManager.load_profile`` is
+``ConfigManager.load_profile`` is
 the only caller in the running app, and it decides what to do when a
 migration fails.
 """
@@ -113,6 +114,7 @@ SCHEMA_11_VERSION = 11
 SCHEMA_12_VERSION = 12
 SCHEMA_13_VERSION = 13
 SCHEMA_14_VERSION = 14
+SCHEMA_15_VERSION = 15
 
 # A migration accepts (document, packaged_default) and returns the migrated
 # document plus a list of sections it could not account for.
@@ -550,7 +552,7 @@ def migrate_v4_to_v5(
 # Keyed by the schema version each migration accepts; each produces the next
 # version up. Add an entry here for every `SCHEMA_VERSION` bump -- see the
 # bump policy in this module's docstring.
-# The trackers whose title override used to be locked: the settings widgets
+# The trackers whose title override used to be locked: the desktop app's settings
 # were disabled and the save path skipped them, so whatever a profile has
 # stored for these is the packaged default from whenever that profile was
 # created -- never a choice the user made.
@@ -1053,6 +1055,32 @@ def migrate_v13_to_v14(
     return new_doc, []
 
 
+def migrate_v14_to_v15(
+    old_doc: Mapping[str, Any],
+    default_document: Mapping[str, Any] | None,
+) -> tuple[dict[str, Any], list[str]]:
+    """User tokens get a description: ``[text, kind]`` becomes
+    ``[text, kind, description]``, with a blank one."""
+    del default_document
+    new_doc: dict[str, Any] = {"schema_version": SCHEMA_15_VERSION}
+    for key, value in old_doc.items():
+        if key != "schema_version":
+            new_doc[key] = value
+    section = new_doc.get("user_tokens")
+    tokens = section.get("tokens") if isinstance(section, Mapping) else None
+    if isinstance(section, Mapping) and isinstance(tokens, Mapping):
+        new_doc["user_tokens"] = {
+            **section,
+            "tokens": {
+                name: [*entry, ""]
+                if isinstance(entry, list) and len(entry) == 2
+                else entry
+                for name, entry in tokens.items()
+            },
+        }
+    return new_doc, []
+
+
 MIGRATIONS: dict[int, MigrationFn] = {
     SCHEMA_1_VERSION: migrate_unversioned_to_v2,
     SCHEMA_2_VERSION: migrate_v2_to_v3,
@@ -1067,6 +1095,7 @@ MIGRATIONS: dict[int, MigrationFn] = {
     SCHEMA_11_VERSION: migrate_v11_to_v12,
     SCHEMA_12_VERSION: migrate_v12_to_v13,
     SCHEMA_13_VERSION: migrate_v13_to_v14,
+    SCHEMA_14_VERSION: migrate_v14_to_v15,
 }
 
 
@@ -1176,7 +1205,7 @@ def migrate_document(
 
 # Import-time invariant: a SCHEMA_VERSION bump without a matching migration
 # breaks every existing profile, and the symptom (an "unsupported schema"
-# dialog offering to wipe the user's settings) surfaces far from the cause.
+# message offering to wipe the user's settings) surfaces far from the cause.
 # Failing here means the developer who bumped the version hits it on their
 # next run instead. Both operands are source constants, so this cannot start
 # failing in the field for a build that imports cleanly.

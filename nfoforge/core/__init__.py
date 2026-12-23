@@ -1,5 +1,4 @@
-"""The headless core: what every NfoForge interface drives.
+"""The core: what the web UI's server and the command line drive.
 
-Nothing under this package may import PySide6. The desktop application, the
-command line and any future server are callers of it, never dependencies.
+They are callers of it, never dependencies.
 """

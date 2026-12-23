@@ -202,7 +202,7 @@ def test_edit_opens_the_profile_and_checks_it_afterwards(
     assert 'crop_mode = "manual"' in profile.read_text(encoding="utf-8")
     assert f"Opening {profile} in fake-editor" in out
     assert "Saved. The original is at" in out
-    assert "problem: TMDB" in out  # the check ran
+    assert "No problems found" in out  # the check ran
     assert len(list((data_folder / "old_configs").glob("config_*.toml"))) == 1
 
 

@@ -180,7 +180,11 @@ def test_commit_records_overrides_and_reason_globals() -> None:
     context = _context("x.mkv")
     added: dict[str, str] = {}
     context.jinja_engine = cast(
-        Any, SimpleNamespace(add_global=lambda k, v, _o: added.__setitem__(k, v))
+        Any,
+        SimpleNamespace(
+            add_global=lambda k, v, _o: added.__setitem__(k, v),
+            reset_specific_globals=lambda names: None,
+        ),
     )
 
     commit_movie_rename(

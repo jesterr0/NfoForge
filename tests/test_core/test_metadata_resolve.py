@@ -10,7 +10,6 @@ from nfoforge.context.processing_context import ProcessingContext
 from nfoforge.core.metadata.resolve import (
     ReleaseIds,
     apply_search_result,
-    choose_result,
     genre_enums_from_tmdb,
     lookup_metadata,
     metadata_errors,
@@ -173,22 +172,3 @@ def test_a_record_with_empty_genres_is_not_backfilled_from_the_row() -> None:
     assert genre_enums_from_tmdb(MediaType.MOVIE, {}, MOVIE_ROW) == [
         TMDBGenreIDsMovies.ACTION
     ]
-
-
-# --------------------------------------------------------------------------
-# choosing without a person
-# --------------------------------------------------------------------------
-@pytest.mark.parametrize(
-    ("keys", "preferred", "expected"),
-    [
-        (["a", "b"], "b", "b"),
-        (["a"], None, "a"),
-        (["a", "b"], None, None),
-        ([], None, None),
-        (["a", "b"], "gone", None),
-    ],
-)
-def test_choose_result(
-    keys: list[str], preferred: str | None, expected: str | None
-) -> None:
-    assert choose_result(keys, preferred) == expected

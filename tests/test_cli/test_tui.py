@@ -255,6 +255,33 @@ def test_episode_mapping() -> None:
     }
 
 
+def test_a_review_uploads_by_its_button_only() -> None:
+    tracker = {
+        "name": "AITHER",
+        "code": "ATH",
+        "label": "Aither",
+        "title": "The Movie",
+        "nfo": "body",
+        "problem": "",
+        "dupes": [],
+        "selected": True,
+        "screenshots": 0,
+        "image_host": "",
+    }
+    decision = Decision(
+        DecisionKind.OVERVIEW, "Review", context={"trackers": [tracker]}
+    )
+
+    async def enter(pilot: Pilot[None]) -> None:
+        await pilot.press("enter")
+
+    async def upload(pilot: Pilot[None]) -> None:
+        await pilot.press("tab", "tab", "enter")
+
+    assert _answer(decision, enter) is _UNSET
+    assert _answer(decision, upload) == {"trackers": ["AITHER"], "nfos": {}}
+
+
 def test_ctrl_q_declines() -> None:
     decision = _plugin("season", DecisionShape.CHOICE, options=("1", "2"))
 

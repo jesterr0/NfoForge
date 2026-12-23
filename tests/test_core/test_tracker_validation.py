@@ -6,20 +6,17 @@ from typing import Any
 
 import pytest
 
-from nfoforge.backend.jobs import template_fingerprint
 from nfoforge.backend.trackers.media_support import (
     UNIT3D_TRACKERS,
     UNSUPPORTED_SERIES_TRACKERS,
 )
 from nfoforge.context.processing_context import ProcessingContext
 from nfoforge.core.trackers.validate import (
-    job_profile_problems,
     known_tracker_names,
     missing_nfo_templates,
     multi_season_pack_warning,
     resolve_tracker_names,
     series_unsupported_trackers,
-    stale_template_warnings,
     tracker_profile_problems,
 )
 from nfoforge.enums.media_type import MediaType
@@ -30,8 +27,14 @@ AITHER = TrackerSelection.AITHER
 HUNO = TrackerSelection.HUNO
 
 
-def _tracker(*, upload_enabled: bool = True, nfo_template: str = "") -> Any:
-    return SimpleNamespace(upload_enabled=upload_enabled, nfo_template=nfo_template)
+def _tracker(
+    *, upload_enabled: bool = True, nfo_template: str = "", announce_url: str = ""
+) -> Any:
+    return SimpleNamespace(
+        upload_enabled=upload_enabled,
+        nfo_template=nfo_template,
+        announce_url=announce_url,
+    )
 
 
 def _selector(templates: dict[str, str]) -> Any:
@@ -73,56 +76,21 @@ def test_profile_problems_name_each_tracker_and_reason() -> None:
     ]
 
 
+def test_an_announce_url_that_is_none_is_a_problem() -> None:
+    tracker_map = {
+        AITHER: _tracker(announce_url="fix: not what was to be pasted"),
+        HUNO: _tracker(announce_url="https://example.invalid/announce"),
+    }
+
+    (problem,) = tracker_profile_problems([AITHER, HUNO], tracker_map, _selector({}))
+    assert problem.startswith(f"{AITHER}: the configured announce URL is not a valid")
+
+
 def test_no_template_at_all_is_left_to_missing_nfo_templates() -> None:
     tracker_map = {AITHER: _tracker(nfo_template="")}
 
     assert tracker_profile_problems([AITHER], tracker_map, _selector({})) == []
     assert missing_nfo_templates([AITHER], tracker_map) == [AITHER]
-
-
-def test_a_template_edited_since_preparing_is_flagged(
-    context: ProcessingContext,
-) -> None:
-    """Frozen NFOs win, so the change must at least be said out loud."""
-    context.shared_data.template_fingerprints["default"] = "a-stale-digest"
-
-    warnings = stale_template_warnings(
-        context, _selector({"default": "the template changed"})
-    )
-
-    assert len(warnings) == 1
-    assert "default" in warnings[0]
-    assert "saved NFO will be uploaded" in warnings[0]
-
-
-def test_an_unchanged_or_deleted_template_is_not_flagged(
-    context: ProcessingContext,
-) -> None:
-    body = "the template body"
-    context.shared_data.template_fingerprints["default"] = template_fingerprint(body)
-    context.shared_data.template_fingerprints["gone"] = "whatever"
-
-    assert stale_template_warnings(context, _selector({"default": body})) == []
-
-
-def test_a_job_with_no_frozen_templates_is_not_flagged(
-    context: ProcessingContext,
-) -> None:
-    """An unprepared job froze nothing, so there is nothing to go stale."""
-    assert stale_template_warnings(context, _selector({"default": "anything"})) == []
-
-
-def test_job_problems_cover_the_jobs_trackers_and_its_templates(
-    context: ProcessingContext,
-) -> None:
-    context.shared_data.template_fingerprints["default"] = "a-stale-digest"
-
-    problems = job_profile_problems(
-        context, {}, _selector({"default": "the template changed"})
-    )
-
-    assert problems[0] == f"{AITHER}: not configured in this config"
-    assert "changed since this job was prepared" in problems[1]
 
 
 def test_series_unsupported_trackers_only_applies_to_series() -> None:

@@ -15,7 +15,6 @@ from nfoforge.backend.jobs import (
     update_prepared_archive,
 )
 from nfoforge.backend.upload_retry import TrackerRunOutcome
-from nfoforge.backend.utils.media_info_utils import clear_full_mi_str_cache
 from nfoforge.context.processing_context import ProcessingContext
 from nfoforge.enums.image_host import ImageHost, ImageSource
 from nfoforge.enums.tracker_selection import TrackerSelection
@@ -24,6 +23,7 @@ from nfoforge.packages.custom_types import (
     ImageUploadData,
     ImageUploadFromTo,
 )
+from nfotokens.utils.media_info_utils import clear_full_mi_str_cache
 from tests.job_helpers import populate_context, write_sample_media
 
 
@@ -254,7 +254,7 @@ def test_adding_trackers_keeps_one_left_pending_by_an_earlier_run(
     assert (Path(path) / store.JOB_NFO_DIR_NAME / "huno.txt").is_file()
     # ...and it has to be runnable, not merely present. The summary saying the
     # job still covers HUNO while `selected_trackers` omits it is a job the
-    # picker offers and the wizard then builds no tracker row for -- the
+    # picker offers and a run then builds no tracker row for -- the
     # prepared NFO survives on disk and is never reachable again.
     assert shared["selected_trackers"] == [TrackerSelection.HUNO.name]
 

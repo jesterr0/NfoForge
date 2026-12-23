@@ -2,7 +2,7 @@
 
 From **1.2.0** onward, NfoForge keeps your settings and data in a folder of your own rather than inside the application folder. Replacing a release no longer disturbs them.
 
-If you are installing NfoForge for the first time, none of this applies and you can skip to [Initial Setup](initial-setup.md).
+If you are installing NfoForge for the first time, none of this applies and you can skip to the web UI's [First Start](../web-ui/web-ui.md#first-start).
 
 ## Where your data lives now
 
@@ -28,7 +28,7 @@ Inside it:
 
 ## When the upgrade happens
 
-On the **first launch of 1.2.0 or later**. Every earlier version kept this data inside the application folder, under `bundle/runtime`.
+When NfoForge is **first set up at 1.2.0 or later**: on the web UI's page, or with `nfoforge setup`. Every earlier version kept this data inside the application folder, under `bundle/runtime`.
 
 It runs **once per machine**. NfoForge records that your data folder is up to date and never asks again, however many times you upgrade afterward.
 
@@ -40,7 +40,7 @@ Do this in the order below, and in particular **do not rename or move your old f
 
 1. Extract the new release to a **new, temporary folder** beside your existing one. Leave the old folder exactly where it is, under the name it already has.
 
-2. Run NfoForge from the temporary folder. Choose **Choose a folder...** and pick your old NfoForge folder.
+2. Run NfoForge from the temporary folder, and give it your old NfoForge folder when it offers to bring your settings over.
 
 3. Read the summary, then use NfoForge for a while to satisfy yourself that everything came across.
 
@@ -54,13 +54,12 @@ Do this in the order below, and in particular **do not rename or move your old f
 
 ## What you will be asked
 
-NfoForge looks in the folder the application is running from for a previous installation, then shows one window:
+NfoForge looks in the folder the application is running from for a previous installation, and asks what to do:
 
-- **Migrate** — bring everything across from the installation it found. The path is shown so you can check it is the right one. Disabled if nothing was found automatically.
-- **Choose a folder...** — point at your previous NfoForge folder yourself. Pick the folder you extracted the old release into, the one holding the application. A folder with no NfoForge settings in it is refused rather than accepted silently.
-- **Start fresh** — begin with default settings.
+- **Import it**, or give the path of your previous NfoForge folder yourself. That is the folder you extracted the old release into, the one holding the application. A folder with no NfoForge settings in it is refused rather than accepted silently.
+- **Start fresh**, with default settings.
 
-!!! tip "Extracted the new release somewhere new?" Then nothing will be found automatically, because NfoForge only looks where it is running from. Use **Choose a folder...** and pick your old folder.
+!!! tip "Extracted the new release somewhere new?" Then nothing will be found automatically, because NfoForge only looks where it is running from. Give the path of your old folder.
 
 ## What is brought across
 
@@ -82,10 +81,10 @@ A summary appears once, listing everything that happened. It can include:
 - **Files of your own** that were sitting in the data folder and are not part of the layout. They are left where they are.
 - **Run output you can delete**, with its size, in a working directory you chose. Nothing is removed for you.
 - **Settings pointing into the previous installation** — usually a tool or a working directory you set yourself. These keep working until you delete that folder, and then stop. NfoForge names them rather than guessing where you would like them to go.
-- **Settings naming something that is not there** — a tool recorded at a path that no longer exists, most often because the folder it was in has been renamed or moved. Set it again under **Settings -> Dependencies**. A tool you keep elsewhere on purpose is not reported, as long as it is still where the setting says.
+- **Settings naming something that is not there** — a tool recorded at a path that no longer exists, most often because the folder it was in has been renamed or moved. Set it again under **Settings -> Tools**. A tool you keep elsewhere on purpose is not reported, as long as it is still where the setting says.
 - **The profile that was in use**, if it did not arrive. NfoForge starts on defaults under that name until you pick another profile or bring the missing one across.
 
-The window is shown once and nothing on it is checked again, so a copy is saved in `logs/migration.log` inside your data folder. Read it whenever you like; it is not removed when old logs are tidied up, and importing again from Settings adds to it rather than replacing it.
+The summary is shown once and nothing on it is checked again, so a copy is saved in `logs/migration.log` inside your data folder. Read it whenever you like; it is not removed when old logs are tidied up, and importing again adds to it rather than replacing it.
 
 ## If something was already there
 
@@ -95,13 +94,13 @@ This is normal when you import into a data folder you have already been using. M
 
 A whole folder is set aside if anything in it clashes, rather than the individual files that clash. So importing into a data folder that already holds, say, one template will set aside every incoming template, not just the one with a matching name. Nothing is lost either way, but you may have more to move back by hand than you expected.
 
-This does not arise when you upgrade, because the folders being imported did not exist in your data folder before. It only applies to importing from **Settings** into a folder already in use.
+This does not arise when you upgrade, because the folders being imported did not exist in your data folder before. It only applies to importing into a folder already in use.
 
 !!! warning "Settings in set-aside profiles are not corrected" The two corrections described above are applied to the profiles in use. A profile that was set aside keeps its original paths, so check its tool locations before putting it into use.
 
 ## If you chose Start fresh
 
-Nothing was read from your old installation and it is untouched. You can import it at any time from **Settings -> General**, using the import button beside the data folder. That runs the same import, with the same summary, and follows the same rules about not overwriting anything.
+Nothing was read from your old installation and it is untouched. You can import it at any time with `nfoforge setup --import-from PATH`. That runs the same import, with the same summary, and follows the same rules about not overwriting anything.
 
 ## Running from source
 

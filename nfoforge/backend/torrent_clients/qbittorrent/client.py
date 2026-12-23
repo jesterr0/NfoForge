@@ -1,3 +1,5 @@
+from collections.abc import Collection
+from enum import Enum
 from pathlib import Path
 
 from qbittorrentapi import Client as QBitClient
@@ -17,6 +19,36 @@ from nfoforge.payloads.clients import QBittorrentConfig
 # publishes both two- and three-part versions, and "2.15" sorts below
 # "2.14.1" as a string.
 _API_KEY_MIN_WEB_API_VERSION = (2, 14, 1)
+
+
+class Seeding(Enum):
+    """What qBittorrent makes of a torrent that should be seeding."""
+
+    YES = "seeding"
+    CHECKING = "still being checked"
+    MISSING = "not in qBittorrent"
+    STOPPED = "complete, but stopped"
+    NO_FILES = "its files were not found where qBittorrent looks for them"
+    INCOMPLETE = "not complete, so qBittorrent would download it"
+    ERROR = "qBittorrent reports an error with it"
+
+
+# as the Web API names them; 5.0 renamed `paused` to `stopped`
+_STATES = {
+    "uploading": Seeding.YES,
+    "stalledUP": Seeding.YES,
+    "queuedUP": Seeding.YES,
+    "forcedUP": Seeding.YES,
+    "checkingUP": Seeding.CHECKING,
+    "checkingDL": Seeding.CHECKING,
+    "checkingResumeData": Seeding.CHECKING,
+    "moving": Seeding.CHECKING,
+    "allocating": Seeding.CHECKING,
+    "pausedUP": Seeding.STOPPED,
+    "stoppedUP": Seeding.STOPPED,
+    "missingFiles": Seeding.NO_FILES,
+    "error": Seeding.ERROR,
+}
 
 
 class QBittorrentClient:
@@ -186,6 +218,26 @@ class QBittorrentClient:
             raise TrackerClientError(
                 f"Unexpected error during torrent injection: {error}"
             ) from error
+
+    def seeding(self, hashes: Collection[str]) -> dict[str, Seeding]:
+        """Whether each torrent of `hashes` is seeding, by its hash."""
+        try:
+            listed = self.client.torrents_info(
+                torrent_hashes=list(hashes), requests_args={"timeout": self.timeout}
+            )
+        except Exception as error:
+            raise TrackerClientError(
+                f"qBittorrent could not be asked about the torrents: {error}"
+            ) from error
+        states = {
+            str(item["hash"]).lower(): _STATES.get(
+                str(item["state"]), Seeding.INCOMPLETE
+            )
+            for item in listed
+        }
+        return {
+            torrent: states.get(torrent.lower(), Seeding.MISSING) for torrent in hashes
+        }
 
     def _get_category(self) -> str:
         category = self.qbit_config.category.strip()

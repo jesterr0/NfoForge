@@ -1,8 +1,7 @@
 """Whether the chosen trackers can actually take this release.
 
 Each check answers with data -- the trackers or messages at fault -- and
-leaves deciding what to do about it to the caller: the wizard asks, a headless
-run stops.
+leaves deciding what to do about it to the caller.
 
 A job stores no settings of its own -- credentials, templates and per-tracker
 toggles are all read live from whichever profile is active -- so these ask the
@@ -12,23 +11,24 @@ config, never the job.
 from __future__ import annotations
 
 from collections.abc import Iterable, Mapping, Sequence
+import copy
 from typing import Any
 
-from nfoforge.backend.jobs.assets import template_fingerprint
 from nfoforge.backend.template_selector import TemplateSelectorBackEnd
+from nfoforge.backend.torrents.torrent import announce_problem
 from nfoforge.backend.trackers.media_support import (
     UNIT3D_TRACKERS,
     UNSUPPORTED_SERIES_TRACKERS,
     supports_disc,
 )
 from nfoforge.context.processing_context import ProcessingContext
-from nfoforge.core.disc.model import DiscType
 from nfoforge.enums.media_type import MediaType
 from nfoforge.enums.tracker_selection import TrackerSelection
 from nfoforge.payloads.series import (
     build_series_release_info,
     describe_multi_season_pack,
 )
+from nfotokens.disc.model import DiscType
 
 
 def resolve_tracker_names(
@@ -70,6 +70,20 @@ def known_tracker_names(trackers: Iterable[TrackerSelection]) -> str:
     )
 
 
+def with_templates(
+    tracker_map: Mapping[TrackerSelection, Any],
+    templates: Mapping[TrackerSelection, str],
+) -> dict[TrackerSelection, Any]:
+    """`tracker_map` with one run's own NFO templates. The profile's settings
+    are not touched."""
+    changed = dict(tracker_map)
+    for tracker, template in templates.items():
+        if tracker in changed:
+            changed[tracker] = copy.copy(changed[tracker])
+            changed[tracker].nfo_template = template
+    return changed
+
+
 def tracker_profile_problems(
     trackers: Iterable[TrackerSelection],
     tracker_map: Mapping[TrackerSelection, Any],
@@ -93,47 +107,10 @@ def tracker_profile_problems(
         template = tracker_info.nfo_template
         if template and template not in available_templates:
             problems.append(f"{tracker}: NFO template '{template}' no longer exists")
+        # found here, nothing has been sent to an image host for it yet
+        if problem := announce_problem(tracker_info, tracker):
+            problems.append(problem)
     return problems
-
-
-def stale_template_warnings(
-    context: ProcessingContext, template_selector: TemplateSelectorBackEnd
-) -> list[str]:
-    """Name any template that has changed since this job froze its NFOs.
-
-    A prepared job deliberately uploads the NFO it prepared, so an edited
-    template does not change what goes out. That is the intended behavior --
-    this exists only so the difference is visible rather than silent.
-    """
-    warnings: list[str] = []
-    for name, digest in context.shared_data.template_fingerprints.items():
-        current = template_selector.read_template(name=name)
-        if current is None:
-            continue
-        if template_fingerprint(current) != digest:
-            warnings.append(
-                f"template '{name}' changed since this job was prepared; "
-                "its saved NFO will be uploaded, not the new template"
-            )
-    return warnings
-
-
-def job_profile_problems(
-    context: ProcessingContext,
-    tracker_map: Mapping[TrackerSelection, Any],
-    template_selector: TemplateSelectorBackEnd,
-) -> list[str]:
-    """Everything the active profile would do differently for a restored job.
-
-    Anything the profile has since turned off or renamed would otherwise only
-    surface as a failure partway through the upload.
-    """
-    return [
-        *tracker_profile_problems(
-            context.shared_data.tracker_image_hosts, tracker_map, template_selector
-        ),
-        *stale_template_warnings(context, template_selector),
-    ]
 
 
 def missing_nfo_templates(

@@ -77,16 +77,6 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v4
 
-      - name: Install Qt runtime libraries
-        if: matrix.platform == 'linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install --no-install-recommends -y \
-            libegl1 \
-            libgl1 \
-            libxkbcommon-x11-0 \
-            libxcb-cursor0
-
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
@@ -94,19 +84,6 @@ jobs:
 
       - name: Install uv
         run: python -m pip install --upgrade uv
-
-      - name: Generate macOS icon (.icns)
-        if: matrix.platform == 'macos'
-        run: |
-          set -e
-          ICONSET="assets/images/hammer_merged.iconset"
-          mkdir -p "$ICONSET"
-          for sz in 16 32 128 256 512; do
-            sips -z $sz $sz assets/images/hammer_merged.png --out "$ICONSET/icon_${sz}x${sz}.png"
-            dsz=$((sz * 2))
-            sips -z $dsz $dsz assets/images/hammer_merged.png --out "$ICONSET/icon_${sz}x${sz}@2x.png"
-          done
-          iconutil -c icns "$ICONSET" -o assets/images/hammer_merged.icns
 
       - name: Check version matches release tag
         shell: bash
@@ -117,18 +94,16 @@ jobs:
             echo "::warning::nfoforge/version.py (__version__=$CURRENT_VERSION) does not match the release tag ($TAG) - did you forget to bump the version?"
           fi
 
-      - name: Build application
+      - name: Build the command line
         shell: bash
         run: uv run python build.py
 
-      # two downloads per platform: the desktop app, and the command line,
-      # which has no Qt and so runs on a server without graphics libraries
+      # the command line, for each platform
       - name: Package artifacts (Windows)
         if: matrix.platform == 'windows'
         shell: pwsh
         run: |
           $tag = "${{ needs.resolve-release.outputs.tag }}"
-          Compress-Archive -Path "pyinstaller_build_full/dist/NfoForge/*" -DestinationPath "NfoForge-$tag-windows.zip"
           Compress-Archive -Path "pyinstaller_build_full/dist/nfoforge-cli/*" -DestinationPath "NfoForge-CLI-$tag-windows.zip"
 
       - name: Package artifacts (Linux)
@@ -136,7 +111,6 @@ jobs:
         shell: bash
         run: |
           TAG="${{ needs.resolve-release.outputs.tag }}"
-          tar -czf "NfoForge-$TAG-linux.tar.gz" -C "pyinstaller_build_full/dist/NfoForge" .
           tar -czf "NfoForge-CLI-$TAG-linux.tar.gz" -C "pyinstaller_build_full/dist/nfoforge-cli" .
 
       - name: Package artifacts (macOS)
@@ -144,9 +118,6 @@ jobs:
         shell: bash
         run: |
           TAG="${{ needs.resolve-release.outputs.tag }}"
-          ditto -c -k --sequesterRsrc --keepParent \
-            "pyinstaller_build_full/dist/NfoForge.app" \
-            "NfoForge-$TAG-macos.zip"
           ditto -c -k --sequesterRsrc \
             "pyinstaller_build_full/dist/nfoforge-cli" \
             "NfoForge-CLI-$TAG-macos.zip"
@@ -154,10 +125,10 @@ jobs:
       - name: Upload workflow artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: NfoForge-${{ needs.resolve-release.outputs.tag }}-${{ matrix.platform }}
+          name: NfoForge-CLI-${{ needs.resolve-release.outputs.tag }}-${{ matrix.platform }}
           path: |
-            NfoForge-*.zip
-            NfoForge-*.tar.gz
+            NfoForge-CLI-*.zip
+            NfoForge-CLI-*.tar.gz
 
       - name: Upload to release
         shell: bash
@@ -167,7 +138,66 @@ jobs:
           # each platform makes either zips or tarballs; drop the pattern that
           # matched nothing rather than passing it through literally
           shopt -s nullglob
-          archives=(NfoForge-*.zip NfoForge-*.tar.gz)
+          archives=(NfoForge-CLI-*.zip NfoForge-CLI-*.tar.gz)
+          gh release upload "${{ needs.resolve-release.outputs.tag }}" \
+            "${archives[@]}" \
+            --repo "${{ github.repository }}" --clobber
+
+  # The web UI: a folder with its own Python and tools, started from a tray icon
+  # on Windows and a script elsewhere. The build starts what it made before it
+  # makes the archive.
+  web:
+    needs: resolve-release
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            platform: windows
+          - os: ubuntu-latest
+            platform: linux
+          - os: macos-latest # Apple silicon, as the tools it brings are
+            platform: macos
+    runs-on: ${{ matrix.os }}
+    continue-on-error: ${{ matrix.platform == 'macos' }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install uv
+        run: python -m pip install --upgrade uv
+
+      - name: Build and check
+        run: python scripts/build_portable.py
+
+      - name: Upload workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: NfoForge-Web-${{ needs.resolve-release.outputs.tag }}-${{ matrix.platform }}
+          path: |
+            build/portable/NfoForge-Web-*.zip
+            build/portable/NfoForge-Web-*.tar.gz
+          if-no-files-found: error
+
+      - name: Upload to release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          shopt -s nullglob
+          archives=(build/portable/NfoForge-Web-*.zip build/portable/NfoForge-Web-*.tar.gz)
           gh release upload "${{ needs.resolve-release.outputs.tag }}" \
             "${archives[@]}" \
             --repo "${{ github.repository }}" --clobber

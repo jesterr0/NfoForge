@@ -5,23 +5,16 @@ from typing import Any
 
 from guessit import guessit
 
-from nfoforge.backend.utils.episode_matching import expand_mapping_episodes
 from nfoforge.enums.media_type import MediaType
 from nfoforge.enums.series import EpisodeFormat
 from nfoforge.payloads.media_inputs import MediaInputPayload
-
-
-def format_multi_season_range(season: int, season_end: int) -> str:
-    """Render a multi-season numeric range as "01-S05" (no leading "S" on
-    the start season).
-
-    Shared by ``SeriesReleaseInfo.season_tag`` (which prepends its own
-    leading "S") and ``TokenReplacer._season_number`` (whose token template
-    supplies the leading "S" itself, e.g. ``S{season_number|zfill(2)}``) so
-    the two independent call sites can't drift apart on how a season range
-    is padded/joined.
-    """
-    return f"{season:02d}-S{season_end:02d}"
+from nfotokens.utils.episode_matching import expand_mapping_episodes
+from nfotokens.utils.seasons import (
+    filename_season,
+    format_multi_season_range,
+    guessed_episodes,
+    int_or_none,
+)
 
 
 @dataclass(slots=True)
@@ -155,9 +148,9 @@ def build_series_release_info(media_input: MediaInputPayload) -> SeriesReleaseIn
     order_type_ids: list[Any] = []
     for file_path in file_list:
         mapping = _mapping_for_path(file_path, mappings)
-        season = _int_or_none(mapping.get("season")) if mapping else None
-        episode = _int_or_none(mapping.get("episode")) if mapping else None
-        episode_end = _int_or_none(mapping.get("episode_end")) if mapping else None
+        season = int_or_none(mapping.get("season")) if mapping else None
+        episode = int_or_none(mapping.get("episode")) if mapping else None
+        episode_end = int_or_none(mapping.get("episode_end")) if mapping else None
         if season is not None:
             seasons.append(season)
         if episode is not None:
@@ -184,12 +177,13 @@ def build_series_release_info(media_input: MediaInputPayload) -> SeriesReleaseIn
                 continue
             parsed = guessit(file_path.name, options={"type": "episode"})
             if need_seasons:
-                season = _fallback_season(file_path.name, parsed.get("season"))
+                season = filename_season(file_path.name, parsed.get("season"))
                 if season is not None:
                     seasons.append(season)
             if need_episodes:
-                episode_start, episode_end = _episode_range(parsed.get("episode"))
-                if episode_start is not None:
+                numbers = guessed_episodes(parsed.get("episode"))
+                if numbers:
+                    episode_start, episode_end = numbers[0], numbers[-1]
                     episode_starts.append(episode_start)
                     upper = episode_end if episode_end is not None else episode_start
                     episode_ends.append(upper)
@@ -223,7 +217,7 @@ def build_series_release_info(media_input: MediaInputPayload) -> SeriesReleaseIn
 def describe_missing_upload_fields(release_info: SeriesReleaseInfo) -> str | None:
     """User-facing message for an unresolvable season/episode, or ``None``.
 
-    Shared by the Series Match wizard page and the backend upload guard so the
+    Shared by the series match stage and the backend upload guard so the
     two can't drift on how the problem is explained.
     """
     missing = release_info.missing_upload_fields()
@@ -249,7 +243,7 @@ def describe_multi_season_pack(release_info: SeriesReleaseInfo) -> str | None:
     release name the user sees still reads "S01-S05". Returns ``None`` for a
     single-season release, which is every release this does not apply to.
 
-    Shared with the tracker wizard page so the wording lives beside
+    Shared with the tracker checks so the wording lives beside
     ``describe_missing_upload_fields`` rather than being duplicated in the UI.
     """
     if not release_info.is_series:
@@ -280,49 +274,3 @@ def _mapping_for_path(
         if str(key) == file_path_str or getattr(key, "name", None) == file_path.name:
             return value
     return {}
-
-
-_SPECIALS_MARKER_RE = re.compile(
-    r"(?i)(?:\bs00\b|\bs00e\d|season[ ._-]*0(?!\d)|\bspecials?\b)"
-)
-
-
-def _fallback_season(file_name: str, value: Any) -> int | None:
-    """Season recovered from a filename, rejecting guessit's phantom season 0.
-
-    guessit reads the leading digit of an absolute episode number as a season,
-    so "Anime.Title.-.087.1080p..." parses as season 0 / episode 87. Season 0
-    means specials both to UNIT3D (which renders it as "Special {episode}") and
-    to ``SeriesReleaseInfo.is_special``, so taking guessit at its word would
-    silently mis-categorize absolute-numbered anime instead of failing loudly.
-    Only trust a 0 when the filename actually names a specials season -- a real
-    "Show.S00E03" or "Show.Season.0" release still resolves to 0.
-    """
-    season = _int_or_none(value)
-    if season == 0 and not _SPECIALS_MARKER_RE.search(file_name):
-        return None
-    return season
-
-
-def _episode_range(value: Any) -> tuple[int | None, int | None]:
-    """Resolve guessit's episode value to (start, end).
-
-    guessit returns a list of episode numbers for a single file that spans
-    multiple episodes (e.g. "S01E01E02" -> [1, 2]); a plain int otherwise.
-    """
-    if isinstance(value, list | tuple):
-        values = [v for v in (_int_or_none(v) for v in value) if v is not None]
-        if not values:
-            return None, None
-        return min(values), max(values)
-    episode = _int_or_none(value)
-    return episode, episode
-
-
-def _int_or_none(value: Any) -> int | None:
-    try:
-        if value is None or value == "":
-            return None
-        return int(value)
-    except (TypeError, ValueError):
-        return None

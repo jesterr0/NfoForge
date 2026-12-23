@@ -15,7 +15,7 @@ installer, because it would install things that do not load.
 
 What this deliberately does not do is import the plugin. A plugin is trusted
 Python code that runs inside NfoForge's process, and a validation step that
-executed it would run that code from a file dialog, before the user has been
+executed it would run that code from a file picker, before the user has been
 shown what they are about to install. Restarting is required for a new plugin
 to load anyway, so there is nothing to gain by importing it early.
 """
@@ -24,8 +24,9 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
+from importlib import machinery
 from pathlib import Path
 import shutil
 import sys
@@ -85,6 +86,9 @@ class PluginCandidate:
     like the repository it came from and a user who later edits it in place
     recognises it.
     """
+    name: str = ""
+    version: str = ""
+    api_version: int | None = None
 
 
 def inspect_folder(folder: Path) -> PluginCandidate:
@@ -122,6 +126,9 @@ def inspect_folder(folder: Path) -> PluginCandidate:
         module=candidate.module,
         object_name=candidate.object_name,
         directory_name=root.name,
+        name=candidate.name,
+        version=candidate.version,
+        api_version=candidate.api_version,
     )
 
 
@@ -156,6 +163,24 @@ def _nested_root(folder: Path) -> Path:
     return candidates[0]
 
 
+def _module_suffixes() -> tuple[str, ...]:
+    """Module-file endings the loader resolves on this machine.
+
+    Source (`.py`), bytecode (`.pyc`, a module shipped without its source), then
+    the platform's compiled-extension suffixes: `.pyd` on Windows, and `.so`
+    with its versioned forms on Linux and macOS. Read from `importlib` at call
+    time so the check matches wherever NfoForge runs; hardcoding only `.pyd`
+    refused a Linux-compiled plugin (`.so`), or one shipped as bytecode, that
+    the loader, which uses the same machinery, would in fact import -- so such
+    a plugin could not install in the Docker image or on any Linux host.
+
+    Bytecode is tied to NfoForge's Python version, which is why one `.pyc` build
+    serves every platform: a plugin author can obfuscate lightly without a
+    compiler or a build per system.
+    """
+    return (".py", *machinery.BYTECODE_SUFFIXES, *machinery.EXTENSION_SUFFIXES)
+
+
 def _module_present(root: Path, module: str) -> bool:
     """Whether the declared module is somewhere the loader would find it.
 
@@ -164,10 +189,11 @@ def _module_present(root: Path, module: str) -> bool:
     Checked by shape rather than by importing: a package directory, a compiled
     package, or a single module file.
     """
+    suffixes = _module_suffixes()
     package = root / module
-    if (package / "__init__.py").is_file() or (package / "__init__.pyd").is_file():
+    if any((package / f"__init__{suffix}").is_file() for suffix in suffixes):
         return True
-    return any((root / f"{module}{suffix}").is_file() for suffix in (".py", ".pyd"))
+    return any((root / f"{module}{suffix}").is_file() for suffix in suffixes)
 
 
 @contextmanager
@@ -205,13 +231,7 @@ def extracted_archive(archive: Path) -> Iterator[PluginCandidate]:
             # The manifest sat at the archive root, so there is no repository
             # name to keep. The ID is the plugin's permanent identity and is
             # already constrained to characters a directory may use.
-            candidate = PluginCandidate(
-                root=candidate.root,
-                plugin_id=candidate.plugin_id,
-                module=candidate.module,
-                object_name=candidate.object_name,
-                directory_name=candidate.plugin_id,
-            )
+            candidate = replace(candidate, directory_name=candidate.plugin_id)
         yield candidate
 
 
@@ -324,7 +344,7 @@ def install(candidate: PluginCandidate, paths: AppPaths) -> InstallOutcome:
                 )
 
             try:
-                replaced = _archive(replaces) if replaces is not None else None
+                replaced = archive_plugin(replaces) if replaces is not None else None
                 destination = _free_destination(paths.plugins, candidate.directory_name)
                 staged.replace(destination)
             except OSError:
@@ -361,7 +381,7 @@ def _is_below(path: Path, root: Path) -> bool:
     return True
 
 
-def _archive(existing: Path) -> Path:
+def archive_plugin(existing: Path) -> Path:
     """Move an installed plugin aside, keeping it findable.
 
     Under `old_plugins` beside it, timestamped, which is the shape

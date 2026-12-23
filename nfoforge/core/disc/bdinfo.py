@@ -13,13 +13,14 @@ import subprocess
 import threading
 from typing import Protocol
 
+from nfoforge.backend.utils import cancellation
 from nfoforge.backend.utils.subprocess_flags import get_subprocess_creation_flags
-from nfoforge.core.disc.bdinfo_report import (
+from nfotokens.disc.bdinfo_report import (
     BDInfoReport,
     BDInfoReportError,
     parse_bdinfo_report,
 )
-from nfoforge.core.disc.model import Disc, DiscError
+from nfotokens.disc.model import Disc, DiscError
 
 #: A 4K disc on a slow drive is the slow case; a run past this is stuck.
 DEFAULT_TIMEOUT_SECONDS = 60 * 60
@@ -87,12 +88,13 @@ class BdinfoRsScanner:
                 stderr=subprocess.PIPE,
                 stdin=subprocess.DEVNULL,
                 cwd=report_dir,
-                # no console window flashing up over the GUI on Windows
+                # no console window flashing up on Windows
                 creationflags=get_subprocess_creation_flags(),
             )
         except OSError as error:
             raise BDInfoError(f"BDInfo could not be started: {error}") from error
 
+        cancellation.track(process)
         messages = _ProgressReader(process, progress)
         messages.start()
         try:
@@ -107,6 +109,7 @@ class BdinfoRsScanner:
         finally:
             messages.join(timeout=5)
 
+        cancellation.raise_if_cancelled()
         if exit_code != 0:
             reason = messages.last_message() or "no reason given"
             raise BDInfoError(f"BDInfo failed on {disc.label} ({exit_code}): {reason}")

@@ -52,7 +52,6 @@ def _backend(monkeypatch: pytest.MonkeyPatch) -> ProcessBackEnd:
                 general=SimpleNamespace(
                     timeout=60,
                     enable_plugins=False,
-                    enable_prompt_overview=False,
                     releasers_name="tester",
                 ),
                 trackers=SimpleNamespace(by_selection=lambda: _TRACKERS),

@@ -1,9 +1,7 @@
 """Bringing up enough of NfoForge to run from a terminal.
 
-The desktop app does this across a splash screen, a worker thread and several
-dialogs. What matters -- choose a profile, load it, load plugins -- is Qt-free
-already; this is those steps in order, with failures raised as messages
-instead of shown.
+Choose a profile, load it, load its plugins, with failures raised as messages.
+The web UI's server loads profiles through this too.
 """
 
 from __future__ import annotations
@@ -17,6 +15,7 @@ from nfoforge.config.paths import default_paths
 from nfoforge.exceptions import ConfigError, ProfileMigrationRequired
 from nfoforge.launcher import CLI_EXECUTABLE
 from nfoforge.plugins.loader import PluginLoader
+from nfoforge.plugins.repositories import disabled_plugins
 
 PROGRAM = CLI_EXECUTABLE if IS_FROZEN else "nfoforge"
 """What the user typed to run this, for usage and the hints printed."""
@@ -36,8 +35,7 @@ def available_profiles() -> list[str]:
 def choose_profile(name: str | None) -> str:
     """The profile to load, or why one cannot be chosen.
 
-    The desktop app puts a chooser on screen when several exist. A terminal
-    does not guess instead: which tracker credentials a release is uploaded
+    With several, it does not guess: which tracker credentials a release is uploaded
     with is not a choice to make on someone's behalf.
     """
     profiles = available_profiles()
@@ -60,7 +58,7 @@ def choose_profile(name: str | None) -> str:
 
 
 def require_data_folder_ready() -> None:
-    """Refuse a data folder the desktop app still has to migrate."""
+    """Refuse a data folder that `setup` still has to migrate."""
     # named in both messages: a source checkout and a release use different
     # data folders, so "the data folder" alone does not say which one
     state_root = default_paths().state_root
@@ -81,9 +79,9 @@ def load_config(
 ) -> ConfigManager:
     """Load a profile read-only, with its plugins.
 
-    Read-only because the desktop app may have the same profile open, and
-    nothing locks the file. A data folder the desktop app still has to migrate
-    is refused rather than migrated from here.
+    Read-only because the web UI may be saving the same profile, and nothing
+    locks the file. A data folder that still has to be migrated is refused
+    rather than migrated from here.
     """
     require_data_folder_ready()
     try:
@@ -99,6 +97,7 @@ def load_config(
             lambda _message: None,
             plugin_dir=config.paths.plugins,
             shipped_dir=config.paths.plugin_examples,
+            disabled=disabled_plugins(config.paths),
         ).load_plugins()
         for failure in report.failures:
             warn(f"plugin not loaded: {failure}")

@@ -116,7 +116,7 @@ class SavedJob:
     uncertain_trackers: list[str] = field(default_factory=list)
 
     state: JobState = JobState.QUEUED
-    """Where the job is. A job saved from the desktop app is ready to run."""
+    """Where the job is. A job without a request (from the old desktop app) is ready to run."""
 
     stage: str | None = None
     """The workflow stage the job reached, and resumes at."""
@@ -132,6 +132,9 @@ class SavedJob:
 
     error: str | None = None
     """Why a failed job failed."""
+
+    draft: dict[str, Any] | None = None
+    """How far each part of a draft is (`workflow.draft`), as JSON."""
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -152,6 +155,7 @@ class SavedJob:
             "pending_decision": self.pending_decision,
             "decision_answers": dict(self.decision_answers),
             "error": self.error,
+            "draft": self.draft,
         }
 
     @classmethod
@@ -186,6 +190,7 @@ class SavedJob:
             pending_decision=_dict_or_none(document.get("pending_decision")),
             decision_answers=_dict_or_none(document.get("decision_answers")) or {},
             error=str(document["error"]) if document.get("error") else None,
+            draft=_dict_or_none(document.get("draft")),
         )
 
 
@@ -219,14 +224,3 @@ class JobListing:
     archived: bool = False
     source_less_ready: bool = False
     state: JobState = JobState.QUEUED
-
-    def matches_profile(self, active_profile: str | None) -> bool:
-        """Whether this job belongs to the currently active config profile.
-
-        A job saved before profiles were recorded has no profile to compare, so
-        it is treated as belonging to whatever is active rather than being
-        locked out of every profile.
-        """
-        if not self.config_profile:
-            return True
-        return self.config_profile == (active_profile or "")

@@ -2,14 +2,14 @@ from pathlib import Path
 
 from nfoforge.backend.rename_encode import RenameEncodeBackEnd
 from nfoforge.backend.token_replacer import TokenReplacer
-from nfoforge.backend.tokens import FileToken
-from nfoforge.backend.utils.filename_claims import PER_FILE_CLAIM_KEYS
 from nfoforge.config.models import DynamicRangeSettings
 from nfoforge.enums.multi_episode_style import MultiEpisodeStyle
 from nfoforge.enums.series import EpisodeFormat
 from nfoforge.enums.token_replacer import ColonReplace, UnfilledTokenRemoval
 from nfoforge.payloads.media_inputs import MediaInputPayload
 from nfoforge.payloads.media_search import MediaSearchPayload
+from nfotokens.tokens import FileToken
+from nfotokens.utils.filename_claims import PER_FILE_CLAIM_KEYS
 
 
 class RenameEncodeSeriesBackEnd(RenameEncodeBackEnd):

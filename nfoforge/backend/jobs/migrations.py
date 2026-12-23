@@ -22,9 +22,6 @@ otherwise. The prior question is whether the bump is warranted at all:
 Bumping for an added or removed key costs users their saved jobs for no
 benefit, so prefer leaving the version alone and letting the decoder's
 defaults absorb the change.
-
-This module is deliberately kept free of any Qt/UI imports so it can be unit
-tested without launching the application.
 """
 
 from __future__ import annotations

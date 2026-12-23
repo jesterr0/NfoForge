@@ -79,8 +79,10 @@ def test_save_preserves_unknown_keys_and_comments(
     manager = ConfigManager("test", paths)
     profile = paths.user_configs / "test.toml"
     document = tomlkit.parse(profile.read_text(encoding="utf-8"))
-    document.add(tomlkit.comment("third-party setting"))
-    document["third_party"] = {"enabled": True}
+    third_party = tomlkit.table()
+    third_party.add(tomlkit.comment("third-party setting"))
+    third_party["enabled"] = True
+    document["third_party"] = third_party
     torrent_clients = cast(MutableMapping[str, Any], document["torrent_client"])
     qbittorrent = cast(MutableMapping[str, Any], torrent_clients["qbittorrent"])
     qbittorrent_specific = cast(
@@ -315,13 +317,14 @@ def test_codec_reports_dotted_path_for_invalid_type() -> None:
 
 def test_int_accepted_where_float_expected() -> None:
     """A hand-edited or plugin-written config with an int value where the
-    default is a float (e.g. `ui_scale_factor = 1` vs. the default `1.0`)
+    default is a float (e.g. `1` vs. the default `1.0`)
     is current-schema and salvageable -- it must not be rejected."""
     defaults = tomlkit.parse(DEFAULT_CONFIG_TOML.read_text(encoding="utf-8"))
     doc = tomlkit.parse(tomlkit.dumps(defaults))
-    general = cast(MutableMapping[str, Any], doc["general"])
-    assert isinstance(general["ui_scale_factor"].unwrap(), float)
-    general["ui_scale_factor"] = 1  # int, default is 1.0
+    screenshots = cast(MutableMapping[str, Any], doc["screenshots"])
+    key = "optimize_dl_url_images_percentage"
+    assert isinstance(screenshots[key].unwrap(), float)
+    screenshots[key] = 1
 
     TomlConfigCodec.validate_types(doc, defaults)  # must not raise
 
@@ -331,10 +334,10 @@ def test_bool_still_rejected_where_float_expected() -> None:
     where a float is expected, even though a plain `int` is now tolerated."""
     defaults = tomlkit.parse(DEFAULT_CONFIG_TOML.read_text(encoding="utf-8"))
     invalid = tomlkit.parse(tomlkit.dumps(defaults))
-    general = cast(MutableMapping[str, Any], invalid["general"])
-    general["ui_scale_factor"] = True
+    screenshots = cast(MutableMapping[str, Any], invalid["screenshots"])
+    screenshots["optimize_dl_url_images_percentage"] = True
 
-    with pytest.raises(ConfigError, match=r"general\.ui_scale_factor"):
+    with pytest.raises(ConfigError, match=r"screenshots\.optimize_dl_url"):
         TomlConfigCodec.validate_types(invalid, defaults)
 
 
@@ -422,24 +425,6 @@ def test_validate_schema_distinguishes_newer_schema_version() -> None:
         TomlConfigCodec.validate_schema({"schema_version": newer_version})
 
 
-def test_replace_profile_with_default_archives_old_config(tmp_path: Path) -> None:
-    paths = _paths(tmp_path)
-    profile = paths.user_configs / "test.toml"
-    profile.parent.mkdir(parents=True)
-    old_config = "schema_version = 1\n[template_settings]\nnewline_sequence = '\\n'\n"
-    profile.write_text(old_config, encoding="utf-8")
-
-    backup_path = ConfigManager.replace_profile_with_default(profile, paths)
-
-    assert backup_path.parent == profile.parent / "old_configs"
-    assert backup_path.exists()
-    assert backup_path.read_text(encoding="utf-8") == old_config
-    assert profile.exists()
-    assert f"schema_version = {TomlConfigCodec.SCHEMA_VERSION}" in profile.read_text(
-        encoding="utf-8"
-    )
-
-
 @pytest.mark.parametrize("newline_sequence", ("\\n", "\\r", "\\r\\n", "invalid"))
 def test_manager_rejects_invalid_newline_sequence(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, newline_sequence: str
@@ -474,7 +459,7 @@ def test_load_profile_rejects_unversioned_config_without_mutating(
     paths = _paths(tmp_path)
     profile = paths.user_configs / "test.toml"
     profile.parent.mkdir(parents=True)
-    original = '[general]\nui_suffix = ""\n'
+    original = '[general]\nreleasers_name = ""\n'
     profile.write_text(original, encoding="utf-8")
 
     with pytest.raises(

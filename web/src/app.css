@@ -1,0 +1,575 @@
+@import 'tailwindcss';
+@import 'tw-animate-css';
+@import 'shadcn-svelte/tailwind.css';
+
+@custom-variant dark (&:is(.dark *));
+
+/* shadcn-svelte tokens, VideoForge's layout with NfoForge's forge orange as the
+   accent. Light, dark and system come from mode-watcher (the `dark` class on <html>). */
+:root {
+  color-scheme: light;
+  --radius: 0.5rem;
+  --background: #f1efed;
+  --foreground: #1c1917;
+  --card: #ffffff;
+  --card-foreground: #1c1917;
+  --popover: #ffffff;
+  --popover-foreground: #1c1917;
+  --primary: #a84c08;
+  --primary-foreground: #ffffff;
+  --secondary: #ebe9e6;
+  --secondary-foreground: #1c1917;
+  --muted: #ebe9e6;
+  --muted-foreground: #5f5f66;
+  --accent: #ebe9e6;
+  --accent-foreground: #1c1917;
+  --destructive: #a81818;
+  --border: #d9d6d3;
+  --input: #d6d3d1;
+  --ring: #a84c08;
+  --success: #166534;
+  --warning: #664c00;
+  --info: #1d4ed8;
+}
+
+.dark {
+  color-scheme: dark;
+  --background: #121214;
+  --foreground: #e7e5e4;
+  --card: #1c1c20;
+  --card-foreground: #e7e5e4;
+  --popover: #1a1a1d;
+  --popover-foreground: #e7e5e4;
+  --primary: #f59e0b;
+  --primary-foreground: #1c1917;
+  --secondary: #232327;
+  --secondary-foreground: #e7e5e4;
+  --muted: #29292e;
+  --muted-foreground: #a1a1aa;
+  --accent: #29292e;
+  --accent-foreground: #e7e5e4;
+  --destructive: #f87171;
+  --border: #34343a;
+  --input: #3a3a40;
+  --ring: #f59e0b;
+  --success: #4ade80;
+  --warning: #fbbf24;
+  --info: #60a5fa;
+}
+
+@theme inline {
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-info: var(--info);
+  --font-sans: 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif;
+  --font-mono: 'Cascadia Mono', Consolas, ui-monospace, monospace;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html,
+  body,
+  #app {
+    height: 100%;
+  }
+  body {
+    @apply bg-background text-foreground;
+    margin: 0;
+    font-family: var(--font-sans);
+    font-size: 0.875rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  /* slow, not still or flickering: it says that something goes on */
+  .animate-spin {
+    animation-duration: 6s !important;
+  }
+  .animate-pulse {
+    animation: none !important;
+  }
+}
+
+/* What is being made again. Only once that takes a moment, or every small change would flicker. */
+.dimmed {
+  opacity: 0.6;
+  transition: opacity 0.15s 0.4s;
+}
+
+/* A list that scrolls: a shadow at the edge it goes on past. The browsers without scroll-state queries get the same from
+   a scroll-driven animation. */
+.more-below {
+  container-type: scroll-state;
+}
+.more-below::before,
+.more-below::after {
+  content: '';
+  display: block;
+  position: sticky;
+  z-index: 1;
+  block-size: 0.75rem;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+.more-below::before {
+  inset-block-start: 0;
+  margin-block-end: -0.75rem;
+  background: radial-gradient(farthest-side at 50% 0, rgb(0 0 0 / 0.25), transparent);
+}
+.more-below::after {
+  inset-block-end: 0;
+  margin-block-start: -0.75rem;
+  background: radial-gradient(farthest-side at 50% 100%, rgb(0 0 0 / 0.25), transparent);
+}
+.dark .more-below::before {
+  background: radial-gradient(farthest-side at 50% 0, rgb(0 0 0 / 0.7), transparent);
+}
+.dark .more-below::after {
+  background: radial-gradient(farthest-side at 50% 100%, rgb(0 0 0 / 0.7), transparent);
+}
+@container scroll-state(scrollable: block-start) {
+  .more-below::before {
+    opacity: 1;
+  }
+}
+@container scroll-state(scrollable: block-end) {
+  .more-below::after {
+    opacity: 1;
+  }
+}
+@supports not (container-type: scroll-state) {
+  .more-below::before,
+  .more-below::after {
+    animation: more-below linear both;
+    animation-timeline: scroll();
+  }
+  .more-below::before {
+    animation-range: 0 2rem;
+  }
+  .more-below::after {
+    animation-direction: reverse;
+    animation-range: calc(100% - 2rem) 100%;
+  }
+}
+@keyframes more-below {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* A bar that the page scrolls under. In light its shadow says so; on dark a shadow is hardly seen, so there the bar is
+   lighter than the panels, and what is drawn on it is lighter by as much. */
+@utility raised {
+  box-shadow:
+    0 1px 3px 0 rgb(0 0 0 / 0.1),
+    0 1px 2px -1px rgb(0 0 0 / 0.1);
+  @variant dark {
+    --muted: color-mix(in oklab, var(--card), var(--foreground) 18%);
+    --border: color-mix(in oklab, var(--card), var(--foreground) 20%);
+    --input: color-mix(in oklab, var(--card), var(--foreground) 26%);
+    border-color: var(--border);
+    background-color: color-mix(in oklab, var(--card), var(--foreground) 8%);
+    box-shadow: 0 6px 16px -2px rgb(0 0 0 / 0.55);
+  }
+}
+
+/* The name of the tracker that is read, right under the release's pinned bar (--pinned-top has 12px of space below that).
+   Only once it is stuck, a line under it. */
+.tracker-name {
+  top: calc(var(--pinned-top, 12px) - 13px);
+  container: tracker-name / scroll-state;
+}
+@container tracker-name scroll-state(stuck: top) {
+  .tracker-name > * {
+    box-shadow: inset 0 -1px var(--border);
+  }
+}
+
+/* The same for what says so. */
+.appear-late {
+  animation: appear-late 0.15s 0.4s both;
+}
+@keyframes appear-late {
+  from {
+    opacity: 0;
+  }
+}
+
+/* How far it is is not known: a bar that travels, since one that stands still looks like a share that is stuck. */
+.progress-unknown {
+  width: 33%;
+  animation: progress-unknown 1.6s ease-in-out infinite;
+}
+@keyframes progress-unknown {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(303%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .progress-unknown {
+    width: 100%;
+    opacity: 0.4;
+    animation: none !important;
+  }
+}
+
+/* A box in a card. Each one in another is the other colour again, so what is in what can be seen. */
+.well {
+  --well: var(--background);
+  background-color: var(--well);
+}
+/* the page's own dark is a hole in a card: halfway there is enough */
+.dark .well {
+  --well: color-mix(in oklab, var(--background), var(--card));
+}
+.well .well {
+  background-color: var(--card);
+}
+.well .well .well {
+  background-color: var(--well);
+}
+.well .well .well .well {
+  background-color: var(--card);
+}
+
+/* The palettes of Settings > Appearance, over the block at the top (lib/appearance.svelte.ts has their swatches). What
+   a colour means (done, a warning, an error) stays the same in all of them. */
+:root[data-theme='gold'] {
+  --background: #f5f5f4;
+  --foreground: #1c1917;
+  --card: #ffffff;
+  --card-foreground: #1c1917;
+  --popover: #ffffff;
+  --popover-foreground: #1c1917;
+  --primary: #7d6237;
+  --primary-foreground: #ffffff;
+  --secondary: #f0efee;
+  --secondary-foreground: #1c1917;
+  --muted: #f0efee;
+  --muted-foreground: #5f5f66;
+  --accent: #f0efee;
+  --accent-foreground: #1c1917;
+  --border: #dedcda;
+  --input: #d6d3d1;
+  --ring: #7d6237;
+}
+
+:root.dark[data-theme='gold'] {
+  --background: #121214;
+  --foreground: #e7e5e4;
+  --card: #1a1a1d;
+  --card-foreground: #e7e5e4;
+  --popover: #1a1a1d;
+  --popover-foreground: #e7e5e4;
+  --primary: #c9a876;
+  --primary-foreground: #1c1917;
+  --secondary: #232327;
+  --secondary-foreground: #e7e5e4;
+  --muted: #232327;
+  --muted-foreground: #a1a1aa;
+  --accent: #232327;
+  --accent-foreground: #e7e5e4;
+  --border: #2e2e33;
+  --input: #3a3a40;
+  --ring: #c9a876;
+}
+
+:root[data-theme='indigo'] {
+  --background: #eef1f8;
+  --foreground: #0f172a;
+  --card: #ffffff;
+  --card-foreground: #0f172a;
+  --popover: #ffffff;
+  --popover-foreground: #0f172a;
+  --primary: #4f46e5;
+  --primary-foreground: #ffffff;
+  --secondary: #e6eaf4;
+  --secondary-foreground: #0f172a;
+  --muted: #e6eaf4;
+  --muted-foreground: #5b6478;
+  --accent: #e6eaf4;
+  --accent-foreground: #0f172a;
+  --border: #d5dbea;
+  --input: #cbd3e6;
+  --ring: #4f46e5;
+}
+
+:root.dark[data-theme='indigo'] {
+  --background: #0f1220;
+  --foreground: #e2e8f0;
+  --card: #171b2e;
+  --card-foreground: #e2e8f0;
+  --popover: #171b2e;
+  --popover-foreground: #e2e8f0;
+  --primary: #818cf8;
+  --primary-foreground: #0f1220;
+  --secondary: #20253b;
+  --secondary-foreground: #e2e8f0;
+  --muted: #20253b;
+  --muted-foreground: #9aa3b8;
+  --accent: #20253b;
+  --accent-foreground: #e2e8f0;
+  --border: #2a3050;
+  --input: #343b5e;
+  --ring: #818cf8;
+}
+
+:root[data-theme='ocean'] {
+  --background: #edf5fa;
+  --foreground: #0c1a26;
+  --card: #ffffff;
+  --card-foreground: #0c1a26;
+  --popover: #ffffff;
+  --popover-foreground: #0c1a26;
+  --primary: #0369a1;
+  --primary-foreground: #ffffff;
+  --secondary: #e2eef6;
+  --secondary-foreground: #0c1a26;
+  --muted: #e2eef6;
+  --muted-foreground: #566a7a;
+  --accent: #e2eef6;
+  --accent-foreground: #0c1a26;
+  --border: #d0e0ec;
+  --input: #c3d6e5;
+  --ring: #0369a1;
+}
+
+:root.dark[data-theme='ocean'] {
+  --background: #0a1520;
+  --foreground: #e0eef7;
+  --card: #112030;
+  --card-foreground: #e0eef7;
+  --popover: #112030;
+  --popover-foreground: #e0eef7;
+  --primary: #38bdf8;
+  --primary-foreground: #0a1520;
+  --secondary: #182c40;
+  --secondary-foreground: #e0eef7;
+  --muted: #182c40;
+  --muted-foreground: #8fa8bb;
+  --accent: #182c40;
+  --accent-foreground: #e0eef7;
+  --border: #1f3850;
+  --input: #2a4762;
+  --ring: #38bdf8;
+}
+
+:root[data-theme='forest'] {
+  --background: #eff5ef;
+  --foreground: #14231a;
+  --card: #ffffff;
+  --card-foreground: #14231a;
+  --popover: #ffffff;
+  --popover-foreground: #14231a;
+  --primary: #15743a;
+  --primary-foreground: #ffffff;
+  --secondary: #e4eee5;
+  --secondary-foreground: #14231a;
+  --muted: #e4eee5;
+  --muted-foreground: #5a6e5f;
+  --accent: #e4eee5;
+  --accent-foreground: #14231a;
+  --border: #d3e0d5;
+  --input: #c5d5c8;
+  --ring: #15743a;
+}
+
+:root.dark[data-theme='forest'] {
+  --background: #0d1510;
+  --foreground: #dfeee3;
+  --card: #142019;
+  --card-foreground: #dfeee3;
+  --popover: #142019;
+  --popover-foreground: #dfeee3;
+  --primary: #4ade80;
+  --primary-foreground: #0d1510;
+  --secondary: #1b2d22;
+  --secondary-foreground: #dfeee3;
+  --muted: #1b2d22;
+  --muted-foreground: #94ab9a;
+  --accent: #1b2d22;
+  --accent-foreground: #dfeee3;
+  --border: #24382b;
+  --input: #2f4838;
+  --ring: #4ade80;
+}
+
+:root[data-theme='ember'] {
+  --background: #fbf3ec;
+  --foreground: #26160e;
+  --card: #ffffff;
+  --card-foreground: #26160e;
+  --popover: #ffffff;
+  --popover-foreground: #26160e;
+  --primary: #b93c0a;
+  --primary-foreground: #ffffff;
+  --secondary: #f5e8dc;
+  --secondary-foreground: #26160e;
+  --muted: #f5e8dc;
+  --muted-foreground: #7a6355;
+  --accent: #f5e8dc;
+  --accent-foreground: #26160e;
+  --border: #ecdacb;
+  --input: #e2cdbb;
+  --ring: #b93c0a;
+}
+
+:root.dark[data-theme='ember'] {
+  --background: #1a110d;
+  --foreground: #f3e6dc;
+  --card: #241812;
+  --card-foreground: #f3e6dc;
+  --popover: #241812;
+  --popover-foreground: #f3e6dc;
+  --primary: #fb923c;
+  --primary-foreground: #1a110d;
+  --secondary: #2f2018;
+  --secondary-foreground: #f3e6dc;
+  --muted: #2f2018;
+  --muted-foreground: #b49d8d;
+  --accent: #2f2018;
+  --accent-foreground: #f3e6dc;
+  --border: #3a2a20;
+  --input: #4a362a;
+  --ring: #fb923c;
+}
+
+:root[data-theme='rose'] {
+  --background: #fbf0f3;
+  --foreground: #2a1219;
+  --card: #ffffff;
+  --card-foreground: #2a1219;
+  --popover: #ffffff;
+  --popover-foreground: #2a1219;
+  --primary: #be123c;
+  --primary-foreground: #ffffff;
+  --secondary: #f6e4e9;
+  --secondary-foreground: #2a1219;
+  --muted: #f6e4e9;
+  --muted-foreground: #7d5f69;
+  --accent: #f6e4e9;
+  --accent-foreground: #2a1219;
+  --border: #ecd3da;
+  --input: #e2c4cd;
+  --ring: #be123c;
+}
+
+:root.dark[data-theme='rose'] {
+  --background: #1a0f13;
+  --foreground: #f6e3e8;
+  --card: #241519;
+  --card-foreground: #f6e3e8;
+  --popover: #241519;
+  --popover-foreground: #f6e3e8;
+  --primary: #fb7185;
+  --primary-foreground: #1a0f13;
+  --secondary: #301c22;
+  --secondary-foreground: #f6e3e8;
+  --muted: #301c22;
+  --muted-foreground: #b99aa4;
+  --accent: #301c22;
+  --accent-foreground: #f6e3e8;
+  --border: #3d252c;
+  --input: #4d3039;
+  --ring: #fb7185;
+}
+
+:root[data-theme='slate'] {
+  --background: #eef1f5;
+  --foreground: #0f172a;
+  --card: #ffffff;
+  --card-foreground: #0f172a;
+  --popover: #ffffff;
+  --popover-foreground: #0f172a;
+  --primary: #334155;
+  --primary-foreground: #ffffff;
+  --secondary: #e3e8ee;
+  --secondary-foreground: #0f172a;
+  --muted: #e3e8ee;
+  --muted-foreground: #5b6472;
+  --accent: #e3e8ee;
+  --accent-foreground: #0f172a;
+  --border: #d3d9e1;
+  --input: #c6cdd8;
+  --ring: #334155;
+}
+
+:root.dark[data-theme='slate'] {
+  --background: #0f1217;
+  --foreground: #e2e8f0;
+  --card: #171b22;
+  --card-foreground: #e2e8f0;
+  --popover: #171b22;
+  --popover-foreground: #e2e8f0;
+  --primary: #cbd5e1;
+  --primary-foreground: #0f172a;
+  --secondary: #1f242d;
+  --secondary-foreground: #e2e8f0;
+  --muted: #1f242d;
+  --muted-foreground: #94a0b0;
+  --accent: #1f242d;
+  --accent-foreground: #e2e8f0;
+  --border: #2a303b;
+  --input: #353d4a;
+  --ring: #cbd5e1;
+}
+
+/* Pure black, whatever the palette. */
+:root.dark[data-black] {
+  --background: #000000;
+  --card: #080808;
+  --popover: #0c0c0c;
+  --secondary: #141414;
+  --muted: #141414;
+  --accent: #141414;
+  --border: #222222;
+  --input: #2a2a2a;
+}
+/* black on black says nothing */
+:root.dark[data-black] .well {
+  background-color: #161616;
+}
+:root.dark[data-black] .well .well {
+  background-color: #000000;
+}
+:root.dark[data-black] .well .well .well {
+  background-color: #161616;
+}

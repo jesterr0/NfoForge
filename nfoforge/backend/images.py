@@ -1,12 +1,12 @@
 from abc import ABC, abstractmethod
 from pathlib import Path
 import random
-import re
 import subprocess
 from typing import Any
 
 from pymediainfo import MediaInfo
 
+from nfoforge.backend.utils import cancellation
 from nfoforge.backend.utils.frameforge_progress import FrameForgeProgress
 from nfoforge.backend.utils.images import (
     compare_res,
@@ -14,7 +14,6 @@ from nfoforge.backend.utils.images import (
     create_directories,
     determine_ffmpeg_trimmed_frames,
     ffmpeg_crop_to_crop_values,
-    generate_progress,
     get_ffmpeg_tone_map_str,
     get_frame_rate,
     get_total_frames,
@@ -25,6 +24,7 @@ from nfoforge.backend.utils.working_dir import asset_root
 from nfoforge.core.signals import ProgressSignal
 from nfoforge.enums.cropping import Cropping
 from nfoforge.enums.subtitles import SubtitleAlignment
+from nfoforge.exceptions import ProcessCancelled
 from nfoforge.logger.nfo_forge_logger import LOG
 from nfoforge.packages.crop_detect import CropDetect
 from nfoforge.packages.custom_types import AdvancedResize, CropValues, SubNames
@@ -69,50 +69,6 @@ class ImageGeneration(ABC):
     def generate_images(self, **kwargs: Any) -> int:
         raise NotImplementedError()
 
-    def run_ffmpeg_command(
-        self, command: list[str], total_images: int, signal: ProgressSignal
-    ) -> int:
-        try:
-            LOG.debug(
-                LOG.LOG_SOURCE.BE, f"FFMPEG command: {' '.join(map(str, command))}"
-            )
-
-            with subprocess.Popen(  # noqa: S603 - list argv, no shell; ffmpeg path is the configured binary, return code checked below
-                command,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.STDOUT,
-                text=True,
-                bufsize=1,
-                creationflags=get_subprocess_creation_flags(new_process_group=True),
-            ) as job:
-                stdout_lines = []
-
-                if job.stdout:
-                    for line in job.stdout:
-                        line = re.sub(r"\s{2,}", "", line).rstrip()
-                        stdout_lines.append(line)
-                        if "frame=" in line:
-                            LOG.debug(LOG.LOG_SOURCE.BE, line)
-                            progress = generate_progress(line, total_images)
-                            if progress:
-                                signal.emit(line, progress)
-
-                if job.stdout:
-                    job.stdout.close()
-
-                job.wait()
-                return_code = job.returncode
-                LOG.info(LOG.LOG_SOURCE.BE, f"FFMPEG return code: {return_code}")
-
-                if return_code != 0:
-                    error_message = "\n".join(stdout_lines)
-                    LOG.error(LOG.LOG_SOURCE.BE, f"FFMPEG error: {error_message}")
-
-                return return_code
-        except Exception as e:
-            LOG.error(LOG.LOG_SOURCE.BE, f"Error while running FFMPEG command ({e}).")
-            return 1
-
     def run_frame_forge_command(
         self, command: list[str], signal: ProgressSignal
     ) -> int:
@@ -127,6 +83,7 @@ class ImageGeneration(ABC):
             text=True,
             errors="replace",
         ) as job:
+            cancellation.track(job)
             if job and job.stdout:
                 for line in job.stdout:
                     LOG.info(LOG.LOG_SOURCE.BE, line.rstrip())
@@ -141,6 +98,7 @@ class ImageGeneration(ABC):
                     LOG.error(LOG.LOG_SOURCE.BE, f"FrameForge error: {tracker.error}")
                 if tracker.completed and job.returncode == 0:
                     return job.returncode
+        cancellation.raise_if_cancelled()
         return 1
 
 
@@ -150,6 +108,63 @@ def _ffmpeg_timestamp(offset_seconds: float) -> str:
     minutes = int((offset_seconds % 3600) // 60)
     seconds = offset_seconds % 60
     return f"{hours:02d}:{minutes:02d}:{seconds:06.3f}"
+
+
+def _frame_written(path: str | Path) -> bool:
+    """Whether FFmpeg wrote the frame. A seek past the end of the video exits
+    0 having written nothing, so the exit code alone does not say."""
+    try:
+        return Path(path).stat().st_size > 0
+    except OSError:
+        return False
+
+
+_MAX_JITTER_SECONDS = 10.0
+
+
+def _last_frame(duration: float, frame_rate: float) -> float:
+    """Seconds from a window's start to its last frame."""
+    return max(0.0, duration - 1 / frame_rate) if frame_rate > 0 else 0.0
+
+
+def random_frame_shift(
+    *,
+    duration: float,
+    frame_rate: float,
+    total_images: int,
+    fraction: float | None = None,
+) -> float:
+    """A random shift, in seconds, for `frame_seconds`, so a run does not take
+    the same frames every time: up to 10 seconds, and at most half the gap
+    between two screenshots, so they never meet. `fraction` (0-1) picks it
+    instead of chance."""
+    last = _last_frame(duration, frame_rate)
+    gap = last / (total_images - 1) if total_images > 1 else last
+    if fraction is None:
+        fraction = random.random()  # noqa: S311 - varies which frames are taken, not security sensitive
+    return min(_MAX_JITTER_SECONDS, gap / 2) * min(max(fraction, 0.0), 1.0)
+
+
+def frame_seconds(
+    *, start: float, duration: float, frame_rate: float, total_images: int, shift: float
+) -> list[float]:
+    """Where each screenshot is taken, in seconds: spread evenly over the
+    `duration` after `start`, from `shift` in to its last frame.
+
+    Every timestamp stays inside the window. The shift used to be added on
+    top of the spread, so the last screenshot always fell past the window's
+    end, and on a clip shorter than the shift every one fell past the end of
+    the file, where FFmpeg writes nothing and still exits 0.
+
+    A comparison passes the same `shift` for its source and encode, so a pair
+    stays in step.
+    """
+    if total_images <= 0:
+        return []
+    if total_images == 1:
+        return [start + shift]
+    span = max(0.0, _last_frame(duration, frame_rate) - shift)
+    return [start + shift + span * i / (total_images - 1) for i in range(total_images)]
 
 
 class BasicImageGeneration(ImageGeneration):
@@ -177,28 +192,22 @@ class BasicImageGeneration(ImageGeneration):
             trim=trim, total_frames=total_frames, frame_rate=frame_rate
         )
 
-        # convert start time to seconds (start_time_str is already in seconds as a string)
-        start_seconds = float(start_time_str)
-
-        # calculate the duration we're working with
-        duration_seconds = available_frames / frame_rate
-
-        # add random offset
-        rand_offset = random.randint(0, int(frame_rate) * 10)  # noqa: S311 - jitters a comparison screenshot timestamp, not security sensitive
-        random_time_offset = rand_offset / frame_rate
-
-        # calculate timestamps for each frame we want
-        targets: list[tuple[Path, float]] = []
-        for i in range(total_images):
-            # distribute frames evenly across the available duration
-            progress = i / max(1, total_images - 1) if total_images > 1 else 0
-            offset_seconds = (
-                start_seconds + (progress * duration_seconds) + random_time_offset
-            )
-            targets.append((media_input, offset_seconds))
-
+        duration = available_frames / frame_rate
+        seconds = frame_seconds(
+            start=float(start_time_str),
+            duration=duration,
+            frame_rate=frame_rate,
+            total_images=total_images,
+            shift=random_frame_shift(
+                duration=duration, frame_rate=frame_rate, total_images=total_images
+            ),
+        )
         return self.extract_frames(
-            targets, img_comparison, mi_object, ffmpeg_path, signal
+            [(media_input, offset) for offset in seconds],
+            img_comparison,
+            mi_object,
+            ffmpeg_path,
+            signal,
         )
 
     def extract_frames(
@@ -265,7 +274,7 @@ class BasicImageGeneration(ImageGeneration):
 
             # run the command
             try:
-                result = subprocess.run(  # noqa: S603 - list argv, no shell; ffmpeg path is the configured binary, return code checked
+                result = cancellation.run(
                     command,
                     capture_output=True,
                     text=True,
@@ -273,17 +282,24 @@ class BasicImageGeneration(ImageGeneration):
                     creationflags=get_subprocess_creation_flags(),
                 )
 
-                if result.returncode == 0:
+                if result.returncode == 0 and _frame_written(output_file):
                     success_count += 1
                     # emit progress
                     progress = (i + 1) / total_images * 100
                     signal.emit(f"Extracted frame {i + 1}/{total_images}", progress)
+                elif result.returncode == 0:
+                    LOG.error(
+                        LOG.LOG_SOURCE.BE,
+                        f"No frame at {timestamp}: it is past the end of the video",
+                    )
                 else:
                     LOG.error(
                         LOG.LOG_SOURCE.BE,
                         f"Failed to extract frame at {timestamp}: {result.stderr}",
                     )
 
+            except ProcessCancelled:
+                raise
             except subprocess.TimeoutExpired:
                 LOG.error(LOG.LOG_SOURCE.BE, f"Timeout extracting frame at {timestamp}")
             except Exception as e:
@@ -393,7 +409,17 @@ class ComparisonImageGeneration(ImageGeneration):
         signal.emit(generate_enc_img_msg, 0)
 
         frame_rate = get_frame_rate(media_file_mi_obj)
-        random_offset = random.randint(0, (int(frame_rate) * 10))  # noqa: S311 - jitters a comparison screenshot timestamp, not security sensitive
+        # one shift for the encode, the source and the sync frames, so they stay in step
+        encode_frames, _start = determine_ffmpeg_trimmed_frames(
+            trim=trim,
+            total_frames=get_total_frames(media_file_mi_obj),
+            frame_rate=frame_rate,
+        )
+        shift = random_frame_shift(
+            duration=encode_frames / frame_rate,
+            frame_rate=frame_rate,
+            total_images=total_images,
+        )
 
         # convert re_sync frames to seconds (positive value means source is ahead, so we delay source)
         # this matches FrameForge behavior where positive re_sync delays the source
@@ -415,7 +441,7 @@ class ComparisonImageGeneration(ImageGeneration):
             mi_object=media_file_mi_obj,
             total_images=total_images,
             trim=trim,
-            random_offset=random_offset,
+            shift=shift,
             frame_rate=frame_rate,
             subtitle_color=subtitle_color,
             subtitle_outline_color=subtitle_outline_color,
@@ -434,7 +460,7 @@ class ComparisonImageGeneration(ImageGeneration):
             mi_object=source_file_mi_obj,
             total_images=total_images,
             trim=trim,
-            random_offset=random_offset,
+            shift=shift,
             frame_rate=frame_rate,
             subtitle_color=subtitle_color,
             subtitle_outline_color=subtitle_outline_color,
@@ -458,7 +484,7 @@ class ComparisonImageGeneration(ImageGeneration):
                 img_sync=img_sync,
                 total_images=total_images,
                 trim=trim,
-                random_offset=random_offset,
+                shift=shift,
                 frame_rate=frame_rate,
                 subtitle_color=subtitle_color,
                 subtitle_outline_color=subtitle_outline_color,
@@ -482,7 +508,7 @@ class ComparisonImageGeneration(ImageGeneration):
         mi_object: MediaInfo,
         total_images: int,
         trim: tuple[int, int],
-        random_offset: int,
+        shift: float,
         frame_rate: float,
         subtitle_color: str,
         subtitle_outline_color: str,
@@ -508,15 +534,13 @@ class ComparisonImageGeneration(ImageGeneration):
 
         # calculate timestamps for each frame we want
         timestamps = []
-        for i in range(total_images):
-            # distribute frames evenly across the available duration
-            progress = i / max(1, total_images - 1) if total_images > 1 else 0
-            offset_seconds = start_seconds + (progress * duration_seconds)
-
-            # add random offset (convert from frame offset to time offset)
-            random_time_offset = random_offset / frame_rate
-            offset_seconds += random_time_offset
-
+        for offset_seconds in frame_seconds(
+            start=start_seconds,
+            duration=duration_seconds,
+            frame_rate=frame_rate,
+            total_images=total_images,
+            shift=shift,
+        ):
             # apply re-sync offset
             offset_seconds += re_sync_offset_seconds
 
@@ -612,7 +636,7 @@ class ComparisonImageGeneration(ImageGeneration):
 
             # run the command
             try:
-                result = subprocess.run(  # noqa: S603 - list argv, no shell; ffmpeg path is the configured binary, return code checked
+                result = cancellation.run(
                     command,
                     capture_output=True,
                     text=True,
@@ -620,17 +644,24 @@ class ComparisonImageGeneration(ImageGeneration):
                     creationflags=get_subprocess_creation_flags(),
                 )
 
-                if result.returncode == 0:
+                if result.returncode == 0 and _frame_written(output_file):
                     success_count += 1
                     # emit progress
                     progress = (i + 1) / total_images * 100
                     signal.emit(f"Extracted frame {i + 1}/{total_images}", progress)
+                elif result.returncode == 0:
+                    LOG.error(
+                        LOG.LOG_SOURCE.BE,
+                        f"No frame at {timestamp}: it is past the end of the video",
+                    )
                 else:
                     LOG.error(
                         LOG.LOG_SOURCE.BE,
                         f"Failed to extract frame at {timestamp}: {result.stderr}",
                     )
 
+            except ProcessCancelled:
+                raise
             except subprocess.TimeoutExpired:
                 LOG.error(LOG.LOG_SOURCE.BE, f"Timeout extracting frame at {timestamp}")
             except Exception as e:
@@ -642,7 +673,7 @@ class ComparisonImageGeneration(ImageGeneration):
 
     @staticmethod
     def check_draw_text(ffmpeg_path: Path) -> bool:
-        result = subprocess.run(  # noqa: S603 - list argv, no shell; ffmpeg path is the configured binary, return code checked
+        result = cancellation.run(
             [str(ffmpeg_path), "-filters"],
             text=True,
             capture_output=True,
@@ -669,7 +700,7 @@ class ComparisonImageGeneration(ImageGeneration):
         img_sync: Path,
         total_images: int,
         trim: tuple[int, int],
-        random_offset: int,
+        shift: float,
         frame_rate: float,
         subtitle_color: str,
         subtitle_outline_color: str,
@@ -704,16 +735,17 @@ class ComparisonImageGeneration(ImageGeneration):
         duration_seconds = available_frames / frame_rate
 
         # generate frame list similar to main comparison
-        comparison_frames = []
-        for i in range(total_images):
-            progress = i / max(1, total_images - 1) if total_images > 1 else 0
-            offset_seconds = start_seconds + (progress * duration_seconds)
-            random_time_offset = random_offset / frame_rate
-            offset_seconds += random_time_offset
-
-            # convert back to frame number for easier manipulation
-            frame_number = int(offset_seconds * frame_rate)
-            comparison_frames.append(frame_number)
+        # convert to frame numbers for easier manipulation
+        comparison_frames = [
+            int(offset_seconds * frame_rate)
+            for offset_seconds in frame_seconds(
+                start=start_seconds,
+                duration=duration_seconds,
+                frame_rate=frame_rate,
+                total_images=total_images,
+                shift=shift,
+            )
+        ]
 
         # select 2 random frames from the comparison frames (similar to FrameForge)
         sync_frame_1 = random.choice(comparison_frames)  # noqa: S311 - selects a preview frame to display, not security sensitive
@@ -926,7 +958,7 @@ class ComparisonImageGeneration(ImageGeneration):
     ) -> None:
         """Run one required frame command and fail before creating a broken set."""
         try:
-            result = subprocess.run(  # noqa: S603 - list argv, no shell; ffmpeg path is the configured binary, return code checked
+            result = cancellation.run(
                 command,
                 capture_output=True,
                 text=True,
@@ -1155,7 +1187,7 @@ class ImagesBackEnd:
             total_images (int): The total number of images to generate.
             trim (tuple[int, int]): The percentage of the file to trim from start and end.
             ffmpeg_path (Path): Path to FFMPEG executable.
-            signal (ProgressSignal): The signal used to emit progress updates on the frontend.
+            signal (ProgressSignal): The signal used to emit progress updates.
 
         """
         return BasicImageGeneration().generate_images(
@@ -1231,7 +1263,7 @@ class ImagesBackEnd:
             crop_mode (Cropping): Crop mode.
             crop_values (Optional[CropValues]): Crop values.
             ffmpeg_path (Path): Path to FFMPEG executable.
-            signal (ProgressSignal): The signal used to emit progress updates on the frontend.
+            signal (ProgressSignal): The signal used to emit progress updates.
 
         """
         return ComparisonImageGeneration().generate_images(
@@ -1299,7 +1331,7 @@ class ImagesBackEnd:
             re_sync (int): Re_sync value.
             frame_forge_path (Path): Path to FrameForge executable.
             ffmpeg_path (Optional[Path]): Path to FFMPEG executable.
-            signal (ProgressSignal): The signal used to emit progress updates on the frontend.
+            signal (ProgressSignal): The signal used to emit progress updates.
             auto_accept (bool): The images are used without review. FrameForge
                 then picks sharp, still frames and writes sync images only when it
                 can't confirm the sync.

@@ -13,8 +13,8 @@ from nfoforge.backend.trackers.hdb import HDBUploader, hdb_medium_id
 from nfoforge.backend.trackers.media_support import (
     DISCS_UNCONFIRMED,
     TRACKER_SUPPORTED_DISCS,
+    disc_refusal,
     supports_disc,
-    unsupported_trackers,
 )
 from nfoforge.backend.trackers.onlyencodes import OnlyEncodesUploader
 from nfoforge.backend.trackers.torrentleech import TLUploader
@@ -227,13 +227,11 @@ def test_every_tracker_states_which_discs_it_takes() -> None:
         assert TRACKER_SUPPORTED_DISCS[tracker] == frozenset()
 
 
-def test_unsupported_trackers_say_why() -> None:
-    reasons = unsupported_trackers(MediaType.SERIES, DiscType.DVD)
-
-    assert "series" in reasons[TrackerSelection.PASS_THE_POPCORN]
-    assert reasons[TrackerSelection.BLUTOPIA].endswith("full DVD disc.")
-    assert "not been checked" in reasons[TrackerSelection.AITHER]
-    assert TrackerSelection.BEYOND_HD not in reasons
+def test_a_disc_is_refused_with_the_reason() -> None:
+    assert disc_refusal(TrackerSelection.BLUTOPIA, DiscType.DVD).endswith(
+        "full DVD disc."
+    )
+    assert "not been checked" in disc_refusal(TrackerSelection.AITHER, DiscType.DVD)
     assert disc_unsupported_trackers(
         [TrackerSelection.HDB, TrackerSelection.BEYOND_HD], DiscType.DVD
     ) == [TrackerSelection.HDB]

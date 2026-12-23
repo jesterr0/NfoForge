@@ -25,6 +25,7 @@ from nfoforge.core.trackers.validate import (
     missing_nfo_templates,
     resolve_tracker_names,
     tracker_profile_problems,
+    with_templates,
 )
 from nfoforge.core.workflow.decisions import DecisionKind
 from nfoforge.core.workflow.request import ReleaseRequest
@@ -34,6 +35,7 @@ from nfoforge.core.workflow.steps import (
     collect_input,
     comparison_pair,
     input_plugin,
+    pasted_images,
     screenshot_dir_images,
 )
 from nfoforge.enums.automation import AutomationMode
@@ -100,15 +102,18 @@ def preflight_problems(
             except WorkflowError as error:
                 problems.append(str(error))
 
-    if not settings.api_keys.tmdb_api_key:
-        problems.append("No TMDB API key is set in this config profile")
-
     trackers = _tracker_problems(
         request, settings, problems, template_selector or TemplateSelectorBackEnd()
     )
 
     if screenshots:
-        if request.screenshot_dir is not None:
+        if request.screenshot_urls:
+            if shooting_ahead:
+                try:
+                    pasted_images(request.screenshot_urls)
+                except WorkflowError as error:
+                    problems.append(str(error))
+        elif request.screenshot_dir is not None:
             if shooting_ahead:
                 try:
                     screenshot_dir_images(request.screenshot_dir)
@@ -120,6 +125,7 @@ def preflight_problems(
             request.review_screenshots
             and shooting_ahead
             and request.screenshot_dir is None
+            and not request.screenshot_urls
             and request.mode is AutomationMode.UNATTENDED
             and str(DecisionKind.SCREENSHOT_PICK) not in answers
         ):
@@ -136,6 +142,17 @@ def preflight_problems(
                 )
             except ValueError as error:
                 problems.append(str(error))
+
+    if (
+        request.review
+        and not request.dry_run
+        and request.mode is AutomationMode.UNATTENDED
+        and str(DecisionKind.OVERVIEW) not in answers
+    ):
+        problems.append(
+            "--review needs somebody to look: use --mode safe (answer later) or "
+            "interactive, or leave it out"
+        )
 
     # only an unattended run is refused over a missing answer; an interactive
     # run asks at upload and a safe one saves a job that can be answered later
@@ -171,7 +188,7 @@ def _tracker_problems(
             "preset that names them)"
         )
         return []
-    tracker_map = settings.trackers.by_selection()
+    tracker_map = with_templates(settings.trackers.by_selection(), request.templates())
     trackers, unknown = resolve_tracker_names(
         request.trackers, tracker_map, settings.trackers.order
     )

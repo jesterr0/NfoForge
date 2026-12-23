@@ -1,12 +1,25 @@
 from pathlib import Path
 
+from nfotokens.errors import (  # noqa: F401 - raised by the engine, caught as NfoForge's
+    GuessitParsingError,
+    InvalidTokenError,
+    MissingVideoTrackError,
+    NfoTokensError,
+)
+
 
 class NfoForgeError(Exception):
     """Base exception for NfoForge"""
 
 
-class MediaFileNotFoundError(NfoForgeError):
-    """Exception when we can't find the media file"""
+def plain_error(error: BaseException) -> str:
+    """`error` for a person. One of ours says what is wrong as it is; any other
+    is not something to act on, and its class is in the log."""
+    text = str(error).strip()
+    if text and isinstance(error, (NfoForgeError, NfoTokensError)):
+        return text
+    text = text.rstrip(".") or "no reason was given"
+    return f"NfoForge ran into an unexpected error: {text}. The log has the details."
 
 
 class ConfigError(NfoForgeError):
@@ -30,32 +43,12 @@ class MediaParsingError(NfoForgeError):
     """Exception for media parsing errors"""
 
 
-class GuessitParsingError(NfoForgeError):
-    """Exception for guessing parsing errors"""
-
-
-class MissingVideoTrackError(NfoForgeError):
-    """Error for missing video track"""
-
-
 class ResolutionMappingError(NfoForgeError):
     """Error for missing video resolution map"""
 
 
-class InvalidTokenError(NfoForgeError):
-    """Error for invalid tokens"""
-
-
-class DebugDumpError(NfoForgeError):
-    """Error for debug dump errors"""
-
-
 class MediaFrameCountError(NfoForgeError):
     """Error for failure to detect media frame count"""
-
-
-class DependencyNotFoundError(NfoForgeError):
-    """Custom exception class to call when a dependency is not found"""
 
 
 class ImageUploadError(NfoForgeError):

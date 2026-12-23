@@ -11,8 +11,8 @@ which trackers, which image host, how many screenshots -- saved under a name:
 It fills in a run's request and nothing else. The profile's settings are not
 changed by one, and an answer given for the run itself wins over the preset's.
 
-Presets are written by hand for now. Nothing in the desktop app edits them,
-and saving a profile from the app keeps them exactly as written.
+They are edited in the web UI (`core.profile_settings.save_preset`) or by hand.
+Saving a profile keeps them exactly as written.
 """
 
 from __future__ import annotations
@@ -39,6 +39,9 @@ class RunPreset:
     filename_token: str | None = None
     mode: AutomationMode | None = None
     skip_dupe_check: bool | None = None
+    review: bool | None = None
+    """Review the upload before anything is sent. The web UI does unless this
+    is false; the command line only when it is true."""
     no_inject: bool | None = None
     token_overrides: dict[str, str] = field(default_factory=dict)
     prompt_tokens: dict[str, str] = field(default_factory=dict)
@@ -53,6 +56,7 @@ _BOOLS = {
     "review_screenshots",
     "rename",
     "skip_dupe_check",
+    "review",
     "no_inject",
 }
 _TABLES = {"token_overrides", "prompt_tokens", "plugin_options"}

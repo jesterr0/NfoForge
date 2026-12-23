@@ -1,9 +1,6 @@
-schema_version = 14
+schema_version = 15
 
 [general]
-ui_suffix = ""
-ui_scale_factor = 1.0
-nfo_forge_theme = 1
 enable_plugins = false
 releasers_name = ""
 # The group tag printed on output. Blank means the rename page decides, from
@@ -12,8 +9,21 @@ release_group = ""
 tmdb_language = "en-US"
 media_search_mode = "Movies & TV"
 timeout = 60
-enable_prompt_overview = true
-auto_upload_no_dupes = false
+# The web UI: show each upload for review before anything is sent. Off, a release
+# uploads by itself once it is worked out, unless it may be a dupe or needs you.
+review_uploads = true
+# The web UI starts a draft of each release that appears in this folder, which
+# waits for review whatever the setting above says. Blank watches nothing.
+release_folder = ""
+release_folder_preset = ""
+# The web UI posts here when a release waits for review, needs an answer, was
+# uploaded or failed: a Discord webhook, or any address that takes JSON.
+webhook_url = ""
+# Ask srrdb.com whether a file is a scene release, by its name.
+check_scene = false
+# Leave the files as they are and seed hard links with the new names from this
+# folder, on the same drive. Blank renames the files themselves.
+link_folder = ""
 check_for_updates = true
 log_level = 20
 log_total = 50
@@ -27,6 +37,9 @@ mkbrr = ""
 enable_mkbrr = true
 # bdinfo-rs, for the BDInfo report a full Blu-ray upload needs
 bdinfo = ""
+# for the {{ dv_graph }} and {{ hdr10plus_graph }} tokens
+dovi_tool = ""
+hdr10plus_tool = ""
 
 [api_keys]
 tmdb_api_key = ""
@@ -42,6 +55,7 @@ enabled = false
 source = "TorrentLeech.org"
 comments = ""
 nfo_template = ""
+banned_groups = []
 url_type = 2
 column_s = 1
 column_space = 1
@@ -58,6 +72,7 @@ enabled = false
 source = "BHD"
 comments = ""
 nfo_template = ""
+banned_groups = []
 url_type = 1
 column_s = 1
 column_space = 1
@@ -79,6 +94,7 @@ enabled = false
 source = "PTP"
 comments = ""
 nfo_template = ""
+banned_groups = []
 url_type = 1
 column_s = 1
 column_space = 1
@@ -96,6 +112,7 @@ enabled = false
 source = "ReelFliX"
 comments = ""
 nfo_template = ""
+banned_groups = []
 url_type = 1
 column_s = 1
 column_space = 1
@@ -119,6 +136,7 @@ enabled = false
 source = "Aither"
 comments = ""
 nfo_template = ""
+banned_groups = []
 url_type = 1
 column_s = 1
 column_space = 1
@@ -142,6 +160,7 @@ enabled = false
 source = "HUNO"
 comments = ""
 nfo_template = ""
+banned_groups = []
 url_type = 1
 column_s = 1
 column_space = 1
@@ -159,6 +178,7 @@ enabled = false
 source = "LST.GG"
 comments = ""
 nfo_template = ""
+banned_groups = []
 url_type = 1
 column_s = 1
 column_space = 1
@@ -182,6 +202,7 @@ enabled = false
 source = "DarkPeers"
 comments = ""
 nfo_template = ""
+banned_groups = []
 url_type = 1
 column_s = 1
 column_space = 1
@@ -199,6 +220,7 @@ enabled = false
 source = "ShareIsland"
 comments = ""
 nfo_template = ""
+banned_groups = []
 url_type = 1
 column_s = 1
 column_space = 1
@@ -217,6 +239,7 @@ enabled = false
 source = "ULCX"
 comments = ""
 nfo_template = ""
+banned_groups = []
 url_type = 1
 column_s = 1
 column_space = 1
@@ -234,6 +257,7 @@ enabled = false
 source = "OE"
 comments = ""
 nfo_template = ""
+banned_groups = []
 url_type = 1
 column_s = 1
 column_space = 1
@@ -251,6 +275,7 @@ enabled = false
 source = "HDBits"
 comments = ""
 nfo_template = ""
+banned_groups = []
 url_type = 1
 column_s = 1
 column_space = 1
@@ -268,6 +293,7 @@ enabled = false
 source = "BLU"
 comments = ""
 nfo_template = ""
+banned_groups = []
 url_type = 1
 column_s = 1
 column_space = 1
@@ -286,6 +312,7 @@ enabled = false
 source = "SP"
 comments = ""
 nfo_template = ""
+banned_groups = []
 url_type = 1
 column_s = 1
 column_space = 1
@@ -303,6 +330,7 @@ enabled = false
 source = "UTP"
 comments = ""
 nfo_template = ""
+banned_groups = []
 url_type = 1
 column_s = 1
 column_space = 1
@@ -320,6 +348,7 @@ enabled = false
 source = "YUS"
 comments = ""
 nfo_template = ""
+banned_groups = []
 url_type = 1
 column_s = 1
 column_space = 1
@@ -337,6 +366,7 @@ enabled = false
 source = "FNP"
 comments = ""
 nfo_template = ""
+banned_groups = []
 url_type = 1
 column_s = 1
 column_space = 1
@@ -353,6 +383,7 @@ enabled = false
 comments = ""
 source = ""
 nfo_template = ""
+banned_groups = []
 url_type = 1
 column_s = 1
 column_space = 1
@@ -374,7 +405,7 @@ password = ""
 # They are alternatives: qBittorrent 5.2.0 and above send an API key as a
 # bearer token and reject the login endpoint while one is in use. Only the
 # selected mode is written, so the other side stays blank.
-specific_params = { "category" = "", "super_seeding" = false, "save_path_mode" = "Client default", "save_path_template" = "", "auth_mode" = "Username & password", "api_key" = "" }
+specific_params = { "category" = "", "super_seeding" = false, "check_seeding" = true, "save_path_mode" = "Client default", "save_path_template" = "", "auth_mode" = "Username & password", "api_key" = "" }
 
 [torrent_client.deluge]
 enabled = false
@@ -409,6 +440,26 @@ specific_params = { "label" = "", "path" = "" }
 [watch_folder]
 enabled = false
 path = ""
+
+[libraries.instances]
+# Asked what a release is before TMDB is searched. Each Radarr, Sonarr or
+# Scryer is added here as its own sub-table, keyed by a generated id, e.g.
+#   [libraries.instances.5f2c9a1e]
+#   label = "Radarr 4K"
+#   enabled = true
+#   base_url = "http://localhost:7878"
+#   app = "radarr"
+#   api_key = ""
+
+[enc0re.instances]
+# Asked who has claimed a release before it is uploaded. Each group's site is
+# added here as its own sub-table, keyed by a generated id, e.g.
+#   [enc0re.instances.5f2c9a1e]
+#   label = "My Group"
+#   enabled = true
+#   base_url = "https://claims.example.org"
+#   api_key = ""
+#   claim = false
 
 [movie_management]
 mvr_enabled = true
@@ -604,13 +655,9 @@ trim_blocks = 1
 lstrip_blocks = 1
 newline_sequence = "\n"
 keep_trailing_newline = 0
-enable_sandbox_prompt_tokens = true
 
 [release_notes]
 enable_release_notes = false
 last_used_release_note = ""
 
 [release_notes.notes]
-
-[widget_settings]
-prompt_token_editor_warn_on_missing = true

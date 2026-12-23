@@ -24,6 +24,7 @@ from nfoforge.utils.secret_redaction import CREDENTIAL_FIELD_NAMES
 
 KNOWN_NON_CREDENTIAL_FIELDS = frozenset(
     {
+        "banned_groups",
         # What is uploaded, and how it is described
         "add_localization_to_custom_edition",
         "anonymous",
@@ -64,6 +65,7 @@ KNOWN_NON_CREDENTIAL_FIELDS = frozenset(
         "save_path_mode",
         "save_path_overrides",
         "save_path_template",
+        "check_seeding",
         "super_seeding",
         # Identity of a configured entry, not of a person
         "enabled",

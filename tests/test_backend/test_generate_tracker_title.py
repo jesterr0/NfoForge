@@ -281,7 +281,7 @@ def test_an_unclaimed_attribute_is_not_inferred_for_the_tracker_title() -> None:
 
 
 def test_audio_codec_override_reaches_split_tracker_audio_tokens() -> None:
-    """LST splits Atmos from the codec even though the wizard exposes the
+    """LST splits Atmos from the codec even though a rename exposes the
     combined ``audio_codec`` token for editing."""
     context = _context()
     context.shared_data.dynamic_data["override_tokens"] = {

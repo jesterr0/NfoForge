@@ -1,7 +1,6 @@
 from pathlib import Path
 
 from nfoforge.backend.rename_encode_series import RenameEncodeSeriesBackEnd
-from nfoforge.backend.rename_files import RenameExecutor, RenamePlan
 from nfoforge.backend.utils.example_parsed_series_data import (
     EXAMPLE_MEDIA_INPUT_PAYLOAD,
     EXAMPLE_SEARCH_PAYLOAD,
@@ -12,6 +11,7 @@ from nfoforge.enums.series import EpisodeFormat
 from nfoforge.enums.token_replacer import ColonReplace
 from nfoforge.payloads.media_inputs import MediaInputPayload
 from nfoforge.payloads.media_search import MediaSearchPayload
+from nfotokens.rename_files import RenameExecutor, RenamePlan
 
 
 def _minimal_series_payload() -> MediaInputPayload:

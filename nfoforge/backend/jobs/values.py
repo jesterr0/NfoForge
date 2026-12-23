@@ -21,7 +21,7 @@ Plain JSON scalars, lists and all-string-keyed dicts pass through unchanged, so
 documents written before any of this keep exactly the shape they had.
 
 The promise is a *documented set of types*, not "anything a plugin holds": a
-socket or a Qt widget cannot be written to a file and read back, so anything
+socket or an open file cannot be written to a file and read back, so anything
 outside the whitelist raises `UnencodableValue` and the caller drops that key
 with a warning, as it always did.
 
@@ -39,8 +39,6 @@ does not carry, which is what a hand-corrected audio mapping holds -- is
 stored with a null `ref` and comes back as `None`, logged at both ends. That
 is deliberately not `UnencodableValue`: the type is one we understand, so it
 costs itself rather than the whole mapping it sits in.
-
-Qt-free, like the rest of the package.
 """
 
 from __future__ import annotations
@@ -52,7 +50,6 @@ from typing import Any
 
 from pymediainfo import MediaInfo, Track
 
-from nfoforge.enums.audio_channels import AudioChannels
 from nfoforge.enums.audio_formats import AudioFormats
 from nfoforge.enums.cropping import Cropping
 from nfoforge.enums.image_host import ImageHost, ImageSource
@@ -63,7 +60,6 @@ from nfoforge.enums.rename import QualitySelection
 from nfoforge.enums.screen_shot_mode import ScreenShotMode
 from nfoforge.enums.series import EpisodeFormat
 from nfoforge.enums.subtitles import SubtitleAlignment
-from nfoforge.enums.theme import NfoForgeTheme
 from nfoforge.enums.tmdb_genres import TMDBGenreIDsMovies, TMDBGenreIDsSeries
 from nfoforge.enums.token_replacer import (
     ColonReplace,
@@ -79,6 +75,7 @@ from nfoforge.enums.tvdb_season_type import TVDBSeasonType
 from nfoforge.enums.url_type import URLType
 from nfoforge.logger.nfo_forge_logger import LOG
 from nfoforge.plugins.api import MetadataMediaKind, PostUploadOutcome, PreUploadDecision
+from nfotokens.enums import AudioChannels
 
 __all__ = [
     "ENUM_REGISTRY",
@@ -112,7 +109,6 @@ ENUM_REGISTRY: dict[str, type[Enum]] = {
         MediaType,
         MetadataMediaKind,
         MultiEpisodeStyle,
-        NfoForgeTheme,
         PostUploadOutcome,
         PreUploadDecision,
         QBittorrentSavePathMode,
@@ -168,6 +164,21 @@ class MediaInfoIndex:
             self._media_info[id(media_info)] = reference
             for position, track in enumerate(getattr(media_info, "tracks", ()) or ()):
                 self._tracks[id(track)] = (reference, position)
+
+    def add_reading(self, path: Path, media_info: MediaInfo) -> None:
+        """Let another reading of an indexed file stand for the same dump.
+
+        Only while it has as many tracks: a track is stored as its position,
+        which means nothing in the dump of a file that has changed since.
+        """
+        reference = str(path)
+        tracks = getattr(media_info, "tracks", ()) or ()
+        known = sum(1 for ref, _position in self._tracks.values() if ref == reference)
+        if len(tracks) != known:
+            return
+        self._media_info.setdefault(id(media_info), reference)
+        for position, track in enumerate(tracks):
+            self._tracks.setdefault(id(track), (reference, position))
 
     def ref(self, media_info: MediaInfo) -> str | None:
         return self._media_info.get(id(media_info))

@@ -14,7 +14,7 @@ TomlMutableMapping = TypeVar("TomlMutableMapping", bound=MutableMapping[str, Any
 class TomlConfigCodec:
     """Document-level TOML schema utilities used by the typed config manager."""
 
-    SCHEMA_VERSION = 14
+    SCHEMA_VERSION = 15
 
     @classmethod
     def validate_schema(cls, document: Mapping[str, Any]) -> None:
@@ -119,8 +119,7 @@ class TomlConfigCodec:
     def qbittorrent_save_path_error(cls, config: AppConfig) -> str | None:
         """Why the qBittorrent save path cannot be written, in plain words.
 
-        Shared with the settings window so its dialog and the `ConfigError`
-        below cannot disagree about what a valid save path is.
+        The `ConfigError` below is raised for the same reason.
         """
         qbit = config.torrent_clients.qbittorrent
         if (
@@ -168,7 +167,6 @@ class TomlConfigCodec:
             )
 
         checks = {
-            "general.ui_scale_factor": config.general.ui_scale_factor > 0,
             "general.timeout": config.general.timeout > 0,
             "general.log_total": config.general.log_total >= 0,
             "screenshots.count": config.screenshots.count >= 0,
@@ -231,7 +229,7 @@ class TomlConfigCodec:
                 and not isinstance(actual_value, bool)
             ):
                 # an int is an acceptable value where a float is expected
-                # (e.g. `ui_scale_factor = 1` for a default of `1.0`); `bool`
+                # (e.g. `1` for a default of `1.0`); `bool`
                 # is excluded since it is a subclass of `int` in Python and
                 # must still be rejected where a float/int is expected.
                 continue

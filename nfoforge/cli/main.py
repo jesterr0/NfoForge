@@ -7,25 +7,23 @@
     nfoforge jobs list
     nfoforge jobs answer JOB 2
 
-Every command reads the same config profiles the desktop app uses, read-only.
+Every command reads the same config profiles the web UI uses, read-only.
 """
 
 from __future__ import annotations
 
 import argparse
 from collections.abc import Callable, Sequence
-from dataclasses import fields
+import io
 import json
 import os
 from pathlib import Path
 import sys
 from typing import Any, TextIO, cast
 
-from nfoforge.backend.jobs import JobListing, list_jobs, load_job
-from nfoforge.backend.media_search import MediaSearchBackEnd
+from nfoforge.backend.jobs import JobListing, load_job
 from nfoforge.backend.upload_retry import TrackerRunOutcome
-from nfoforge.backend.utils.title_inference import MediaTitleInferer
-from nfoforge.cli import tui
+from nfoforge.cli import completion, manage, plugins, serve, tui
 from nfoforge.cli.app import (
     PROGRAM,
     CliError,
@@ -40,16 +38,22 @@ from nfoforge.cli.review_server import DEFAULT_PORT
 from nfoforge.cli.setup import SetupOptions, run_setup
 from nfoforge.config.config import ConfigManager
 from nfoforge.config.paths import DATA_DIR_OPTION, data_location_problems, default_paths
-from nfoforge.config.presets import RunPreset
 from nfoforge.core.config_check import (
-    OPTIONAL_CREDENTIALS,
     Severity,
     check_profile,
-    tracker_credentials,
     trackers_to_check,
 )
-from nfoforge.core.metadata.resolve import run_media_search
-from nfoforge.core.trackers.validate import resolve_tracker_names
+from nfoforge.core.listings import (
+    JobAmbiguous,
+    JobNotFound,
+    find_job as find_listed_job,
+    group_work,
+    preset_settings,
+    profile_jobs,
+    search_release,
+    tracker_rows,
+)
+from nfoforge.core.log_files import clean_up_old_logs
 from nfoforge.core.workflow.answers import (
     AnswerError,
     check_answer,
@@ -61,9 +65,11 @@ from nfoforge.core.workflow.decisions import DECLINED, Decision, DecisionShape
 from nfoforge.core.workflow.engine import Workflow, WorkflowResult
 from nfoforge.core.workflow.events import EventSink, LogLevel
 from nfoforge.core.workflow.presets import PresetError, build_request, find_preset
-from nfoforge.core.workflow.steps import WorkflowError, collect_media_files
+from nfoforge.core.workflow.review import review_text
+from nfoforge.core.workflow.steps import WorkflowError
 from nfoforge.enums.automation import AutomationMode, JobState
 from nfoforge.exceptions import ConfigError, ProfileMigrationRequired
+from nfoforge.logger.nfo_forge_logger import LOG
 from nfoforge.version import __version__
 
 _FAILED_OUTCOMES = {
@@ -74,10 +80,52 @@ _FAILED_OUTCOMES = {
     TrackerRunOutcome.MAY_HAVE_UPLOADED,
 }
 
+CONFIG_ENV_VAR = "NFOFORGE_CONFIG"
+REVIEW_PORT_ENV_VAR = "NFOFORGE_REVIEW_PORT"
+SWITCH_ENV_VARS = {
+    "quiet": "NFOFORGE_QUIET",
+    "no_input": "NFOFORGE_NO_INPUT",
+    "plain": "NFOFORGE_PLAIN",
+}
+"""The options that are only on or off, and the variable that turns each on."""
+
+_SWITCH_VALUES = {
+    "1": True,
+    "true": True,
+    "yes": True,
+    "on": True,
+    "0": False,
+    "false": False,
+    "no": False,
+    "off": False,
+}
+
 
 # --------------------------------------------------------------------------
 # arguments
 # --------------------------------------------------------------------------
+def _apply_environment(args: argparse.Namespace) -> None:
+    """Fill the global options not given on the command line from their
+    variables."""
+    if args.config is None:
+        args.config = os.environ.get(CONFIG_ENV_VAR, "").strip() or None
+    if args.review_port is None:
+        value = os.environ.get(REVIEW_PORT_ENV_VAR, "").strip()
+        try:
+            args.review_port = int(value) if value else DEFAULT_PORT
+        except ValueError:
+            raise CliError(
+                f"{REVIEW_PORT_ENV_VAR} must be a port number, not {value!r}"
+            ) from None
+    for option, name in SWITCH_ENV_VARS.items():
+        value = os.environ.get(name, "").strip()
+        if getattr(args, option) or not value:
+            continue
+        if value.lower() not in _SWITCH_VALUES:
+            raise CliError(f"{name} must be true or false, not {value!r}")
+        setattr(args, option, _SWITCH_VALUES[value.lower()])
+
+
 def _pairs(values: Sequence[str] | None, option: str) -> dict[str, str]:
     """`NAME=VALUE` arguments as a dict."""
     pairs: dict[str, str] = {}
@@ -108,6 +156,7 @@ _ANSWER_FORMS = {
     DecisionShape.MULTI: "a JSON list of options below, or them comma-separated",
     DecisionShape.TEXT: "a value",
     DecisionShape.IMAGES: "screenshot numbers, e.g. 1,4,7, or auto",
+    DecisionShape.REVIEW: "yes, or the trackers to upload to, e.g. ATH,LST",
 }
 
 
@@ -129,12 +178,15 @@ def _answer_form(decision: Decision) -> str:
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog=PROGRAM,
-        description="Run NfoForge without its interface, using the same config "
-        "profiles the desktop app uses.",
+        description="Run NfoForge from a terminal, using the same config "
+        "profiles the web UI uses.",
     )
     parser.add_argument("--version", action="version", version=str(__version__))
     parser.add_argument(
-        "-c", "--config", metavar="PROFILE", help="Config profile to use."
+        "-c",
+        "--config",
+        metavar="PROFILE",
+        help=f"Config profile to use (or ${CONFIG_ENV_VAR}).",
     )
     # read by the launcher before anything is imported; declared here for help
     # and so it is accepted
@@ -145,25 +197,30 @@ def build_parser() -> argparse.ArgumentParser:
         "of the usual one.",
     )
     parser.add_argument(
-        "-q", "--quiet", action="store_true", help="Report only the outcome."
+        "-q",
+        "--quiet",
+        action="store_true",
+        help=f"Report only the outcome (or ${SWITCH_ENV_VARS['quiet']}=true).",
     )
     parser.add_argument(
         "--no-input",
         action="store_true",
-        help="Never ask anything, even at a terminal (rehearses a scheduled run).",
+        help="Never ask anything, even at a terminal: rehearses a scheduled run "
+        f"(or ${SWITCH_ENV_VARS['no_input']}=true).",
     )
     parser.add_argument(
         "--plain",
         action="store_true",
-        help="Ask questions line by line instead of in the full-screen interface.",
+        help="Ask questions line by line instead of in the full-screen interface "
+        f"(or ${SWITCH_ENV_VARS['plain']}=true).",
     )
     parser.add_argument(
         "--review-port",
         type=int,
-        default=DEFAULT_PORT,
         metavar="PORT",
         help="Serve the screenshot review page on this local port when it cannot "
-        f"be opened here, e.g. over SSH (default {DEFAULT_PORT}).",
+        f"be opened here, e.g. over SSH (default {DEFAULT_PORT}, or "
+        f"${REVIEW_PORT_ENV_VAR}).",
     )
     commands = parser.add_subparsers(dest="command", metavar="COMMAND", required=True)
 
@@ -193,6 +250,7 @@ def build_parser() -> argparse.ArgumentParser:
     ids.add_argument("--tmdb-id", metavar="ID")
     ids.add_argument("--imdb-id", metavar="ID")
     ids.add_argument("--tvdb-id", metavar="ID")
+    ids.add_argument("--mal-id", metavar="ID", help="Its MyAnimeList ID, for anime.")
     ids.add_argument("--season", type=int, metavar="N")
     ids.add_argument("--episode", type=int, metavar="N")
     ids.add_argument(
@@ -236,6 +294,12 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="NAME=VALUE",
         help="Answer an NFO template's prompt token. Repeatable.",
     )
+    naming.add_argument(
+        "--release-notes",
+        metavar="TEXT",
+        help="Notes for the release_notes token of its NFOs; @FILE reads them "
+        "from a file.",
+    )
     shots = upload.add_argument_group("screenshots")
     shots_mode = shots.add_mutually_exclusive_group()
     shots_mode.add_argument(
@@ -277,6 +341,13 @@ def build_parser() -> argparse.ArgumentParser:
     )
     safety = upload.add_argument_group("safety")
     safety.add_argument("--skip-dupe-check", action="store_true", default=None)
+    safety.add_argument(
+        "--review",
+        action=argparse.BooleanOptionalAction,
+        default=None,
+        help="Show each tracker's title, NFO and possible duplicates, and wait "
+        "for a yes, before anything is sent.",
+    )
     safety.add_argument("--no-inject", action="store_true", default=None)
     safety.add_argument(
         "--dry-run",
@@ -292,8 +363,8 @@ def build_parser() -> argparse.ArgumentParser:
 
     setup = commands.add_parser(
         "setup",
-        help="Prepare the data folder and profiles, as the desktop app does the "
-        "first time it starts. Safe to run again.",
+        help="Prepare the data folder and profiles, before the first use and "
+        "after an update. Safe to run again.",
     )
     source = setup.add_mutually_exclusive_group()
     source.add_argument(
@@ -327,6 +398,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="Open the profile in your editor ($VISUAL or $EDITOR), and check "
         "it still loads when you close it.",
     )
+    manage.add_config_parsers(config_commands)
     config_check = config_commands.add_parser(
         "check", help="Check the profile is ready to upload, reporting every problem."
     )
@@ -343,6 +415,11 @@ def build_parser() -> argparse.ArgumentParser:
         "is set up.",
     )
     commands.add_parser("presets", help="The profile's presets and what each sets.")
+
+    commands.add_parser(
+        "claims",
+        help="Your claims and the open requests on the group's Enc0re sites.",
+    )
 
     search = commands.add_parser("search", help="Show what TMDB matches a release.")
     search.add_argument("path", type=Path, metavar="PATH")
@@ -374,6 +451,17 @@ def build_parser() -> argparse.ArgumentParser:
     )
     job_resume.add_argument("job", metavar="JOB")
     job_resume.add_argument("--answer", action="append", metavar="ID=VALUE")
+
+    manage.add_job_parser(job_commands)
+    manage.add_clear_parser(commands)
+
+    plugins.add_parser(commands)
+    serve.add_parser(commands)
+
+    shell = commands.add_parser(
+        "completion", help="Print a script that completes commands with Tab."
+    )
+    shell.add_argument("shell", choices=completion.SHELLS)
     return parser
 
 
@@ -489,6 +577,16 @@ def _disc_overrides(args: argparse.Namespace) -> dict[str, str]:
     return {name: value.strip() for name, value in given.items() if value}
 
 
+def _release_notes(text: str | None) -> str | None:
+    """`--release-notes`: the notes themselves, or `@FILE` holding them."""
+    if not text or not text.startswith("@"):
+        return text
+    try:
+        return Path(text[1:]).expanduser().read_text(encoding="utf-8")
+    except (OSError, UnicodeError) as error:
+        raise CliError(f"Could not read the release notes: {error}") from error
+
+
 def cmd_upload(
     args: argparse.Namespace, config: ConfigManager, out: TextIO, err: TextIO
 ) -> ExitCode:
@@ -502,6 +600,7 @@ def cmd_upload(
         "tmdb_id": args.tmdb_id,
         "imdb_id": args.imdb_id,
         "tvdb_id": args.tvdb_id,
+        "mal_id": args.mal_id,
         "season": args.season,
         "episode": args.episode,
         "playlist": args.playlist,
@@ -511,6 +610,7 @@ def cmd_upload(
         or None,
         "prompt_tokens": _pairs(args.token, "--token") or None,
         "plugin_options": _pairs(args.plugin_opt, "--plugin-opt") or None,
+        "release_notes": _release_notes(args.release_notes),
         "screenshot_count": args.screenshot_count,
         "screenshot_dir": args.screenshot_dir,
         "no_screenshots": args.no_screenshots,
@@ -519,6 +619,7 @@ def cmd_upload(
         "comparison_script": args.comparison_script,
         "review_screenshots": args.review_screenshots,
         "skip_dupe_check": args.skip_dupe_check,
+        "review": args.review,
         "no_inject": args.no_inject,
         "dry_run": args.dry_run or None,
     }
@@ -557,23 +658,11 @@ def cmd_upload(
 def cmd_search(
     args: argparse.Namespace, config: ConfigManager, out: TextIO, _err: TextIO
 ) -> ExitCode:
-    path = args.path.expanduser()
     try:
-        files = collect_media_files(path, settle_playlist=False)
+        result = search_release(config, args.path.expanduser(), args.query)
     except WorkflowError as error:
         raise CliError(str(error)) from error
-    query = (
-        args.query or MediaTitleInferer().infer(path, video_files=tuple(files)).title
-    )
-    settings = config.settings
-    backend = MediaSearchBackEnd(
-        language=settings.general.tmdb_language,
-        timeout=settings.general.timeout,
-        api_key=settings.api_keys.tmdb_api_key,
-    )
-    result = run_media_search(
-        backend, query, path, tuple(files), settings.general.media_search_mode
-    )
+    query = result.query
     out.write(f"TMDB results for {query!r}:\n")
     if not result.results:
         out.write("  none\n")
@@ -589,26 +678,16 @@ def cmd_search(
     return ExitCode.OK
 
 
-def _jobs(config: ConfigManager) -> list[JobListing]:
-    return list_jobs([Path(config.settings.general.working_dir)])
-
-
 def find_job(config: ConfigManager, reference: str) -> JobListing:
     """A job by its id, or an unambiguous start of one."""
-    listings = _jobs(config)
-    exact = [job for job in listings if reference in {job.job_id, job.path.name}]
-    matches = exact or [
-        job
-        for job in listings
-        if job.job_id.startswith(reference) or job.path.name.startswith(reference)
-    ]
-    if len(matches) == 1:
-        return matches[0]
-    if not matches:
+    try:
+        return find_listed_job(profile_jobs(config), reference)
+    except JobNotFound:
         raise CliError(
             f"No job {reference!r} in this profile. See: {PROGRAM} jobs list"
-        )
-    raise CliError(f"{reference!r} matches {len(matches)} jobs; give more of the id")
+        ) from None
+    except JobAmbiguous as error:
+        raise CliError(str(error)) from None
 
 
 def cmd_jobs(
@@ -618,7 +697,7 @@ def cmd_jobs(
     if action == "list":
         listings = [
             job
-            for job in _jobs(config)
+            for job in profile_jobs(config)
             if not args.waiting or job.state is JobState.WAITING_FOR_INPUT
         ]
         if not listings:
@@ -628,6 +707,20 @@ def cmd_jobs(
                 f"{job.path.name}  {job.state:<17}  {job.created_at[:16]}  {job.name}\n"
             )
         return ExitCode.OK
+
+    if action == "delete":
+
+        def ask(prompt: str) -> str:
+            out.write(prompt)
+            out.flush()
+            return sys.stdin.readline()
+
+        return manage.delete_jobs(
+            [find_job(config, name) for name in args.job],
+            out,
+            yes=args.yes,
+            ask=ask if is_interactive(no_input=args.no_input) else None,
+        )
 
     job = find_job(config, args.job)
     saved = load_job(job.path)
@@ -643,6 +736,8 @@ def cmd_jobs(
             label = "waiting on" if waiting else "stopped at"
             out.write(f"  {label} [{decision.id}]: {decision.prompt}\n")
             out.write(f"  answer: {_answer_form(decision)}\n")
+            if decision.answer_shape is DecisionShape.REVIEW:
+                out.write(f"\n{review_text(decision)}\n")
             for option in decision.options:
                 out.write(f"    {option}: {label_of(decision, option)}\n")
             if decision.hint:
@@ -781,11 +876,7 @@ def cmd_config_edit(args: argparse.Namespace, out: TextIO, err: TextIO) -> ExitC
     except Exception:  # noqa: S110 - it is opened to be fixed
         pass
     editor = find_editor(os.environ)
-    out.write(
-        f"Opening {path} in {editor[0]}.\n"
-        "If the desktop app has this profile open, close it first: it saves "
-        "its own copy over the file.\n"
-    )
+    out.write(f"Opening {path} in {editor[0]}.\n")
     out.flush()
 
     def ask(prompt: str) -> str:
@@ -860,44 +951,26 @@ def _table(rows: Sequence[Sequence[str]], out: TextIO) -> None:
         out.write("  ".join(cells).rstrip() + "\n")
 
 
-def _credentials_state(info: object) -> str:
-    """How many of a tracker's required credentials are filled in."""
-    values = [
-        value
-        for name, value in tracker_credentials(info).items()
-        if name not in OPTIONAL_CREDENTIALS
-    ]
-    filled = sum(bool(value) for value in values)
-    if not values or filled == len(values):
-        return "set"
-    return "none" if not filled else f"{filled} of {len(values)}"
-
-
 def cmd_trackers(
     _args: argparse.Namespace, config: ConfigManager, out: TextIO, _err: TextIO
 ) -> ExitCode:
     """The profile's trackers, in its order, with the code that names each."""
-    settings = config.settings
-    tracker_map = settings.trackers.by_selection()
-    trackers, _ = resolve_tracker_names(
-        [tracker.name for tracker in tracker_map], tracker_map, settings.trackers.order
-    )
+    trackers = tracker_rows(config)
     rows = [("Code", "Tracker", "Uploads", "Credentials", "NFO template")]
-    for tracker in trackers:
-        info = tracker_map[tracker]
-        rows.append(
-            (
-                tracker.short_name,
-                str(tracker),
-                "on" if info.upload_enabled else "off",
-                _credentials_state(info),
-                info.nfo_template or "-",
-            )
+    rows += [
+        (
+            row.code,
+            row.name,
+            "on" if row.uploads else "off",
+            row.credentials,
+            row.nfo_template or "-",
         )
+        for row in trackers
+    ]
     out.write(f"Profile: {config.program.current_config}\n\n")
     _table(rows, out)
-    ready = [t for t in trackers if _credentials_state(tracker_map[t]) == "set"]
-    example = ",".join(t.short_name for t in (ready or trackers)[:2])
+    ready = [row for row in trackers if row.credentials == "set"]
+    example = ",".join(row.code for row in (ready or trackers)[:2])
     out.write(
         f"\nName them by code: --trackers {example}"
         f". Check one is ready with: {PROGRAM} config check --trackers CODE\n"
@@ -905,29 +978,11 @@ def cmd_trackers(
     return ExitCode.OK
 
 
-def _preset_value(name: str, value: object, settings: Any) -> str:
-    """A preset's setting as it reads in the profile."""
-    if name == "trackers":
-        tracker_map = settings.trackers.by_selection()
-        named = cast("tuple[str, ...]", value)
-        known, unknown = resolve_tracker_names(named, tracker_map)
-        return ", ".join(
-            [t.short_name for t in known] + [f"{n} (unknown)" for n in unknown]
-        )
-    if isinstance(value, bool):
-        return "true" if value else "false"
-    if isinstance(value, dict):
-        pairs = cast("dict[str, object]", value)
-        return ", ".join(f"{key}={item}" for key, item in pairs.items())
-    return str(value)
-
-
 def cmd_presets(
     _args: argparse.Namespace, config: ConfigManager, out: TextIO, _err: TextIO
 ) -> ExitCode:
     """Each preset, and the settings it gives (the rest come from the profile)."""
-    settings = config.settings
-    presets: dict[str, RunPreset] = settings.presets
+    presets = preset_settings(config)
     out.write(f"Profile: {config.program.current_config}\n")
     if not presets:
         out.write(
@@ -935,30 +990,77 @@ def cmd_presets(
             f"(see: {PROGRAM} config path).\n"
         )
         return ExitCode.OK
-    for name, preset in presets.items():
-        given = {
-            item.name: getattr(preset, item.name)
-            for item in fields(preset)
-            if getattr(preset, item.name) not in (None, (), {})
-        }
+    for name, given in presets.items():
         out.write(f"\n{name}\n")
         width = max(map(len, given), default=0) + 1
         for key, value in given.items():
-            out.write(f"  {key + ':':<{width}} {_preset_value(key, value, settings)}\n")
+            out.write(f"  {key + ':':<{width}} {value}\n")
         if not given:
             out.write("  (sets nothing)\n")
     out.write(f"\nUse one with: {PROGRAM} upload PATH --preset NAME\n")
     return ExitCode.OK
 
 
+def cmd_claims(
+    _args: argparse.Namespace, config: ConfigManager, out: TextIO, _err: TextIO
+) -> ExitCode:
+    """What the member has claimed, and what is asked for, on each site."""
+    sites = group_work(config)
+    if not sites:
+        raise CliError(
+            "No Enc0re site is set up. Add one in the web UI under Settings > Enc0re."
+        )
+    for site in sites:
+        out.write(f"{site['name']}\n")
+        if site["error"]:
+            out.write(f"  {site['error']}\n\n")
+            continue
+        for title, last, rows in (
+            ("Your claims", "Until", site["claims"]),
+            ("Open requests", "Reward", site["requests"]),
+        ):
+            out.write(f"\n{title}: {len(rows) or 'none'}\n")
+            if rows:
+                _table(
+                    [("Title", "Season", "Variant", last)]
+                    + [
+                        (
+                            row["title"],
+                            "-" if row["season"] is None else str(row["season"]),
+                            row["variant"] or "-",
+                            (row["expires"][:10] if last == "Until" else row["reward"])
+                            or "-",
+                        )
+                        for row in rows
+                    ],
+                    out,
+                )
+        out.write("\n")
+    failed = any(site["error"] for site in sites)
+    return ExitCode.FAILED if failed else ExitCode.OK
+
+
 COMMANDS = {
     "upload": cmd_upload,
     "trackers": cmd_trackers,
     "presets": cmd_presets,
+    "claims": cmd_claims,
+    "clear": manage.cmd_clear,
     "search": cmd_search,
     "jobs": cmd_jobs,
     "config": cmd_config,
 }
+
+
+def _never_fail_on_a_character(stream: TextIO | None) -> None:
+    """Write a "?" for what the stream's encoding lacks, where Python would raise.
+
+    On Windows a file or pipe gets the system's old code page, which has none of
+    the symbols a plugin may report with, nor every title's letters. The encoding
+    stays, as whatever reads the output expects it. stderr never raises.
+    """
+    if isinstance(stream, io.TextIOWrapper):
+        stream.reconfigure(errors="replace")
 
 
 def main(
@@ -966,27 +1068,54 @@ def main(
     out: TextIO | None = None,
     err: TextIO | None = None,
 ) -> int:
+    if out is None:
+        _never_fail_on_a_character(sys.stdout)
     stdout: TextIO = out or sys.stdout
     stderr: TextIO = err or sys.stderr
-    args = build_parser().parse_args(argv)
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    if args.command == "completion":
+        # needs no data folder, and is read by the shell as it starts
+        stdout.write(completion.script(parser, args.shell))
+        return int(ExitCode.OK)
 
     def warn(text: str) -> None:
         stderr.write(f"warning: {text}\n")
 
     try:
+        _apply_environment(args)
         if problems := data_location_problems():
             raise CliError(
                 "Data folder unavailable: "
                 + "; ".join(problems)
                 + ". Restore the folder or use --data-dir PATH."
             )
+        clean_up_old_logs(default_paths())
         if args.command == "setup":
             return int(cmd_setup(args, stdout))
+        if args.command == "serve":
+            return int(serve.cmd_serve(args, stdout))
+        if args.command == "plugins":
+            return int(plugins.cmd_plugins(args, stdout, stderr))
         if args.command == "config" and args.config_command == "path":
             return int(cmd_config_path(args, stdout))
         if args.command == "config" and args.config_command == "edit":
             return int(cmd_config_edit(args, stdout, stderr))
+        if args.command == "config" and args.config_command == "get":
+            return int(manage.cmd_get(args, stdout))
+        if args.command == "config" and args.config_command == "set":
+            interactive = is_interactive(no_input=args.no_input)
+            return int(manage.cmd_set(args, stdout, interactive=interactive))
+        if args.command == "config" and args.config_command == "new":
+            return int(manage.cmd_new(args, stdout))
+        if args.command == "config" and args.config_command == "delete":
+            return int(manage.cmd_delete(args, stdout))
+        if args.command == "config" and args.config_command == "backup":
+            return int(manage.cmd_backup(args, stdout))
+        if args.command == "config" and args.config_command == "restore":
+            return int(manage.cmd_restore(args, stdout))
         config = load_config(args.config, warn=warn)
+        LOG.set_log_level(config.settings.general.log_level)
         return int(COMMANDS[args.command](args, config, stdout, stderr))
     except (CliError, PresetError) as error:
         stderr.write(f"error: {error}\n")

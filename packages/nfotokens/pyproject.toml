@@ -1,0 +1,55 @@
+[project]
+name = "nfotokens"
+dynamic = ["version"]
+description = "Name video releases and fill in NFO templates from their files, MediaInfo and TMDB"
+readme = "README.md"
+license = "GPL-3.0-or-later"
+license-files = ["LICENSE"]
+requires-python = ">=3.13"
+keywords = ["mediainfo", "nfo", "rename", "template", "jinja2", "tmdb"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: Console",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Multimedia :: Video",
+    "Topic :: Text Processing",
+    "Typing :: Typed",
+]
+# Kept few and free of NfoForge: this installs on its own. What it may import is
+# held by tests/test_stands_alone.py.
+dependencies = [
+    "autoqpf>=0.2.5",
+    "babelfish>=0.6.1",
+    "guessit>=4.5.4",
+    "iso639-lang>=2.6.3",
+    "jinja2>=3.1.6",
+    "pymediainfo>=8.0.0",
+    "rapidfuzz>=3.14.6",
+    "unidecode>=1.4.0",
+]
+
+[project.urls]
+Repository = "https://github.com/jesterr0/NfoForge"
+Documentation = "https://jesterr0.github.io/NfoForge/view/token-replacer/tokens.html"
+Issues = "https://github.com/jesterr0/NfoForge/issues"
+
+[project.scripts]
+nfotokens = "nfotokens.cli:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.version]
+path = "src/nfotokens/version.py"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/nfotokens"]
+# what every index and installer reads
+core-metadata-version = "2.4"
+
+[tool.hatch.build.targets.sdist]
+include = ["src", "tests", "README.md", "LICENSE"]
+core-metadata-version = "2.4"

@@ -6,41 +6,28 @@ We'll go over some advanced use cases.
 
 In NfoForge, open **Settings → User Tokens** to manage user tokens.
 
-#### Adding a User Token
-
-To add a new token, select **Add**.
-
-- **Double click** the cell in the **Token** column that you just created to modify the token name.
-- **Double click** the cell in the **Type** column that you just created to select the desired token type.
+Each token has a name starting with `usr_`, a value, and a type:
 
 <!-- prettier-ignore -->
 !!! question "What is the difference between FileTokens and NfoTokens?"
     **FileTokens** are used for file paths and are accessible everywhere file paths are needed.  
     **NfoTokens** are only available within NFO templates and cannot be used for file paths. NFOs, however, can use all FileTokens.
 
-Below are two newly created tokens.
-
-#### User NfoToken
-
-![User Tokens NfoToken](../../images/tokens/user-tokens-nfo.png){ width=100%, style="max-width: 500px;" }
-
-#### User FileToken
-
-![User Tokens FileToken](../../images/tokens/user-tokens-ft.png){ width=100%, style="max-width: 500px;" }
-
 #### Example Usage
 
-Below is an **NFO** template using our two example tokens.
+With a FileToken `usr_token_two` whose value is `Extra Info`, this title template:
 
-![User Tokens Example](../../images/tokens/user-tokens-example.png){ width=100%, style="max-width: 500px;" }
+```text
+{usr_token_two} {movie_clean_title} {release_year}
+```
 
-Output
+gives:
 
-![User Tokens Example](../../images/tokens/user-tokens-example-2.png){ width=100%, style="max-width: 500px;" }
+```text
+Extra Info Movie Name 2025
+```
 
-Example of **file path** token.
-
-![User Tokens Example](../../images/tokens/user-tokens-example-3.png){ width=100%, style="max-width: 500px;" }
+In an NFO template the same token is `{{ usr_token_two }}`.
 
 ### Global Tokens
 
@@ -48,7 +35,7 @@ These tokens are meant to be used in NFO templates. Each global token is prefixe
 
 #### Token Objects
 
-All token objects resets to empty on **Start Over** or wizard reset. These tokens are updated dynamically throughout the flow of the program. Having this data available can be very powerful for advanced users.
+These tokens are updated dynamically throughout the flow of the program. Having this data available can be very powerful for advanced users.
 
 ###### {{ nf_shared_data }}
 
@@ -141,9 +128,6 @@ class MediaInputPayload:
     comparison_pair: ComparisonPair | None = None
     series_episode_map: dict[Path, dict] | None = None
     series_episode_format: EpisodeFormat = EpisodeFormat.STANDARD
-
-    def has_basic_data(self) -> bool:
-        ...
 
     def require_input_path(self) -> Path:
         ...

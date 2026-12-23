@@ -606,8 +606,8 @@ skimmed.
 def render_plan(plan: MigrationPlan, *, completed: bool = False) -> str:
     """A plan as text, grouped by what happens and sized.
 
-    Deliberately plain text rather than anything the GUI owns, so that the same
-    output can be read in a dialog, written beside a migration as a record, or
+    Deliberately plain text, so that the same
+    output can be shown to someone, written beside a migration as a record, or
     printed by a rehearsal that never starts the application at all.
 
     `completed` puts the action headings in the past tense, for the caller

@@ -187,6 +187,7 @@ def test_frames_are_taken_from_each_clip_with_the_disc_options(
     def run(command: list[str], **kwargs: Any) -> Any:
         commands.append(command)
         assert "creationflags" in kwargs
+        Path(command[command.index("-y") + 1]).write_bytes(b"png")  # as FFmpeg would
         return type("Done", (), {"returncode": 0, "stderr": ""})()
 
     monkeypatch.setattr(images.subprocess, "run", run)

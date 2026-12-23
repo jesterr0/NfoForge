@@ -4,7 +4,6 @@ from pathlib import Path
 from guessit import guessit
 
 from nfoforge.backend.token_replacer import TokenReplacer
-from nfoforge.backend.tokens import FileToken
 from nfoforge.config.models import DynamicRangeSettings
 from nfoforge.enums.rename import QualitySelection
 from nfoforge.enums.token_replacer import ColonReplace, UnfilledTokenRemoval
@@ -12,6 +11,7 @@ from nfoforge.packages.custom_types import RenameNormalization
 from nfoforge.payloads.media_inputs import MediaInputPayload
 from nfoforge.payloads.media_search import MediaSearchPayload
 from nfoforge.plugins.api import FlatFilter
+from nfotokens.tokens import FileToken
 
 
 class RenameEncodeBackEnd:

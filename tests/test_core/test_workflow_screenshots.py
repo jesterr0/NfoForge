@@ -45,7 +45,7 @@ class FakeImages:
         folder = output / COMPARISON_DIR_NAME
         folder.mkdir(parents=True, exist_ok=True)
         (output / SELECTED_DIR_NAME).mkdir(parents=True, exist_ok=True)
-        for number in range(1, (self.produce or total) + 1):
+        for number in range(1, (total if self.produce is None else self.produce) + 1):
             (folder / f"{number:02}.png").write_bytes(b"png")
         return 0
 
@@ -149,6 +149,21 @@ def test_too_few_produced_is_its_own_question(
     assert result.state is JobState.FAILED
     assert result.decision is not None
     assert result.decision.id == "screenshots:count"
+
+
+def test_no_screenshots_produced_fails_instead_of_asking(
+    shots_config: ConfigManager,
+    movie: Path,  # noqa: F811
+) -> None:
+    """A pick with nothing to pick from could never be answered."""
+    result = _workflow(shots_config, FakeImages(produce=0)).start(
+        _shots_request(movie, mode=AutomationMode.SAFE, review_screenshots=True)
+    )
+
+    assert result.state is JobState.FAILED
+    assert result.decision is None
+    assert result.error is not None
+    assert "No screenshots were produced" in result.error
 
 
 def test_review_waits_then_resumes_with_the_same_images(

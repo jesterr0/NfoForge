@@ -1,5 +1,4 @@
 from datetime import datetime
-import json
 import logging
 from logging import StreamHandler
 from logging.handlers import RotatingFileHandler
@@ -7,7 +6,7 @@ import os
 from pathlib import Path
 import re
 import sys
-from typing import Any, TextIO
+from typing import TextIO, override
 
 import shortuuid
 
@@ -16,21 +15,20 @@ from nfoforge.config.paths import (
     default_data_root,
     default_paths,
 )
-from nfoforge.enums.logging_settings import DebugDataType, LogLevel, LogSource
-from nfoforge.exceptions import DebugDumpError
+from nfoforge.enums.logging_settings import LogLevel, LogSource
 from nfoforge.utils.secret_redaction import scrub_secrets
 from nfoforge.version import __version__, program_name
 
 _LOG_FILENAME_PATTERN = re.compile(
     r"^nfoforge_(?P<timestamp>\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2})_[^.]+\.log$"
 )
+_ROTATED_SUFFIX = re.compile(r"(?<=\.log)\.\d+$")
 _LOG_TIMESTAMP_FORMAT = "%Y-%m-%d_%H-%M-%S"
 
 
 class Logger:
     LOG_SOURCE = LogSource
     LOG_LEVEL = LogLevel
-    DUMP_TYPE = DebugDataType
 
     def __init__(
         self,
@@ -45,15 +43,14 @@ class Logger:
         self.file_handler: RotatingFileHandler | None = None
         self.console_handler: StreamHandler[TextIO] | None = None
         self.to_console = to_console
-        self.dumps = log_file.parent / "dumps"
         self._announced = False
         self.file_logging = self._prepare_directories()
 
     def _prepare_directories(self) -> bool:
-        """Make room for the log and its dumps, reporting whether it worked.
+        """Make room for the log, reporting whether it worked.
 
         Failure is survivable on purpose. This runs while the logging module is
-        imported, before any handler, dialog or exception hook exists to report a
+        imported, before any handler or exception hook exists to report a
         problem, so an exception here does not produce a logging error -- it
         produces an application that will not start, and the one thing that could
         have explained why is the thing that failed. Losing the log is bad;
@@ -61,7 +58,6 @@ class Logger:
         """
         try:
             self.log_file.parent.mkdir(parents=True, exist_ok=True)
-            self.dumps.mkdir(parents=True, exist_ok=True)
         except OSError:
             return False
         return True
@@ -142,41 +138,56 @@ class Logger:
         self._log(logging.CRITICAL, source, message)
 
     def set_log_level(self, log_level: LogLevel) -> None:
-        self.logger.setLevel(log_level.value)
+        """Log `log_level` and what is worse. With `to_console`, which is for
+        debugging, everything stays logged."""
+        if not self.to_console:
+            self.logger.setLevel(log_level.value)
 
     def clean_up_logs(self, max_logs: int) -> None:
-        """Remove old per-run logs without touching diagnostic log files.
+        """Remove the logs of old runs, keeping those of `max_logs` runs.
 
-        Session logs are named ``nfoforge_<timestamp>_<id>.log``.  The crash
-        dump is intentionally stored beside them as ``crash.log`` and must not
-        be included in this retention count.  Invalid or incomplete filenames
-        are ignored rather than preventing startup from completing.
+        A run's log is ``nfoforge_<timestamp>_<id>.log``, and once that is full
+        also ``.log.1`` and so on, which count and go together. Anything else
+        beside them, such as ``crash.log``, is left alone.
+
+        Oldest is what was written to the longest ago, not what started first:
+        a server that runs for weeks must not lose its log to a few short
+        commands. This run's own log is always kept.
         """
         if max_logs < 1:
-            # Keep the active log alive even if an old/hand-edited config has a
-            # zero retention value. The settings UI already requires at least
-            # ten files, but this also protects legacy configurations.
+            # a hand-edited config can say zero
             return
 
-        log_files: list[tuple[datetime, Path]] = []
-        for candidate in self.log_file.parent.glob("nfoforge_*.log"):
-            timestamp = self._parse_log_timestamp(candidate)
-            if timestamp is not None:
-                log_files.append((timestamp, candidate))
-
-        log_files.sort(key=lambda item: (item[0], item[1].name))
-        files_to_delete = log_files[:-max_logs]
-
-        for _, log_file in files_to_delete:
+        runs: dict[str, list[Path]] = {}
+        changed: dict[str, float] = {}
+        for candidate in self.log_file.parent.glob("nfoforge_*.log*"):
+            name = _ROTATED_SUFFIX.sub("", candidate.name)
+            if self._parse_log_timestamp(candidate.with_name(name)) is None:
+                continue
             try:
-                log_file.unlink()
-            except OSError as error:
-                # Cleanup is best-effort: another NfoForge instance or an
-                # antivirus scanner may briefly hold a file open on Windows.
-                self.warning(
-                    self.LOG_SOURCE.FE,
-                    f"Could not remove old log file {log_file}: {error}",
-                )
+                stamp = candidate.stat().st_mtime
+            except OSError:
+                continue  # removed meanwhile
+            runs.setdefault(name, []).append(candidate)
+            changed[name] = max(changed.get(name, stamp), stamp)
+
+        keep = max_logs
+        if runs.pop(self.log_file.name, None) is not None:
+            keep -= 1
+        newest_first = sorted(
+            runs, key=lambda name: (changed[name], name), reverse=True
+        )
+        for name in newest_first[keep:]:
+            for log_file in runs[name]:
+                try:
+                    log_file.unlink(missing_ok=True)
+                except OSError as error:
+                    # Another NfoForge or an antivirus scanner may hold a file
+                    # open on Windows.
+                    self.warning(
+                        self.LOG_SOURCE.FE,
+                        f"Could not remove old log file {log_file}: {error}",
+                    )
 
     @staticmethod
     def _parse_log_timestamp(log_file: Path) -> datetime | None:
@@ -188,61 +199,6 @@ class Logger:
             return datetime.strptime(match.group("timestamp"), _LOG_TIMESTAMP_FORMAT)
         except ValueError:
             return None
-
-    def dump_debug_data(
-        self, file_output: Path, debug_type: DebugDataType, data: str | dict[str, Any]
-    ) -> None:
-        self._check_dump_type(debug_type, data)
-        file_output = self._generate_dump_file_path(Path(file_output), debug_type)
-        try:
-            if debug_type == self.DUMP_TYPE.JSON and isinstance(data, dict):
-                self._dump_debug_data_json(file_output, data)
-            if debug_type == self.DUMP_TYPE.TEXT and isinstance(data, str):
-                self._dump_debug_data_str(file_output, data)
-        except Exception as e:
-            raise DebugDumpError(f"Error dumping debug data: {str(e)}") from e
-
-    def _generate_dump_file_path(
-        self, file_output: Path, debug_type: DebugDataType
-    ) -> Path:
-        file_name = (
-            f"{file_output.stem}_{datetime.now().strftime('%Y-%m-%d_%H-%M-%S')}"
-            f"_{shortuuid.uuid()[:7]}{debug_type.value}"
-        )
-        return self.dumps / file_name
-
-    def _check_dump_type(
-        self, debug_type: DebugDataType, data: str | dict[str, Any]
-    ) -> None:
-        if debug_type == self.DUMP_TYPE.JSON and not isinstance(data, dict):
-            raise DebugDumpError(
-                "Invalid data type for JSON debug dump: expected 'dict'"
-            )
-
-        if debug_type == self.DUMP_TYPE.TEXT and not isinstance(data, str):
-            raise DebugDumpError(
-                "Invalid data type for text debug dump: expected 'str'"
-            )
-
-    def _dump_debug_data_json(
-        self, file_output: Path, data: dict[str, Any] | None
-    ) -> None:
-        if data:
-            with open(file_output, "w") as json_file:
-                self.debug(
-                    self.LOG_SOURCE.BE,
-                    f"Dumping debug data (json) for {file_output.name}",
-                )
-                json_file.write(json.dumps(data, indent=2))
-
-    def _dump_debug_data_str(self, file_output: Path, data: str | None) -> None:
-        if data:
-            with open(file_output, "w") as text_file:
-                self.debug(
-                    self.LOG_SOURCE.BE,
-                    f"Dumping debug data (text) for {file_output.name}",
-                )
-                text_file.write(data)
 
 
 _date_time_str = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
@@ -268,8 +224,27 @@ def default_log_file() -> Path:
     return default_paths().logs / name
 
 
+class _EngineHandler(logging.Handler):
+    """What the token engine (`packages/nfotokens`) logs, in NfoForge's log."""
+
+    @override
+    def emit(self, record: logging.LogRecord) -> None:
+        name = logging.getLevelName(record.levelno).lower()
+        getattr(LOG, name, LOG.info)(LogSource.BE, record.getMessage())
+
+
+def _take_engine_log() -> None:
+    engine = logging.getLogger("nfotokens")
+    # `LOG` has the level the user chose, and decides
+    engine.setLevel(logging.DEBUG)
+    engine.propagate = False
+    if not any(isinstance(handler, _EngineHandler) for handler in engine.handlers):
+        engine.addHandler(_EngineHandler())
+
+
 debug_env = str(os.environ.get("LOG_LEVEL", "")).lower()
 LOG = Logger(
     default_log_file(),
     to_console="debug" in sys.executable.lower() or debug_env == "debug",
 )
+_take_engine_log()

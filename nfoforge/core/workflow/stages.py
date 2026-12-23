@@ -1,8 +1,6 @@
 """Which stages a release goes through, and in what order.
 
-This is the route the desktop wizard walks page by page, and the one a
-headless run walks without pages. It lives here so both follow the same rules:
-the wizard maps each stage to a page, and nothing else decides the order.
+Nothing else decides the order.
 """
 
 from __future__ import annotations

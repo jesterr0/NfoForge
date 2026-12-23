@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from nfoforge.enums.trackers.beyondhd import BHDLiveRelease, BHDPromo
 from nfoforge.enums.url_type import URLType
@@ -16,6 +16,9 @@ class TrackerInfo:
     source: str | None = None
     comments: str | None = None
     nfo_template: str | None = None
+    # groups it does not take, as the profile's owner lists them; `*` matches
+    # any text
+    banned_groups: list[str] = field(default_factory=list)
 
     # screenshot settings
     url_type: URLType = URLType.BBCODE

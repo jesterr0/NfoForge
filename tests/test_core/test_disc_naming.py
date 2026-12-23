@@ -6,7 +6,6 @@ from pymediainfo import MediaInfo
 import pytest
 
 from nfoforge.backend.token_replacer import TokenReplacer
-from nfoforge.backend.tokens import FileToken, NfoToken, TokenData
 from nfoforge.config.models import (
     DEFAULT_BLURAY_NAME_TEMPLATE,
     DEFAULT_DVD_NAME_TEMPLATE,
@@ -25,6 +24,7 @@ from nfoforge.enums.rename import QualitySelection
 from nfoforge.enums.token_replacer import UnfilledTokenRemoval
 from nfoforge.payloads.media_inputs import MediaInputPayload
 from nfoforge.payloads.media_search import MediaSearchPayload
+from nfotokens.tokens import FileToken, NfoToken, TokenData
 from tests.disc_helpers import make_bluray, make_dvd
 
 REAL_REPORT = (

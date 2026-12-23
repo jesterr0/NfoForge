@@ -3,25 +3,19 @@
 A pack has two surfaces. The pack's choices are what every episode agrees on
 -- a claim one episode lacks is not the release's claim -- and each episode
 also carries its own claims, from its own filename. Episodes are renamed from
-their own claims; the pack's choices become the override tokens. The shared
+their own claims; the pack's choices become the override tokens. Changing a
+claim that every file name has changes it for the episodes as well. The shared
 parts live in `choices`.
 """
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from nfoforge.backend.rename_encode_series import RenameEncodeSeriesBackEnd
-from nfoforge.backend.utils.filename_claims import (
-    FilenameClaims,
-    detect_file_claims,
-    detect_filename_claims,
-    resolve_file_claims,
-)
-from nfoforge.backend.utils.media_files import find_sidecars_for
 from nfoforge.config.tv_tokens import (
     get_tvr_episode_token,
     resolve_season_subfolder_token,
@@ -30,11 +24,24 @@ from nfoforge.context.processing_context import ProcessingContext
 from nfoforge.core.rename.choices import (
     RenameChoices,
     choices_from_claims,
+    claim_problem,
     common_value,
+    excluded_claims,
     file_user_tokens,
     record_overrides,
+    record_reasons,
+    rename_override_tokens,
 )
+from nfoforge.enums.rename import QualitySelection
 from nfoforge.payloads.series import build_series_release_info
+from nfotokens.utils.filename_claims import (
+    PER_FILE_CLAIM_KEYS,
+    FilenameClaims,
+    detect_file_claims,
+    detect_filename_claims,
+    resolve_file_claims,
+)
+from nfotokens.utils.media_files import find_sidecars_for
 
 if TYPE_CHECKING:
     from nfoforge.config.models import AppConfig
@@ -72,7 +79,7 @@ class SeriesRenameTargets:
 def detect_series_choices(
     context: ProcessingContext, settings: AppConfig
 ) -> RenameChoices:
-    """What the series Rename page pre-fills, without the page.
+    """What a series' rename starts from.
 
     A claim or quality is the pack's only when every episode agrees on it.
     """
@@ -133,15 +140,78 @@ def detect_episode_claims(
     ]
 
 
-def detected_episode_claims(
-    context: ProcessingContext, settings: AppConfig
-) -> EpisodeClaims:
-    """Each episode's claims exactly as detected, with nobody editing them."""
-    resolved = {
-        media_file: resolve_file_claims(claims, {})
-        for media_file, claims in detect_episode_claims(context, settings)
+@dataclass(frozen=True, slots=True)
+class EpisodeClaimRow:
+    """One episode's claims."""
+
+    file: Path
+    detected: dict[str, str]
+    """What its name says."""
+    claims: dict[str, str]
+    """What it is renamed with: the edits to it over what its name says."""
+
+
+def checked_episode_claims(given: Mapping[str, Any]) -> dict[str, dict[str, str]]:
+    """The claims a person set for each episode, by its file's label. One
+    nothing is set for is left out. Raises ValueError for what does not fit."""
+    checked: dict[str, dict[str, str]] = {}
+    for file, claims in given.items():
+        if not isinstance(claims, Mapping):
+            raise ValueError(f"{file}: takes its claims by name")
+        for claim, value in claims.items():
+            problem = claim_problem(claim, value)
+            if problem:
+                raise ValueError(f"{file}: {problem}")
+        if claims:
+            checked[str(file)] = {key: text.strip() for key, text in claims.items()}
+    return checked
+
+
+def _pack_edits(
+    detected: FilenameClaims, before: RenameChoices, now: RenameChoices
+) -> dict[str, str]:
+    """What a change to the pack's claims says about an episode: one that was the
+    pack's because every file name has it is changed for each of them too."""
+    was, new = rename_override_tokens(before), rename_override_tokens(now)
+    return {
+        claim: new.get(claim, "")
+        for claim in PER_FILE_CLAIM_KEYS
+        if claim in was
+        and new.get(claim) != was[claim]
+        and getattr(detected, claim) == was[claim]
     }
-    return lambda media_file: resolved.get(media_file, {})
+
+
+def episode_claim_rows(
+    context: ProcessingContext,
+    settings: AppConfig,
+    edits: Mapping[Path, Mapping[str, str]],
+    quality: QualitySelection | None,
+    pack: tuple[RenameChoices, RenameChoices] | None = None,
+) -> list[EpisodeClaimRow]:
+    """Every episode's claims, in the pack's order.
+
+    `pack` is the pack's choices as detected and as they are now. An edit to
+    the episode itself wins over what changed between them.
+    What a release from `quality` cannot claim is taken off each episode too:
+    a REMUX in one file's name says nothing about a web pack.
+    """
+    excluded = dict.fromkeys(excluded_claims(quality), "")
+    return [
+        EpisodeClaimRow(
+            media_file,
+            resolve_file_claims(detected, {}),
+            resolve_file_claims(
+                detected,
+                {
+                    **(_pack_edits(detected, *pack) if pack else {}),
+                    **edits.get(media_file, {}),
+                    **excluded,
+                },
+            ),
+        )
+        for media_file, detected in detect_episode_claims(context, settings)
+    ]
 
 
 def _folder_name(
@@ -321,13 +391,4 @@ def commit_series_rename(
     repack/proper pattern is recorded instead, for each episode's to match.
     """
     record_overrides(context, choices, override_tokens)
-    for name, reason, pattern in (
-        ("repack", choices.repack_reason, r"(repack\d*)"),
-        ("proper", choices.proper_reason, r"(proper\d*)"),
-    ):
-        if not reason:
-            continue
-        context.jinja_engine.add_global(f"{name}_reason", reason, True)
-        context.jinja_engine.add_global(f"{name}_pattern", pattern, True)
-        # only one of the two applies to a release
-        break
+    record_reasons(context, choices, None)

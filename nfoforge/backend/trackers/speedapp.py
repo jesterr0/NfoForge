@@ -14,10 +14,11 @@ from tenacity import (
 
 from nfoforge.backend.trackers.utils import API_TRACKER_HEADERS
 from nfoforge.backend.upload_retry import RETRY_ATTEMPTS, classify_upload_post_error
+from nfoforge.backend.utils import cancellation
 from nfoforge.backend.utils.http_client import new_http_session
 from nfoforge.enums.media_type import MediaType
 from nfoforge.enums.tracker_selection import TrackerSelection
-from nfoforge.exceptions import TrackerError
+from nfoforge.exceptions import ProcessCancelled, TrackerError
 from nfoforge.logger.nfo_forge_logger import LOG
 from nfoforge.payloads.media_search import MediaSearchPayload
 from nfoforge.payloads.tracker_search_result import TrackerSearchResult
@@ -215,11 +216,24 @@ class SpeedApp:
             status_code=response.status_code,
         )
 
+    def _release(self, reservation_id: int | None) -> None:
+        if reservation_id is None:
+            return
+        try:
+            cleanup = self._request("DELETE", f"/api/reservations/{reservation_id}")
+            if cleanup.status_code not in {200, 204, 404, 409}:
+                raise TrackerError(f"HTTP {cleanup.status_code}")
+        except (RequestException, TrackerError):
+            LOG.warning(LOG.LOG_SOURCE.BE, "Could not release SpeedApp reservation")
+
     def _publish(
         self, draft: dict[str, Any], reservation_id: int | None
     ) -> dict[str, Any]:
         try:
             response = self._request("POST", "/api/torrent_uploads", json=draft)
+        except ProcessCancelled:  # it was held back
+            self._release(reservation_id)
+            raise
         except RequestException as error:
             retryable, accepted = classify_upload_post_error(error)
             failure = TrackerError(
@@ -231,17 +245,7 @@ class SpeedApp:
                 self.uncertain_publish = failure
             raise failure from None
         if response.status_code in {400, 401, 403, 410, 422, 429}:
-            if reservation_id is not None:
-                try:
-                    cleanup = self._request(
-                        "DELETE", f"/api/reservations/{reservation_id}"
-                    )
-                    if cleanup.status_code not in {200, 204, 404, 409}:
-                        raise TrackerError(f"HTTP {cleanup.status_code}")
-                except (RequestException, TrackerError):
-                    LOG.warning(
-                        LOG.LOG_SOURCE.BE, "Could not release SpeedApp reservation"
-                    )
+            self._release(reservation_id)
             return self._expect(response, 201)
         try:
             return self._expect(response, 201)
@@ -327,6 +331,7 @@ class SpeedApp:
             )
             self.uncertain_publish = failure
             raise failure
+        cancellation.accepted()
         self.published_id = torrent_id
         if published.get("heldForReview"):
             LOG.info(

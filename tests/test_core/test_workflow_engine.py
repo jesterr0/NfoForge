@@ -10,6 +10,7 @@ import pytest
 from nfoforge.backend.jobs import list_jobs, load_job
 from nfoforge.backend.upload_retry import TrackerRunOutcome
 from nfoforge.config.config import ConfigManager
+from nfoforge.core.workflow.answers import label_of
 from nfoforge.core.workflow.decisions import DecisionKind
 from nfoforge.core.workflow.engine import Workflow
 from nfoforge.core.workflow.events import CollectingSink, DecisionNeeded, StageStarted
@@ -17,12 +18,14 @@ from nfoforge.core.workflow.request import ReleaseRequest
 from nfoforge.core.workflow.stages import Stage
 from nfoforge.enums.automation import AutomationMode, JobState
 from nfoforge.enums.tracker_selection import TrackerSelection
+from nfoforge.exceptions import MissingVideoTrackError, plain_error
 from nfoforge.plugins.api import (
     PluginDefinition,
     ReleaseNameCheckRequest,
     ReleaseNameIssue,
     ReleaseNameSeverity,
 )
+from nfoforge.server.questions import question_payload
 from tests.job_helpers import write_sample_media
 from tests.repo_paths import build_app_paths
 
@@ -67,6 +70,7 @@ class FakeProcess:
         self.dupes = list(dupes)
         self.skip_injection = False
         self.uploaded: list[str] = []
+        self.release_notes: str | None = None
 
     async def dupe_checks(
         self, processing_queue: list[TrackerSelection], **_kwargs: object
@@ -86,6 +90,7 @@ class FakeProcess:
     def process_trackers(self, **kwargs: Any) -> None:
         for name in kwargs["process_dict"]:
             self.uploaded.append(name)
+            self.release_notes = kwargs["context"].shared_data.release_notes
             kwargs["run_outcome_cb"](TrackerSelection(name), TrackerRunOutcome.UPLOADED)
 
 
@@ -97,7 +102,6 @@ def config(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> ConfigManager:
     )
     manager = ConfigManager("test", build_app_paths(tmp_path / "config"))
     manager.settings.general.working_dir = tmp_path / "work"
-    manager.settings.api_keys.tmdb_api_key = "key"
     # the tracker checks have their own tests; these runs are about the engine
     for module in ("steps", "preflight"):
         monkeypatch.setattr(
@@ -187,6 +191,64 @@ def test_an_unattended_movie_run_uploads_and_is_archived(
     assert archive.archived
     assert archive.state is JobState.COMPLETE
     assert archive.uploaded_trackers == [AITHER.name]
+
+
+def test_the_runs_release_notes_reach_the_nfos(
+    config: ConfigManager, movie: Path
+) -> None:
+    process = FakeProcess()
+    workflow, _sink = _workflow(config, FakeSearch({"42": _row("42")}), process)
+
+    result = workflow.start(_request(movie, release_notes="New audio."))
+
+    assert result.state is JobState.COMPLETE, result.error
+    assert process.release_notes == "New audio."
+
+
+def test_results_that_read_the_same_are_told_apart(
+    config: ConfigManager, movie: Path
+) -> None:
+    remake = {
+        **_row("2"),
+        "original_title": "Der Film",
+        "plot": "Another one.",
+        "poster_path": "/two.jpg",
+    }
+    workflow, _sink = _workflow(
+        config,
+        FakeSearch({"1": _row("1"), "2": remake, "3": _row("3", year="1999")}),
+        FakeProcess(),
+    )
+
+    decision = workflow.start(_request(movie)).decision
+
+    assert decision is not None
+    # nothing says which of them it is, so none is suggested
+    assert decision.default is None
+    assert [label_of(decision, option) for option in decision.options] == [
+        "The Movie (2024) [movie], TMDB 1",
+        "The Movie (2024) [movie], originally Der Film, TMDB 2",
+        "The Movie (1999) [movie]",
+    ]
+    about = question_payload(decision)["options"][1]["about"]
+    assert about["original"] == "Der Film"
+    assert about["plot"] == "Another one."
+    assert about["poster"] == "https://image.tmdb.org/t/p/w185/two.jpg"
+    assert about["link"] == "https://www.themoviedb.org/movie/2"
+
+
+@pytest.mark.parametrize(
+    ("error", "said"),
+    [
+        (MissingVideoTrackError("This file has no video track"), "This file has no"),
+        (KeyError("tracks"), "unexpected error: 'tracks'. The log has the details."),
+        (ValueError(), "unexpected error: no reason was given. The log has"),
+    ],
+)
+def test_an_error_is_told_without_its_class(error: Exception, said: str) -> None:
+    text = plain_error(error)
+    assert said in text
+    assert type(error).__name__ not in text
 
 
 def test_an_ambiguous_search_is_refused_unattended_naming_the_way_out(
@@ -515,7 +577,7 @@ def test_a_series_run_matches_episodes_and_asks_about_the_rest(
 
 
 def test_a_resume_the_profile_no_longer_supports_is_refused_untouched(
-    config: ConfigManager, movie: Path
+    config: ConfigManager, movie: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     process = FakeProcess()
     workflow, _sink = _workflow(
@@ -523,19 +585,20 @@ def test_a_resume_the_profile_no_longer_supports_is_refused_untouched(
     )
     waiting = workflow.start(_request(movie, mode=AutomationMode.SAFE))
     assert waiting.job_path is not None
-    config.settings.api_keys.tmdb_api_key = ""
+    check = "nfoforge.core.workflow.preflight.tracker_profile_problems"
+    monkeypatch.setattr(check, lambda *_a: ["Aither: uploads are disabled"])
 
     refused = workflow.resume(waiting.job_path, {"search_result": "2"})
 
     assert refused.state is JobState.FAILED
-    assert "No TMDB API key" in (refused.error or "")
+    assert "uploads are disabled" in (refused.error or "")
     assert "resume it again" in (refused.error or "")
     assert refused.job_path is None
     saved = load_job(waiting.job_path)
     assert saved.state is JobState.WAITING_FOR_INPUT
     assert (saved.pending_decision or {})["id"] == "search_result"
 
-    config.settings.api_keys.tmdb_api_key = "key"
+    monkeypatch.setattr(check, lambda *_a: [])
     done = workflow.resume(waiting.job_path, {"search_result": "2"})
 
     assert done.state is JobState.COMPLETE, done.error

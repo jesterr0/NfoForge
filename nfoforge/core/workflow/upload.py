@@ -1,16 +1,12 @@
 """The upload stage's shared parts: duplicate checks and the per-tracker data.
 
-The desktop Process page, the job queue and a headless run all upload through
-`ProcessBackEnd.process_trackers`. What comes before it -- asking every
-tracker whether it already has the release, and building the data the run
-consumes -- lives here, so all three settle it the same way. How each responds
-differs: the page shows the matches and lets the user decide, the queue skips
-the job, a headless run raises a decision per tracker.
+A run uploads through `ProcessBackEnd.process_trackers`. What comes before it --
+asking every tracker whether it already has the release, and building the data
+the run consumes -- lives here. What may be a duplicate is a decision per tracker.
 """
 
 from __future__ import annotations
 
-import asyncio
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
@@ -45,20 +41,16 @@ class DupeCheckResult:
     failure: str | None = None
     """Set when the whole check fell over, rather than one tracker's."""
 
-    def blocks_upload(self) -> bool:
-        """Whether this release may be uploaded unattended.
-
-        An unverified tracker counts the same as a found duplicate. The
-        interactive flow stops and asks when a check fails; an unattended run
-        has nobody to ask, so it must not be the one path that uploads a
-        release nothing has actually cleared.
-        """
-        return bool(self.found or self.unverified)
+    banned: dict[str, str] = field(default_factory=dict)
+    """Trackers that do not take the release's group, with why. Not a duplicate,
+    but it holds a tracker back and is settled the same way."""
 
     def clears(self, tracker: TrackerSelection | str) -> bool:
-        """Whether `tracker` was checked and reported no duplicate."""
+        """Whether nothing was found against uploading to `tracker`."""
         name = str(tracker)
-        return name not in self.found and name not in self.unverified
+        return not any(
+            name in held for held in (self.found, self.unverified, self.banned)
+        )
 
 
 async def check_dupes(
@@ -112,18 +104,19 @@ async def check_dupes(
     return DupeCheckResult(found, unverified, matches, errors)
 
 
-def check_dupes_blocking(
-    backend: ProcessBackEnd,
-    context: ProcessingContext,
-    trackers: Iterable[TrackerSelection],
-) -> DupeCheckResult:
-    """`check_dupes` for a caller with no event loop running (a worker thread)."""
-    loop = asyncio.new_event_loop()
-    asyncio.set_event_loop(loop)
-    try:
-        return loop.run_until_complete(check_dupes(backend, context, trackers))
-    finally:
-        loop.close()
+def banned_decision(
+    tracker: TrackerSelection, result: DupeCheckResult
+) -> Decision | None:
+    """The question left by a group `tracker` does not take, or None."""
+    reason = result.banned.get(str(tracker))
+    if reason is None:
+        return None
+    return Decision(
+        DecisionKind.BANNED_GROUP,
+        f"{reason}. Upload anyway?",
+        subject=tracker.name,
+        hint="leave the tracker out",
+    )
 
 
 def dupe_decision(

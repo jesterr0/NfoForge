@@ -2,13 +2,13 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from nfoforge.enums.tracker_selection import TrackerSelection
-from nfoforge.nf_jinja2 import Jinja2TemplateEngine
 from nfoforge.packages.custom_types import ImageUploadData, RenameNormalization
 from nfoforge.payloads.clients import TorrentClientRunOptions
 from nfoforge.payloads.media_inputs import MediaInputPayload
 from nfoforge.payloads.media_search import MediaSearchPayload
 from nfoforge.payloads.shared_data import SharedPayload
 from nfoforge.plugins.api import FlatFilter
+from nfotokens.nf_jinja2 import Jinja2TemplateEngine
 
 
 @dataclass(slots=True)
@@ -40,8 +40,6 @@ class ProcessingContext:
     # outcome, which is what stops a finished job from still listing every
     # tracker as pending and being uploaded a second time.
     loaded_job_path: Path | None = None
-    loaded_job_id: str | None = None
-    loaded_job_name: str | None = None
     loaded_job_archived: bool = False
     """Whether that job was already a reusable archive.
 

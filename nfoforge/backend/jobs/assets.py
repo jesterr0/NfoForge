@@ -18,8 +18,6 @@ Three kinds of asset are captured:
   be tens of gigabytes. Recorded with the size and mtime of every file the
   torrent covers, so a changed, added, or removed file falls back to hashing
   rather than shipping stale piece hashes.
-
-Qt-free, so it stays unit testable.
 """
 
 from __future__ import annotations
@@ -32,16 +30,15 @@ from pathlib import Path
 import shutil
 from typing import Any
 
-from pymediainfo import MediaInfo
 from torf import Torrent
 
-from nfoforge.backend.jobs.codec import mediainfo_xml
 from nfoforge.backend.jobs.store import (
     JOB_BASE_TORRENT_NAME,
     JOB_IMAGES_DIR_NAME,
     JOB_MEDIAINFO_DIR_NAME,
     JOB_NFO_DIR_NAME,
 )
+from nfoforge.backend.media_info_reader import MEDIA_INFO
 from nfoforge.enums.tracker_selection import TrackerSelection
 from nfoforge.logger.nfo_forge_logger import LOG
 
@@ -160,17 +157,12 @@ def capture_mediainfo(
 
     captured: dict[Path, dict[str, str]] = {}
     index = -1
-    for media_path in media_paths:
+    for media_path, dump in MEDIA_INFO.read_all(media_paths).items():
         index = _next_free_asset_index(target, index + 1)
-        try:
-            xml = mediainfo_xml(media_path)
-            text = MediaInfo.parse(
-                media_path, full=False, output="", legacy_stream_display=True
-            )
-        except Exception as error:
+        if isinstance(dump, Exception):
             raise JobAssetError(
-                f"Could not capture MediaInfo for '{media_path}': {error}"
-            ) from error
+                f"Could not capture MediaInfo for '{media_path}': {dump}"
+            ) from dump
 
         xml_path = target / f"{index}.xml"
         text_path = target / f"{index}.txt"
@@ -179,8 +171,8 @@ def capture_mediainfo(
             # letting Python translate line endings on the way out and back in
             # corrupts it, so what a tracker receives would not match what was
             # captured
-            _write_exact(xml_path, xml)
-            _write_exact(text_path, str(text))
+            _write_exact(xml_path, dump.xml)
+            _write_exact(text_path, dump.text)
         except OSError as error:
             raise JobAssetError(
                 f"Could not write MediaInfo for '{media_path}': {error}"

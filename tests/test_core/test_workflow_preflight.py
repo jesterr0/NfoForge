@@ -30,7 +30,6 @@ def config(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> ConfigManager:
         lambda self, dependencies: None,
     )
     manager = ConfigManager("test", build_app_paths(tmp_path / "config"))
-    manager.settings.api_keys.tmdb_api_key = "key"
     aither = manager.settings.trackers.by_selection()[AITHER]
     aither.upload_enabled = True
     aither.nfo_template = "movie"
@@ -76,14 +75,14 @@ def _request(path: Path, **kwargs: Any) -> ReleaseRequest:
 
 
 def test_a_sound_request_has_no_problems(config: ConfigManager, release: Path) -> None:
+    # a blank key means the one that comes with NfoForge
+    assert config.settings.api_keys.tmdb_api_key == ""
     assert _problems(config, _request(release)) == []
 
 
 def test_every_problem_is_reported_at_once(
     config: ConfigManager, tmp_path: Path
 ) -> None:
-    config.settings.api_keys.tmdb_api_key = ""
-
     problems = _problems(
         config,
         _request(
@@ -94,11 +93,10 @@ def test_every_problem_is_reported_at_once(
         screenshots=True,
     )
 
-    assert len(problems) == 4
+    assert len(problems) == 3
     assert "missing.mkv" in problems[0]
-    assert "TMDB API key" in problems[1]
-    assert "--trackers" in problems[2]
-    assert "NoSuchHost" in problems[3]
+    assert "--trackers" in problems[1]
+    assert "NoSuchHost" in problems[2]
 
 
 def test_unknown_trackers_are_named_with_the_known_ones(
@@ -206,10 +204,10 @@ def test_a_resumed_run_skips_the_files_it_is_already_past(
 def test_a_resumed_run_still_checks_the_profile(
     config: ConfigManager, tmp_path: Path
 ) -> None:
-    config.settings.api_keys.tmdb_api_key = ""
+    config.settings.trackers.by_selection()[AITHER].nfo_template = ""
 
     problems = preflight_problems(
-        _request(tmp_path / "renamed-since.mkv", trackers=("nosuch",)),
+        _request(tmp_path / "renamed-since.mkv"),
         config,
         screenshots=False,
         answers={},
@@ -218,8 +216,8 @@ def test_a_resumed_run_still_checks_the_profile(
         from_stage=Stage.PROCESS,
     )
 
-    assert any("TMDB" in problem for problem in problems)
-    assert any("Unknown tracker" in problem for problem in problems)
+    (problem,) = problems
+    assert "no NFO template" in problem
 
 
 def test_an_ambiguous_disc_refuses_only_a_run_with_nobody_to_ask(

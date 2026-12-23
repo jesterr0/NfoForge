@@ -41,10 +41,7 @@ from nfoforge.backend.jobs.values import (
     encode_value,
     enum_from_name,
 )
-from nfoforge.backend.utils.media_info_utils import (
-    cache_full_mi_str,
-    cache_mediainfo_obj,
-)
+from nfoforge.backend.media_info_reader import MEDIA_INFO
 from nfoforge.context.processing_context import ProcessingContext
 from nfoforge.core.disc import disc_from_dict, disc_to_dict
 from nfoforge.enums.image_host import ImageHost, ImageSource
@@ -63,6 +60,11 @@ from nfoforge.packages.custom_types import (
 from nfoforge.payloads.media_inputs import MediaInputPayload
 from nfoforge.payloads.media_search import MediaSearchPayload
 from nfoforge.plugins.api import MetadataMediaKind
+from nfotokens.rename_files import RenamePlan
+from nfotokens.utils.media_info_utils import (
+    cache_full_mi_str,
+    cache_mediainfo_obj,
+)
 
 AssetLoader = Callable[[str], "str | None"]
 """Reads one stored sidecar by filename, returning None when unavailable."""
@@ -237,42 +239,15 @@ def _comparison_pair_from_dict(document: Any) -> ComparisonPair | None:
 def mediainfo_xml(path: Path) -> str:
     """Dump MediaInfo for `path` as XML that `MediaInfo(...)` can read back.
 
-    `MediaInfo` does not retain the XML it was built from, so the dump is
-    taken from the file again here. Parsing only reads container headers, so
-    this stays cheap even for very large files. `legacy_stream_display`
-    matches how the wizard parses media in the first place
-    (`nfoforge/backend/media_input.py`), keeping the restored object identical to
-    the one it replaces.
-
-    The format matters: `MediaInfo.__init__` expects MediaInfo's *old* XML
-    layout, which libmediainfo renamed to "OLDXML" in 17.10 -- asking a
-    modern library for "XML" yields a document that parses into zero tracks
-    rather than failing outright. Both names are tried, newest first, and the
-    dump is only accepted once it has been proven to round-trip.
+    `MediaInfo` does not retain the XML it was built from, so the dump comes
+    from `MEDIA_INFO`, which read it together with the object the run uses.
     """
-    errors: list[str] = []
-    for option in ("OLDXML", "XML"):
-        try:
-            xml = MediaInfo.parse(path, output=option, legacy_stream_display=True)
-        except Exception as error:
-            errors.append(f"{option}: {error}")
-            continue
-        if not isinstance(xml, str) or not xml.strip():
-            errors.append(f"{option}: empty output")
-            continue
-        try:
-            # every valid dump carries a General track, so its absence means
-            # the document parsed but produced nothing usable
-            if MediaInfo(xml).general_tracks:
-                return xml
-        except Exception as error:
-            errors.append(f"{option}: not readable back ({error})")
-            continue
-        errors.append(f"{option}: produced no tracks when read back")
-    raise JobCodecError(
-        f"Could not capture round-trippable MediaInfo XML for '{path}' "
-        f"({'; '.join(errors)})"
-    )
+    try:
+        return MEDIA_INFO.read(path).xml
+    except Exception as error:
+        raise JobCodecError(
+            f"Could not capture MediaInfo for '{path}': {error}"
+        ) from error
 
 
 def mediainfo_sources(context: ProcessingContext) -> dict[Path, MediaInfo]:
@@ -298,11 +273,7 @@ def mediainfo_sources(context: ProcessingContext) -> dict[Path, MediaInfo]:
     sources: dict[Path, MediaInfo] = dict(context.media_input.file_list_mediainfo)
     known: set[int] = {id(mi) for mi in sources.values()}
 
-    for label, container in (
-        ("dynamic_data", context.shared_data.dynamic_data),
-        ("plugin_data", context.media_search.plugin_data),
-        ("series_episode_map", context.media_input.series_episode_map),
-    ):
+    for label, container in _mediainfo_containers(context):
         for mi in _walk_mediainfo(container, set()):
             if id(mi) in known:
                 continue
@@ -317,6 +288,31 @@ def mediainfo_sources(context: ProcessingContext) -> dict[Path, MediaInfo]:
                 continue
             sources.setdefault(path, mi)
     return sources
+
+
+def _mediainfo_containers(context: ProcessingContext) -> tuple[tuple[str, Any], ...]:
+    """Where a `MediaInfo` can be besides the file list."""
+    return (
+        ("dynamic_data", context.shared_data.dynamic_data),
+        ("plugin_data", context.media_search.plugin_data),
+        ("series_episode_map", context.media_input.series_episode_map),
+    )
+
+
+def _mediainfo_index(
+    context: ProcessingContext, sources: dict[Path, MediaInfo]
+) -> MediaInfoIndex:
+    """Which of `sources` each `MediaInfo` and `Track` of this run belongs to.
+
+    A plugin may read one file twice, for a question and again for its checks.
+    One dump is kept per file, so the other reading refers to that one.
+    """
+    index = MediaInfoIndex(sources)
+    for _label, container in _mediainfo_containers(context):
+        for mi in _walk_mediainfo(container, set()):
+            if index.ref(mi) is None and (path := _mediainfo_path(mi)) in sources:
+                index.add_reading(path, mi)
+    return index
 
 
 def _walk_mediainfo(value: Any, seen: set[int]) -> Iterable[MediaInfo]:
@@ -367,12 +363,7 @@ def _media_input_to_dict(
     if mediainfo_assets is None:
         inline: dict[str, str] = {}
         for path in sources:
-            try:
-                inline[str(path)] = mediainfo_xml(path)
-            except Exception as error:
-                raise JobCodecError(
-                    f"Could not capture MediaInfo for '{path}': {error}"
-                ) from error
+            inline[str(path)] = mediainfo_xml(path)
         mediainfo_section["mediainfo_xml"] = inline
     else:
         mediainfo_section["mediainfo_assets"] = {
@@ -399,7 +390,39 @@ def _media_input_to_dict(
         "discs": [disc_to_dict(disc) for disc in payload.discs],
         "series_episode_map": series_episode_map,
         "series_episode_format": _enum_name(payload.series_episode_format),
+        "rename_plan": _rename_plan_to_dict(payload.rename_plan),
     }
+
+
+def _rename_plan_to_dict(plan: RenamePlan | None) -> dict[str, Any] | None:
+    if plan is None:
+        return None
+    return {
+        "files": {str(old): str(new) for old, new in plan.file_targets.items()},
+        "directories": {
+            str(old): str(new) for old, new in plan.directory_targets.items()
+        },
+        "link_folder": str(plan.link_folder) if plan.link_folder else None,
+    }
+
+
+def _rename_plan_from_dict(document: Any, input_path: Path | None) -> RenamePlan | None:
+    if document is None:
+        return None
+    try:
+        return RenamePlan(
+            file_targets={Path(a): Path(b) for a, b in document["files"].items()},
+            directory_targets={
+                Path(a): Path(b) for a, b in document["directories"].items()
+            },
+            input_path=input_path,
+            link_folder=Path(document["link_folder"])
+            if document.get("link_folder")
+            else None,
+        )
+    except (AttributeError, KeyError, TypeError) as error:
+        # going on without it would upload the release under its old names
+        raise JobCodecError("This job's pending rename could not be read") from error
 
 
 def _restore_mediainfo(
@@ -519,6 +542,10 @@ def _media_input_from_dict(
     )
     if episode_format is not None:
         payload.series_episode_format = episode_format
+
+    payload.rename_plan = _rename_plan_from_dict(
+        document.get("rename_plan"), payload.input_path
+    )
 
 
 # --------------------------------------------------------------------------
@@ -735,6 +762,16 @@ def _shared_data_to_dict(
             }
             for host, images in payload.uploaded_images_by_host.items()
         ],
+        "uploaded_graphs": [
+            {
+                **_image_destination_to_dict(host),
+                "graphs": {
+                    name: _image_upload_data_to_dict(data)
+                    for name, data in graphs.items()
+                },
+            }
+            for host, graphs in payload.uploaded_graphs.items()
+        ],
         # Titles stay inline; NFO bodies are referenced by sidecar filename when
         # the caller captured them, the same way MediaInfo is handled, so a
         # multi-kilobyte NFO per tracker doesn't bloat job.json.
@@ -835,6 +872,17 @@ def _shared_data_from_dict(
             if restored_images:
                 payload.uploaded_images_by_host[host] = restored_images
 
+    uploaded_graphs = document.get("uploaded_graphs")
+    for entry in uploaded_graphs if isinstance(uploaded_graphs, list) else ():
+        host = _image_destination_from_dict(entry) if isinstance(entry, dict) else None
+        graphs = entry.get("graphs") if isinstance(host, ImageHostRef) else None
+        if isinstance(host, ImageHostRef) and isinstance(graphs, dict):
+            payload.uploaded_graphs[host] = {
+                str(name): data
+                for name, raw in graphs.items()
+                if (data := _image_upload_data_from_dict(raw)) and data.url
+            }
+
     uploaded_image_hosts = document.get("uploaded_image_hosts")
     if isinstance(uploaded_image_hosts, dict):
         for raw_tracker, raw_host in uploaded_image_hosts.items():
@@ -932,7 +980,7 @@ def context_to_dict(
     # that a plugin left on `dynamic_data` is stored as a reference to the path
     # whose dump was captured, so encoding has to agree with what was written.
     sources = mediainfo_sources(context)
-    index = MediaInfoIndex(sources)
+    index = _mediainfo_index(context, sources)
 
     return {
         "media_input": _media_input_to_dict(context, mediainfo_assets, sources, index),

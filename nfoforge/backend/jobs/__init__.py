@@ -1,15 +1,21 @@
 """Saving a configured upload run to disk and restoring it later.
 
-A job captures everything the process page needs to run an upload that was
+A job captures everything needed to run an upload that was
 configured earlier, so a release can be set up now and uploaded whenever the
 user is ready -- including after the application has been closed and
 reopened.
-
-The package is deliberately free of any Qt imports so it can be unit tested
-without launching the application, the same convention `nfoforge/config`
-follows.
 """
 
+from nfoforge.backend.jobs.archive import (
+    attach_archived_base,
+    forget_kept_archive,
+    hold_uncertain,
+    keep_archive,
+    load_archived,
+    restore_archive,
+    settle_uncertain,
+    tracker_members,
+)
 from nfoforge.backend.jobs.assets import (
     JobAssetError,
     MediaFingerprint,
@@ -73,6 +79,14 @@ __all__ = [
     "MediaFingerprint",
     "SavedJob",
     "UnencodableValue",
+    "attach_archived_base",
+    "forget_kept_archive",
+    "hold_uncertain",
+    "keep_archive",
+    "load_archived",
+    "restore_archive",
+    "settle_uncertain",
+    "tracker_members",
     "archive_completed_run",
     "archived_base_is_valid",
     "base_torrent_path",

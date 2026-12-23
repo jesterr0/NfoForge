@@ -12,12 +12,14 @@ from nfoforge.core.screenshots.plan import (
     COMPARISON_DIR_NAME,
     SELECTED_DIR_NAME,
     CropSource,
-    auto_select_screenshots,
+    auto_picks,
     comparison_pairs,
     evenly_spaced,
     generate_screenshots,
+    move_to_selected,
     plan_screenshots,
     resolve_crop,
+    screenshot_groups,
     screenshot_mode,
 )
 from nfoforge.enums.cropping import Cropping
@@ -311,10 +313,17 @@ def _generated(directory: Path, names: list[str]) -> None:
         (directory / COMPARISON_DIR_NAME / name).touch()
 
 
+def _keep_automatically(folder: Path, *, comparison: bool, maximum: int) -> list[Path]:
+    """What a run does when nobody picks."""
+    groups = screenshot_groups(folder, comparison=comparison)
+    picks = auto_picks(len(groups), comparison=comparison, maximum=maximum)
+    return move_to_selected(folder, [groups[index] for index in picks])
+
+
 def test_basic_auto_selection_spreads_across_the_release(tmp_path: Path) -> None:
     _generated(tmp_path, [f"{n:02d}_output.png" for n in range(1, 11)])
 
-    chosen = auto_select_screenshots(tmp_path, comparison=False, maximum=3)
+    chosen = _keep_automatically(tmp_path, comparison=False, maximum=3)
 
     assert [image.name for image in chosen] == [
         "01_output.png",
@@ -335,7 +344,7 @@ def test_comparison_auto_selection_never_splits_a_pair(tmp_path: Path) -> None:
     _generated(tmp_path, names)
 
     # 5 images allowed means 2 whole pairs, not 2 pairs and half of a third
-    chosen = auto_select_screenshots(tmp_path, comparison=True, maximum=5)
+    chosen = _keep_automatically(tmp_path, comparison=True, maximum=5)
 
     assert [image.name for image in chosen] == [
         "01a_source.png",
@@ -348,9 +357,7 @@ def test_comparison_auto_selection_never_splits_a_pair(tmp_path: Path) -> None:
 def test_no_maximum_selects_everything(tmp_path: Path) -> None:
     _generated(tmp_path, ["01_output.png", "02_output.png"])
 
-    chosen = auto_select_screenshots(tmp_path, comparison=False, maximum=0)
-
-    assert len(chosen) == 2
+    assert len(_keep_automatically(tmp_path, comparison=False, maximum=0)) == 2
 
 
 def test_comparison_pairs_group_by_pair_number_in_order(tmp_path: Path) -> None:

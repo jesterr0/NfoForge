@@ -1,8 +1,7 @@
 """Inventory of the files a release ships.
 
 A bulk move is the moment an asset goes missing, and a missing font or icon is
-invisible at runtime: Qt returns a null pixmap and renders nothing rather than
-raising. Asserting the set exactly, rather than just that each expected file
+only noticed when something draws with it. Asserting the set exactly, rather than just that each expected file
 exists, also catches an asset added to the tree without anyone deciding to ship
 it.
 """
@@ -12,22 +11,11 @@ from pathlib import Path
 from tests.repo_paths import ASSET_DIR
 
 EXPECTED_FONTS = {
-    "Fira_Mono/FiraMono-Bold.ttf",
-    "Fira_Mono/FiraMono-Regular.ttf",
-    "Fira_Mono/OFL.txt",
     "Montserrat/OFL.txt",
     "Montserrat/static/Montserrat-Medium.ttf",
-    "Roboto/LICENSE.txt",
-    "Roboto/Roboto-Bold.ttf",
-    "Roboto/Roboto-BoldItalic.ttf",
-    "Roboto/Roboto-Italic.ttf",
-    "Roboto/Roboto-Medium.ttf",
-    "Roboto/Roboto-MediumItalic.ttf",
-    "Roboto/Roboto-Regular.ttf",
 }
 
 EXPECTED_PACKAGED_DEFAULTS = {
-    "audio_conventions/default.json",
     "defaults/default_config.toml",
     "defaults/default_program_conf.toml",
 }

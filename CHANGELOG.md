@@ -1,10 +1,45 @@
 # Changelog
 
+## [3.0.0] - 2026-12-23
+
+**NfoForge now runs in your browser.** The new web UI takes the place of the desktop app and does the same work, from choosing a release to uploading it. See the [web UI documentation](docs/view/web-ui/web-ui.md).
+
+### Breaking
+
+- **The desktop app is gone,** and with it the `NfoForge-<version>-<system>` downloads, the `nfoforge-gui` command and the `gui` extra. Download `NfoForge-Web-<version>-<system>` instead, for Windows, Linux or macOS (Apple silicon), or use Docker.
+- **Profiles move to schema 15.** The page offers to upgrade them at the first start, and a copy is kept in `old_configs`. An older NfoForge cannot open an upgraded one.
+- **Plugins:** one that still sets `PluginDefinition.wizard_page` does not load. Update your plugins.
+- **Docker:** with no command, the container serves the web UI on port 8766 instead of printing the help.
+
+### Added
+
+- **Web UI.** Each release has a page where you check and change everything before it is uploaded. Several can be worked on at once, and settings, templates, presets and profiles are edited there too.
+- **Plugin repositories.** Install and update plugins from Settings or with `nfoforge plugins`.
+- **Radarr, Sonarr and Scryer** give a release its title and IDs, and **Enc0re** its claims.
+- **Watch folder, notifications, hard links for seeding, and backup and restore.**
+- **New tokens** for Dolby Vision and HDR details, and for audio and HDR graphs in the NFO.
+- **Command line:** `--review`, `--release-notes`, `config get`, `config set`, `config new`, `config delete`, `claims`, `clear` and Tab completion.
+- **nfotokens,** the engine behind names and NFO templates, is a package of its own: `pip install nfotokens`.
+
+### Changed
+
+- Names and NFOs are filled in much faster, and files and metadata are read once instead of again at every step.
+- NFO templates run in a sandbox: tokens, filters and blocks work as before, but Python's internals are out of reach.
+
+### Fixed
+
+- Screenshots of short videos, and the last screenshot of any video, could be missing.
+- Blu-ray DDP with a Dolby Digital core is named DDP instead of DD ([#214](https://github.com/jesterr0/NfoForge/issues/214)).
+- Audio language tokens keep the order of the tracks, and `{audio_format_info}` gives the format's name.
+- PassThePopcorn asks for the two-factor code when no TOTP secret is set.
+- An upload that may have reached the tracker stays marked that way after a failed retry.
+- On Windows, the command line no longer stops at a symbol when its output goes to a file or another program.
+
 ## [2.0.1] - 2026-12-21
 
 ### Added
 
-- **Docker image for the command line.** `ghcr.io/jesterr0/nfoforge` runs the command line on a server with no desktop (Unraid, a seedbox, a NAS), with FFmpeg, FFprobe, FrameForge 3, bdinfo-rs and mkbrr inside, so a new profile finds them all. Profiles and everything else NfoForge keeps go in `/config`; `PUID`/`PGID` choose who owns what it writes. See the Docker page of the docs.
+- **Docker image for the command line.** `ghcr.io/jesterr0/nfoforge` runs the command line on a server with no desktop (Unraid, a seedbox, a NAS), with FFmpeg, FFprobe, FrameForge 3, bdinfo-rs, mkbrr, dovi_tool and hdr10plus_tool inside, so a new profile finds them all. Profiles and everything else NfoForge keeps go in `/config`; `PUID`/`PGID` choose who owns what it writes. See the Docker page of the docs.
 - **Command line: `NFOFORGE_REVIEW_HOST`.** The screenshot review page is served on this address instead of `127.0.0.1`. The image sets it to `0.0.0.0` so a published port reaches the page; with it set, a port already in use is an error rather than a move to another port nobody published.
 - **Command line: short tracker codes.** `--trackers`, `config check --trackers` and a preset's `trackers` take each tracker's short code, e.g. `--trackers TL,BHD,RFX`, as well as its full name. An unknown tracker is reported with every code and name it could have been.
 - **Command line: `config edit`.** Opens the profile in your editor (`$VISUAL`, `$EDITOR`, or Notepad / nano / vim), then loads it the way a run would. A profile that loads is checked with `config check`, and the original is kept in `old_configs`; one that does not shows why, and you edit it again, restore the original, or keep it.

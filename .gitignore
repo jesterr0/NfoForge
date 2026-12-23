@@ -18,10 +18,6 @@ runtime/docs/
 runtime/logs/
 runtime/templates/
 runtime/user_packages/
-# generated at build time from docs/, not tracked
-assets/docs/
-assets/images/*.iconset/
-assets/images/*.icns
 beyondhd-parser/
 plugins/*
 plugins/**/__pycache__/*
@@ -33,3 +29,10 @@ site/
 Makefile
 make.bat
 node_modules
+# the impeccable design skill, installed on each machine; what it wrote about NfoForge is in .impeccable
+.claude/settings.local.json
+.claude/agents/impeccable-*
+.claude/skills/impeccable/
+.github/agents/impeccable-*
+.github/hooks/impeccable.json
+.github/skills/impeccable/

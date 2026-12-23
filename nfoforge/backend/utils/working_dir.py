@@ -35,6 +35,16 @@ ASSET_DIR_NAME = "assets"
 
 _PROJECT_ROOT = Path(__file__).resolve().parents[3]
 
+PORTABLE_MARKER = "portable-release"
+"""An empty file `scripts/build_portable.py` puts beside the package."""
+
+PORTABLE_ROOT = (
+    _PROJECT_ROOT.parent if (_PROJECT_ROOT / PORTABLE_MARKER).is_file() else None
+)
+"""The folder of the web UI's release, or None. That release runs on a
+Python of its own rather than a frozen executable, so nothing else tells it from
+a source checkout; it is a release in every other way."""
+
 
 def asset_root() -> Path:
     """Where the files shipped with this release live.
@@ -194,11 +204,6 @@ def cleanable_items(working_dir: Path, data_root: Path) -> list[Path]:
         ):
             removable.append(item)
     return removable
-
-
-def cleanable_size(working_dir: Path, data_root: Path) -> int:
-    """Bytes clean up could reclaim from the working directory."""
-    return cleanup_items_size(cleanable_items(working_dir, data_root))
 
 
 def cleanup_items_size(items: Iterable[Path]) -> int:

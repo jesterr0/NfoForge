@@ -43,6 +43,7 @@ from nfoforge.core.workflow.events import (
     ProgressEvent,
     StageStarted,
 )
+from nfoforge.core.workflow.review import review_text
 
 _EPISODE = re.compile(r"^\s*s?(\d+)\s*(?:e|x|\s)\s*(\d+)\s*$", re.IGNORECASE)
 _SHOWN = 20
@@ -172,6 +173,8 @@ class TerminalPrompter:
             return self._picks(decision.context)
         if shape is DecisionShape.FIELDS:
             return self._fields(decision)
+        if shape is DecisionShape.REVIEW:
+            return self._review(decision)
         if shape is DecisionShape.MULTI:
             return self._multi(decision)
         if shape is DecisionShape.MAPPING:
@@ -179,6 +182,24 @@ class TerminalPrompter:
                 return self._episodes(rows_of(decision))
             return self._mapping(decision)
         return self._text(decision)
+
+    def _review(self, decision: Decision) -> Any:
+        self._say(review_text(decision))
+        self._say("")
+        ready = [
+            item["code"] for item in decision.context["trackers"] if item["selected"]
+        ]
+        yes = f"y uploads to {', '.join(ready)}; or name" if ready else "Name"
+        while True:
+            answer = self._read(f"{yes} the trackers, or q to stop: ")
+            if answer is None or answer.lower() in {"q", "n", "no"}:
+                return DECLINED
+            if not answer:
+                continue
+            try:
+                return check_answer(decision, answer)
+            except AnswerError as error:
+                self._say(f"{error}.")
 
     def _numbered(self, decision: Decision) -> list[str]:
         options = list(decision.options)
@@ -248,7 +269,7 @@ class TerminalPrompter:
     def _fields(self, decision: Decision) -> Any:
         fields = fields_of(decision)
         if decision.kind is DecisionKind.PROMPT_TOKENS:
-            # a token may be left empty, as the desktop app allows
+            # a token may be left empty
             values: dict[str, str] = {}
             for item in fields:
                 answer = self._read(f"{item.title}: ")

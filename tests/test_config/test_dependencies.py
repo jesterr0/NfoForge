@@ -8,7 +8,9 @@ can empty.
 """
 
 from pathlib import Path
+import re
 import shutil
+import tomllib
 
 import pytest
 
@@ -125,3 +127,33 @@ def test_every_dependency_is_discovered_from_the_tools_directory(
 
     for dependency, path in expected.items():
         assert getattr(settings, dependency.dep_map()["cfg_var"]) == path
+
+
+def test_ffprobe_is_found_beside_the_ffmpeg_chosen(tmp_path: Path) -> None:
+    chosen, beside = (tmp_path / f"{name}{OS_EXE}" for name in ("ffmpeg", "ffprobe"))
+    chosen.touch()
+    settings = _settings(ffmpeg=chosen)
+    finder = FindDependencies(tmp_path / "empty-tools")
+
+    finder.update_dependencies(settings)
+    assert settings.ffprobe is None
+
+    beside.touch()
+    finder.update_dependencies(settings)
+    assert settings.ffprobe == beside
+
+
+def test_the_releases_and_the_image_have_the_same_tools() -> None:
+    root = Path(__file__).resolve().parents[2]
+    listed = tomllib.loads((root / "scripts/portable_tools.toml").read_text("utf-8"))
+    docker = (root / "Dockerfile").read_text("utf-8")
+    pinned = dict(re.findall(r"ARG (\w+)_VERSION=(\S+)", docker))
+    names = {"bdinfo-rs": "BDINFO"}
+    assert pinned == {
+        names.get(tool["name"], tool["name"].upper()): tool["version"]
+        for tool in listed["tool"]
+    }
+    for tool in listed["tool"]:
+        for system in ("windows", "linux", "macos"):
+            assert tool["version"] in tool[system]["url"]
+        assert tool["linux"]["sha256"] in docker

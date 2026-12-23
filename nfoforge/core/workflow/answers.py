@@ -8,13 +8,17 @@ every way of answering accepts and rejects the same things.
 
 What each shape reads from a decision:
 
-- `CONFIRM`: nothing. Takes a bool, or yes/no/y/n/true/false.
+- `CONFIRM`: nothing. Takes a bool, or yes/no/y/n/true/false. An interface
+  lists `context["files"]` above it; the web UI draws `context["pairs"]`
+  instead when there are any, each encode beside its source.
 - `CHOICE`: `options`. Labels for them, if any, in `context["labels"]`.
 - `MULTI`: `options`, and `context["minimum"]` / `["maximum"]` if set. Takes a
   list, or a comma-separated string.
 - `TEXT`: `context["numeric"]` (a whole number) and `context["optional"]`
   (nothing is an answer too, returned as None). Quotes around the whole
-  answer are dropped, as a pasted path has them.
+  answer are dropped, as a pasted path has them. `context["path"]` says it is
+  the path of a `file`, a `folder` or `any`, and `context["start"]` where to
+  look for it.
 - `FIELDS`: `context["fields"]`, a list of `Field.to_dict()`. Takes a dict of
   field name to value.
 - `MAPPING`: `context["rows"]` and `options`, `context["optional"]` (a row may
@@ -24,6 +28,9 @@ What each shape reads from a decision:
   the review page sets them; `images`, each candidate's files, and `automatic`,
   the numbers taken by `auto`, for an interface that shows them. Takes
   numbers, 1-based, or `auto`.
+- `REVIEW`: `context["trackers"]`, what each tracker is to be sent. Takes yes
+  (every tracker without a problem), the trackers to upload to, or a dict of
+  `trackers` and `nfos`, the text of each NFO that was changed.
 """
 
 from __future__ import annotations
@@ -167,6 +174,15 @@ def text_rules(decision: Decision) -> tuple[bool, bool]:
     return bool(context.get("numeric")), bool(context.get("optional"))
 
 
+def path_rules(decision: Decision) -> tuple[str, str]:
+    """What a `TEXT` answer that is a path names (`file`, `folder` or `any`; ""
+    when it is no path), and the folder to look for it in, if known."""
+    pick = decision.context.get("path")
+    if pick not in ("file", "folder", "any"):
+        return "", ""
+    return pick, str(decision.context.get("start") or "")
+
+
 def _unquoted(text: str) -> str:
     """`text` without one pair of quotes around all of it.
 
@@ -284,6 +300,55 @@ def _as_images(decision: Decision, value: Any) -> str:
     return ",".join(str(index + 1) for index in picks)
 
 
+def _review_tracker(items: list[Mapping[str, Any]], given: object) -> str:
+    """The name of the reviewed tracker `given` means, by name or code."""
+    wanted = str(given).strip().casefold()
+    for item in items:
+        if wanted in {str(item[key]).casefold() for key in ("name", "code", "label")}:
+            return str(item["name"])
+    known = ", ".join(str(item["code"]) for item in items)
+    raise AnswerError(f"{given!r} is not one of the trackers reviewed: {known}")
+
+
+def _as_review(decision: Decision, value: Any) -> dict[str, Any]:
+    items: list[Mapping[str, Any]] = list(decision.context.get("trackers") or ())
+    chosen: Any = None
+    nfos: Any = {}
+    if isinstance(value, Mapping):
+        unknown = sorted(str(key) for key in value if key not in ("trackers", "nfos"))
+        if unknown:
+            raise AnswerError(f"A review takes trackers and nfos, not {unknown[0]}")
+        chosen, nfos = value.get("trackers"), value.get("nfos") or {}
+    elif isinstance(value, bool) or str(value).strip().lower() in _YES | _NO:
+        if not _as_bool(value):
+            raise AnswerError(
+                "Answer yes or the trackers to upload to; to upload nothing, "
+                "leave it unanswered"
+            )
+    else:
+        chosen = value
+    if chosen is None:
+        trackers = [str(item["name"]) for item in items if item["selected"]]
+    else:
+        trackers = [_review_tracker(items, given) for given in _items(chosen)]
+        trackers = list(dict.fromkeys(trackers))
+    if not trackers:
+        raise AnswerError("Choose at least one tracker to upload to")
+    if not isinstance(nfos, Mapping):
+        raise AnswerError("Give the changed NFOs as tracker to text")
+    shown = {str(item["name"]): str(item["nfo"]) for item in items}
+    changed: dict[str, str] = {}
+    for given, text in nfos.items():
+        name = _review_tracker(items, given)
+        if not isinstance(text, str):
+            raise AnswerError(f"The NFO for {given} must be text")
+        # a browser sends line breaks its own way, which is not a change
+        text = text.replace("\r\n", "\n")
+        if text != shown[name].replace("\r\n", "\n"):
+            changed[name] = text
+    return {"trackers": trackers, "nfos": changed}
+
+
 def check_answer(decision: Decision, value: Any) -> Any:
     """`value` as an answer to `decision`, in its plain form.
 
@@ -302,6 +367,8 @@ def check_answer(decision: Decision, value: Any) -> Any:
         return _as_mapping(decision, value)
     if shape is DecisionShape.IMAGES:
         return _as_images(decision, value)
+    if shape is DecisionShape.REVIEW:
+        return _as_review(decision, value)
     return _as_text(decision, value)
 
 

@@ -160,21 +160,6 @@ def test_the_override_is_refused_by_a_released_build(
     )
 
 
-def test_the_override_is_honoured_by_the_debug_build(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """A release ships a debug executable beside the main one.
-
-    That is the one a rehearsal runs, so the migration can be exercised on the
-    artefact that actually ships rather than only from source.
-    """
-    monkeypatch.setattr("nfoforge.config.paths.IS_FROZEN", True)
-    monkeypatch.setattr(sys, "executable", str(tmp_path / "NfoForge-debug.exe"))
-    monkeypatch.setenv(DATA_DIR_ENV_VAR, str(tmp_path / "rehearsal"))
-
-    assert default_paths().state_root == tmp_path / "rehearsal"
-
-
 def test_running_from_source_gets_its_own_per_user_directory(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -400,21 +385,6 @@ def test_development_folders_are_refused_by_a_released_build(
     monkeypatch.setenv(DEV_PLUGINS_ENV_VAR, str(tmp_path / "checkout"))
 
     assert dev_plugin_dirs() == ()
-
-
-def test_development_folders_are_honoured_by_the_debug_build(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """The same executable a migration rehearsal runs on.
-
-    A plugin developer testing against the artefact that ships needs the
-    override there too, and the debug executable is where that is allowed.
-    """
-    monkeypatch.setattr("nfoforge.config.paths.IS_FROZEN", True)
-    monkeypatch.setattr(sys, "executable", str(tmp_path / "NfoForge-debug.exe"))
-    monkeypatch.setenv(DEV_PLUGINS_ENV_VAR, str(tmp_path / "checkout"))
-
-    assert dev_plugin_dirs() == (tmp_path / "checkout",)
 
 
 # --------------------------------------------------------------------------

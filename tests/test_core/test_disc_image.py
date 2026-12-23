@@ -11,11 +11,10 @@ from typing import Any, cast
 
 import pytest
 
-from nfoforge.backend.rename_files import RenameExecutor
 from nfoforge.backend.trackers.media_support import (
     TRACKER_SUPPORTED_IMAGES,
+    disc_refusal,
     supports_disc,
-    unsupported_trackers,
 )
 from nfoforge.backend.trackers.passthepopcorn import PTPUploader
 from nfoforge.core.disc import (
@@ -32,11 +31,12 @@ from nfoforge.core.disc import (
     mount as mount_module,
 )
 from nfoforge.core.rename.movie import disc_rename_plan
+from nfoforge.core.trackers.validate import disc_unsupported_trackers
 from nfoforge.core.workflow.steps import collect_input
-from nfoforge.enums.media_type import MediaType
 from nfoforge.enums.tracker_selection import TrackerSelection
 from nfoforge.payloads import media_inputs
 from nfoforge.payloads.media_inputs import MediaInputPayload
+from nfotokens.rename_files import RenameExecutor
 from tests.disc_helpers import make_bluray
 
 FEATURE = [("00001", 0, 7200)]
@@ -270,17 +270,17 @@ def test_an_image_survives_a_saved_job(
 # trackers
 # --------------------------------------------------------------------------
 def test_only_trackers_that_take_an_iso_are_offered_one() -> None:
-    assert TrackerSelection.PASS_THE_POPCORN in TRACKER_SUPPORTED_IMAGES
-    assert supports_disc(TrackerSelection.PASS_THE_POPCORN, DiscType.BDMV, image=True)
-    assert supports_disc(TrackerSelection.BEYOND_HD, DiscType.BDMV)
-    assert not supports_disc(TrackerSelection.BEYOND_HD, DiscType.BDMV, image=True)
-
-    reasons = unsupported_trackers(MediaType.MOVIE, DiscType.BDMV, image=True)
-    assert TrackerSelection.PASS_THE_POPCORN not in reasons
-    assert ".iso" in reasons[TrackerSelection.BEYOND_HD]
+    ptp, bhd = TrackerSelection.PASS_THE_POPCORN, TrackerSelection.BEYOND_HD
+    assert ptp in TRACKER_SUPPORTED_IMAGES
+    assert supports_disc(bhd, DiscType.BDMV)
+    assert disc_unsupported_trackers([ptp, bhd], DiscType.BDMV, image=True) == [bhd]
+    assert ".iso" in disc_refusal(bhd, DiscType.BDMV, image=True)
     # a tracker that takes no disc at all says that, not something about images
-    assert "not been checked" in reasons[TrackerSelection.AITHER]
-    assert "full Blu-ray" in reasons[TrackerSelection.ONLY_ENCODES]
+    for tracker, reason in (
+        (TrackerSelection.AITHER, "not been checked"),
+        (TrackerSelection.ONLY_ENCODES, "full Blu-ray"),
+    ):
+        assert reason in disc_refusal(tracker, DiscType.BDMV, image=True)
 
 
 def test_ptp_is_told_the_container_is_iso(
