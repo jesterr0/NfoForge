@@ -118,8 +118,7 @@
             <p class="min-w-0 flex-1 basis-60 wrap-anywhere whitespace-pre-wrap text-destructive">
               {#if failed && at.problem === view.error}
                 <span class="block font-medium">The upload stopped before anything reached a tracker.</span>
-              {/if}
-              {at.problem}
+              {/if}{at.problem}
             </p>
             {#if at.problem === view.error}{@render failed?.()}{/if}
             {#if at.state === 'error'}

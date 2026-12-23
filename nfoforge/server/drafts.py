@@ -231,9 +231,17 @@ class Drafts:
         self.wake()
         return True
 
+    def dequeue(self, draft: ReleaseDraft) -> None:
+        """Keep `draft` from going out by itself: approved again later, it
+        waits for the other approved ones."""
+        with self._lock:
+            self._queue = [item for item in self._queue if item[1] is not draft]
+
     def queued(self, draft: ReleaseDraft) -> bool:
         with self._lock:
-            return any(item is draft for _, item in self._queue)
+            waits = any(item is draft for _, item in self._queue)
+        # taken back or changed since, it is left out when its turn comes
+        return waits and draft.approved is not None
 
     def stop_queue(self, config: ConfigManager) -> None:
         """Leave the profile's approved drafts that have not started. They

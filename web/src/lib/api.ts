@@ -1027,8 +1027,9 @@ export const api = {
     request<DraftNfo>('GET', `${draftBase(profile, id)}/nfo/${tracker}`),
   editDraftNfo: (profile: string, id: string, tracker: string, nfo: string | null) =>
     request<DraftNfo>('PUT', `${draftBase(profile, id)}/nfo/${tracker}`, { nfo }),
+  /** Sends it, or has it wait for the one that goes on. */
   uploadDraft: (profile: string, id: string, trackers: string[]) =>
-    request<RunView>('POST', `${draftBase(profile, id)}/upload`, { trackers }),
+    request<RunView | { queued: true }>('POST', `${draftBase(profile, id)}/upload`, { trackers }),
   draftFile: (profile: string, id: string, kind: 'candidates' | 'picked' | 'graphs', name: string, made: number) =>
     `${draftBase(profile, id)}/files/${kind}/${encodeURIComponent(name)}?made=${made}`,
   runs: () => request<RunList>('GET', '/api/runs'),

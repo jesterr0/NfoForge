@@ -51,7 +51,7 @@ The page has four parts, with a picker for the profile when there are several:
 - **Presets** makes, changes and deletes [presets](../cli/command-line.md#presets). A release's page can also be saved as one, without what fits that release alone. Picking a preset with trackers on Upload ticks them.
 - **Settings** edits the profile, a section at a time (or find a setting by name). It also holds the profile's check and where its files are (`config check`, `config path`), whether each tracker is set up, the plugins that loaded or why one did not, and the page's login.
 
-One run goes at a time, in the server: closing the tab leaves it waiting at its question until the page is opened again. The side menu shows it from every page, and the browser tab's title follows its progress. More releases can be started meanwhile; they are worked out once it is done.
+One run goes at a time, in the server: closing the tab leaves it waiting at its question until the page is opened again. The side menu shows it from every page, and the browser tab's title follows its progress. More releases can be started meanwhile; they are worked out once it is done. **Upload** on one that is ready already has it wait for its turn: it then goes out by itself, as [the approved ones](#approving-releases) do.
 
 Press `?` for the keyboard shortcuts. On a release's page, `A` approves it, `Ctrl+Enter` uploads it and `N` goes to the next release that waits. **Help** in the side menu opens these pages.
 

@@ -52,8 +52,8 @@
     `${title(job)} ${job.name} ${job.summary.input_name ?? ''}`.toLowerCase().includes(find.trim().toLowerCase())
 
   /** Look again now and then while the page is seen, for what the folder brings in. */
-  const refresh = (reload: (quiet?: boolean) => void) => () => {
-    const timer = setInterval(() => document.visibilityState === 'visible' && reload(true), 10_000)
+  const refresh = (reload: (quiet?: boolean) => void, every: number) => () => {
+    const timer = setInterval(() => document.visibilityState === 'visible' && reload(true), every)
     return () => clearInterval(timer)
   }
 
@@ -97,7 +97,7 @@
     >
       <ArrowLeftIcon class="size-4" /> All releases
     </a>
-    <NextRelease profile={name} {id} />
+    <NextRelease profile={name} {id} again={runs.current?.id} />
   </div>
   <Loader load={() => open(id)}>
     {#snippet children(opened, reload)}
@@ -119,9 +119,11 @@
   <Loader load={() => list(name)}>
     {#snippet children({ jobs, drafts, watching }, reload)}
       <ApprovedBar profile={name} {drafts} {reload} />
+      <!-- one being worked out is ready, or asks something, a moment later -->
+      {#if drafts.some((draft) => draft.state === 'working')}<div {@attach refresh(reload, 3000)}></div>{/if}
       {#if watching}
         <p
-          {@attach refresh(reload)}
+          {@attach refresh(reload, 10_000)}
           class={['mb-4 text-sm wrap-anywhere', watching.problem ? 'text-warning' : 'text-muted-foreground']}
         >
           {#if watching.problem}New releases are not picked up: {watching.problem}.

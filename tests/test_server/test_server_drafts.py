@@ -6,6 +6,7 @@ import io
 import json
 from pathlib import Path
 import threading
+import time
 from typing import Any
 
 from fastapi.testclient import TestClient
@@ -136,7 +137,7 @@ def test_a_draft_from_start_to_upload(
     assert client.patch(url, json={"release_notes": "x"}).status_code == 409
 
 
-def test_a_draft_waits_for_a_run_and_a_run_refuses_its_upload(
+def test_a_draft_waits_for_a_run_before_it_is_worked_on(
     client: TestClient, process: NamedProcess, movie: Path
 ) -> None:
     draft = _create(client, movie, tmdb_id="2")
@@ -146,8 +147,6 @@ def test_a_draft_waits_for_a_run_and_a_run_refuses_its_upload(
     run = runs.start("config", "Other", lambda _ask, _sink: go.wait(20))
     try:
         url = f"{DRAFTS}/{draft}"
-        assert client.post(f"{url}/upload", json={}).status_code == 409
-        assert client.get(url).json()["ready"]  # as it was
         client.patch(url, json={"release_notes": "New."})
         body = client.get(url).json()
         assert (body["state"], body["blocked_by"]) == ("working", "Other")
@@ -155,6 +154,65 @@ def test_a_draft_waits_for_a_run_and_a_run_refuses_its_upload(
         go.set()
     _wait(lambda: run.ended)
     assert _settled(client, draft)["ready"]
+
+
+def test_an_upload_waits_for_the_one_that_goes_on(
+    client: TestClient, process: NamedProcess, movie: Path
+) -> None:
+    draft = _create(client, movie, tmdb_id="2")
+    assert _settled(client, draft)["ready"]
+    go = threading.Event()
+    runs = client.app.state.runs  # type: ignore[attr-defined]
+    runs.start("config", "Other", lambda _ask, _sink: go.wait(20))
+    url = f"{DRAFTS}/{draft}"
+    try:
+        sent = client.post(f"{url}/upload", json={"trackers": ["AITHER"]})
+        assert sent.json() == {"queued": True}
+        body = client.get(url).json()
+        assert (body["queued"], body["approved"]) == (True, ["AITHER"])
+        # taken back it does not go out, and pressed again it does
+        client.delete(f"{url}/approve")
+        body = client.get(url).json()
+        assert (body["queued"], body["approved"]) == (False, None)
+        client.post(f"{url}/upload", json={"trackers": ["AITHER"]})
+        assert process.uploaded == []
+    finally:
+        go.set()
+    _wait(lambda: process.uploaded == ["Aither"])
+    _wait(lambda: client.get(DRAFTS).json() == [])
+
+
+@pytest.mark.parametrize("change", [True, False])
+def test_one_taken_back_or_changed_is_only_approved_again(
+    client: TestClient, process: NamedProcess, movie: Path, change: bool
+) -> None:
+    """Approving is for later: it must not go out for having waited before."""
+    draft = _create(client, movie, tmdb_id="2")
+    assert _settled(client, draft)["ready"]
+    go = threading.Event()
+    runs = client.app.state.runs  # type: ignore[attr-defined]
+    run = runs.start("config", "Other", lambda _ask, _sink: go.wait(20))
+    url = f"{DRAFTS}/{draft}"
+    try:
+        client.post(f"{url}/upload", json={"trackers": ["AITHER"]})
+        if change:
+            client.patch(url, json={"no_inject": True})
+        else:
+            client.delete(f"{url}/approve")
+        assert not client.get(url).json()["queued"]
+        if not change:
+            assert client.post(f"{url}/approve", json={}).status_code == 200
+    finally:
+        go.set()
+    _wait(lambda: run.ended)
+    assert _settled(client, draft)["ready"]
+    if change:
+        assert client.post(f"{url}/approve", json={}).status_code == 200
+    time.sleep(0.3)
+    body = client.get(url).json()
+    assert (body["state"], body["queued"]) == ("ready", False)
+    assert body["approved"]
+    assert process.uploaded == []
 
 
 def test_a_draft_is_found_by_a_new_server(

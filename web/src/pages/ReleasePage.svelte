@@ -42,6 +42,8 @@
   })
   const uploading = $derived(view.state === 'uploading' || view.state === 'closed')
   const going = $derived(release.going)
+  /** Another release's upload, which this one's waits for. */
+  const other = $derived(runs.current && runs.current.draft !== release.id ? runs.current.title : '')
 
   // a file's or folder's own name says more than the title it was matched to
   const heading = $derived(view.request.path.split(/[\\/]/).filter(Boolean).at(-1) ?? view.name)
@@ -66,7 +68,8 @@
   })
 
   const status = $derived.by(() => {
-    if (view.blocked_by) return `Waiting for ${view.blocked_by} to finish`
+    if (view.queued) return 'Waiting for its turn to upload'
+    if (view.blocked_by && !view.ready) return `Waiting for ${view.blocked_by} to finish`
     if (release.saving) return 'Saving'
     if (view.state === 'working') return 'Working it out'
     if (release.needsYou.length) {
@@ -75,7 +78,6 @@
         ? `${many(release.needsYou.length, 'question needs', 'questions need')} you`
         : `${many(release.needsYou.length, 'thing needs', 'things need')} you`
     }
-    if (view.queued) return 'Waiting for its turn to upload'
     if (view.approved) return 'Approved'
     if (view.ready && !going.length) return 'Every tracker is left out'
     return view.ready ? 'Ready to upload' : ''
@@ -211,7 +213,7 @@
   <Button
     size="lg"
     class="max-sm:flex-1"
-    disabled={!release.ready}
+    disabled={!release.ready || view.queued}
     aria-describedby="upload-plan"
     aria-keyshortcuts="Control+Enter"
     data-key="upload"
@@ -278,11 +280,14 @@
         {:else}
           <span class={['font-medium', release.ready && 'text-success']}>{status}.</span>
         {/if}
-        {#if view.approved}
+        {#if view.queued}
+          It goes out by itself{other ? ` once ${other} is done` : ''}, unless you take it back or change something
+          here.
+        {:else if view.approved}
           It goes out when you press <a class="text-primary hover:underline" href={router.href('releases')}>
             Upload approved
           </a> on Releases, or now with Upload. A change here takes the approval back.
-        {:else if release.ready}Upload {plan}.{:else if again && view.progress}
+        {:else if release.ready}Upload {plan}{other ? `, once ${other} is done` : ''}.{:else if again && view.progress}
           {view.progress.message}{view.progress.total ? ` (${view.progress.current} of ${view.progress.total})` : ''}
         {:else}Nothing has been sent.{/if}
       </p>

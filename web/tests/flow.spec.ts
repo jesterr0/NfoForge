@@ -165,6 +165,9 @@ test('what stopped an upload and still stands in its way is said once', async ({
 })
 
 test('an upload is stopped, and another release can be started meanwhile', async ({ page }) => {
+  await start(page, 'Phone')
+  await ready(page)
+  const waiting = page.url()
   await startAt(page, await more(page, 'Slow.2024.1080p.BluRay.x264-GRP.mkv'))
   await ready(page)
   const here = page.url()
@@ -181,6 +184,22 @@ test('an upload is stopped, and another release can be started meanwhile', async
   await page.getByRole('banner').getByRole('link', { name: 'The Movie (2024)' }).click()
   await expect(page).toHaveURL(here)
 
+  // one that is ready already waits for its turn, and can be taken back
+  expect(waiting).not.toBe(here)
+  await page.goto(waiting)
+  await page.getByRole('button', { name: 'Upload to 2 trackers' }).click()
+  await expect(page.locator('#upload-plan')).toContainText('Waiting for its turn to upload.')
+  await expect(page.locator('#upload-plan')).toContainText('It goes out by itself once The Movie (2024) is done')
+  await axe(page)
+  await shot(page, 'turn')
+  await page.goto('/#/releases')
+  await expect(page.getByRole('row').filter({ hasText: 'Phone' })).toContainText('next to upload')
+  await shot(page, 'list')
+  await page.goto(waiting)
+  await page.getByRole('button', { name: 'Take back' }).click()
+  await ready(page)
+  await page.goto(here)
+
   await page.getByRole('button', { name: 'Stop the upload' }).click()
   await expect(page.getByText('The upload stopped before anything reached a tracker.')).toBeVisible()
   await expect(page.getByText('The upload was stopped when asked')).toHaveCount(1)
@@ -188,4 +207,6 @@ test('an upload is stopped, and another release can be started meanwhile', async
   await ready(page)
   await expect(now(page)).toHaveText('')
   expect(await sentTo(page, 'Slow')).toEqual([])
+  expect(await sentTo(page, 'Phone')).toEqual([])
+  await page.request.delete(waiting.replace(/#.*/, `api/profiles/config/drafts/${waiting.split('/').pop()}`))
 })

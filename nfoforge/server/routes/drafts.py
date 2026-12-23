@@ -333,6 +333,8 @@ def approve(
     """Say it may go out as it is, with the other approved ones."""
     found = _draft(request, name, draft)
     with refusals():
+        # it may still be there from before it was changed or taken back
+        drafts_of(request).dequeue(found)
         found.approve(body.trackers)
     return _show(request, found)
 
@@ -341,6 +343,7 @@ def approve(
 def take_back(request: Request, name: str, draft: str) -> dict[str, Any]:
     found = _draft(request, name, draft)
     with refusals():
+        drafts_of(request).dequeue(found)
         found.take_back()
     return _show(request, found)
 
@@ -349,10 +352,18 @@ def take_back(request: Request, name: str, draft: str) -> dict[str, Any]:
 def upload(
     request: Request, name: str, draft: str, body: DraftUpload
 ) -> dict[str, Any]:
-    """Rename the files and send the release. Returns the run to follow."""
-    found = _draft(request, name, draft)
+    """Rename the files and send the release. Returns the run to follow, or
+    that it is `queued`: while another one goes on it is approved, and goes out
+    after that as the approved ones do."""
+    found, drafts = _draft(request, name, draft), drafts_of(request)
+    config = _config(request, name)
     with refusals():
-        run = drafts_of(request).upload(_config(request, name), found, body.trackers)
+        try:
+            run = drafts.upload(config, found, body.trackers)
+        except RunBusy:
+            found.approve(body.trackers)
+            drafts.enqueue(config, found)
+            return {"queued": True}
     return _view(_runs(request), run)
 
 
@@ -376,6 +387,7 @@ async def stream(
                 view["state"],
                 progress := json.dumps(view["progress"]),
                 view["blocked_by"],
+                view["queued"],
             )
             if mark != last:
                 last = mark
