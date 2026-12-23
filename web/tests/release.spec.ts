@@ -183,6 +183,7 @@ test('several drafts are changed, approved and deleted at once', async ({ page }
   }
   await page.goto('/#/releases')
   await page.getByLabel('Find a release').fill('Bulk')
+  await page.getByRole('button', { name: /^Drafts/ }).click()
   const bar = page.getByRole('group', { name: 'Picked releases' })
   const boxes = page.getByRole('checkbox', { name: /^Pick Bulk/ })
   await boxes.nth(0).hover()
@@ -196,7 +197,7 @@ test('several drafts are changed, approved and deleted at once', async ({ page }
   await expect(boxes.nth(1)).toBeChecked()
   await boxes.nth(1).press('Space')
   await expect(boxes.nth(1)).not.toBeChecked()
-  await page.getByLabel('Pick every draft shown').check()
+  await page.getByLabel('Pick every release shown').check()
   await expect(bar).toContainText('2 releases picked')
   await bar.getByRole('button', { name: 'Change…' }).click()
   const dialog = page.getByRole('dialog')
@@ -219,17 +220,85 @@ test('several drafts are changed, approved and deleted at once', async ({ page }
 
   await page.goto('/#/releases')
   await page.getByLabel('Find a release').fill('Bulk')
-  await page.getByLabel('Pick every draft shown').check()
+  await page.getByRole('button', { name: /^Drafts/ }).click()
+  await page.getByLabel('Pick every release shown').check()
   await expect(async () => {
-    await page.getByLabel('Pick every draft shown').check()
+    await page.getByLabel('Pick every release shown').check()
     await bar.getByRole('button', { name: 'Approve' }).click()
     await expect(bar).toContainText('Approved 2 releases.', { timeout: 3000 })
   }).toPass({ timeout: 30_000 })
-  await page.getByLabel('Pick every draft shown').check()
+  await page.getByLabel('Pick every release shown').check()
   await bar.getByRole('button', { name: 'Delete…' }).click()
   await dialog.getByRole('button', { name: 'Delete', exact: true }).click()
   await expect(bar).toContainText('Deleted 2 releases.')
   await expect(page.getByText('None match.')).toBeVisible()
+})
+
+test('finished releases are found, picked and deleted at once, and what is picked but not shown is said', async ({
+  page,
+}) => {
+  const bar = page.getByRole('group', { name: 'Picked releases' })
+  const dialog = page.getByRole('dialog')
+  const find = page.getByLabel('Find a release')
+  const upload = async (release: string) => {
+    await start(page, release)
+    await ready(page)
+    await page.getByRole('button', { name: /^Upload to/ }).click()
+    await expect(page.getByText('Uploaded to 2 trackers')).toBeVisible()
+  }
+  // other tests leave some
+  for (const kind of ['drafts', 'jobs']) {
+    const at = `/api/profiles/config/${kind}`
+    for (const job of await (await page.request.get(at)).json())
+      if (/bulk/i.test(job.summary.input_name ?? job.name)) await page.request.delete(`${at}/${job.id}`)
+  }
+  await upload('Bulk.One')
+  await upload('Bulk.Two')
+  await start(page, 'Bulk.One')
+  await ready(page)
+
+  await page.goto('/#/releases')
+  // every word, in any order, trackers too
+  await find.fill('aither bulk')
+  const boxes = page.getByRole('checkbox', { name: /^Pick Bulk/ })
+  await expect(boxes).toHaveCount(3)
+  await page.getByLabel('Pick every release shown').check()
+  await expect(bar).toContainText('3 releases picked')
+  // these are for the draft alone
+  await expect(bar.getByRole('button', { name: 'Approve 1 draft' })).toBeVisible()
+  await expect(bar.getByRole('button', { name: 'Change 1 draft…' })).toBeVisible()
+  await find.fill('bulk.two')
+  await expect(bar).toContainText('3 releases picked, 2 not shown')
+  await bar.getByRole('button', { name: 'Delete…' }).click()
+  await expect(dialog.getByRole('listitem')).toHaveCount(3)
+  const { violations } = await new AxeBuilder({ page }).analyze()
+  expect(violations.map((v) => `${v.id} ${v.nodes.map((n) => n.target).join(' ')}`)).toEqual([])
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/delete-dialog.png` })
+  await dialog.getByRole('button', { name: 'Keep them' }).click()
+  await bar.getByRole('button', { name: 'Pick none' }).click()
+  await expect(bar).toHaveCount(0)
+
+  // the finished ones alone, and only those the search finds
+  await find.fill('bulk')
+  await boxes.nth(1).check()
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/releases.png` })
+  await page.emulateMedia({ colorScheme: 'dark' })
+  const dark = await new AxeBuilder({ page }).analyze()
+  expect(dark.violations.map((v) => `${v.id} ${v.nodes.map((n) => n.target).join(' ')}`)).toEqual([])
+  await page.getByRole('button', { name: 'Delete finished 2' }).click()
+  await expect(dialog).toContainText('Delete 2 releases from NfoForge?')
+  await expect(dialog).toContainText('forgets which trackers they went to')
+  await dialog.getByRole('button', { name: 'Delete', exact: true }).click()
+  await expect(bar).toContainText('Deleted 2 releases.')
+  await expect(boxes).toHaveCount(1)
+  await expect(page.getByRole('button', { name: /^Delete finished/ })).toHaveCount(0)
+
+  await page.getByLabel('Pick every release shown').check()
+  await bar.getByRole('button', { name: 'Delete…' }).click()
+  await dialog.getByRole('button', { name: 'Delete', exact: true }).click()
+  await expect(bar).toContainText('Deleted 1 release.')
+  await page.getByRole('button', { name: 'Show all' }).click()
+  await expect(find).toHaveValue('')
 })
 
 test('the frequencies of an audio track are shown', async ({ page }) => {

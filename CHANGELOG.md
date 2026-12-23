@@ -22,7 +22,8 @@
 - **Web UI: recent and pinned folders.** A menu in the file browser (Alt+R) has the folders you pinned and the last ten you picked from, the same in every browser.
 - **Web UI: what is already in NfoForge is marked.** When you browse for a release to upload, those with a draft or a finished upload have a badge, and can be hidden.
 - **Web UI: paste a list of paths** on the Upload page, one on each line, and each becomes a release. The quotes of "Copy as path" are left out.
-- **Web UI: slide over the boxes on the Releases page** or Shift+click to pick several drafts.
+- **Web UI: slide over the boxes on the Releases page** or Shift+click to pick several. The list scrolls by itself at its edge.
+- **Web UI: clear out the Releases page.** Finished, failed and waiting releases can be ticked and deleted together, not only drafts, and **Delete finished** takes all finished ones at once. It lists what goes and asks first. The search takes several words and finds trackers too. The bar for what is picked stays at the bottom of the screen, so ticking a release no longer moves the list.
 - **Web UI: Upload on each draft in the list.** It shows what goes out, to which trackers and with which image host, and uploads that one release once you confirm.
 - **Web UI: the output name and trackers up front.** They stand at the top of a release's page, and stay in view while you scroll. Each tracker has a tick of its own under Trackers.
 - **Web UI: a file browser for a plugin's questions.** A plugin can say that its question is for a file or folder (`context["path"]`), which is then picked from the server's folders.

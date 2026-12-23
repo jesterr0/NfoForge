@@ -256,7 +256,7 @@
       <main
         bind:this={main}
         tabindex="-1"
-        class="relative min-w-0 flex-1 overflow-y-auto outline-none max-sm:scroll-pb-(--pinned-bottom) sm:scroll-pt-(--pinned-top)"
+        class="relative min-w-0 flex-1 overflow-y-auto outline-none scroll-pb-(--pinned-bottom) sm:scroll-pt-(--pinned-top)"
       >
         <!-- every page fills the window; only a very wide one leaves space, the same on both sides -->
         <div class="mx-auto max-w-[100rem] space-y-5 p-4 sm:p-6">

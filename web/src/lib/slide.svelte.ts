@@ -95,8 +95,11 @@ export class Slide {
       const was = target.scrollTop
       target.scrollTop += Math.max(-24, Math.min(past / 3, 24))
       if (target.scrollTop !== was) {
-        const under = document.elementFromPoint(x, Math.max(top + EDGE, Math.min(y, bottom - EDGE)))
-        const id = under?.closest<HTMLElement>('[data-slide]')?.dataset.slide
+        // a pinned bar may be over the row
+        const id = document
+          .elementsFromPoint(x, Math.max(top + EDGE, Math.min(y, bottom - EDGE)))
+          .map((under) => under.closest<HTMLElement>('[data-slide]')?.dataset.slide)
+          .find((slide) => slide !== undefined)
         if (id !== undefined) this.over(id)
       }
     }

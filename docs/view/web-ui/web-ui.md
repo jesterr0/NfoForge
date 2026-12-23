@@ -47,7 +47,7 @@ Nothing is sent and no file is renamed before that last step.
 The page has four parts, with a picker for the profile when there are several:
 
 - **Upload** starts a release: pick it from the server's folders (or paste its path), a preset and the trackers. **Start** opens it on [a page of its own](#the-release-page). Several can be started at once with the same preset and trackers: tick them in the browser, or **Add another** path. Each gets its own page, listed on Releases, and one that can't start is named without holding up the others. When a plugin reads the release, its options (`--plugin-opt`) are offered too. A saved job that is carried on shows its stages, progress and log here, and its questions are asked on the page, [the review](../cli/command-line.md#reviewing-an-upload) among them. **Stop and save the job** at a question saves it. An upload or image host that fails [is asked about](../cli/command-line.md#when-an-upload-fails) here too.
-- **Releases** lists the run going on and the saved jobs, to filter by state or find by name. A draft opens on its release page. **Upload** on a draft shows what would go out and where, and sends it once you confirm. **Upload approved** sends [the approved ones](#approving-releases). Opening one that has a question answers it and carries it on (`jobs answer`, `jobs resume`).
+- **Releases** lists the run going on and the saved jobs, to filter by state or find by name or tracker. Several can be [deleted at once](#several-releases-at-once). A draft opens on its release page. **Upload** on a draft shows what would go out and where, and sends it once you confirm. **Upload approved** sends [the approved ones](#approving-releases). Opening one that has a question answers it and carries it on (`jobs answer`, `jobs resume`).
 - **Presets** makes, changes and deletes [presets](../cli/command-line.md#presets). A release's page can also be saved as one, without what fits that release alone. Picking a preset with trackers on Upload ticks them.
 - **Settings** edits the profile, a section at a time (or find a setting by name). It also holds the profile's check and where its files are (`config check`, `config path`), whether each tracker is set up, the plugins that loaded or why one did not, and the page's login.
 
@@ -124,11 +124,13 @@ With a folder picked for **Seed hard links from** in Settings, uploading does no
 
 ## Several Releases at Once
 
-Tick drafts on the **Releases** page to work on them together:
+Tick releases on the **Releases** page to work on them together. Hold the left button and slide over the boxes, or Shift+click, for a range. The bar at the bottom says how many are picked, and how many of those the search or filter leaves out:
 
-- **Change…** gives all of them the same trackers, the same release notes, or both. Everything else stays as it is on each.
-- **Approve** approves those that are ready. One with a possible dupe or anything else to look at is left for you, and the page says why.
-- **Delete…** deletes the drafts, never the releases' own files.
+- **Change…**, for drafts, gives all of them the same trackers, the same release notes, or both. Everything else stays as it is on each.
+- **Approve**, for drafts, approves those that are ready. One with a possible dupe or anything else to look at is left for you, and the page says why.
+- **Delete…** deletes any of them from NfoForge, never the releases' own files. It lists them and asks first. NfoForge then no longer knows which trackers a finished one went to.
+
+**Delete finished**, above the list, does that for every finished release the search finds, without ticking them. With the **Failed** filter on it is **Delete failed**. A release that may be on a tracker, though nobody could tell, is left out.
 
 ## Checking the Audio
 

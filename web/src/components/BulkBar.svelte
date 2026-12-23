@@ -1,8 +1,10 @@
 <script lang="ts">
-  // What can be done to several drafts at once: the same trackers or notes for all, approving them, or deleting them.
+  // What can be done to several releases at once: any of them deleted, and the drafts among them approved or given the
+  // same trackers or notes. Pinned to the bottom, so a long list neither hides it nor moves when it shows up.
+  import { tick, untrack } from 'svelte'
   import { SvelteSet } from 'svelte/reactivity'
   import { Button } from '$lib/components/ui/button'
-  import { api, type DraftChanges, type DraftRow, type Tracker } from '$lib/api'
+  import { api, type DraftChanges, type JobListing, type Tracker } from '$lib/api'
   import { textClass } from '$lib/form'
   import { title } from '$lib/jobs'
   import Modal from './Modal.svelte'
@@ -10,36 +12,98 @@
   let {
     profile,
     picked,
+    hidden,
+    draftIds,
+    ondone,
     onclear,
     reload,
-  }: { profile: string; picked: DraftRow[]; onclear: () => void; reload: (quiet?: boolean) => void } = $props()
+  }: {
+    profile: string
+    picked: JobListing[]
+    /** How many of them the search or the state picked leaves out of the list. */
+    hidden: number
+    draftIds: ReadonlySet<string>
+    /** These need not stay picked. */
+    ondone: (ids: string[]) => void
+    onclear: () => void
+    reload: (quiet?: boolean) => void
+  } = $props()
 
   let asking = $state<'change' | 'delete' | null>(null)
   let busy = $state(false)
   let done = $state('')
   /** Those it could not be done to, and why. */
   let left = $state<{ name: string; why: string }[]>([])
+  let at = $state(0)
+  let total = $state(0)
+  let height = $state(0)
+  let status = $state<HTMLElement>()
 
-  const many = (n: number) => `${n} ${n === 1 ? 'release' : 'releases'}`
+  const count = (n: number, what: string) => `${n} ${what}${n === 1 ? '' : 's'}`
+  const many = (n: number) => count(n, 'release')
+  const fileName = (row: JobListing) => row.summary.input_name || title(row)
 
-  async function each(what: string, act: (row: DraftRow) => Promise<unknown>) {
+  const drafts = $derived(picked.filter((row) => draftIds.has(row.id)))
+  /** With others picked too, a button says how many it is for. */
+  const some = $derived(drafts.length < picked.length ? ` ${count(drafts.length, 'draft')}` : '')
+
+  // what the focus moves to is not left under the bar
+  $effect(() => {
+    const main = document.querySelector('main')
+    if (!height) return
+    main?.style.setProperty('--pinned-bottom', `${height + 28}px`)
+    return () => main?.style.removeProperty('--pinned-bottom')
+  })
+
+  // picking more starts something new: what was done before is old news
+  let before = 0
+  $effect(() => {
+    const now = picked.length
+    if (now > before && !untrack(() => busy)) {
+      done = ''
+      left = []
+    }
+    before = now
+  })
+
+  let doomed = $state.raw<JobListing[]>([])
+  const doomedDrafts = $derived(doomed.filter((row) => draftIds.has(row.id)).length)
+  const sent = $derived(doomed.some((row) => row.archived))
+  const unsure = $derived(doomed.filter((row) => row.summary.uncertain_trackers.length).length)
+
+  export const working = () => busy
+
+  /** Asks whether to delete these, which need not be picked. */
+  export function askDelete(rows: JobListing[]) {
+    doomed = [...rows]
+    asking = 'delete'
+  }
+
+  async function each(what: string, rows: JobListing[], act: (row: JobListing) => Promise<unknown>) {
     busy = true
     done = ''
     left = []
-    const rows = [...picked]
+    at = 0
+    total = rows.length
+    asking = null
+    const did: string[] = []
     // one after the other: each may set its release to work again
     for (const row of rows) {
       try {
         await act(row)
+        did.push(row.id)
       } catch (err) {
-        left.push({ name: row.summary.input_name || title(row), why: err instanceof Error ? err.message : String(err) })
+        left.push({ name: fileName(row), why: err instanceof Error ? err.message : String(err) })
       }
+      at++
     }
-    done = `${what} ${many(rows.length - left.length)}.`
+    done = `${what} ${many(did.length)}.`
     busy = false
-    asking = null
-    if (!left.length) onclear()
+    ondone(did)
     reload(true)
+    // the button that had the focus may be gone
+    await tick()
+    if (document.activeElement === document.body) status?.focus()
   }
 
   let trackers = $state<Tracker[]>([])
@@ -63,11 +127,11 @@
     const changes: DraftChanges = {}
     if (sets.trackers) changes.trackers = [...codes]
     if (sets.notes) changes.release_notes = notes.trim() ? notes : null
-    void each('Changed', (row) => api.changeDraft(profile, row.id, changes))
+    void each('Changed', drafts, (row) => api.changeDraft(profile, row.id, changes))
   }
 
   const approve = () =>
-    each('Approved', async (row) => {
+    each('Approved', drafts, async (row) => {
       const draft = await api.draft(profile, row.id)
       if (!draft.ready) throw new Error('It is not ready. Open it to see what it needs.')
       const problems = (draft.parts.review?.details.trackers ?? []).filter((t) => t.problem)
@@ -81,16 +145,29 @@
     })
 </script>
 
-{#if picked.length || done}
-  <div class="mb-3 space-y-2 rounded-lg border border-primary/50 bg-card p-3" role="group" aria-label="Picked releases">
+{#if picked.length || done || busy}
+  <div
+    bind:offsetHeight={height}
+    class="raised sticky bottom-4 z-20 mt-3 space-y-2 rounded-lg border border-primary/50 bg-card p-3"
+    role="group"
+    aria-label="Picked releases"
+  >
     <div class="flex flex-wrap items-center gap-2">
-      <p class="min-w-0 flex-1 basis-40" role="status">
-        {busy ? 'Working…' : done || `${many(picked.length)} picked`}
+      <p bind:this={status} class="min-w-0 flex-1 basis-40 outline-none" role="status" tabindex="-1">
+        {#if busy}Working…{:else}
+          {done}
+          {#if picked.length}{many(picked.length)} picked{hidden ? `, ${hidden} not shown` : ''}{/if}
+        {/if}
       </p>
+      {#if busy && total > 1}
+        <progress class="w-32 accent-primary" aria-label="Releases done" value={at} max={total}></progress>
+      {/if}
       {#if picked.length}
-        <Button size="sm" variant="outline" disabled={busy} onclick={change}>Change…</Button>
-        <Button size="sm" variant="outline" disabled={busy} onclick={approve}>Approve</Button>
-        <Button size="sm" variant="outline" disabled={busy} onclick={() => (asking = 'delete')}>Delete…</Button>
+        {#if drafts.length}
+          <Button size="sm" variant="outline" disabled={busy} onclick={change}>Change{some}…</Button>
+          <Button size="sm" variant="outline" disabled={busy} onclick={approve}>Approve{some}</Button>
+        {/if}
+        <Button size="sm" variant="outline" disabled={busy} onclick={() => askDelete(picked)}>Delete…</Button>
       {/if}
       <Button
         size="sm"
@@ -106,7 +183,7 @@
       </Button>
     </div>
     {#if left.length}
-      <ul class="space-y-1 text-sm" role="alert">
+      <ul class="max-h-40 space-y-1 overflow-y-auto text-sm" role="alert">
         {#each left as item, at (at)}
           <li class="wrap-anywhere"><span class="font-medium">{item.name}:</span> {item.why}</li>
         {/each}
@@ -116,7 +193,7 @@
 {/if}
 
 {#if asking === 'change'}
-  <Modal title="Change {many(picked.length)}" onclose={() => (asking = null)}>
+  <Modal title="Change {some ? count(drafts.length, 'draft') : many(drafts.length)}" onclose={() => (asking = null)}>
     <form class="min-h-0 space-y-4 overflow-y-auto p-4" onsubmit={apply}>
       <fieldset class="space-y-2">
         <legend class="sr-only">Trackers</legend>
@@ -161,21 +238,50 @@
       <p class="text-sm text-muted-foreground">The rest of each release stays as it is.</p>
       <div class="flex justify-end gap-2">
         <Button variant="ghost" onclick={() => (asking = null)}>Cancel</Button>
-        <Button type="submit" disabled={busy || nothing}>{busy ? 'Changing…' : `Change ${many(picked.length)}`}</Button>
+        <Button type="submit" disabled={busy || nothing}>
+          Change {some ? count(drafts.length, 'draft') : many(drafts.length)}
+        </Button>
       </div>
     </form>
   </Modal>
 {:else if asking === 'delete'}
-  <Modal title="Delete {many(picked.length)}?" onclose={() => (asking = null)}>
-    <div class="space-y-4 p-4">
-      <p>The drafts and what was made for them are deleted. The releases' own files stay.</p>
+  <Modal title="Delete {many(doomed.length)} from NfoForge?" onclose={() => (asking = null)}>
+    <div class="min-h-0 space-y-4 overflow-y-auto p-4">
+      <!-- it can scroll, so the keyboard has to reach it -->
+      <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+      <div
+        class="max-h-48 overflow-y-auto rounded-md border px-3 py-2 text-sm"
+        role="region"
+        aria-label="What is deleted"
+        tabindex="0"
+      >
+        <ul class="space-y-1">
+          {#each doomed as row (row.id)}<li class="wrap-anywhere">{fileName(row)}</li>{/each}
+        </ul>
+      </div>
+      {#if unsure}
+        <p class="text-warning">
+          Nobody could tell whether an upload of {many(unsure)} went through. Look on the tracker first: once deleted, NfoForge
+          no longer knows.
+        </p>
+      {/if}
+      <p>
+        {#if doomedDrafts === doomed.length}The drafts and what was made for them are deleted.
+        {:else}What was made for them, such as torrents and screenshots, is deleted.{/if}
+        {#if sent}NfoForge forgets which trackers they went to, so they cannot be sent to more. What is on the trackers
+          and the releases' own files stay.
+        {:else}The releases' own files stay.{/if}
+      </p>
       <div class="flex justify-end gap-2">
         <!-- svelte-ignore a11y_autofocus (the safe button of a dialog) -->
         <Button variant="outline" autofocus onclick={() => (asking = null)}>Keep them</Button>
         <Button
           variant="destructive"
           disabled={busy}
-          onclick={() => each('Deleted', (row) => api.deleteDraft(profile, row.id))}
+          onclick={() =>
+            each('Deleted', doomed, (row) =>
+              draftIds.has(row.id) ? api.deleteDraft(profile, row.id) : api.deleteJob(profile, row.id),
+            )}
         >
           Delete
         </Button>

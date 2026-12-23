@@ -3,6 +3,7 @@
   // saved jobs, newest first. A draft opens on its own page (ReleasePage). The question another is waiting on, answered
   // here, carries it on as a run on the Upload page.
   import ArrowLeftIcon from '@lucide/svelte/icons/arrow-left'
+  import Trash2Icon from '@lucide/svelte/icons/trash-2'
   import { SvelteSet } from 'svelte/reactivity'
   import { Button } from '$lib/components/ui/button'
   import { Input } from '$lib/components/ui/input'
@@ -32,7 +33,8 @@
   let filter = $state('')
   let find = $state('')
   const picked = new SvelteSet<string>()
-  /** The drafts shown, for picking several with the mouse. */
+  let bar = $state<BulkBar>()
+  /** The releases shown that can be picked, for picking several with the mouse. */
   let offeredIds: string[] = []
   const slide = new Slide({
     shown: () => offeredIds,
@@ -42,14 +44,26 @@
       for (const id of [...picked]) if (!keep.has(id)) picked.delete(id)
       for (const id of keep) picked.add(id)
     },
+    scroller: () => document.querySelector('main')!,
   })
   /** Those that can be changed from here: drafts that are not on their way out. */
   const free = (rows: DraftRow[]) => rows.filter((row) => !row.queued && row.state !== 'uploading')
 
   const file = (job: JobListing) => job.summary.input_name || job.name
-  const matches = (job: JobListing) =>
-    !find.trim() ||
-    `${title(job)} ${job.name} ${job.summary.input_name ?? ''}`.toLowerCase().includes(find.trim().toLowerCase())
+  const trackersOf = (job: JobListing) => [...new Set([...job.summary.uploaded_trackers, ...job.summary.trackers])]
+  const words = $derived(find.toLowerCase().split(/\s+/).filter(Boolean))
+  /** Every word is somewhere in its title, its names or its trackers. */
+  function matches(job: JobListing): boolean {
+    const text = [title(job), job.name, job.summary.input_name ?? '', ...trackersOf(job)].join(' ').toLowerCase()
+    return words.every((word) => text.includes(word))
+  }
+
+  /** What can be deleted all at once. One that may be on a tracker is left to be looked at. */
+  const CLEARED: Record<string, { state: string; label: string }> = {
+    '': { state: 'complete', label: 'Delete finished' },
+    complete: { state: 'complete', label: 'Delete finished' },
+    failed: { state: 'failed', label: 'Delete failed' },
+  }
 
   /** Look again now and then while the page is seen, for what the folder brings in. */
   const refresh = (reload: (quiet?: boolean) => void, every: number) => () => {
@@ -133,6 +147,22 @@
       {/if}
       {const found = $derived(jobs.filter(matches))}
       {const shown = $derived(found.filter((job) => !filter || job.state === filter))}
+      {const draftIds = $derived(new Set(drafts.map((row) => row.id)))}
+      {const sendable = $derived(new Set(free(drafts).map((row) => row.id)))}
+      <!-- a draft on its way out is left alone; the server refuses any other that is being worked on -->
+      {const pickable = $derived(
+        new Set(
+          jobs
+            .filter((job) => (draftIds.has(job.id) ? sendable.has(job.id) : job.state !== 'draft'))
+            .map((job) => job.id),
+        ),
+      )}
+      {const clearable = $derived(
+        shown.filter(
+          (job) =>
+            job.state === CLEARED[filter]?.state && pickable.has(job.id) && !job.summary.uncertain_trackers.length,
+        ),
+      )}
       {#if jobs.length === 0}
         <div class="rounded-lg border border-dashed p-8 text-center text-muted-foreground">
           <p>Nothing yet. A release is kept here once it is uploaded, or when it stops at a question.</p>
@@ -142,9 +172,10 @@
         <div class="mb-3 flex flex-wrap items-center gap-2">
           <Input
             data-find
+            type="search"
             class="max-w-xs"
             aria-label="Find a release"
-            placeholder="Find a release"
+            placeholder="Find by name or tracker"
             bind:value={find}
           />
           <div class="flex flex-wrap gap-1" role="group" aria-label="Show">
@@ -160,16 +191,21 @@
               </Button>
             {/each}
           </div>
+          {#if clearable.length}
+            <Button
+              size="sm"
+              variant="outline"
+              class="sm:ml-auto"
+              disabled={bar?.working()}
+              onclick={() => bar?.askDelete(clearable)}
+            >
+              <Trash2Icon />{CLEARED[filter].label}
+              <span class="text-muted-foreground tabular-nums">{clearable.length}</span>
+            </Button>
+          {/if}
         </div>
-        {const pickable = $derived(new Set(free(drafts).map((row) => row.id)))}
         {const offered = $derived(shown.filter((job) => pickable.has(job.id)))}
         {const all = $derived(offered.length > 0 && offered.every((job) => picked.has(job.id)))}
-        <BulkBar
-          profile={name}
-          picked={free(drafts).filter((row) => picked.has(row.id))}
-          onclear={() => picked.clear()}
-          {reload}
-        />
         <!-- it can scroll, so the keyboard has to reach it -->
         <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
         <div
@@ -189,7 +225,7 @@
                     <input
                       type="checkbox"
                       class="block size-4 accent-primary"
-                      aria-label="Pick every draft shown"
+                      aria-label="Pick every release shown"
                       disabled={!offered.length}
                       checked={all}
                       indeterminate={!all && offered.some((job) => picked.has(job.id))}
@@ -203,14 +239,14 @@
                 <th scope="col" class="px-3 py-2 font-medium">State</th>
                 <th scope="col" class="px-3 py-2 font-medium">Trackers</th>
                 <th scope="col" class="px-3 py-2 font-medium">Saved</th>
-                {#if pickable.size}<td></td>{/if}
+                {#if sendable.size}<td></td>{/if}
               </tr>
             </thead>
             <tbody>
               {#each shown as job (job.id)}
                 {const draft = $derived(drafts.find((row) => row.id === job.id))}
                 <tr
-                  class="border-b last:border-0 hover:bg-accent/50"
+                  class={['border-b last:border-0 hover:bg-accent/50', picked.has(job.id) && 'bg-accent/50']}
                   data-slide={job.id}
                   onpointerenter={() => slide.over(job.id)}
                 >
@@ -244,21 +280,47 @@
                   </td>
                   <td class="px-3 py-2 whitespace-nowrap"><StateBadge state={stateOf(job, draft)} /></td>
                   <td class="px-3 py-2">
-                    {[...new Set([...job.summary.uploaded_trackers, ...job.summary.trackers])].join(', ') || '–'}
+                    {trackersOf(job).join(', ') || '–'}
                   </td>
                   <td class="px-3 py-2 whitespace-nowrap text-muted-foreground">{when(job.created_at)}</td>
-                  {#if pickable.size}
+                  {#if sendable.size}
                     <td class="w-0 py-2 pr-3">
-                      {#if pickable.has(job.id)}<UploadDraft profile={name} id={job.id} name={file(job)} />{/if}
+                      {#if sendable.has(job.id)}<UploadDraft profile={name} id={job.id} name={file(job)} />{/if}
                     </td>
                   {/if}
                 </tr>
               {:else}
-                <tr><td colspan="6" class="px-3 py-6 text-center text-muted-foreground">None match.</td></tr>
+                <tr>
+                  <td colspan="6" class="px-3 py-6 text-center text-muted-foreground">
+                    <p>None match.</p>
+                    <Button
+                      class="mt-3"
+                      size="sm"
+                      variant="outline"
+                      onclick={() => {
+                        find = ''
+                        filter = ''
+                      }}
+                    >
+                      Show all
+                    </Button>
+                  </td>
+                </tr>
               {/each}
             </tbody>
           </table>
         </div>
+        {const chosen = $derived(jobs.filter((job) => picked.has(job.id) && pickable.has(job.id)))}
+        <BulkBar
+          bind:this={bar}
+          profile={name}
+          picked={chosen}
+          hidden={chosen.filter((job) => !shown.includes(job)).length}
+          {draftIds}
+          ondone={(ids) => ids.forEach((id) => picked.delete(id))}
+          onclear={() => picked.clear()}
+          {reload}
+        />
       {/if}
     {/snippet}
   </Loader>
