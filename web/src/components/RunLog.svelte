@@ -68,7 +68,19 @@
 
   let log = $state<HTMLOListElement>()
   let following = $state(true)
-  const toEnd = () => log?.scrollTo({ top: log.scrollHeight })
+  /** Where following last left it. */
+  let left = 0
+  function toEnd() {
+    if (!log) return
+    log.scrollTo({ top: log.scrollHeight })
+    left = log.scrollTop
+  }
+  const atEnd = (list: HTMLElement) => list.scrollHeight - list.scrollTop - list.clientHeight < 40
+  // The browser tells of a scroll a moment later. A line that comes in between must not undo it.
+  $effect.pre(() => {
+    void lines
+    if (log && log.scrollTop < left && !atEnd(log)) following = false
+  })
   $effect(() => {
     void lines
     if (following) toEnd()
@@ -122,8 +134,7 @@
     aria-label="Log"
     tabindex="0"
     onscroll={(e) => {
-      const { scrollHeight, scrollTop, clientHeight } = e.currentTarget
-      following = scrollHeight - scrollTop - clientHeight < 40
+      following = atEnd(e.currentTarget)
     }}
   >
     {#each lines as line (line.seq)}

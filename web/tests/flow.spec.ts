@@ -14,6 +14,13 @@ const axe = async (page: Page) => {
 const shot = async (page: Page, name: string, fullPage = false) => {
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${name}.png`, fullPage })
 }
+// what a failed test left going would hold up every test after it
+test.afterEach(async ({ page }, { status, expectedStatus }) => {
+  if (status === expectedStatus) return
+  const { current } = await (await page.request.get('/api/runs')).json()
+  if (current) await page.request.post(`/api/runs/${current}/cancel`)
+})
+
 const sections = (page: Page) => page.getByRole('navigation', { name: 'Sections of this release' })
 
 /** Whether what has the focus is in sight, and not under the pinned bar or the one at the bottom of a phone. */
@@ -203,6 +210,20 @@ test('the log of an upload stays open, and follows its end until it is scrolled'
   await axe(page)
   await shot(page, 'log')
 
+  // scrolled up as a line comes, before the browser has said so: it stays there
+  const latest = page.getByRole('button', { name: 'Latest' })
+  const count = () => log.getByRole('listitem').count()
+  const before = await log.evaluate((list) => {
+    list.addEventListener('scroll', (e) => e.stopImmediatePropagation(), { capture: true, once: true })
+    list.scrollTop = 0
+    return list.childElementCount
+  })
+  await expect.poll(count).toBeGreaterThan(before)
+  await expect(latest).toBeVisible()
+  expect(await log.evaluate((list) => list.scrollTop)).toBe(0)
+  await latest.click()
+  await expect(latest).toHaveCount(0)
+
   // a traceback is its last line, and stays open once it was opened
   const wrong = log.getByRole('listitem').filter({ hasText: 'The pretend tracker is slow' })
   await expect(wrong).toContainText('Upload Error: RuntimeError: The pretend tracker is slow')
@@ -210,10 +231,9 @@ test('the log of an upload stays open, and follows its end until it is scrolled'
   await expect(trace).toBeHidden()
   await wrong.getByText('Details').click()
   await log.evaluate((list) => (list.scrollTop = 0))
-  const latest = page.getByRole('button', { name: 'Latest' })
   await expect(latest).toBeVisible()
-  const lines = await log.getByRole('listitem').count()
-  await expect.poll(() => log.getByRole('listitem').count()).toBeGreaterThan(lines + 1)
+  const lines = await count()
+  await expect.poll(count).toBeGreaterThan(lines + 1)
   expect(await log.evaluate((list) => list.scrollTop)).toBe(0)
   await expect(trace).toBeVisible()
   await shot(page, 'log-top')
