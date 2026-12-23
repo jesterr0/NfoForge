@@ -50,6 +50,15 @@ RELEASES = (
     "Cut.Off", "Graph", "Claim", "Listed", "Hostless", "Lost",
 )  # fmt: skip
 
+# for the pictures in the docs (web/tests/pictures.spec.ts)
+BUNNY = {"title": "Big Buck Bunny", "original_title": "Big Buck Bunny"}
+BUNNY_NFO = """{title}
+
+Video       : x264, 1080p
+Audio       : DD 5.1
+Source      : BluRay
+"""
+
 LONG = (
     "Start.With.a.Very.Long.Name.2024.Directors.Cut.Hybrid.2160p.UHD.BluRay.REMUX."
     "DV.HDR10P.HEVC.TrueHD.7.1.Atmos-GRP"
@@ -198,6 +207,9 @@ def _serve(uvicorn: Any, media: Path, port: int) -> None:
                 return {"9": _series_row() | {"title": query}}
             if "Lost" in query:
                 return {}
+            if query.startswith(BUNNY["title"]):
+                row = _row("10378", year="2008")
+                return {"10378": row | BUNNY | {"raw_data": row["raw_data"] | BUNNY}}
             found = {"1": _row("1") | {"title": query, "original_title": query}}
             if "Remake" in query:
                 found["2"] = _row("2") | {
@@ -223,6 +235,13 @@ def _serve(uvicorn: Any, media: Path, port: int) -> None:
                 )
                 for tracker in processing_queue
             }
+
+        def render_release_data(self, *args: Any, **kwargs: Any) -> Any:
+            made = super().render_release_data(*args, **kwargs)
+            for release in made.values():
+                if "Bunny" in release["title"]:
+                    release["nfo"] = BUNNY_NFO.format(title=release["title"])
+            return made
 
         def unresolved_prompt_tokens(self, *_args: object) -> list[str]:
             return []
