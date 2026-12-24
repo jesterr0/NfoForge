@@ -8,7 +8,7 @@
 
 ### Added
 
-- **Anthelion,** for movies, full Blu-ray and DVD discs included. It needs your announce URL and an API key with the Search, Upload and Download uses, on an account with two-factor authentication. When the slot is taken and your class may trump what is in it, an interactive run asks you first.
+- **Anthelion,** for movies, full Blu-ray and DVD discs included. It needs your announce URL and an API key with the Search, Upload and Download uses, on an account with two-factor authentication. When the slot is taken and your class may trump what is in it, an interactive run asks you first. You can name the request an upload fills, and are asked for genres when TMDB lists none.
 - A folder that holds the `_tmp` or `_temp` work folders of encodes gets a warning when the profile has no input plugin: everything in it is taken as the release.
 - Plugins: a question's options can have a text shown over them in the web UI, such as a full path (`context["titles"]`).
 

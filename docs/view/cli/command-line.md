@@ -175,6 +175,7 @@ Before any work starts, the run checks everything it can without reading the rel
 | `--screenshots N` / `--screenshot-dir DIR` / `--no-screenshots` | Generate N, use existing images, or none |
 | `--release-notes TEXT` | Notes for the `release_notes` token of its NFOs; `@FILE` reads them from a file |
 | `--image-host NAME` | Upload every tracker's screenshots here, e.g. `Pixhost` (`Disabled` for none) |
+| `--fill-request TRACKER=REQUEST` | The request on a tracker's site that the upload fills, by its number or its page's address, e.g. `ANT=123` (repeatable; Anthelion only for now) |
 | `--source FILE` | The source the release was encoded from: screenshots become source/encode comparisons |
 | `--script FILE` | The encode's script, for the comparison's crop and resize (needs `--source`) |
 | `--review-screenshots` | Pick the screenshots from a review page instead of automatically |
@@ -296,6 +297,8 @@ Each question takes one form of answer, which `jobs show` names. An answer that 
 | a value per row | a JSON object of row to answer | `--answer 'episode_mapping={"a.mkv":"S01E02"}'` |
 | screenshots | numbers, ranges, or `auto` | `--answer screenshot_pick=1,4,7` |
 | a review | `yes`, trackers, or a JSON object of `trackers` and `nfos` | `--answer overview=yes` |
+
+A film that TMDB lists no genres for needs some on Anthelion, so a run that goes there asks for them (`genres`). An unattended run stops at it unless it is given `--answer genres=drama,comedy`.
 
 ### When an upload fails
 

@@ -51,6 +51,28 @@ _PNG_URL = re.compile(r"\S+\.png(\?\S*)?", re.IGNORECASE)
 _FEATURE_MINUTES = 40
 """The upload page asks whether a film shorter than this is a short one."""
 
+GENRES = (
+    "action",
+    "adventure",
+    "animation",
+    "comedy",
+    "crime",
+    "documentary",
+    "drama",
+    "family",
+    "fantasy",
+    "history",
+    "horror",
+    "music",
+    "mystery",
+    "romance",
+    "sci.fi",
+    "thriller",
+    "war",
+    "western",
+)
+"""What the upload page offers for a film that TMDB lists no genres for."""
+
 _PAGE_SIZE = 100
 _MAX_PAGES = 5
 
@@ -253,6 +275,8 @@ class Anthelion:
         # `None` when nobody can be asked: a trump is then never claimed
         self.confirm_trump = confirm_trump
         self._pending_download: str | None = None
+        self.notice = ""
+        """What the person should know about an upload that went through."""
 
     def _request(self, method: str, url: str = _API_URL, **kwargs: Any) -> Response:
         if not self.api_key:
@@ -393,10 +417,14 @@ class Anthelion:
         anonymous: bool = False,
         disc: DiscRelease | None = None,
         scene: bool = False,
+        genres: list[str] | None = None,
+        request_id: str | None = None,
     ) -> Path:
         """Upload, and return the torrent to seed. `name` is the file's or folder's.
 
         A full disc is described by its own report, not by `media_info_text`.
+        `genres` are for a film that TMDB lists none for, and `request_id` is the
+        request on the site that this fills.
         """
         if self._pending_download is not None:
             return self._download_with_retry(torrent_path)
@@ -432,6 +460,8 @@ class Anthelion:
             "release_desc": nfo,
             "anonymous": "1" if anonymous else None,
             "scene": "1" if scene else None,
+            "tags": ",".join(genres or ()),
+            "requestid": request_id,
         }
         data.update({key: value for key, value in optional.items() if value})
 
@@ -440,12 +470,23 @@ class Anthelion:
         LOG.info(LOG.LOG_SOURCE.BE, "Anthelion accepted the upload")
         if notice := body.get("fillNotice"):
             LOG.info(LOG.LOG_SOURCE.BE, f"Anthelion: {self._safe_text(notice)}")
+        if request_id:
+            self.notice = self._fill_notice(request_id, body.get("requestFill"))
         # Only when the site had to change the torrent, which gives it another
         # hash: the one that was sent would not be seeded.
         if download := body.get("download"):
             self._pending_download = str(download)
             return self._download_with_retry(torrent_path)
         return torrent_path
+
+    def _fill_notice(self, request_id: str, answer: Any) -> str:
+        if isinstance(answer, dict) and answer.get("filled") is True:
+            return f"Request {request_id} was filled"
+        reason = answer.get("error") if isinstance(answer, dict) else None
+        return (
+            f"Request {request_id} was not filled: "
+            f"{self._safe_text(reason or 'the site did not say why')}"
+        )
 
     @staticmethod
     def _usable_screenshots(urls: list[str]) -> list[str]:

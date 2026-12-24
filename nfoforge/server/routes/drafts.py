@@ -190,6 +190,8 @@ class DraftChanges(BaseModel):
     picks: list[int] | None = None
     image_host: str | None = None
     tracker_hosts: dict[str, str] | None = None
+    tracker_requests: dict[str, str] | None = None
+    """A request each upload fills: its number, or its page's address."""
     no_inject: bool | None = None
     save_path: str | None = None
     """As qBittorrent sees it, so not a path on this server."""

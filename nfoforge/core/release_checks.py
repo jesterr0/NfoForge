@@ -26,6 +26,15 @@ SCENE_RELEASE = "scene_release"
 to be, or "" for none. Without it, nobody has looked."""
 
 
+TRACKER_GENRES = "tracker_genres"
+"""Where `shared_data.dynamic_data` has the genres a person gave a film that
+TMDB lists none for."""
+
+TRACKER_REQUESTS = "tracker_requests"
+"""Where `shared_data.dynamic_data` has the request each tracker's upload fills,
+by `TrackerSelection` name."""
+
+
 def _named(items: Sequence[str]) -> str:
     """The first few of `items`, and how many more there are."""
     more = len(items) - _MOST_NAMED

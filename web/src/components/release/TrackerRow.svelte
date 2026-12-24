@@ -5,6 +5,7 @@
   import ChevronRightIcon from '@lucide/svelte/icons/chevron-right'
   import { onDestroy, type Snippet } from 'svelte'
   import { Button } from '$lib/components/ui/button'
+  import { Input } from '$lib/components/ui/input'
   import { api, type DraftNfo, type DraftTracker } from '$lib/api'
   import { selectClass, textClass } from '$lib/form'
   import type { Release } from '$lib/release.svelte'
@@ -33,7 +34,8 @@
   const others = $derived(release.reviewed.filter((item) => item.name !== row.name))
   const done = $derived(at.state === 'ready')
 
-  const own = $derived(release.trackers.find((t) => t.code === row.code)?.nfo_template)
+  const tracker = $derived(release.trackers.find((t) => t.code === row.code))
+  const own = $derived(tracker?.nfo_template)
   const hosts = $derived(release.options?.image_hosts ?? [])
   const noHosts = $derived(hosts.every((host) => host === 'Disabled'))
   const hostless = $derived(release.homeless.some((t) => t.name === row.name))
@@ -216,6 +218,24 @@
                 {/each}
               </select>
             </div>
+            {#if tracker?.fills_requests}
+              <div>
+                <label for="request-{row.name}" class="mb-1 block text-sm text-muted-foreground">
+                  Request it fills (optional)
+                </label>
+                <Input
+                  id="request-{row.name}"
+                  autocomplete="off"
+                  spellcheck="false"
+                  aria-describedby="request-{row.name}-help"
+                  value={release.request.tracker_requests[row.name] ?? ''}
+                  onchange={(e) => release.forTracker('tracker_requests', row.name, e.currentTarget.value.trim())}
+                />
+                <p id="request-{row.name}-help" class="mt-1 text-sm text-muted-foreground">
+                  The number of a request on {row.label}, or its page's address.
+                </p>
+              </div>
+            {/if}
           </div>
 
           {#if error}<p class="text-destructive" role="alert">{error}</p>{/if}

@@ -56,6 +56,8 @@ class DecisionKind(StrEnum):
     """Which of the generated screenshots to use, from the review page."""
     PROMPT_TOKENS = "prompt_tokens"
     """Values for the `prompt_*` tokens an NFO template asks for."""
+    GENRES = "genres"
+    """TMDB lists no genres for the film, and a tracker needs some."""
     OVERVIEW = "overview"
     """Review what each tracker is sent, and edit its NFO, before upload."""
     BANNED_GROUP = "banned_group"
@@ -118,6 +120,7 @@ _DEFAULT_SHAPES: Final = {
     DecisionKind.SCREENSHOTS: DecisionShape.CONFIRM,
     DecisionKind.SCREENSHOT_PICK: DecisionShape.IMAGES,
     DecisionKind.PROMPT_TOKENS: DecisionShape.FIELDS,
+    DecisionKind.GENRES: DecisionShape.MULTI,
     DecisionKind.BANNED_GROUP: DecisionShape.CONFIRM,
     DecisionKind.CLAIMED: DecisionShape.CONFIRM,
     DecisionKind.DUPES_FOUND: DecisionShape.CONFIRM,

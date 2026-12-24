@@ -13,8 +13,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field, fields
 from pathlib import Path
+import re
 from typing import Any
 
+from nfoforge.backend.trackers.media_support import FILLS_REQUESTS
 from nfoforge.enums.automation import AutomationMode
 from nfoforge.enums.tracker_selection import TrackerSelection
 
@@ -115,6 +117,10 @@ class ReleaseRequest:
     """One tracker's NFO template, by `TrackerSelection` name, instead of the
     profile's."""
 
+    tracker_requests: dict[str, str] = field(default_factory=dict)
+    """The request on a tracker's site that the upload fills, by tracker: its
+    number or its page's address."""
+
     no_screenshots: bool = False
 
     picks: tuple[int, ...] = ()
@@ -172,6 +178,42 @@ class ReleaseRequest:
             for name, template in self.tracker_templates.items()
             if template
         }
+
+    def requests(self) -> dict[TrackerSelection, str]:
+        """`tracker_requests` by tracker, as numbers. Raises `ValueError` for a
+        tracker that takes none, or for what is no request."""
+        found: dict[TrackerSelection, str] = {}
+        for name, given in self.tracker_requests.items():
+            tracker = next(
+                (
+                    tracker
+                    for tracker in FILLS_REQUESTS
+                    if name.strip().casefold()
+                    in {
+                        code.casefold()
+                        for code in (*tracker.short_names, str(tracker), tracker.name)
+                    }
+                ),
+                None,
+            )
+            if tracker is None:
+                known = ", ".join(sorted(map(str, FILLS_REQUESTS)))
+                raise ValueError(
+                    f"No request can be filled on {name!r} (trackers that can: {known})"
+                )
+            text = given.strip()
+            if not text:
+                continue
+            number = re.fullmatch(
+                r"(?:https?://\S+[?&]id=)?0*([1-9][0-9]*)(?:[&#]\S*)?", text
+            )
+            if number is None:
+                raise ValueError(
+                    f"Not a request on {tracker}: {given!r}. Give its number, or "
+                    "its page's address"
+                )
+            found[tracker] = number[1]
+        return found
 
     def to_dict(self) -> dict[str, Any]:
         document: dict[str, Any] = {}

@@ -33,6 +33,9 @@ TRACKER_SUPPORTED_MEDIA: dict[TrackerSelection, frozenset[MediaType]] = {
 }
 
 
+# Trackers whose upload can say which request on the site it fills.
+FILLS_REQUESTS: frozenset[TrackerSelection] = frozenset({TrackerSelection.ANTHELION})
+
 _ALL_DISCS = frozenset({DiscType.BDMV, DiscType.DVD})
 _BLURAY_ONLY = frozenset({DiscType.BDMV})
 _NO_DISCS: frozenset[DiscType] = frozenset()

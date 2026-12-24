@@ -289,8 +289,8 @@ export class Release {
     })
   }
 
-  /** One tracker's own host or template; empty goes back to the profile's. */
-  forTracker(field: 'tracker_hosts' | 'tracker_templates', tracker: string, value: string): void {
+  /** One tracker's own host, template or request; empty goes back to the profile's, or to none. */
+  forTracker(field: 'tracker_hosts' | 'tracker_templates' | 'tracker_requests', tracker: string, value: string): void {
     void this.change((request) => {
       const { [tracker]: _, ...rest } = request[field]
       return { [field]: value ? { ...rest, [tracker]: value } : rest }

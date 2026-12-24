@@ -52,6 +52,8 @@ export type Tracker = {
   uploads: boolean
   credentials: string
   nfo_template: string
+  /** An upload to it can say which request on the site it fills. */
+  fills_requests: boolean
   /** Picked for a new release. */
   ticked: boolean
 }
@@ -581,6 +583,8 @@ export type DraftRequest = {
   image_host: string | null
   tracker_hosts: Record<string, string>
   tracker_templates: Record<string, string>
+  /** The request each upload fills: its number, or its page's address. */
+  tracker_requests: Record<string, string>
   no_inject: boolean
   save_path: string | null
 }

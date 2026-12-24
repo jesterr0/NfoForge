@@ -579,3 +579,37 @@ def test_the_run_hands_over_the_release(
         "https://img.example/a.png",
         "https://img.example/b.png",
     ]
+
+
+@pytest.mark.parametrize(
+    ("answer", "notice"),
+    [
+        ({"requestId": 12, "filled": True}, "Request 12 was filled"),
+        (
+            {"requestId": 12, "filled": False, "error": "No such request"},
+            "Request 12 was not filled: No such request",
+        ),
+        (None, "Request 12 was not filled: the site did not say why"),
+    ],
+)
+def test_a_request_and_genres_are_sent_and_the_outcome_is_told(
+    request_mock: Mock, torrent_path: Path, answer: Any, notice: str
+) -> None:
+    request_mock.return_value = response(
+        201, {"status": "success", "requestFill": answer}
+    )
+    api = Anthelion(KEY, 5)
+    upload(api, torrent_path, genres=["sci.fi", "drama"], request_id="12")
+    data = request_mock.call_args.kwargs["data"]
+    assert (data["tags"], data["requestid"]) == ("sci.fi,drama", "12")
+    assert api.notice == notice
+
+
+def test_no_request_or_genres_are_sent_unless_given(
+    request_mock: Mock, torrent_path: Path
+) -> None:
+    request_mock.return_value = response(201, {"status": "success"})
+    api = Anthelion(KEY, 5)
+    upload(api, torrent_path)
+    assert not {"tags", "requestid"} & set(request_mock.call_args.kwargs["data"])
+    assert api.notice == ""

@@ -296,7 +296,7 @@ def test_a_tracker_is_told_of_a_scene_release_that_was_found(
     config.settings.general.check_scene = turned_on
     process = SceneProcess()
     workflow, _sink = _workflow(config, FakeSearch({"42": _row("42")}), process)
-    result = workflow.start(_request(movie, trackers=(tracker,)))
+    result = workflow.start(_request(movie, trackers=(tracker,)), {"genres": ["drama"]})
 
     assert result.state is JobState.COMPLETE, result.error
     assert process.scene is expected

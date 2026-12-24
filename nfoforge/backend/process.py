@@ -131,7 +131,12 @@ from nfoforge.config.config import ConfigManager
 from nfoforge.config.tv_tokens import get_tvr_title_token
 from nfoforge.context.processing_context import ProcessingContext
 from nfoforge.core.disc import DiscRelease, detect_region, disc_release
-from nfoforge.core.release_checks import is_scene_release, release_groups
+from nfoforge.core.release_checks import (
+    TRACKER_GENRES,
+    TRACKER_REQUESTS,
+    is_scene_release,
+    release_groups,
+)
 from nfoforge.core.signals import ErrorSignal
 from nfoforge.enums.image_host import ImageHost, ImageSource
 from nfoforge.enums.media_type import MediaType
@@ -1895,6 +1900,10 @@ class ProcessBackEnd:
                         queued_text_update(
                             "<br /><span>Successfully uploaded release</span>"
                         )
+                        if isinstance(client, Anthelion) and client.notice:
+                            queued_text_update(
+                                f"<br /><span>{escape(client.notice)}</span>"
+                            )
                         # handle injection
                         injection_succeeded, injection_error = (
                             self._inject_with_user_retry(
@@ -3568,6 +3577,10 @@ class ProcessBackEnd:
                 media_info=mediainfo_obj,
                 disc=disc,
                 scene=is_scene_release(context),
+                genres=context.shared_data.dynamic_data.get(TRACKER_GENRES),
+                request_id=(
+                    context.shared_data.dynamic_data.get(TRACKER_REQUESTS) or {}
+                ).get(tracker.name),
                 media=media_search_obj,
                 screenshots=[
                     image.url for _, image in sorted(images.items()) if image.url

@@ -25,6 +25,7 @@ from nfoforge.backend.process import ProcessBackEnd
 from nfoforge.backend.rename_encode import RenameEncodeBackEnd
 from nfoforge.backend.rename_encode_series import RenameEncodeSeriesBackEnd
 from nfoforge.backend.template_selector import TemplateSelectorBackEnd
+from nfoforge.backend.trackers.anthelion import GENRES
 from nfoforge.backend.trackers.media_support import disc_refusal
 from nfoforge.backend.upload_retry import TrackerRunOutcome
 from nfoforge.backend.utils import cancellation, enc0re_client
@@ -72,6 +73,8 @@ from nfoforge.core.metadata.resolve import (
 )
 from nfoforge.core.release_checks import (
     SCENE_RELEASE,
+    TRACKER_GENRES,
+    TRACKER_REQUESTS,
     banned_groups,
     pack_notes,
     release_name,
@@ -2142,6 +2145,30 @@ def upload(run: Run) -> None:
     _publish(run, trackers, nfo_edits)
 
 
+def _settle_genres(run: Run, trackers: list[TrackerSelection]) -> None:
+    """Ask for the genres of a film that TMDB lists none for, when it goes to a
+    tracker that then needs them."""
+    media = run.context.media_search
+    given = run.context.shared_data.dynamic_data
+    given.pop(TRACKER_GENRES, None)
+    if (
+        TrackerSelection.ANTHELION not in trackers
+        or media.genres
+        or (media.tmdb_data or {}).get("genres")
+    ):
+        return
+    given[TRACKER_GENRES] = run.decide(
+        Decision(
+            DecisionKind.GENRES,
+            f"TMDB lists no genres for this film, and {TrackerSelection.ANTHELION} "
+            "needs at least one. Which are they?",
+            options=GENRES,
+            hint="pass --answer genres=drama,comedy",
+            context={"minimum": 1},
+        )
+    )
+
+
 def settle_notes(run: Run, trackers: list[TrackerSelection]) -> None:
     """The release's notes, and the values its NFO templates ask for."""
     request, backend = run.request, run.process_backend
@@ -2150,6 +2177,17 @@ def settle_notes(run: Run, trackers: list[TrackerSelection]) -> None:
         shared.release_notes = request.release_notes
     if request.encode_logs is not None:
         shared.encode_logs = request.encode_logs or None
+    requests = request.requests()
+    shared.dynamic_data[TRACKER_REQUESTS] = {
+        tracker.name: number for tracker, number in requests.items()
+    }
+    for tracker in requests:
+        if tracker not in trackers:
+            run.log(
+                f"This does not go to {tracker}, so no request is filled there",
+                LogLevel.WARNING,
+            )
+    _settle_genres(run, trackers)
     shared.prompt_token_answers.update(request.prompt_tokens)
     unanswered = backend.unresolved_prompt_tokens(trackers, shared.prompt_token_answers)
     if unanswered:
