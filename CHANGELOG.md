@@ -1,5 +1,11 @@
 # Changelog
 
+## [3.0.1] - 2026-12-23
+
+### Fixed
+
+- A plugin that ships only bytecode (`.pyc`, without its source) could not be installed, from a ZIP or a repository.
+
 ## [3.0.0] - 2026-12-23
 
 **NfoForge now runs in your browser.** The new web UI takes the place of the desktop app and does the same work, from choosing a release to uploading it. See the [web UI documentation](docs/view/web-ui/web-ui.md).

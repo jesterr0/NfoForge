@@ -9,6 +9,7 @@ destination, and nothing is imported on the way in.
 
 from importlib import machinery
 from pathlib import Path
+import py_compile
 import sys
 import zipfile
 
@@ -171,6 +172,24 @@ def test_a_bytecode_only_plugin_is_accepted(tmp_path: Path) -> None:
     assert inspect_folder(root).module == "plugin_my_plugin"
 
 
+def test_a_bytecode_only_plugin_is_installed_whole(tmp_path: Path) -> None:
+    source = _plugin(tmp_path / "source")
+    package = source / "plugin_my_plugin"
+    (package / "parts").mkdir()
+    (package / "parts" / "one.py").write_text("ONE = 1\n", encoding="utf-8")
+    for module in list(package.rglob("*.py")):
+        py_compile.compile(str(module), str(module.with_suffix(".pyc")), doraise=True)
+        module.unlink()
+    archive = _archive(source, tmp_path / "plugin.zip")
+    paths = build_app_paths(tmp_path / "data")
+
+    with extracted_archive(archive) as candidate:
+        installed = install(candidate, paths).destination
+
+    kept = {p.relative_to(installed).as_posix() for p in installed.rglob("*.pyc")}
+    assert kept == {"plugin_my_plugin/__init__.pyc", "plugin_my_plugin/parts/one.pyc"}
+
+
 def test_a_linux_compiled_plugin_installs_even_from_another_platform(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -279,7 +298,7 @@ def test_development_clutter_is_left_behind(tmp_path: Path) -> None:
     (source / ".git").mkdir()
     (source / ".git" / "HEAD").write_text("ref: refs/heads/main", encoding="utf-8")
     (source / "plugin_my_plugin" / "__pycache__").mkdir()
-    (source / "plugin_my_plugin" / "example.pyc").write_text("x", encoding="utf-8")
+    (source / "plugin_my_plugin" / "__init__.pyc").write_text("x", encoding="utf-8")
     (source / "tests").mkdir()
     (source / "tests" / "test_example.py").write_text("", encoding="utf-8")
 
@@ -288,7 +307,7 @@ def test_development_clutter_is_left_behind(tmp_path: Path) -> None:
     assert not (destination / ".venv").exists()
     assert not (destination / ".git").exists()
     assert not (destination / "plugin_my_plugin" / "__pycache__").exists()
-    assert not (destination / "plugin_my_plugin" / "example.pyc").exists()
+    assert not (destination / "plugin_my_plugin" / "__init__.pyc").exists()
     # Tests and docs are part of the plugin, not clutter.
     assert (destination / "tests" / "test_example.py").is_file()
 

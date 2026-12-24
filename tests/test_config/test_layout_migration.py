@@ -312,7 +312,7 @@ def test_a_plugin_plan_counts_only_files_the_import_will_copy(tmp_path: Path) ->
         ".DS_Store",
         "desktop.ini",
         "Thumbs.db",
-        "stale.pyc",
+        "plugin_package/__init__.pyc",
         "stale.pyo",
     ):
         write(filename)

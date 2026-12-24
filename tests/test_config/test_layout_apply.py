@@ -173,7 +173,9 @@ def test_a_plugin_copy_excludes_disposable_repository_content(
     write("custom-environment/lib/dependency.py")
     write("build/generated.py")
     write("dist/plugin.whl")
+    write("module.py")
     write("module.pyc")
+    write("plugin_package/sourceless.pyc")
     destination = state_root / "plugins" / "repository"
 
     apply_plan(
@@ -195,6 +197,7 @@ def test_a_plugin_copy_excludes_disposable_repository_content(
         "nfoforge-plugin.toml",
         "plugin_package/__init__.py",
         "plugin_package/native.pyd",
+        "plugin_package/sourceless.pyc",
         "plugin_package/build/runtime.json",
         "tests/test_plugin.py",
         "docs/usage.md",
