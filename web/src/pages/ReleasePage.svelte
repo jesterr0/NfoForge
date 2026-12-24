@@ -124,7 +124,7 @@
     [
       // its episodes are what there is to check in it
       {
-        at: release.toCheck.release > release.missingIds.length ? 'episodes' : 'release',
+        at: release.toCheck.release > release.oddMatch ? 'episodes' : 'release',
         title: 'Release',
         check: release.toCheck.release,
       },

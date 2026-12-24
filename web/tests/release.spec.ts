@@ -479,6 +479,9 @@ test('the year and the IDs can be set by hand', async ({ page }) => {
   const found = { key: 'one', title: 'By Design', year: 2026, media_type: 'Movie', tmdb_id: '1355496', preferred: true }
   await page.route(/\/search(\?|$)/, (route) => route.fulfill({ json: { query: 'x', results: [found] } }))
   const edit = match.getByRole('button', { name: 'Edit IDs' })
+  await match.getByRole('button', { name: 'IMDb Add ID' }).click()
+  await expect(match.getByLabel('IMDb ID or link')).toBeVisible()
+  await edit.click()
   const use = match.getByRole('button', { name: 'Use these IDs' })
   await edit.click()
   const was = await match.getByLabel('TMDB ID or link').inputValue()
@@ -516,6 +519,42 @@ test('the year and the IDs can be set by hand', async ({ page }) => {
   sent = patched()
   await use.click()
   expect(await sent).toEqual({ tmdb_id: '7', imdb_id: null, tvdb_id: null, mal_id: null })
+})
+
+test('a year that differs from the file name is asked about, and holds nothing up', async ({ page }) => {
+  await start(page, 'Start')
+  await ready(page)
+  // the real draft, of a file that says another year than TMDB
+  let year: number | null = null
+  await page.route(/\/drafts\/[^/]+\/stream/, (route) => route.abort())
+  await page.route(/\/drafts\/[^/?]+$/, async (route) => {
+    if (route.request().method() === 'PATCH') year = route.request().postDataJSON().year
+    const response = await route.fetch({ method: 'GET', postData: undefined })
+    const draft = await response.json()
+    draft.seq += year ? 1 : 0
+    draft.request.year = year
+    Object.assign(draft.parts.match.details, { file_year: 2025, tmdb_year: 2026, year: year ?? 2026 })
+    draft.parts.match.details.imdb_id = 'tt33365660'
+    await route.fulfill({ response, json: draft })
+  })
+  await page.reload()
+  await ready(page)
+  const release = section(page, 'Release')
+  await expect(release).toContainText('The file name says 2025 and TMDB says 2026.')
+  await expect(release).toContainText('1 to check')
+  await expect(page.getByRole('button', { name: /^Upload to/ })).toBeEnabled()
+  // the logos are there, not only their places
+  const logos = release.getByRole('link', { name: /^(TMDB|IMDb)/ }).locator('img')
+  await expect(logos).toHaveCount(2)
+  for (const logo of await logos.all())
+    await expect.poll(() => logo.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0)
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/year.png`, fullPage: true })
+  const { violations } = await new AxeBuilder({ page }).analyze()
+  expect(violations.map((v) => `${v.id} ${v.nodes.map((n) => n.target).join(' ')}`)).toEqual([])
+
+  await release.getByRole('button', { name: 'Use 2025', exact: true }).click()
+  await expect(release).not.toContainText('to check')
+  expect(year).toBe(2025)
 })
 
 test('progress, the question and carrying on are in one place', async ({ page }) => {

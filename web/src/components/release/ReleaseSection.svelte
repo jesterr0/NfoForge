@@ -15,6 +15,7 @@
   import Fold from './Fold.svelte'
   import IdEditor from './IdEditor.svelte'
   import Section from './Section.svelte'
+  import SiteId, { type Site } from './SiteId.svelte'
   import TitleSearch from './TitleSearch.svelte'
 
   let { release }: { release: Release } = $props()
@@ -29,9 +30,10 @@
   const looking = $derived([input.state, at.state].some((state) => state === 'working' || state === 'stale'))
   // it is asked at the top of the page then, with the same search
   const asked = $derived(release.needsYou.includes('match'))
+  const editable = $derived(!asked && !input.question)
 
   // only addresses made here or by TMDB, and only of the shape they should have
-  const links = $derived([
+  const links = $derived<{ label: Site; id?: string | null; url: string }[]>([
     {
       label: 'TMDB',
       id: match.tmdb_id,
@@ -120,16 +122,15 @@
               .join(' · ')}
           </p>
           {#if match.plot}<p class="line-clamp-2 max-w-prose">{match.plot}</p>{/if}
-          <p class="flex flex-wrap gap-x-4 gap-y-1 text-sm">
-            {#each links as link (link.label)}
-              {#if link.id}
-                <a class="text-primary hover:underline" href={link.url} target="_blank" rel="noopener noreferrer">
-                  {link.label}
-                  {link.id}
-                </a>
+          <div class="flex flex-wrap gap-2 pt-1">
+            {#each links as { label, id, url } (label)}
+              {#if id}
+                <SiteId site={label} {id} {url} />
+              {:else if editable && release.missingIds.some((site) => site === label)}
+                <SiteId site={label} onadd={() => ((editing = true), (changing = false))} />
               {/if}
             {/each}
-          </p>
+          </div>
         </div>
       </div>
     {:else}
@@ -142,12 +143,28 @@
         <span>
           No {site} ID was found. You can still upload, or
           <a class="underline" href={lookup(site)} target="_blank" rel="noopener noreferrer">look for it on {site}</a>
-          and add it with Edit IDs.
+          and add it here.
         </span>
       </p>
     {/each}
 
-    {#if !asked && !input.question}
+    {#if release.yearDiffers}
+      <div class="flex flex-wrap items-center gap-2">
+        <p class="flex items-center gap-2 text-warning">
+          <CircleAlertIcon class="size-4 shrink-0" />
+          The file name says {match.file_year} and TMDB says {match.tmdb_year}. If it is the right title, which year is
+          used?
+        </p>
+        <Button variant="outline" size="sm" onclick={() => void release.change({ year: match.file_year })}>
+          Use {match.file_year}
+        </Button>
+        <Button variant="outline" size="sm" onclick={() => void release.change({ year: match.tmdb_year })}>
+          Keep {match.tmdb_year}
+        </Button>
+      </div>
+    {/if}
+
+    {#if editable}
       <div class="flex flex-wrap items-center gap-2">
         <Button variant="outline" size="sm" aria-expanded={changing} onclick={change}>
           <SearchIcon />{title ? 'Not this one' : 'Pick the title myself'}
@@ -252,7 +269,7 @@
             Use {fileYear} from the file name
           </Button>
         {/if}
-        {#if release.request.year}
+        {#if release.request.year && release.request.year !== match.tmdb_year}
           <Button variant="ghost" size="sm" onclick={() => void release.change({ year: null })}>
             Use TMDB's{match.tmdb_year ? `, ${match.tmdb_year}` : ''}
           </Button>

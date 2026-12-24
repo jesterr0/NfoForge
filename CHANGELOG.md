@@ -14,7 +14,8 @@
 - Plugins: a question's options can have a text shown over them in the web UI, such as a full path (`context["titles"]`).
 - Web UI: **Edit IDs** shows the TMDB, IMDb, TVDB and MyAnimeList IDs a release is sent with, to correct or fill in, and a missing IMDb or TVDB ID is something to check, with a link to look for it. It does not hold the upload up. An IMDb ID that belongs to another title is asked about.
 - The title search takes a TMDB or IMDb link too, also in `nfoforge search`. In the web UI its results have their poster, plot and TMDB page.
-- **Year to use** (`--year`), for a film TMDB has under another year than its release name.
+- Web UI: the TMDB, IMDb, TVDB and MyAnimeList IDs of a release have their logos.
+- **Year to use** (`--year`), for a film TMDB has under another year than its release name. The web UI points out when the two differ, and asks which is used.
 
 ### Fixed
 
