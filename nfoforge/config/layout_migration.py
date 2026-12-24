@@ -701,7 +701,6 @@ directories produced by Python build and coverage tools.
 _PLUGIN_IGNORED_FILE_NAMES = frozenset(
     {".coverage", ".ds_store", "desktop.ini", "thumbs.db"}
 )
-_PLUGIN_IGNORED_FILE_SUFFIXES = (".pyc", ".pyo")
 
 
 def copy_ignored_names(
@@ -720,10 +719,15 @@ def copy_ignored_names(
     ``pyvenv.cfg`` marker. Common ``.venv`` and ``venv`` directories are also
     excluded when incomplete, which is useful after an interrupted environment
     creation.
+
+    Bytecode beside its source is a leftover. Bytecode without it is the module
+    itself, of a plugin that ships no source, and is copied.
     """
     if policy is CopyPolicy.ALL:
         return set()
 
+    names = list(names)
+    present = {name.casefold() for name in names}
     ignored: set[str] = set()
     at_root = directory == source_root
     for name in names:
@@ -740,7 +744,8 @@ def copy_ignored_names(
         if (
             folded in _PLUGIN_IGNORED_FILE_NAMES
             or folded.startswith(".coverage.")
-            or folded.endswith(_PLUGIN_IGNORED_FILE_SUFFIXES)
+            or folded.endswith(".pyo")
+            or (folded.endswith(".pyc") and folded[:-1] in present)
         ):
             ignored.add(name)
     return ignored
