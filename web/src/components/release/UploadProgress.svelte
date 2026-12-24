@@ -12,6 +12,7 @@
   import CancelRun from '../CancelRun.svelte'
   import ProgressBar from '../ProgressBar.svelte'
   import QuestionForm from '../QuestionForm.svelte'
+  import MadeFiles from '../MadeFiles.svelte'
   import RunLog from '../RunLog.svelte'
   import NextRelease from './NextRelease.svelte'
 
@@ -193,6 +194,8 @@
   {#if outcome?.error}<p class="wrap-anywhere whitespace-pre-wrap text-destructive" role="alert">
       {outcome.error}
     </p>{/if}
+
+  {#if outcome?.state === 'complete' && outcome.job}<MadeFiles {profile} id={outcome.job} />{/if}
 
   <RunLog {events} />
 

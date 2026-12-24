@@ -8,11 +8,13 @@ from pathlib import Path
 import threading
 import time
 from typing import Any
+import zipfile
 
 from fastapi.testclient import TestClient
 import pytest
 
 from nfoforge.backend.jobs import load_job
+from nfoforge.backend.upload_retry import TrackerRunOutcome
 from nfoforge.cli.main import main
 from nfoforge.config.paths import default_paths
 from nfoforge.core.listings import usual_trackers
@@ -615,6 +617,69 @@ def test_a_ticked_tracker_with_uploads_off_needs_no_credentials(
     assert "ATH" not in usual_trackers(config)
     aither.upload_enabled = False
     assert usual_trackers(config) == ["ATH"]
+
+
+def test_the_files_of_a_finished_release_are_downloaded(
+    client: TestClient,
+    process: NamedProcess,
+    movie: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def make(**kwargs: Any) -> None:
+        for name, data in kwargs["process_dict"].items():
+            tracker = TrackerSelection(name)
+            data["path"].write_bytes(b"torrent of " + name.encode())
+            data["path"].with_suffix(".nfo").write_text("the nfo", encoding="utf-8")
+            kwargs["context"].shared_data.tracker_release_data[tracker] = {
+                "title": "The title",
+                "nfo": "the nfo",
+            }
+            kwargs["run_outcome_cb"](tracker, TrackerRunOutcome.UPLOAD_DISABLED)
+
+    monkeypatch.setattr(process, "process_trackers", make)
+    draft = _create(client, movie, tmdb_id="2")
+    _settled(client, draft)
+    jobs = "/api/profiles/config/jobs"
+    assert client.get(f"{jobs}/{draft}/files").status_code == 404
+    run = client.post(f"{DRAFTS}/{draft}/upload", json={"trackers": ["AITHER"]})
+    job = _ended(client, run.json()["id"])["outcome"]["job"]
+
+    files = f"{jobs}/{job}/files"
+    listed = client.get(files).json()
+    assert "General" in listed["mediainfo"]
+    assert listed["trackers"] == [
+        {
+            "name": "AITHER",
+            "label": "Aither",
+            "title": "The title",
+            "torrent": True,
+            "nfo": "the nfo",
+            "uploaded": False,
+        }
+    ]
+    torrent = client.get(f"{files}/AITHER/torrent")
+    assert torrent.content == b"torrent of Aither"
+    assert torrent.headers["cache-control"] == "no-store"
+    assert f"{movie.stem}.torrent" in torrent.headers["content-disposition"]
+    packed = zipfile.ZipFile(io.BytesIO(client.get(f"{files}/all.zip").content))
+    assert set(packed.namelist()) == {
+        f"Aither/{movie.stem}.torrent",
+        f"Aither/{movie.stem}.nfo",
+        "Aither/title.txt",
+        "mediainfo.txt",
+    }
+    for wrong in ("HUNO/torrent", "..%2F..%2Fjob/nfo", "AITHER/json"):
+        assert client.get(f"{files}/{wrong}").status_code in (404, 422)
+
+    # the job has the NFO still once the working files are cleaned up
+    for path in (movie.parent.parent).rglob("aither/*"):
+        path.unlink()
+    for path in default_paths().state_root.rglob("aither/*"):
+        path.unlink()
+    (left,) = client.get(files).json()["trackers"]
+    assert (left["torrent"], left["nfo"]) == (False, "the nfo")
+    assert client.get(f"{files}/AITHER/torrent").status_code == 404
+    assert client.get(f"{files}/AITHER/nfo").text == "the nfo"
 
 
 def test_the_image_host_picked_is_remembered_for_the_next_release(

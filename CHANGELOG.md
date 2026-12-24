@@ -8,6 +8,10 @@
 - Web UI: the trackers you start a release with are ticked again for the next one. Trackers that come with a preset are not remembered.
 - Webhook: a release whose files were only made is told as `made`.
 
+### Added
+
+- Web UI: a finished release has its **Files**: each tracker's torrent and NFO to download, one by one or all in a ZIP, and its title, NFO and the MediaInfo to copy. For uploading by hand, also when NfoForge runs on another machine.
+
 ### Fixed
 
 - A tracker with **Upload to this tracker** off stopped the whole release. Now its torrent and NFO are made without uploading, as the setting says, and the web UI shows the folder they are in, to upload by hand. `nfoforge config check` warns about it instead of calling it a problem.

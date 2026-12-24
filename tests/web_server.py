@@ -97,6 +97,7 @@ def _media() -> Path:
     write_sample_media(more / "Slow.2024.1080p.BluRay.x264-GRP.mkv")
     write_sample_media(more / "Slow.Cancel.2024.1080p.BluRay.x264-GRP.mkv")
     write_sample_media(more / f"{LONG}.mkv")
+    write_sample_media(more / "By.Hand.2024.1080p.BluRay.x264-GRP.mkv")
     for number in range(1, 13):
         if number != 2:
             write_sample_media(pack / f"Season.Gap.S01E{number:02}.1080p.mkv")
@@ -176,6 +177,7 @@ def _serve(uvicorn: Any, media: Path, port: int) -> None:
 
     from nfoforge.backend.graphs import GRAPHS_DIR_NAME, Graph
     from nfoforge.backend.update_checker import Release
+    from nfoforge.backend.upload_retry import TrackerRunOutcome
     from nfoforge.core.workflow.engine import Workflow
     from nfoforge.enums.tracker_selection import TrackerSelection
     from nfoforge.exceptions import ProcessCancelled
@@ -223,6 +225,8 @@ def _serve(uvicorn: Any, media: Path, port: int) -> None:
             return found
 
     class Process(NamedProcess):
+        config: Any
+
         async def dupe_checks(
             self, processing_queue: list[TrackerSelection], **kwargs: Any
         ) -> Any:
@@ -286,7 +290,25 @@ def _serve(uvicorn: Any, media: Path, port: int) -> None:
                         say("<br /><span>Still at it</span>")
                 raise ProcessCancelled("Stopped when asked")
             self.uploaded = []
-            super().process_trackers(**kwargs)
+            context, given = kwargs["context"], kwargs["process_dict"]
+            made = self.render_release_data(context, list(map(TrackerSelection, given)))
+            context.shared_data.tracker_release_data.update(made)
+            infos = self.config.settings.trackers.by_selection()
+            off = []
+            for label, data in given.items():
+                data["path"].write_bytes(b"d4:infod4:name1:xee")
+                nfo = made[TrackerSelection(label)]["nfo"]
+                data["path"].with_suffix(".nfo").write_text(nfo, encoding="utf-8")
+                if not infos[TrackerSelection(label)].upload_enabled:
+                    off.append(label)
+            for label in off:
+                kwargs["run_outcome_cb"](
+                    TrackerSelection(label), TrackerRunOutcome.UPLOAD_DISABLED
+                )
+            sent = {k: v for k, v in given.items() if k not in off}
+            super().process_trackers(**kwargs | {"process_dict": sent})
+            if not sent:
+                return
             uploads.append(
                 {
                     "release": name,
@@ -306,7 +328,9 @@ def _serve(uvicorn: Any, media: Path, port: int) -> None:
             }, {}
 
     def workflow(config: Any, **kwargs: Any) -> Workflow:
-        fakes: Any = {"process_backend": Process(), "search_backend": Search({})}
+        process = Process()
+        process.config = config
+        fakes: Any = {"process_backend": process, "search_backend": Search({})}
         return Workflow(config, **fakes, **kwargs)
 
     def take(_url: str, body: dict[str, Any]) -> int:

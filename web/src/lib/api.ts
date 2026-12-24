@@ -695,6 +695,20 @@ export type JobDetail = JobListing & {
   pending: PendingQuestion | null
 }
 
+/** What a finished release made, to upload it by hand. */
+export type ReleaseFiles = {
+  mediainfo: string
+  trackers: {
+    name: string
+    label: string
+    title: string
+    /** Whether its torrent is still there. */
+    torrent: boolean
+    nfo: string
+    uploaded: boolean
+  }[]
+}
+
 export type SearchResult = {
   query: string | null
   results: {
@@ -1050,6 +1064,11 @@ export const api = {
     request<DraftView>('POST', `${base(profile)}/jobs/${encodeURIComponent(id)}/reopen`, { there }),
   renameJob: (profile: string, id: string, name: string) =>
     request<{ name: string }>('PUT', `${base(profile)}/jobs/${encodeURIComponent(id)}/name`, { name }),
+  releaseFiles: (profile: string, id: string) =>
+    request<ReleaseFiles>('GET', `${base(profile)}/jobs/${encodeURIComponent(id)}/files`),
+  /** Where one is downloaded: "all.zip", or a tracker's name with "torrent" or "nfo". */
+  releaseFile: (profile: string, id: string, file: string) =>
+    `${base(profile)}/jobs/${encodeURIComponent(id)}/files/${file}`,
   settleJob: (profile: string, id: string, trackers: Record<string, boolean>) =>
     request<{ uncertain_trackers: string[] }>('POST', `${base(profile)}/jobs/${encodeURIComponent(id)}/settle`, {
       trackers,

@@ -87,7 +87,7 @@
     }
     if (view.approved) return 'Approved'
     if (view.ready && !going.length) return 'Every tracker is left out'
-    return view.ready ? 'Ready to upload' : ''
+    return view.ready ? (sentTo.length ? 'Ready to upload' : 'Ready') : ''
   })
   // told once it settles, not at every step on the way
   const settled = $derived(['Saving', 'Working it out'].includes(status) ? '' : status)
@@ -302,7 +302,8 @@
           It goes out when you press <a class="text-primary hover:underline" href={router.href('releases')}>
             Upload approved
           </a> on Releases, or now with Upload. A change here takes the approval back.
-        {:else if release.ready}Upload {plan}{other ? `, once ${other} is done` : ''}.{:else if again && view.progress}
+        {:else if release.ready}{sentTo.length ? 'Upload' : 'It'}
+          {plan}{other ? `, once ${other} is done` : ''}.{:else if again && view.progress}
           {view.progress.message}{view.progress.total ? ` (${view.progress.current} of ${view.progress.total})` : ''}
         {:else}Nothing has been sent.{/if}
       </p>

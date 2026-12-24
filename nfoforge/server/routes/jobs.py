@@ -1,12 +1,13 @@
 """What can be done with a saved job that is not a draft: sending an uploaded
-release to more trackers, settling an upload nobody could confirm, and giving
-the job another name or deleting it."""
+release to more trackers, settling an upload nobody could confirm, taking along
+the files it made, and giving the job another name or deleting it."""
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Literal
+from urllib.parse import quote
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import BaseModel
 
 from nfoforge.backend.jobs import (
@@ -15,6 +16,8 @@ from nfoforge.backend.jobs import (
     settle_uncertain,
     write_job_document,
 )
+from nfoforge.core.listings import find_job, profile_jobs
+from nfoforge.core.release_files import ReleaseFiles, pack_files, release_files
 from nfoforge.server.routes.drafts import _show, drafts_of, refusals
 from nfoforge.server.routes.profiles import _config
 
@@ -57,6 +60,71 @@ def rename(request: Request, name: str, job: str, body: JobName) -> dict[str, An
         saved.name = text
         write_job_document(saved, path)
     return {"name": text}
+
+
+def _files(request: Request, name: str, job: str) -> ReleaseFiles:
+    with refusals():
+        path = find_job(profile_jobs(_config(request, name)), job).path
+        found = release_files(load_job(path), path)
+    if found is None:
+        raise HTTPException(404, "This release has made no files yet")
+    return found
+
+
+def _download(content: bytes, name: str, kind: str) -> Response:
+    # a torrent has the user's passkey in it, so no copy is kept on the way
+    headers = {
+        "Cache-Control": "no-store",
+        "Content-Disposition": f"attachment; filename*=UTF-8''{quote(name, safe='')}",
+    }
+    return Response(content, media_type=kind, headers=headers)
+
+
+@router.get("/{job}/files")
+def files(request: Request, name: str, job: str, response: Response) -> dict[str, Any]:
+    """What a finished release made for each tracker, to upload it by hand."""
+    found = _files(request, name, job)
+    response.headers["Cache-Control"] = "no-store"
+    return {
+        "mediainfo": found.mediainfo,
+        "trackers": [
+            {
+                "name": one.tracker.name,
+                "label": str(one.tracker),
+                "title": one.title,
+                "torrent": one.torrent is not None,
+                "nfo": one.nfo,
+                "uploaded": one.uploaded,
+            }
+            for one in found.trackers
+        ],
+    }
+
+
+@router.get("/{job}/files/all.zip")
+def all_files(request: Request, name: str, job: str) -> Response:
+    """All of them in one, a folder for each tracker."""
+    found = _files(request, name, job)
+    return _download(pack_files(found), f"{found.stem}.zip", "application/zip")
+
+
+@router.get("/{job}/files/{tracker}/{kind}")
+def one_file(
+    request: Request,
+    name: str,
+    job: str,
+    tracker: str,
+    kind: Literal["torrent", "nfo"],
+) -> Response:
+    """The torrent or the NFO made for one tracker, by its name."""
+    found = _files(request, name, job)
+    one = found.of(tracker)
+    if one is not None and kind == "nfo" and one.nfo:
+        return _download(one.nfo.encode(), f"{found.stem}.nfo", "text/plain")
+    if one is not None and kind == "torrent" and one.torrent is not None:
+        content = one.torrent.read_bytes()
+        return _download(content, f"{found.stem}.torrent", "application/x-bittorrent")
+    raise HTTPException(404, "That file is not there any more")
 
 
 class Settled(BaseModel):
