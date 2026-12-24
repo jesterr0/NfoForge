@@ -25,6 +25,7 @@ from nfoforge.backend.process import ProcessBackEnd
 from nfoforge.backend.rename_encode import RenameEncodeBackEnd
 from nfoforge.backend.rename_encode_series import RenameEncodeSeriesBackEnd
 from nfoforge.backend.template_selector import TemplateSelectorBackEnd
+from nfoforge.backend.trackers.anthelion import GENRES
 from nfoforge.backend.trackers.media_support import disc_refusal
 from nfoforge.backend.upload_retry import TrackerRunOutcome
 from nfoforge.backend.utils import cancellation, enc0re_client
@@ -37,7 +38,11 @@ from nfoforge.backend.utils.arr_client import (
 )
 from nfoforge.backend.utils.file_utilities import generate_unique_date_name
 from nfoforge.backend.utils.images import compare_resolutions, extract_images_from_str
-from nfoforge.backend.utils.srrdb_client import SrrdbError, find_scene_release
+from nfoforge.backend.utils.srrdb_client import (
+    SceneRelease,
+    SrrdbError,
+    find_scene_release,
+)
 from nfoforge.backend.utils.title_inference import MediaTitleInferer, TitleWeight
 from nfoforge.backend.utils.tmdb_reference import TmdbReference, parse_tmdb_reference
 from nfoforge.backend.utils.working_dir import processing_dir
@@ -59,14 +64,24 @@ from nfoforge.core.disc import (
 from nfoforge.core.metadata.resolve import (
     ReleaseIds,
     apply_search_result,
+    imdb_number,
     lookup_metadata,
     mal_number,
     metadata_errors,
     metadata_transformer_id,
+    run_imdb_id_lookup,
     run_media_search,
     run_tmdb_id_lookup,
 )
-from nfoforge.core.release_checks import banned_groups, pack_notes, runtime_note
+from nfoforge.core.release_checks import (
+    SCENE_RELEASE,
+    TRACKER_GENRES,
+    TRACKER_REQUESTS,
+    banned_groups,
+    pack_notes,
+    release_name,
+    runtime_note,
+)
 from nfoforge.core.rename.choices import (
     RenameChoices,
     quality_problem,
@@ -254,6 +269,8 @@ class Run:
     graph_problems: list[str] = field(default_factory=list)
     tmdb_title: str = ""
     """TMDB's own title for the release, whichever one is used."""
+    tmdb_year: int | None = None
+    """And its year."""
     library_match: tuple[str, LibraryMatch] | None = None
     """The Radarr, Sonarr or Scryer that knew the release, and as what."""
     show_pairs: Callable[[Any], None] = lambda _pairs: None
@@ -477,6 +494,14 @@ def read_input(run: Run) -> None:
 
     media_input = run.context.media_input
     input_path = run.request.path.expanduser()
+    if _has_work_folders(input_path):
+        run.log(
+            f"{input_path} holds the work folders of encodes (_tmp or _temp), but "
+            "this profile has no input plugin, so everything in it is taken as the "
+            "release. To release the encodes, choose an input plugin in Settings > "
+            "Plugins",
+            LogLevel.WARNING,
+        )
     # an ambiguous disc is asked about below rather than refused here
     files, disc = collect_input(input_path, run.request.playlist, settle_playlist=False)
     if disc is not None and not disc.selected:
@@ -508,6 +533,19 @@ def read_input(run: Run) -> None:
     _read_media_info(run)
     if disc:
         _describe_disc(run, disc)
+
+
+def _has_work_folders(path: Path) -> bool:
+    """Whether it is, or holds, a folder StaxRip or VideoForge works in."""
+    suffixes = ("_temp", "_tmp")
+    if not path.is_dir():
+        return False
+    try:
+        return path.name.endswith(suffixes) or any(
+            entry.name.endswith(suffixes) and entry.is_dir() for entry in path.iterdir()
+        )
+    except OSError:
+        return False
 
 
 def _new_working_dir(run: Run, input_path: Path) -> Path:
@@ -657,7 +695,7 @@ def _result_labels(results: Mapping[str, Mapping[str, Any]]) -> dict[str, str]:
     return labels
 
 
-def _about_result(item: Mapping[str, Any]) -> dict[str, str]:
+def about_result(item: Mapping[str, Any]) -> dict[str, str]:
     """What tells one search result from another, for a page to show."""
     tmdb_id = str(item.get("tmdb_id") or "")
     series = item.get("media_type") == "Series"
@@ -720,7 +758,7 @@ def _choose_result(
                 context={
                     "labels": _result_labels(results),
                     "about": {
-                        name: _about_result(item) for name, item in results.items()
+                        name: about_result(item) for name, item in results.items()
                     },
                 },
             )
@@ -776,6 +814,20 @@ def _search(run: Run) -> tuple[str, dict[str, Any]]:
         key = next(iter(results))
         return key, results[key]
 
+    if run.request.imdb_id:
+        try:
+            imdb_id = imdb_number(run.request.imdb_id)
+        except ValueError as error:
+            raise WorkflowError(str(error)) from None
+        results = run_imdb_id_lookup(backend, imdb_id).results
+        if results:
+            key = next(iter(results))
+            return key, results[key]
+        run.log(
+            f"TMDB has {imdb_id} on no title; searching by name instead",
+            LogLevel.WARNING,
+        )
+
     known = _library_match(run)
     if known is not None:
         library, found = known
@@ -825,9 +877,13 @@ def identify(run: Run) -> None:
     run.progress("Looking the title up")
     _key, item = _search(run)
     known = run.library_match[1] if run.library_match else None
+    try:
+        given_imdb = imdb_number(run.request.imdb_id) if run.request.imdb_id else ""
+    except ValueError as error:
+        raise WorkflowError(str(error)) from None
     ids = ReleaseIds(
         # what the search page's ID entries show for the chosen row
-        imdb_id=run.request.imdb_id
+        imdb_id=given_imdb
         or str(item.get("imdb_id") or "")
         or (known.imdb_id if known else ""),
         # the request may name it by its TMDB page, which says movie or series
@@ -883,6 +939,9 @@ def identify(run: Run) -> None:
     if mal_id:
         context.media_search.mal_id = mal_id
     run.tmdb_title = str(item.get("title") or "")
+    run.tmdb_year = context.media_search.year
+    if run.request.year:
+        context.media_search.year = run.request.year
 
     errors = metadata_errors(media_data)
     if errors.transformer:
@@ -1136,13 +1195,20 @@ def _check_held_rename(run: Run) -> None:
         raise WorkflowError(f"The files could not be renamed: {problem}")
 
 
-def release_name(context: ProcessingContext) -> str:
-    """The name a release goes by: a pack's folder or a movie's file."""
-    media_input = context.media_input
-    if len(media_input.file_list) == 1 and not media_input.is_disc():
-        return media_input.file_list[0].stem
-    path = media_input.require_input_path()
-    return path.name if media_input.input_is_directory() else path.stem
+def look_up_scene(run: Run) -> SceneRelease | None:
+    """The scene release this is, if the profile asks for that. What was found
+    is kept with the release, for the trackers that are told."""
+    context = run.context
+    context.shared_data.dynamic_data.pop(SCENE_RELEASE, None)
+    if not run.settings.general.check_scene:
+        return None
+    try:
+        scene = find_scene_release(release_name(context))
+    except SrrdbError as error:
+        run.log(f"{error}, so it is not known if this is a scene release")
+        return None
+    context.shared_data.dynamic_data[SCENE_RELEASE] = scene.name if scene else ""
+    return scene
 
 
 def note_release(run: Run, edition: str, *, renamed: bool) -> None:
@@ -1151,14 +1217,7 @@ def note_release(run: Run, edition: str, *, renamed: bool) -> None:
     if context.media_search.media_type is not MediaType.SERIES:
         if note := runtime_note(context, edition):
             run.note(note)
-    if not run.settings.general.check_scene:
-        return
-    try:
-        scene = find_scene_release(release_name(context))
-    except SrrdbError as error:
-        run.log(f"{error}, so it is not known if this is a scene release")
-        return
-    if scene is not None:
+    if (scene := look_up_scene(run)) is not None:
         run.note(
             f"This is a scene release: {scene.name}. "
             + (
@@ -2111,6 +2170,30 @@ def upload(run: Run) -> None:
     _publish(run, trackers, nfo_edits)
 
 
+def _settle_genres(run: Run, trackers: list[TrackerSelection]) -> None:
+    """Ask for the genres of a film that TMDB lists none for, when it goes to a
+    tracker that then needs them."""
+    media = run.context.media_search
+    given = run.context.shared_data.dynamic_data
+    given.pop(TRACKER_GENRES, None)
+    if (
+        TrackerSelection.ANTHELION not in trackers
+        or media.genres
+        or (media.tmdb_data or {}).get("genres")
+    ):
+        return
+    given[TRACKER_GENRES] = run.decide(
+        Decision(
+            DecisionKind.GENRES,
+            f"TMDB lists no genres for this film, and {TrackerSelection.ANTHELION} "
+            "needs at least one. Which are they?",
+            options=GENRES,
+            hint="pass --answer genres=drama,comedy",
+            context={"minimum": 1},
+        )
+    )
+
+
 def settle_notes(run: Run, trackers: list[TrackerSelection]) -> None:
     """The release's notes, and the values its NFO templates ask for."""
     request, backend = run.request, run.process_backend
@@ -2119,6 +2202,17 @@ def settle_notes(run: Run, trackers: list[TrackerSelection]) -> None:
         shared.release_notes = request.release_notes
     if request.encode_logs is not None:
         shared.encode_logs = request.encode_logs or None
+    requests = request.requests()
+    shared.dynamic_data[TRACKER_REQUESTS] = {
+        tracker.name: number for tracker, number in requests.items()
+    }
+    for tracker in requests:
+        if tracker not in trackers:
+            run.log(
+                f"This does not go to {tracker}, so no request is filled there",
+                LogLevel.WARNING,
+            )
+    _settle_genres(run, trackers)
     shared.prompt_token_answers.update(request.prompt_tokens)
     unanswered = backend.unresolved_prompt_tokens(trackers, shared.prompt_token_answers)
     if unanswered:
@@ -2173,6 +2267,13 @@ def _publish(
     if held is not None:
         _execute_rename(run, held)
 
+    # a run that renames nothing has not looked yet
+    if (
+        TrackerSelection.ANTHELION in trackers
+        and SCENE_RELEASE not in context.shared_data.dynamic_data
+    ):
+        look_up_scene(run)
+
     tracker_data = run_tracker_data(context)
     for tracker in trackers:
         run.outcomes.setdefault(tracker, TrackerRunOutcome.NOT_ATTEMPTED)
@@ -2202,6 +2303,7 @@ def _publish(
         else None
     )
     backend.prompt_2fa = live.two_factor if live else None
+    backend.confirm_trump = live.trump if live else None
     try:
         backend.process_trackers(
             process_dict=tracker_data,

@@ -1,7 +1,7 @@
 """The questions an upload raises once it is under way.
 
-An upload that fails, images that do not reach their host and a tracker that
-wants a two-factor code all need somebody there at that moment. `LiveQuestions`
+An upload that fails, images that do not reach their host, a tracker that wants
+a two-factor code and a slot that is already taken all need somebody there at that moment. `LiveQuestions`
 puts them to the person following an interactive run, as the callbacks
 `ProcessBackEnd` takes, and turns the answers back into what it expects. Runs
 with nobody there do not use it: the backend then fails the tracker or the run
@@ -22,12 +22,18 @@ from nfoforge.backend.upload_retry import (
     ImageRetryAction,
     ImageRetryDecision,
     ImageUploadFailure,
+    TrumpOffer,
     UploadFailure,
     UploadFailurePhase,
     UploadRetryAction,
 )
 from nfoforge.core.workflow.answers import Field, FieldKind
-from nfoforge.core.workflow.decisions import Decision, DecisionKind, DecisionStop
+from nfoforge.core.workflow.decisions import (
+    Decision,
+    DecisionKind,
+    DecisionShape,
+    DecisionStop,
+)
 from nfoforge.enums.tracker_selection import TrackerSelection
 from nfoforge.packages.custom_types import ImageHostRef
 
@@ -35,6 +41,7 @@ RETRY = "retry"
 WAIT = "wait"
 SKIP = "skip"
 STOP = "stop"
+TRUMP = "trump"
 _HOST = "host:"
 
 _LONGER = 3
@@ -161,6 +168,38 @@ def two_factor_decision(tracker: TrackerSelection, number: int) -> Decision:
     )
 
 
+def trump_decision(offer: TrumpOffer, number: int) -> Decision:
+    lines = [f"{offer.tracker}: {offer.message}"]
+    if offer.url:
+        lines.append(f"It has: {offer.url}")
+    lines.append("Compare the two first. The staff do too, after an upload as a trump.")
+    return Decision(
+        DecisionKind.TRUMP,
+        "\n".join(lines),
+        subject=f"{offer.tracker.name}:{number}",
+        options=(TRUMP, SKIP),
+        default=SKIP,
+        context={
+            "labels": {
+                TRUMP: "Mine is a trump of it: upload it",
+                SKIP: "It is not: do not upload it",
+            }
+        },
+    )
+
+
+def trump_reason_decision(offer: TrumpOffer, number: int) -> Decision:
+    slot = f" in the {offer.slot} slot" if offer.slot else ""
+    return Decision(
+        DecisionKind.TRUMP,
+        f"Why is yours better than the one{slot}? The staff of {offer.tracker} "
+        "read this. It may be left empty.",
+        subject=f"{offer.tracker.name}:{number}:reason",
+        shape=DecisionShape.FIELDS,
+        context={"fields": [Field("reason", "Reason", required=False).to_dict()]},
+    )
+
+
 class LiveQuestions:
     """`ProcessBackEnd`'s callbacks, put to a person through `decide`.
 
@@ -177,6 +216,7 @@ class LiveQuestions:
         self._image_hosts = image_hosts
         self._asked = 0
         self._codes = 0
+        self._trumps = 0
         self.stopped_at = ""
         """The failure the person stopped the upload at, if they did."""
 
@@ -216,3 +256,15 @@ class LiveQuestions:
         except DecisionStop:
             return None
         return str(answer.get("code") or "").strip() or None
+
+    def trump(self, offer: TrumpOffer) -> str | None:
+        """The reason for a trump, or None when it is not one. Turning either
+        question away is a no."""
+        self._trumps += 1
+        try:
+            if self._decide(trump_decision(offer, self._trumps)) != TRUMP:
+                return None
+            answer = self._decide(trump_reason_decision(offer, self._trumps))
+        except DecisionStop:
+            return None
+        return str(answer.get("reason") or "").strip()

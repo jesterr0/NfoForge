@@ -56,6 +56,8 @@ class DecisionKind(StrEnum):
     """Which of the generated screenshots to use, from the review page."""
     PROMPT_TOKENS = "prompt_tokens"
     """Values for the `prompt_*` tokens an NFO template asks for."""
+    GENRES = "genres"
+    """TMDB lists no genres for the film, and a tracker needs some."""
     OVERVIEW = "overview"
     """Review what each tracker is sent, and edit its NFO, before upload."""
     BANNED_GROUP = "banned_group"
@@ -75,6 +77,8 @@ class DecisionKind(StrEnum):
     """Screenshots did not reach their image host; what now?"""
     TWO_FACTOR = "two_factor"
     """A tracker's login wants a two-factor code."""
+    TRUMP = "trump"
+    """The release's slot on a tracker is taken; is this a trump of that one?"""
     PLUGIN = "plugin"
     """A plugin's own question. Its subject is `<plugin id>:<name>[:<item>]`
     and it always names its shape."""
@@ -116,6 +120,7 @@ _DEFAULT_SHAPES: Final = {
     DecisionKind.SCREENSHOTS: DecisionShape.CONFIRM,
     DecisionKind.SCREENSHOT_PICK: DecisionShape.IMAGES,
     DecisionKind.PROMPT_TOKENS: DecisionShape.FIELDS,
+    DecisionKind.GENRES: DecisionShape.MULTI,
     DecisionKind.BANNED_GROUP: DecisionShape.CONFIRM,
     DecisionKind.CLAIMED: DecisionShape.CONFIRM,
     DecisionKind.DUPES_FOUND: DecisionShape.CONFIRM,
@@ -125,11 +130,17 @@ _DEFAULT_SHAPES: Final = {
     DecisionKind.UPLOAD_RETRY: DecisionShape.CHOICE,
     DecisionKind.IMAGE_RETRY: DecisionShape.CHOICE,
     DecisionKind.TWO_FACTOR: DecisionShape.FIELDS,
+    DecisionKind.TRUMP: DecisionShape.CHOICE,
 }
 """Each built-in kind's shape. Any other kind is free `TEXT`."""
 
 LIVE_KINDS: Final = frozenset(
-    {DecisionKind.UPLOAD_RETRY, DecisionKind.IMAGE_RETRY, DecisionKind.TWO_FACTOR}
+    {
+        DecisionKind.UPLOAD_RETRY,
+        DecisionKind.IMAGE_RETRY,
+        DecisionKind.TWO_FACTOR,
+        DecisionKind.TRUMP,
+    }
 )
 """Questions about something that just happened, raised only while a person
 follows the run. An answer settles that one time: it is never taken from

@@ -1,3 +1,4 @@
+from collections.abc import Callable
 from dataclasses import dataclass
 from enum import Enum, auto
 from pathlib import Path
@@ -83,6 +84,22 @@ class UploadFailure:
     retryable: bool
     server_accepted: bool = False
     torrent_path: Path | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class TrumpOffer:
+    """A slot that is taken, on a tracker that lets this user replace what is in it."""
+
+    tracker: TrackerSelection
+    message: str
+    slot: str = ""
+    url: str = ""
+    """The page of the torrent that holds the slot."""
+
+
+type TrumpPrompt = Callable[[TrumpOffer], str | None]
+"""Asks a person if theirs is a trump. The reason they give, which may be
+empty, or `None` for no."""
 
 
 def classify_upload_post_error(error: BaseException) -> tuple[bool | None, bool]:

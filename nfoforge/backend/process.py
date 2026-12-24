@@ -85,6 +85,7 @@ from nfoforge.backend.trackers import (
     utp_uploader,
     yus_uploader,
 )
+from nfoforge.backend.trackers.anthelion import Anthelion
 from nfoforge.backend.trackers.health import ensure_tracker_health
 from nfoforge.backend.trackers.media_support import (
     UNIT3D_TRACKERS,
@@ -105,6 +106,7 @@ from nfoforge.backend.upload_retry import (
     ImageRetryDecision,
     ImageUploadFailure,
     TrackerRunOutcome,
+    TrumpPrompt,
     UploadFailure,
     UploadFailurePhase,
     UploadRetryAction,
@@ -129,6 +131,12 @@ from nfoforge.config.config import ConfigManager
 from nfoforge.config.tv_tokens import get_tvr_title_token
 from nfoforge.context.processing_context import ProcessingContext
 from nfoforge.core.disc import DiscRelease, detect_region, disc_release
+from nfoforge.core.release_checks import (
+    TRACKER_GENRES,
+    TRACKER_REQUESTS,
+    is_scene_release,
+    release_groups,
+)
 from nfoforge.core.signals import ErrorSignal
 from nfoforge.enums.image_host import ImageHost, ImageSource
 from nfoforge.enums.media_type import MediaType
@@ -249,6 +257,10 @@ def upload_disc_release(context: ProcessingContext) -> DiscRelease | None:
 class ProcessBackEnd:
     nfo_templates: Mapping[TrackerSelection, str] = MappingProxyType({})
     """One run's own NFO templates, over the profile's."""
+
+    confirm_trump: TrumpPrompt | None = None
+    """Asks if a release is a trump of the one in its slot. `None` means nobody
+    can be asked, and then it never is one."""
 
     def __init__(
         self,
@@ -448,6 +460,10 @@ class ProcessBackEnd:
                 )
             elif tracker_sel is TrackerSelection.SPEEDAPP:
                 tasks.append(self._dupe_speedapp(search_input, release_info, context))
+            elif tracker_sel is TrackerSelection.ANTHELION:
+                tasks.append(
+                    self._dupe_anthelion(media_input_payload, media_search_payload)
+                )
             elif tracker_sel is TrackerSelection.FEAR_NO_PEER:
                 tasks.append(
                     self._dupe_fearnopeer(
@@ -777,6 +793,36 @@ class ProcessBackEnd:
             self.config.settings.trackers.speedapp.api_token,
             self.config.settings.general.timeout,
         )
+
+    async def _dupe_anthelion(
+        self,
+        media_input_payload: MediaInputPayload,
+        media_search_payload: MediaSearchPayload,
+    ) -> tuple[TrackerSelection, bool, list[TrackerSearchResult] | str]:
+        first_file = media_input_payload.get_first_file(True)
+        media_info = (
+            media_input_payload.get_mediainfo(first_file) if first_file else None
+        )
+        results = await asyncio.to_thread(
+            self._anthelion_client().search, media_search_payload, media_info
+        )
+        return TrackerSelection.ANTHELION, True, results
+
+    def _anthelion_client(self) -> Anthelion:
+        return Anthelion(
+            self.config.settings.trackers.anthelion.api_key,
+            self.config.settings.general.timeout,
+            self.confirm_trump,
+        )
+
+    def _upload_client(self, tracker: TrackerSelection) -> SpeedApp | Anthelion | None:
+        """What has to outlive one attempt at an upload, for a tracker that has
+        such a thing: it remembers that the tracker has the release already."""
+        if tracker is TrackerSelection.SPEEDAPP:
+            return self._speedapp_client()
+        if tracker is TrackerSelection.ANTHELION:
+            return self._anthelion_client()
+        return None
 
     async def _dupe_fearnopeer(
         self, tracker_sel: TrackerSelection, file_input: Path
@@ -1824,17 +1870,13 @@ class ProcessBackEnd:
                         "<br /><span>Checking tracker availability and uploading "
                         "release</span>"
                     )
-                    speedapp = (
-                        self._speedapp_client()
-                        if cur_tracker is TrackerSelection.SPEEDAPP
-                        else None
-                    )
-                    speedapp_options = {"speedapp": speedapp} if speedapp else {}
+                    client = self._upload_client(cur_tracker)
+                    client_options = {"client": client} if client else {}
                     execute_upload, skipped_upload = self._upload_tracker_with_retry(
                         tracker=cur_tracker,
                         torrent_path=torrent_path,
                         tracker_health_cache=tracker_health_cache,
-                        upload_request=lambda cur_tracker=cur_tracker, torrent_path=torrent_path, nfo=nfo, cur_tracker_title=cur_tracker_title, context=context, release_info=release_info, speedapp_options=speedapp_options: (
+                        upload_request=lambda cur_tracker=cur_tracker, torrent_path=torrent_path, nfo=nfo, cur_tracker_title=cur_tracker_title, context=context, release_info=release_info, client_options=client_options: (
                             self.upload(
                                 tracker=cur_tracker,
                                 torrent_file=torrent_path,
@@ -1842,7 +1884,7 @@ class ProcessBackEnd:
                                 tracker_title=cur_tracker_title,
                                 context=context,
                                 release_info=release_info,
-                                **speedapp_options,
+                                **client_options,
                             )
                         ),
                         queued_status_update=queued_status_update,
@@ -1858,6 +1900,10 @@ class ProcessBackEnd:
                         queued_text_update(
                             "<br /><span>Successfully uploaded release</span>"
                         )
+                        if isinstance(client, Anthelion) and client.notice:
+                            queued_text_update(
+                                f"<br /><span>{escape(client.notice)}</span>"
+                            )
                         # handle injection
                         injection_succeeded, injection_error = (
                             self._inject_with_user_retry(
@@ -3063,7 +3109,7 @@ class ProcessBackEnd:
         context: ProcessingContext,
         release_info: SeriesReleaseInfo,
         *,
-        speedapp: SpeedApp | None = None,
+        client: SpeedApp | Anthelion | None = None,
     ) -> Path | bool | str | None:
         first_file = context.media_input.require_first_file()
         mediainfo_obj = context.media_input.require_mediainfo(first_file)
@@ -3500,7 +3546,8 @@ class ProcessBackEnd:
                 season_pack=release_info.is_pack,
             )
         elif tracker is TrackerSelection.SPEEDAPP:
-            client = speedapp or self._speedapp_client()
+            if not isinstance(client, SpeedApp):
+                client = self._speedapp_client()
             images = _usable_uploads(context.shared_data.uploaded_images.get(tracker))
             return client.upload(
                 torrent_file,
@@ -3511,6 +3558,36 @@ class ProcessBackEnd:
                 screenshots=[
                     image.url for _, image in sorted(images.items()) if image.url
                 ],
+            )
+        elif tracker is TrackerSelection.ANTHELION:
+            anthelion_payload = self.config.settings.trackers.anthelion
+            if not anthelion_payload.api_key or not anthelion_payload.announce_url:
+                raise TrackerError("Anthelion requires an API key and announce URL")
+            if not isinstance(client, Anthelion):
+                client = self._anthelion_client()
+            images = _usable_uploads(context.shared_data.uploaded_images.get(tracker))
+            groups = release_groups(context)
+            return client.upload(
+                torrent_file,
+                name=input_path.name,
+                nfo=nfo,
+                media_info_text=(
+                    "" if disc else MinimalMediaInfo(first_file).get_full_mi_str()
+                ),
+                media_info=mediainfo_obj,
+                disc=disc,
+                scene=is_scene_release(context),
+                genres=context.shared_data.dynamic_data.get(TRACKER_GENRES),
+                request_id=(
+                    context.shared_data.dynamic_data.get(TRACKER_REQUESTS) or {}
+                ).get(tracker.name),
+                media=media_search_obj,
+                screenshots=[
+                    image.url for _, image in sorted(images.items()) if image.url
+                ],
+                release_group=groups[0] if len(groups) == 1 else None,
+                edition=context.shared_data.dynamic_data.get("edition_override"),
+                anonymous=bool(anthelion_payload.anonymous),
             )
         elif tracker is TrackerSelection.FEAR_NO_PEER:
             fearnopeer_payload = self.config.settings.trackers.fearnopeer

@@ -251,6 +251,9 @@ def build_parser() -> argparse.ArgumentParser:
     ids.add_argument("--imdb-id", metavar="ID")
     ids.add_argument("--tvdb-id", metavar="ID")
     ids.add_argument("--mal-id", metavar="ID", help="Its MyAnimeList ID, for anime.")
+    ids.add_argument(
+        "--year", type=int, metavar="YEAR", help="The year to use instead of TMDB's."
+    )
     ids.add_argument("--season", type=int, metavar="N")
     ids.add_argument("--episode", type=int, metavar="N")
     ids.add_argument(
@@ -299,6 +302,13 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="TEXT",
         help="Notes for the release_notes token of its NFOs; @FILE reads them "
         "from a file.",
+    )
+    naming.add_argument(
+        "--fill-request",
+        action="append",
+        metavar="TRACKER=REQUEST",
+        help="The request on a tracker's site that this upload fills: its number "
+        "or its page's address. Repeatable.",
     )
     shots = upload.add_argument_group("screenshots")
     shots_mode = shots.add_mutually_exclusive_group()
@@ -601,6 +611,7 @@ def cmd_upload(
         "imdb_id": args.imdb_id,
         "tvdb_id": args.tvdb_id,
         "mal_id": args.mal_id,
+        "year": args.year,
         "season": args.season,
         "episode": args.episode,
         "playlist": args.playlist,
@@ -615,6 +626,7 @@ def cmd_upload(
         "screenshot_dir": args.screenshot_dir,
         "no_screenshots": args.no_screenshots,
         "image_host": args.image_host,
+        "tracker_requests": _pairs(args.fill_request, "--fill-request") or None,
         "comparison_source": args.comparison_source,
         "comparison_script": args.comparison_script,
         "review_screenshots": args.review_screenshots,

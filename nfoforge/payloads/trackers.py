@@ -33,6 +33,13 @@ class SpeedAppInfo(TrackerInfo):
 
 
 @dataclass(slots=True)
+class AnthelionInfo(TrackerInfo):
+    source: str | None = "ANT"
+    api_key: str | None = None
+    anonymous: bool = False
+
+
+@dataclass(slots=True)
 class TorrentLeechInfo(TrackerInfo):
     username: str | None = None
     password: str | None = None

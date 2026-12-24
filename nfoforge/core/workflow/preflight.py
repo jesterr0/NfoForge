@@ -154,6 +154,11 @@ def preflight_problems(
             "interactive, or leave it out"
         )
 
+    try:
+        request.requests()
+    except ValueError as error:
+        problems.append(str(error))
+
     # only an unattended run is refused over a missing answer; an interactive
     # run asks at upload and a safe one saves a job that can be answered later
     if (

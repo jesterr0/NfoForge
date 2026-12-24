@@ -78,6 +78,7 @@ NfoForge keeps backend guards in place and refuses trackers known not to support
 | Aither, HUNO, LST, DarkPeers, ShareIsland, UploadCX, OnlyEncodes | Supported through UNIT3D upload flow | Sends TV category and TVDB metadata when available. |
 | PassThePopcorn | Blocked | NfoForge does not support this series upload path yet. |
 | ReelFliX | Blocked | NfoForge does not support this series upload path yet. |
+| Anthelion | Blocked | It takes movies only. |
 
 If a tracker rejects a series upload, keep the generated torrent/NFO output and verify the tracker's current rules before retrying.
 

@@ -28,16 +28,20 @@ TRACKER_SUPPORTED_MEDIA: dict[TrackerSelection, frozenset[MediaType]] = {
     TrackerSelection.UTOPIA: _MOVIE_AND_SERIES,
     TrackerSelection.YU_SCENE: _MOVIE_AND_SERIES,
     TrackerSelection.SPEEDAPP: _MOVIE_AND_SERIES,
+    TrackerSelection.ANTHELION: _MOVIE_ONLY,
     TrackerSelection.FEAR_NO_PEER: _MOVIE_AND_SERIES,
 }
 
+
+# Trackers whose upload can say which request on the site it fills.
+FILLS_REQUESTS: frozenset[TrackerSelection] = frozenset({TrackerSelection.ANTHELION})
 
 _ALL_DISCS = frozenset({DiscType.BDMV, DiscType.DVD})
 _BLURAY_ONLY = frozenset({DiscType.BDMV})
 _NO_DISCS: frozenset[DiscType] = frozenset()
 
 # Which full discs each tracker takes. Every TrackerSelection needs a row, as
-# above. BeyondHD, LST, ReelFliX, PTP and TorrentLeech take both; HDBits and
+# above. Anthelion, BeyondHD, LST, ReelFliX, PTP and TorrentLeech take both; HDBits and
 # Blutopia are HD-only, so Blu-ray only. Every other tracker is blocked until
 # its rules are checked: see DISCS_UNCONFIRMED.
 TRACKER_SUPPORTED_DISCS: dict[TrackerSelection, frozenset[DiscType]] = {
@@ -58,6 +62,7 @@ TRACKER_SUPPORTED_DISCS: dict[TrackerSelection, frozenset[DiscType]] = {
     TrackerSelection.UTOPIA: _NO_DISCS,
     TrackerSelection.YU_SCENE: _NO_DISCS,
     TrackerSelection.SPEEDAPP: _NO_DISCS,
+    TrackerSelection.ANTHELION: _ALL_DISCS,
     TrackerSelection.FEAR_NO_PEER: _NO_DISCS,
 }
 

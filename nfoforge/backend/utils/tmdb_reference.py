@@ -12,6 +12,11 @@ TMDB_URL_RE = re.compile(r"themoviedb\.org/(movie|tv)/(\d+)", re.IGNORECASE)
 # Anchored to the whole (stripped) input so it can't fire mid-sentence.
 TMDB_ID_PREFIX_RE = re.compile(r"^tmdb(?:id)?\s*:\s*(\d+)$", re.IGNORECASE)
 
+# An IMDb ID on its own, or anywhere in its page's address.
+IMDB_ID_RE = re.compile(
+    r"^(?:\S*imdb\.com/\S*?)?(tt\d{6,})(?:[/?#]\S*)?$", re.IGNORECASE
+)
+
 
 @dataclass(frozen=True, slots=True)
 class TmdbReference:
@@ -22,6 +27,12 @@ class TmdbReference:
 
     tmdb_id: str
     media_type: MediaType | None
+
+
+def parse_imdb_id(text: str) -> str | None:
+    """The IMDb ID in `text`, given as `tt...` or as its page's address."""
+    found = IMDB_ID_RE.match(text.strip())
+    return found.group(1).lower() if found else None
 
 
 def parse_tmdb_reference(text: str) -> TmdbReference | None:

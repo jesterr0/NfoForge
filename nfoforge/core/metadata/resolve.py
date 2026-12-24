@@ -16,7 +16,11 @@ from typing import TYPE_CHECKING, Any, Protocol
 
 from nfoforge.backend.media_search import MediaSearchBackEnd
 from nfoforge.backend.utils.title_inference import MediaTitleInferer
-from nfoforge.backend.utils.tmdb_reference import TmdbReference
+from nfoforge.backend.utils.tmdb_reference import (
+    TmdbReference,
+    parse_imdb_id,
+    parse_tmdb_reference,
+)
 from nfoforge.context.processing_context import ProcessingContext
 from nfoforge.enums.media_search_mode import MediaSearchMode
 from nfoforge.enums.media_type import MediaType
@@ -50,6 +54,8 @@ class SearchBackend(Protocol):
         media_type: MediaType | None,
         search_mode: MediaSearchMode,
     ) -> dict[str, dict[str, Any]]: ...
+
+    def resolve_imdb_id(self, imdb_id: str) -> dict[str, dict[str, Any]]: ...
 
 
 # --------------------------------------------------------------------------
@@ -134,6 +140,37 @@ def run_tmdb_id_lookup(
         results = {}
 
     return MediaSearchJobResult(query=None, results=OrderedDict(results))
+
+
+def run_imdb_id_lookup(backend: SearchBackend, imdb_id: str) -> MediaSearchJobResult:
+    """The title TMDB has an IMDb ID on. Fails as `run_tmdb_id_lookup` does."""
+    try:
+        results = backend.resolve_imdb_id(imdb_id)
+    except MediaSearchUnavailableError:
+        raise
+    except MediaSearchError:
+        results = {}
+    return MediaSearchJobResult(query=None, results=OrderedDict(results))
+
+
+def run_id_search(
+    backend: SearchBackend,
+    query: str,
+    search_mode: MediaSearchMode = MediaSearchMode.BOTH,
+) -> MediaSearchJobResult | None:
+    """What a search for a TMDB or IMDb page, `tmdb:` number or IMDb ID finds;
+    None when `query` is a title to search for."""
+    if reference := parse_tmdb_reference(query):
+        found = run_tmdb_id_lookup(backend, reference, search_mode)
+    elif imdb_id := parse_imdb_id(query):
+        found = run_imdb_id_lookup(backend, imdb_id)
+    else:
+        return None
+    return MediaSearchJobResult(
+        query=query,
+        results=found.results,
+        preferred_result_key=next(iter(found.results), None),
+    )
 
 
 # --------------------------------------------------------------------------
@@ -304,6 +341,15 @@ def genre_enums_from_tmdb(
 
 
 _MAL_PAGE = re.compile(r"(?i)(?:https?://)?(?:www\.)?myanimelist\.net/anime/(\d+)\b.*")
+
+
+def imdb_number(given: str) -> str:
+    """The IMDb ID in `given`: with or without its `tt`, or its page's address."""
+    given = given.strip()
+    found = parse_imdb_id(f"tt{given.zfill(7)}" if given.isdecimal() else given)
+    if found is None:
+        raise ValueError(f"Not an IMDb ID: {given!r}")
+    return found
 
 
 def mal_number(given: str) -> str:

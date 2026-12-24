@@ -266,7 +266,7 @@ test('the trackers to upload to stand in columns', async ({ page }) => {
     const columns = new Set(places.map(([x]) => Math.round(x))).size
     const rows = new Set(places.map(([, y]) => Math.round(y))).size
     expect(places.length).toBeGreaterThan(10)
-    expect(columns).toBe(Math.ceil(places.length / rows))
+    expect(rows).toBe(Math.ceil(places.length / columns))
     if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/trackers-${width}.png` })
   }
 })

@@ -1,16 +1,21 @@
 <script lang="ts">
   // Whether this is the right thing: the title it was matched to, its files, and a series' episodes.
+  import CircleAlertIcon from '@lucide/svelte/icons/circle-alert'
+  import PencilIcon from '@lucide/svelte/icons/pencil'
   import RefreshCwIcon from '@lucide/svelte/icons/refresh-cw'
   import SearchIcon from '@lucide/svelte/icons/search'
   import { untrack } from 'svelte'
   import { Button } from '$lib/components/ui/button'
+  import { Input } from '$lib/components/ui/input'
   import { selectClass } from '$lib/form'
   import type { Release } from '$lib/release.svelte'
   import PairList from '../PairList.svelte'
   import ClaimsNotice from './ClaimsNotice.svelte'
   import Episodes from './Episodes.svelte'
   import Fold from './Fold.svelte'
+  import IdEditor from './IdEditor.svelte'
   import Section from './Section.svelte'
+  import SiteId, { type Site } from './SiteId.svelte'
   import TitleSearch from './TitleSearch.svelte'
 
   let { release }: { release: Release } = $props()
@@ -25,9 +30,10 @@
   const looking = $derived([input.state, at.state].some((state) => state === 'working' || state === 'stale'))
   // it is asked at the top of the page then, with the same search
   const asked = $derived(release.needsYou.includes('match'))
+  const editable = $derived(!asked && !input.question)
 
   // only addresses made here or by TMDB, and only of the shape they should have
-  const links = $derived([
+  const links = $derived<{ label: Site; id?: string | null; url: string }[]>([
     {
       label: 'TMDB',
       id: match.tmdb_id,
@@ -37,6 +43,11 @@
     { label: 'TVDB', id: match.tvdb_id, url: `https://www.thetvdb.com/dereferrer/series/${match.tvdb_id}` },
     { label: 'MAL', id: match.mal_id, url: `https://myanimelist.net/anime/${match.mal_id}` },
   ])
+  // where to look one up by hand
+  const lookup = (site: 'IMDb' | 'TVDB') =>
+    site === 'IMDb'
+      ? `https://www.imdb.com/find/?s=tt&q=${encodeURIComponent(match.original_title || match.title || '')}`
+      : `https://www.thetvdb.com/search?query=${encodeURIComponent(match.title || '')}`
   const poster = $derived(match.poster_url?.startsWith('https://') ? match.poster_url : null)
 
   const titles = $derived(match.alt_titles ?? [])
@@ -50,7 +61,11 @@
       : null,
   )
 
+  // the one in the file's name, when TMDB has another: a film is often shown a year before it is released
+  const fileYear = $derived(match.file_year && match.file_year !== match.tmdb_year ? match.file_year : null)
+
   let changing = $state(false)
+  let editing = $state(false)
   let used = $state(false)
   let box = $state<HTMLElement>()
 
@@ -63,6 +78,7 @@
   })
   function change() {
     changing = !changing
+    editing = false
     early = changing && !title
   }
 
@@ -106,28 +122,65 @@
               .join(' · ')}
           </p>
           {#if match.plot}<p class="line-clamp-2 max-w-prose">{match.plot}</p>{/if}
-          <p class="flex flex-wrap gap-x-4 gap-y-1 text-sm">
-            {#each links as link (link.label)}
-              {#if link.id}
-                <a class="text-primary hover:underline" href={link.url} target="_blank" rel="noopener noreferrer">
-                  {link.label}
-                  {link.id}
-                </a>
+          <div class="flex flex-wrap gap-2 pt-1">
+            {#each links as { label, id, url } (label)}
+              {#if id}
+                <SiteId site={label} {id} {url} />
+              {:else if editable && release.missingIds.some((site) => site === label)}
+                <SiteId site={label} onadd={() => ((editing = true), (changing = false))} />
               {/if}
             {/each}
-          </p>
+          </div>
         </div>
       </div>
     {:else}
       <p class="wrap-anywhere">{release.view.name}</p>
     {/if}
 
-    {#if !asked && !input.question}
+    {#each release.missingIds as site (site)}
+      <p class="flex flex-wrap items-center gap-x-2 gap-y-1 text-warning">
+        <CircleAlertIcon class="size-4 shrink-0" />
+        <span>
+          No {site} ID was found. You can still upload, or
+          <a class="underline" href={lookup(site)} target="_blank" rel="noopener noreferrer">look for it on {site}</a>
+          and add it here.
+        </span>
+      </p>
+    {/each}
+
+    {#if release.yearDiffers}
+      <div class="flex flex-wrap items-center gap-2">
+        <p class="flex items-center gap-2 text-warning">
+          <CircleAlertIcon class="size-4 shrink-0" />
+          The file name says {match.file_year} and TMDB says {match.tmdb_year}. If it is the right title, which year is
+          used?
+        </p>
+        <Button variant="outline" size="sm" onclick={() => void release.change({ year: match.file_year })}>
+          Use {match.file_year}
+        </Button>
+        <Button variant="outline" size="sm" onclick={() => void release.change({ year: match.tmdb_year })}>
+          Keep {match.tmdb_year}
+        </Button>
+      </div>
+    {/if}
+
+    {#if editable}
       <div class="flex flex-wrap items-center gap-2">
         <Button variant="outline" size="sm" aria-expanded={changing} onclick={change}>
           <SearchIcon />{title ? 'Not this one' : 'Pick the title myself'}
         </Button>
         {#if title && at.state === 'ready'}
+          <Button
+            variant="outline"
+            size="sm"
+            aria-expanded={editing}
+            onclick={() => {
+              editing = !editing
+              changing = false
+            }}
+          >
+            <PencilIcon />Edit IDs
+          </Button>
           <Button variant="outline" size="sm" disabled={release.saving > 0} onclick={() => void release.redo('match')}>
             <RefreshCwIcon />Refresh metadata
           </Button>
@@ -141,7 +194,7 @@
             variant="ghost"
             size="sm"
             onclick={() => {
-              changing = false
+              changing = editing = false
               void release.change({ tmdb_id: null, imdb_id: null, tvdb_id: null, mal_id: null })
             }}
           >
@@ -158,6 +211,8 @@
       </div>
       {#if changing}
         <div bind:this={box}><TitleSearch {release} bind:used onclose={() => (changing = false)} /></div>
+      {:else if editing}
+        <div class="well rounded-md border p-3"><IdEditor {release} onclose={() => (editing = false)} /></div>
       {/if}
     {/if}
   </div>
@@ -184,6 +239,42 @@
           </option>
         {/each}
       </select>
+    </Fold>
+  {/if}
+
+  {#if title && match.year}
+    <Fold
+      title="Year to use"
+      summary={fileYear && match.year !== fileYear
+        ? `${match.year}, but the file name says ${fileYear}`
+        : `${match.year}`}
+      given={Boolean(release.request.year)}
+    >
+      <div class="flex flex-wrap items-center gap-2">
+        <Input
+          type="number"
+          class="w-28"
+          min="1870"
+          max="2100"
+          aria-label="Year to use"
+          value={match.year}
+          onchange={(e) => {
+            if (!e.currentTarget.reportValidity()) return
+            const year = e.currentTarget.valueAsNumber
+            void release.change({ year: year && year !== match.tmdb_year ? year : null })
+          }}
+        />
+        {#if fileYear && match.year !== fileYear}
+          <Button variant="outline" size="sm" onclick={() => void release.change({ year: fileYear })}>
+            Use {fileYear} from the file name
+          </Button>
+        {/if}
+        {#if release.request.year && release.request.year !== match.tmdb_year}
+          <Button variant="ghost" size="sm" onclick={() => void release.change({ year: null })}>
+            Use TMDB's{match.tmdb_year ? `, ${match.tmdb_year}` : ''}
+          </Button>
+        {/if}
+      </div>
     </Fold>
   {/if}
 

@@ -289,6 +289,11 @@ TITLE_RULES: Mapping[TrackerSelection, TrackerTitleEntry] = MappingProxyType(
             normalisation=Normalisation(),
             has_release_name_field=False,
         ),
+        # Anthelion takes its title from TMDB and the rest from the MediaInfo.
+        TrackerSelection.ANTHELION: TrackerTitleEntry(
+            normalisation=Normalisation(),
+            has_release_name_field=False,
+        ),
         # -- normalisation only ---------------------------------------------
         # SeedPool names uploads after the release, so it wants the dotted
         # form the rest of the UNIT3D family strips.

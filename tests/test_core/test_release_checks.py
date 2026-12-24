@@ -13,7 +13,12 @@ from nfoforge.backend.utils.srrdb_client import (
     find_scene_release,
 )
 from nfoforge.config.config import ConfigManager
-from nfoforge.core.release_checks import pack_notes, runtime_note
+from nfoforge.core.release_checks import (
+    film_length,
+    is_scene_release,
+    pack_notes,
+    runtime_note,
+)
 from nfoforge.core.workflow.draft import ReleaseDraft
 from nfoforge.enums.automation import JobState
 from nfoforge.enums.tracker_selection import TrackerSelection
@@ -174,6 +179,12 @@ def test_a_length_that_does_not_fit(
     assert (note is None) if says is None else (note is not None and says in note)
 
 
+def test_the_length_of_a_film_allows_for_pal() -> None:
+    assert film_length(cast(Any, _film(91, 91))) == {"file": 91.0, "film": 91.0}
+    sped_up = film_length(cast(Any, _film(96, 100, "25.000")))
+    assert sped_up == {"file": 96.0, "film": 100.1}
+
+
 def test_a_film_sped_up_for_pal_is_not_short() -> None:
     assert runtime_note(cast(Any, _film(165, 180)), "") is not None
     assert runtime_note(cast(Any, _film(172, 180, "25.000")), "") is None
@@ -252,3 +263,65 @@ def test_srrdb_is_asked_only_when_turned_on(
     (note,) = notes()
     assert asked == [movie.stem]
     assert movie.stem in note and "keeps its name" in note
+
+
+class SceneProcess(FakeProcess):
+    """Keeps what a tracker would be told."""
+
+    scene: bool | None = None
+
+    def process_trackers(self, **kwargs: Any) -> None:
+        self.scene = is_scene_release(kwargs["context"])
+        super().process_trackers(**kwargs)
+
+
+@pytest.mark.parametrize(
+    ("tracker", "turned_on", "answer", "expected", "asks"),
+    [
+        ("anthelion", True, "same", True, 1),
+        ("anthelion", True, "none", False, 1),
+        ("anthelion", True, "down", False, 1),
+        ("anthelion", False, "same", False, 0),
+        ("aither", True, "same", False, 0),  # it is told nothing
+    ],
+)
+def test_a_tracker_is_told_of_a_scene_release_that_was_found(
+    config: ConfigManager,
+    movie: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    tracker: str,
+    turned_on: bool,
+    answer: str,
+    expected: bool,
+    asks: int,
+) -> None:
+    asked: list[str] = []
+
+    def find(name: str) -> SceneRelease | None:
+        asked.append(name)
+        if answer == "down":
+            raise SrrdbError("down")
+        return SceneRelease(name.lower(), "") if answer == "same" else None
+
+    monkeypatch.setattr("nfoforge.core.workflow.steps.find_scene_release", find)
+    config.settings.general.check_scene = turned_on
+    process = SceneProcess()
+    workflow, _sink = _workflow(config, FakeSearch({"42": _row("42")}), process)
+    result = workflow.start(_request(movie, trackers=(tracker,)), {"genres": ["drama"]})
+
+    assert result.state is JobState.COMPLETE, result.error
+    assert process.scene is expected
+    assert len(asked) == asks
+
+
+def test_a_renamed_scene_release_is_no_longer_one() -> None:
+    def context(name: str) -> Any:
+        return SimpleNamespace(
+            media_input=SimpleNamespace(
+                file_list=[Path(f"{name}.mkv")], is_disc=lambda: False
+            ),
+            shared_data=SimpleNamespace(dynamic_data={"scene_release": "a.film-abc"}),
+        )
+
+    assert is_scene_release(context("A.Film-ABC"))
+    assert not is_scene_release(context("A.Film.2020-ABC"))

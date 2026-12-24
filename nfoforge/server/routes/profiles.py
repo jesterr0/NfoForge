@@ -10,11 +10,13 @@ from __future__ import annotations
 from dataclasses import asdict
 import os
 from pathlib import Path
-from typing import Any
+from typing import Annotated, Any
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, HTTPException, Query, Request
+from pydantic import Field
 
 from nfoforge.backend.jobs import JobListing, JobStoreError, load_job
+from nfoforge.backend.trackers.media_support import FILLS_REQUESTS
 from nfoforge.cli.setup import setup_needed
 from nfoforge.config.config import ConfigManager
 from nfoforge.config.paths import (
@@ -27,6 +29,7 @@ from nfoforge.core.listings import (
     JobAmbiguous,
     JobNotFound,
     find_job,
+    movie_runtimes,
     plugin_rows,
     preset_settings,
     preset_values,
@@ -40,7 +43,7 @@ from nfoforge.core.templates import template_names
 from nfoforge.core.trackers.image_hosts import available_image_hosts
 from nfoforge.core.workflow.decisions import Decision
 from nfoforge.core.workflow.draft import cut_off_trackers
-from nfoforge.core.workflow.steps import WorkflowError, input_plugin
+from nfoforge.core.workflow.steps import WorkflowError, about_result, input_plugin
 from nfoforge.enums.automation import JobState
 from nfoforge.enums.image_host import ImageHost
 from nfoforge.enums.series import EpisodeFormat
@@ -130,6 +133,7 @@ def trackers(request: Request, name: str) -> list[dict[str, Any]]:
             "uploads": row.uploads,
             "credentials": row.credentials,
             "nfo_template": row.nfo_template,
+            "fills_requests": TrackerSelection[row.key] in FILLS_REQUESTS,
             "ticked": row.code in usual,
         }
         for row in tracker_rows(config)
@@ -340,6 +344,17 @@ def job(request: Request, name: str, job: str) -> dict[str, Any]:
     }
 
 
+@router.get("/profiles/{name}/runtimes")
+def runtimes(
+    request: Request,
+    name: str,
+    movie: Annotated[list[Annotated[str, Field(pattern="^[0-9]{1,12}$")]], Query()],
+) -> dict[str, int]:
+    """How many minutes TMDB says each `movie` runs, by its ID, for the first
+    twelve. Apart from the search, which would have to wait for them."""
+    return movie_runtimes(_config(request, name), movie[:12])
+
+
 @router.get("/profiles/{name}/search")
 def search(
     request: Request, name: str, path: str, query: str | None = None
@@ -366,7 +381,11 @@ def search(
                 "year": item.get("year"),
                 "media_type": str(item.get("media_type") or ""),
                 "preferred": key == result.preferred_result_key,
+                "original": about["original"],
+                "plot": about["plot"],
+                "poster": about["poster"],
             }
             for key, item in result.results.items()
+            for about in (about_result(item),)
         ],
     }

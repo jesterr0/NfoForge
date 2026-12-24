@@ -47,7 +47,7 @@ EPISODE = SEASON + "E{episode_number|zfill(2)}"
 
 RELEASES = (
     "Bulk.One", "Bulk.Two", "Start", "Remake", "Dupe.One", "Broken", "Approve.One", "Approve.Two", "Phone",
-    "Cut.Off", "Graph", "Claim", "Listed", "Hostless", "Lost",
+    "Cut.Off", "Graph", "Claim", "Listed", "Hostless", "Genreless", "Lost",
 )  # fmt: skip
 
 # for the pictures in the docs (web/tests/pictures.spec.ts)
@@ -128,7 +128,7 @@ def _profile() -> None:
         "series_management.tvr_standard_title_token": f"{SEASON} {{hybrid}}",
         "series_management.tvr_season_folder_token": f"{SEASON} {{hybrid}}",
     }
-    for tracker in ("aither", "huno"):
+    for tracker in ("aither", "huno", "anthelion"):
         for field in form.fields().values():
             if not field.path.startswith(f"tracker.{tracker}."):
                 continue
@@ -138,8 +138,11 @@ def _profile() -> None:
                 changes[field.path] = "not-a-real-key"
             elif field.key == "nfo_template":
                 changes[field.path] = "basic"
-            elif field.key in ("enabled", "upload_enabled"):
+            elif field.key == "upload_enabled":
                 changes[field.path] = True
+            elif field.key == "enabled":
+                # Anthelion is there to be picked, and not a usual one
+                changes[field.path] = tracker != "anthelion"
     known = form.fields()
     save_changes(
         "config", path, form.version, {k: v for k, v in changes.items() if k in known}

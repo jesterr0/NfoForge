@@ -123,7 +123,11 @@
   const sections = $derived(
     [
       // its episodes are what there is to check in it
-      { at: release.toCheck.release ? 'episodes' : 'release', title: 'Release', check: release.toCheck.release },
+      {
+        at: release.toCheck.release > release.oddMatch ? 'episodes' : 'release',
+        title: 'Release',
+        check: release.toCheck.release,
+      },
       { at: 'presentation', title: 'Presentation', check: release.toCheck.presentation },
       { at: 'trackers', title: 'Trackers', check: release.toCheck.trackers },
     ].filter(({ title }) => (title !== 'Release' || !view.archive) && (title !== 'Presentation' || presentable)),

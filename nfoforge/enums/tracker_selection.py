@@ -24,6 +24,7 @@ class TrackerSelection(CaseInsensitiveEnum):
     YU_SCENE = "Yu-scene"
     FEAR_NO_PEER = "FearNoPeer"
     SPEEDAPP = "SpeedApp"
+    ANTHELION = "Anthelion"
 
     @override
     def __str__(self) -> str:
@@ -65,6 +66,7 @@ TRACKER_SHORT_NAMES: Mapping[TrackerSelection, tuple[str, ...]] = MappingProxyTy
         TrackerSelection.YU_SCENE: ("YUS",),
         TrackerSelection.FEAR_NO_PEER: ("FNP",),
         TrackerSelection.SPEEDAPP: ("SPD",),
+        TrackerSelection.ANTHELION: ("ANT",),
     }
 )
 
@@ -90,5 +92,6 @@ TRACKER_ROOT_URLS: Mapping[TrackerSelection, str] = MappingProxyType(
         TrackerSelection.YU_SCENE: "https://yu-scene.net/",
         TrackerSelection.FEAR_NO_PEER: "https://fearnopeer.com/",
         TrackerSelection.SPEEDAPP: "https://speedapp.io/",
+        TrackerSelection.ANTHELION: "https://anthelion.me/",
     }
 )

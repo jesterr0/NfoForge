@@ -32,6 +32,7 @@ TRACKER_TABLES: Mapping[str, TrackerSelection] = {
     "yuscene": TrackerSelection.YU_SCENE,
     "fearnopeer": TrackerSelection.FEAR_NO_PEER,
     "speedapp": TrackerSelection.SPEEDAPP,
+    "anthelion": TrackerSelection.ANTHELION,
 }
 """Each tracker's table under `[tracker]`."""
 
@@ -263,6 +264,15 @@ HELP: Mapping[str, str] = {
         "Make one at https://speedapp.io/profile/api-tokens, with the "
         "torrent.upload and torrent.download permissions."
     ),
+    "tracker.anthelion.api_key": (
+        "Make one in your user settings on the site, with the Search, Upload and "
+        "Download uses. Your account needs two-factor authentication."
+    ),
+    "tracker.anthelion.announce_url": "Shown at the top of the site's upload page.",
+    "tracker.anthelion.source": (
+        "Leave it at ANT. With another one the site changes the torrent, which is "
+        "then downloaded again after the upload."
+    ),
     "general.link_folder": (
         "Your files stay as they are, and the release is seeded under its new "
         "names from hard links here, which take no space. The folder has to be on "
@@ -271,7 +281,7 @@ HELP: Mapping[str, str] = {
     "general.check_for_updates": "Asks GitHub at most twice a day, and your plugin repositories once a day.",
     "general.check_scene": (
         "Says on the release page when a file has a scene release's name. "
-        "Sends that name to srrdb.com."
+        "Sends that name to srrdb.com. Anthelion is told about it too."
     ),
     "tracker.*.banned_groups": (
         "A release by one of these is left out for this tracker until you tick "

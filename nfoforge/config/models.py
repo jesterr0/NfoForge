@@ -33,6 +33,7 @@ from nfoforge.payloads.image_hosts import (
 )
 from nfoforge.payloads.trackers import (
     AitherInfo,
+    AnthelionInfo,
     BeyondHDInfo,
     BlutopiaInfo,
     DarkPeersInfo,
@@ -174,6 +175,7 @@ class TrackerSettings:
     yuscene: YuSceneInfo
     fearnopeer: FearNoPeerInfo
     speedapp: SpeedAppInfo = field(default_factory=SpeedAppInfo)
+    anthelion: AnthelionInfo = field(default_factory=AnthelionInfo)
 
     def by_selection(self) -> dict[TrackerSelection, TrackerInfo]:
         return {
@@ -194,6 +196,7 @@ class TrackerSettings:
             TrackerSelection.UTOPIA: self.utp,
             TrackerSelection.YU_SCENE: self.yuscene,
             TrackerSelection.SPEEDAPP: self.speedapp,
+            TrackerSelection.ANTHELION: self.anthelion,
             TrackerSelection.FEAR_NO_PEER: self.fearnopeer,
         }
 

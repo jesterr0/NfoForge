@@ -1,5 +1,26 @@
 # Changelog
 
+## [3.0.3] - 2026-12-24
+
+### Changed
+
+- Web UI: under each new name, the old one is marked **current name:** instead of **now**, which read as if it was the result.
+- An IMDb ID given without a TMDB ID now picks the title TMDB has it on. It used to be put on whatever the name search found.
+
+### Added
+
+- **Anthelion,** for movies, full Blu-ray and DVD discs included. It needs your announce URL and an API key with the Search, Upload and Download uses, on an account with two-factor authentication. When the slot is taken and your class may trump what is in it, an interactive run asks you first. You can name the request an upload fills, and are asked for genres when TMDB lists none.
+- A folder that holds the `_tmp` or `_temp` work folders of encodes gets a warning when the profile has no input plugin: everything in it is taken as the release.
+- Plugins: a question's options can have a text shown over them in the web UI, such as a full path (`context["titles"]`).
+- Web UI: **Edit IDs** shows the TMDB, IMDb, TVDB and MyAnimeList IDs a release is sent with, to correct or fill in, and a missing IMDb or TVDB ID is something to check, with a link to look for it. It does not hold the upload up. An IMDb ID that belongs to another title is asked about.
+- The title search takes a TMDB or IMDb link too, also in `nfoforge search`. In the web UI its results have their poster, plot and TMDB page, and how long each movie runs beside the file's length.
+- Web UI: the TMDB, IMDb, TVDB and MyAnimeList IDs of a release have their logos.
+- **Year to use** (`--year`), for a film TMDB has under another year than its release name. The web UI points out when the two differ, and asks which is used.
+
+### Fixed
+
+- A film that TMDB has a year later or earlier than the file name says was missed, and one with a similar title from the same year was taken: _By Design_ (2025) became _Christmas by Design_.
+
 ## [3.0.2] - 2026-12-23
 
 ### Fixed

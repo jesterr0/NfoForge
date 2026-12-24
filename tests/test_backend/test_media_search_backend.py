@@ -12,6 +12,7 @@ from nfoforge.backend.utils.tvdb_client import (
     TVDBClient,
     tvdb_language,
 )
+from nfoforge.core.metadata.resolve import run_id_search
 from nfoforge.enums.media_search_mode import MediaSearchMode
 from nfoforge.enums.media_type import MediaType
 from nfoforge.enums.tmdb_genres import TMDBGenreIDsMovies, TMDBGenreIDsSeries
@@ -127,6 +128,71 @@ def test_best_match_prefers_exact_then_adjacent_release_year() -> None:
     )
 
 
+def _movie(tmdb_id: int, title: str, date: str) -> dict[str, Any]:
+    return {
+        "id": tmdb_id,
+        "title": title,
+        "original_title": title,
+        "release_date": date,
+    }
+
+
+def test_a_film_tmdb_has_a_year_later_is_found_and_preferred(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """By Design: at Sundance in 2025, released in 2026."""
+    backend = MediaSearchBackEnd()
+    alike = _movie(1574364, "Christmas by Design", "2025-11-20")
+    others = [
+        _movie(1355496, "By Design", "2026-02-13"),
+        _movie(316048, "By Design", "1982-05-08"),
+    ]
+
+    def get(_url: str, **kwargs: Any) -> _Response:
+        if "primary_release_year" in kwargs["params"]:
+            return _Response({"results": [alike]})
+        return _Response({"results": [alike, *others]})
+
+    monkeypatch.setattr(backend.session, "get", get)
+    query = "By Design 2025"
+    results = backend._parse_tmdb_api(query, MediaSearchMode.MOVIES)
+    assert [item["tmdb_id"] for item in results.values()] == [
+        "1574364",
+        "1355496",
+        "316048",
+    ]
+    key = MediaSearchBackEnd.best_match_key(query, results)
+    assert key is not None and results[key]["tmdb_id"] == "1355496"
+
+
+def test_an_imdb_id_or_a_page_is_looked_up_instead_of_searched(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    backend = MediaSearchBackEnd()
+    record = _movie(1355496, "By Design", "2026-02-13")
+
+    def get(url: str, **_kwargs: Any) -> _Response:
+        if url.endswith("/find/tt33365660"):
+            return _Response({"movie_results": [record], "tv_results": []})
+        if "/find/" in url:
+            return _Response({"movie_results": [], "tv_results": []})
+        assert url.endswith("/movie/1355496")
+        return _Response(record)
+
+    monkeypatch.setattr(backend.session, "get", get)
+    for query in (
+        "tt33365660",
+        "https://www.imdb.com/title/tt33365660/",
+        "https://www.themoviedb.org/movie/1355496-by-design",
+    ):
+        found = run_id_search(backend, query)
+        assert found is not None and found.preferred_result_key
+        assert found.results[found.preferred_result_key]["title"] == "By Design"
+    missing = run_id_search(backend, "tt9999999")
+    assert missing is not None and not missing.results
+    assert run_id_search(backend, "By Design 2025") is None
+
+
 def test_best_match_does_not_promote_an_unrelated_exact_year() -> None:
     results = {
         "1) Bob Dylan (1986)": {
@@ -231,8 +297,8 @@ def test_tmdb_search_query_is_sent_as_a_parameter(
             "primary_release_year",
             {
                 "id": 1,
-                "title": "Example Movie",
-                "original_title": "Example Movie",
+                "title": "Example",
+                "original_title": "Example",
                 "release_date": "2024-01-02",
             },
             "Movie",
@@ -243,8 +309,8 @@ def test_tmdb_search_query_is_sent_as_a_parameter(
             "first_air_date_year",
             {
                 "id": 2,
-                "name": "Example Show",
-                "original_name": "Example Show",
+                "name": "Example",
+                "original_name": "Example",
                 "first_air_date": "2024-03-04",
             },
             "Series",
