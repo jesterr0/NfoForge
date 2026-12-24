@@ -407,6 +407,14 @@ class MediaSearchBackEnd:
 
         raise last_error or MediaSearchError("TMDB ID not found.")
 
+    def movie_runtime(self, tmdb_id: str) -> int | None:
+        """How many minutes TMDB says a movie runs; None when it does not."""
+        found = self._fetch_tmdb_json(
+            f"https://api.themoviedb.org/3/movie/{self._validate_tmdb_id(tmdb_id)}",
+            subject="runtime lookup",
+        ).get("runtime")
+        return found if isinstance(found, int) and found > 0 else None
+
     def resolve_imdb_id(self, imdb_id: str) -> dict[str, dict[str, Any]]:
         """The title TMDB has this IMDb ID on, as `resolve_tmdb_reference`
         gives it. Empty when it is on none."""

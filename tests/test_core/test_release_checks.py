@@ -13,7 +13,12 @@ from nfoforge.backend.utils.srrdb_client import (
     find_scene_release,
 )
 from nfoforge.config.config import ConfigManager
-from nfoforge.core.release_checks import is_scene_release, pack_notes, runtime_note
+from nfoforge.core.release_checks import (
+    film_length,
+    is_scene_release,
+    pack_notes,
+    runtime_note,
+)
 from nfoforge.core.workflow.draft import ReleaseDraft
 from nfoforge.enums.automation import JobState
 from nfoforge.enums.tracker_selection import TrackerSelection
@@ -172,6 +177,12 @@ def test_a_length_that_does_not_fit(
 ) -> None:
     note = runtime_note(cast(Any, _film(minutes, listed)), edition)
     assert (note is None) if says is None else (note is not None and says in note)
+
+
+def test_the_length_of_a_film_allows_for_pal() -> None:
+    assert film_length(cast(Any, _film(91, 91))) == {"file": 91.0, "film": 91.0}
+    sped_up = film_length(cast(Any, _film(96, 100, "25.000")))
+    assert sped_up == {"file": 96.0, "film": 100.1}
 
 
 def test_a_film_sped_up_for_pal_is_not_short() -> None:

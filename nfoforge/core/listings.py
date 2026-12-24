@@ -6,7 +6,7 @@ both read them here so the two never disagree.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, fields
 from pathlib import Path
@@ -27,6 +27,7 @@ from nfoforge.core.metadata.resolve import (
 from nfoforge.core.trackers.validate import resolve_tracker_names
 from nfoforge.core.workflow.steps import collect_media_files
 from nfoforge.enums.tracker_selection import TrackerSelection
+from nfoforge.exceptions import MediaSearchError, MediaSearchUnavailableError
 from nfoforge.plugins.api import PluginDefinition
 
 
@@ -292,6 +293,29 @@ def search_release(
     return run_id_search(backend, query, mode) or run_media_search(
         backend, query, path, tuple(files), mode
     )
+
+
+def movie_runtimes(config: ConfigManager, tmdb_ids: Sequence[str]) -> dict[str, int]:
+    """How many minutes TMDB says each movie runs. One it does not say, or
+    that could not be asked, is left out: it is only there to compare with."""
+    if not tmdb_ids:
+        return {}
+    settings = config.settings
+    backend = MediaSearchBackEnd(
+        language=settings.general.tmdb_language,
+        timeout=settings.general.timeout,
+        api_key=settings.api_keys.tmdb_api_key,
+    )
+
+    def ask(tmdb_id: str) -> int | None:
+        try:
+            return backend.movie_runtime(tmdb_id)
+        except (MediaSearchError, MediaSearchUnavailableError):
+            return None
+
+    with ThreadPoolExecutor(max_workers=min(4, len(tmdb_ids))) as pool:
+        found = zip(tmdb_ids, pool.map(ask, tmdb_ids), strict=True)
+        return {tmdb_id: minutes for tmdb_id, minutes in found if minutes}
 
 
 def group_work(config: ConfigManager) -> list[dict[str, Any]]:

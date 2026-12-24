@@ -83,6 +83,7 @@ from nfoforge.core.audio_spectrum import (
 )
 from nfoforge.core.disc import describe_playlist
 from nfoforge.core.metadata.resolve import mal_number
+from nfoforge.core.release_checks import film_length
 from nfoforge.core.rename.choices import (
     RenameChoices,
     choices_to_dict,
@@ -1766,6 +1767,7 @@ def _input(draft: ReleaseDraft, run: Run) -> dict[str, Any]:
         else [],
         "comparison": pair.source.name if pair else None,
         "pairs": pairs,
+        "length": film_length(run.context),
     }
 
 

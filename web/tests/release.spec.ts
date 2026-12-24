@@ -510,6 +510,7 @@ test('the year and the IDs can be set by hand', async ({ page }) => {
   await ready(page)
 
   // the search has the IDs too, and each result's page
+  await page.route(/\/runtimes\?/, (route) => route.fulfill({ json: { '1355496': 91 } }))
   await match.getByRole('button', { name: 'Not this one' }).click()
   await expect(
     match.getByRole('list', { name: 'TMDB results' }).getByRole('link', { name: 'TMDB 1355496' }),
@@ -535,6 +536,7 @@ test('a year that differs from the file name is asked about, and holds nothing u
     draft.request.year = year
     Object.assign(draft.parts.match.details, { file_year: 2025, tmdb_year: 2026, year: year ?? 2026 })
     draft.parts.match.details.imdb_id = 'tt33365660'
+    draft.parts.input.details.length = { file: 91.2, film: 91.2 }
     await route.fulfill({ response, json: draft })
   })
   await page.reload()
@@ -551,6 +553,21 @@ test('a year that differs from the file name is asked about, and holds nothing u
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/year.png`, fullPage: true })
   const { violations } = await new AxeBuilder({ page }).analyze()
   expect(violations.map((v) => `${v.id} ${v.nodes.map((n) => n.target).join(' ')}`)).toEqual([])
+
+  // two of a kind are told apart by how long they run
+  const results = [
+    { key: 'a', title: 'Christmas by Design', year: 2025, media_type: 'Movie', tmdb_id: '1574364', preferred: false },
+    { key: 'b', title: 'By Design', year: 2026, media_type: 'Movie', tmdb_id: '1355496', preferred: true },
+  ]
+  await page.route(/\/search(\?|$)/, (route) => route.fulfill({ json: { query: 'By Design', results } }))
+  await page.route(/\/runtimes\?/, (route) => route.fulfill({ json: { '1574364': 85, '1355496': 91 } }))
+  await release.getByRole('button', { name: 'Not this one' }).click()
+  await expect(release).toContainText('The file runs 91 minutes.')
+  const found = release.getByRole('list', { name: 'TMDB results' }).getByRole('listitem')
+  await expect(found.nth(0)).toContainText('85 min')
+  await expect(found.nth(0)).not.toContainText('as long as the file')
+  await expect(found.nth(1)).toContainText('as long as the file')
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/runtimes.png`, fullPage: true })
 
   await release.getByRole('button', { name: 'Use 2025', exact: true }).click()
   await expect(release).not.toContainText('to check')

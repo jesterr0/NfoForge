@@ -187,6 +187,16 @@ def _minutes(context: ProcessingContext) -> float | None:
         return None
 
 
+def film_length(context: ProcessingContext) -> dict[str, float] | None:
+    """How many minutes a single file runs, and how many the film in it does,
+    which is longer when it is sped up for PAL."""
+    minutes = _minutes(context)
+    if not minutes:
+        return None
+    film = minutes * 25 / 23.976 if _is_pal(context) else minutes
+    return {"file": round(minutes, 1), "film": round(film, 1)}
+
+
 def _is_pal(context: ProcessingContext) -> bool:
     """Whether it runs at 25 frames a second, as a film sped up for PAL does."""
     media_info = context.media_input.file_list_mediainfo.get(

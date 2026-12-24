@@ -10,9 +10,10 @@ from __future__ import annotations
 from dataclasses import asdict
 import os
 from pathlib import Path
-from typing import Any
+from typing import Annotated, Any
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, HTTPException, Query, Request
+from pydantic import Field
 
 from nfoforge.backend.jobs import JobListing, JobStoreError, load_job
 from nfoforge.backend.trackers.media_support import FILLS_REQUESTS
@@ -28,6 +29,7 @@ from nfoforge.core.listings import (
     JobAmbiguous,
     JobNotFound,
     find_job,
+    movie_runtimes,
     plugin_rows,
     preset_settings,
     preset_values,
@@ -340,6 +342,17 @@ def job(request: Request, name: str, job: str) -> dict[str, Any]:
         ],
         "pending": pending,
     }
+
+
+@router.get("/profiles/{name}/runtimes")
+def runtimes(
+    request: Request,
+    name: str,
+    movie: Annotated[list[Annotated[str, Field(pattern="^[0-9]{1,12}$")]], Query()],
+) -> dict[str, int]:
+    """How many minutes TMDB says each `movie` runs, by its ID, for the first
+    twelve. Apart from the search, which would have to wait for them."""
+    return movie_runtimes(_config(request, name), movie[:12])
 
 
 @router.get("/profiles/{name}/search")

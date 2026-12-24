@@ -30,11 +30,33 @@
     used = Boolean(query) || idsUsed
   })
 
+  // how long each movie runs, filled in after the results: it is what tells two of a kind apart
+  const length = $derived(release.parts.input.details.length ?? null)
+  let runtimes = $state<Record<string, number>>({})
+  const isMovie = (item: SearchResult['results'][number]) => /movie/i.test(item.media_type)
+  // credits and rounding take a minute or two
+  const fits = (item: SearchResult['results'][number]) =>
+    Boolean(length && isMovie(item) && Math.abs((runtimes[item.tmdb_id] ?? 0) - length.film) <= 2)
+
+  async function time(found: SearchResult) {
+    const movies = found.results.filter(isMovie)
+    // the likeliest first, since not all are asked for
+    movies.sort((a, b) => Number(b.preferred) - Number(a.preferred))
+    if (!length || !movies.length) return
+    const times = await api.runtimes(
+      release.profile,
+      movies.map((item) => item.tmdb_id),
+    )
+    if (result === found) runtimes = times
+  }
+
   async function search() {
     busy = true
     error = ''
     try {
       result = await api.search(release.profile, release.request.path, query.trim() || undefined)
+      // the results do without when it cannot be had
+      time(result).catch(() => {})
     } catch (err) {
       result = null
       error = err instanceof Error ? err.message : String(err)
@@ -44,7 +66,7 @@
   }
   onMount(() => void search())
 
-  const page = (item: SearchResult['results'][number]) => tmdbPage(item.tmdb_id, /movie/i.test(item.media_type))
+  const page = (item: SearchResult['results'][number]) => tmdbPage(item.tmdb_id, isMovie(item))
 
   function pick(tmdb_id: string) {
     void release.change({ tmdb_id, imdb_id: null, tvdb_id: null, mal_id: null })
@@ -71,6 +93,9 @@
   </form>
   {#if error}<p class="text-destructive" role="alert">{error}</p>{/if}
   {#if result?.results.length}
+    {#if length && Object.keys(runtimes).length}
+      <p class="text-muted-foreground">The file runs {Math.round(length.file)} minutes.</p>
+    {/if}
     <ul class="well max-h-96 divide-y overflow-y-auto rounded-lg border" aria-label="TMDB results">
       {#each result.results as item (item.key)}
         <li class="flex items-center gap-3 px-3 py-2">
@@ -95,6 +120,10 @@
               <a class="text-primary underline" href={page(item)} target="_blank" rel="noopener noreferrer">
                 TMDB {item.tmdb_id}
               </a>
+              {#if isMovie(item) && runtimes[item.tmdb_id]}
+                · {runtimes[item.tmdb_id]} min
+                {#if fits(item)}<span class="font-medium text-success">as long as the file</span>{/if}
+              {/if}
             </p>
             {#if item.plot}<p class="line-clamp-1 text-sm">{item.plot}</p>{/if}
           </div>
