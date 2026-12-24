@@ -151,15 +151,15 @@ Name a tracker by its short code or its full name, in any case: `--trackers tl,b
 
 | Code   | Tracker    | Code            | Tracker        |
 | ------ | ---------- | --------------- | -------------- |
-| `ATH`  | Aither     | `OE`            | OnlyEncodes    |
-| `BHD`  | BeyondHD   | `PTP`           | PassThePopcorn |
-| `BLU`  | Blutopia   | `RFX` (or `RF`) | ReelFliX       |
-| `DP`   | DarkPeers  | `SHRI`          | ShareIsland    |
-| `FNP`  | FearNoPeer | `SP`            | SeedPool       |
-| `HDB`  | HDBits     | `SPD`           | SpeedApp       |
-| `HUNO` | HUNO       | `TL`            | TorrentLeech   |
-| `LST`  | LST        | `ULCX`          | UploadCX       |
-|        |            | `UTP`           | UTP            |
+| `ANT`  | Anthelion  | `OE`            | OnlyEncodes    |
+| `ATH`  | Aither     | `PTP`           | PassThePopcorn |
+| `BHD`  | BeyondHD   | `RFX` (or `RF`) | ReelFliX       |
+| `BLU`  | Blutopia   | `SHRI`          | ShareIsland    |
+| `DP`   | DarkPeers  | `SP`            | SeedPool       |
+| `FNP`  | FearNoPeer | `SPD`           | SpeedApp       |
+| `HDB`  | HDBits     | `TL`            | TorrentLeech   |
+| `HUNO` | HUNO       | `ULCX`          | UploadCX       |
+| `LST`  | LST        | `UTP`           | UTP            |
 |        |            | `YUS`           | Yu-scene       |
 
 Before any work starts, the run checks everything it can without reading the release: that the trackers exist, are enabled and have an NFO template, and that `--image-host` and `--screenshot-dir` are usable. An unattended run also checks that every prompt token the templates ask for has a `--token`. Every problem found is reported at once, and nothing is renamed, generated or uploaded.

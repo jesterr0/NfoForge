@@ -8,6 +8,7 @@
 
 ### Added
 
+- **Anthelion,** for movies. It needs your announce URL and an API key with the Search, Upload and Download uses, on an account with two-factor authentication. Full discs are not sent yet.
 - A folder that holds the `_tmp` or `_temp` work folders of encodes gets a warning when the profile has no input plugin: everything in it is taken as the release.
 - Plugins: a question's options can have a text shown over them in the web UI, such as a full path (`context["titles"]`).
 

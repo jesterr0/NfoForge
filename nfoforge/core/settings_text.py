@@ -32,6 +32,7 @@ TRACKER_TABLES: Mapping[str, TrackerSelection] = {
     "yuscene": TrackerSelection.YU_SCENE,
     "fearnopeer": TrackerSelection.FEAR_NO_PEER,
     "speedapp": TrackerSelection.SPEEDAPP,
+    "anthelion": TrackerSelection.ANTHELION,
 }
 """Each tracker's table under `[tracker]`."""
 
@@ -262,6 +263,15 @@ HELP: Mapping[str, str] = {
     "tracker.speedapp.api_token": (
         "Make one at https://speedapp.io/profile/api-tokens, with the "
         "torrent.upload and torrent.download permissions."
+    ),
+    "tracker.anthelion.api_key": (
+        "Make one in your user settings on the site, with the Search, Upload and "
+        "Download uses. Your account needs two-factor authentication."
+    ),
+    "tracker.anthelion.announce_url": "Shown at the top of the site's upload page.",
+    "tracker.anthelion.source": (
+        "Leave it at ANT. With another one the site changes the torrent, which is "
+        "then downloaded again after the upload."
     ),
     "general.link_folder": (
         "Your files stay as they are, and the release is seeded under its new "

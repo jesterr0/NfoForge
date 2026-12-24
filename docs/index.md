@@ -45,6 +45,7 @@ Movies are supported, and series support is now available for standard TV episod
 - Yu-Scene
 - FearNoPeer
 - SpeedApp (personal API token with `torrent.upload` and `torrent.download`)
+- Anthelion (movies, full discs not yet; API key with the Search, Upload and Download uses)
 
 <!-- prettier-ignore -->
 !!! info

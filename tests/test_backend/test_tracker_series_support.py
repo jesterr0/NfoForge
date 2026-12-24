@@ -76,6 +76,7 @@ from nfotokens.utils.anime import is_anime_release
         (TrackerSelection.FEAR_NO_PEER, True),
         (TrackerSelection.PASS_THE_POPCORN, False),
         (TrackerSelection.REELFLIX, False),
+        (TrackerSelection.ANTHELION, False),
     ],
 )
 def test_series_tracker_support_matrix(
@@ -507,6 +508,7 @@ def _process_backend() -> ProcessBackEnd:
     backend.config.settings.trackers.torrent_leech.torrent_passkey = ""
     backend.config.settings.trackers.pass_the_popcorn.api_user = ""
     backend.config.settings.trackers.reelflix.api_key = ""
+    backend.config.settings.trackers.anthelion.api_key = ""
     return backend
 
 

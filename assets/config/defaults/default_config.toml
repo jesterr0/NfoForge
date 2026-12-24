@@ -390,6 +390,21 @@ column_space = 1
 row_space = 0
 api_token = ""
 
+[tracker.anthelion]
+upload_enabled = true
+announce_url = ""
+enabled = false
+comments = ""
+source = "ANT"
+nfo_template = ""
+banned_groups = []
+url_type = 1
+column_s = 1
+column_space = 1
+row_space = 0
+api_key = ""
+anonymous = false
+
 [torrent_client]
 
 [torrent_client.qbittorrent]

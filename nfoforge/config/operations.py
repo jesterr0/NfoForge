@@ -70,6 +70,7 @@ from nfoforge.payloads.image_hosts import (
 )
 from nfoforge.payloads.trackers import (
     AitherInfo,
+    AnthelionInfo,
     BeyondHDInfo,
     BlutopiaInfo,
     DarkPeersInfo,
@@ -853,6 +854,21 @@ class TypedTomlOperations:
             speedapp_data["column_space"] = speedapp.column_space
             speedapp_data["row_space"] = speedapp.row_space
             speedapp_data["api_token"] = speedapp.api_token
+
+            anthelion_data = self._ensure_toml_table(tracker_data, "anthelion")
+            anthelion = self.settings.trackers.anthelion
+            anthelion_data["upload_enabled"] = anthelion.upload_enabled
+            anthelion_data["announce_url"] = anthelion.announce_url
+            anthelion_data["enabled"] = anthelion.enabled
+            anthelion_data["source"] = anthelion.source
+            anthelion_data["comments"] = anthelion.comments
+            anthelion_data["nfo_template"] = anthelion.nfo_template
+            anthelion_data["url_type"] = URLType(anthelion.url_type).value
+            anthelion_data["column_s"] = anthelion.column_s
+            anthelion_data["column_space"] = anthelion.column_space
+            anthelion_data["row_space"] = anthelion.row_space
+            anthelion_data["api_key"] = anthelion.api_key
+            anthelion_data["anonymous"] = anthelion.anonymous
 
             by_selection = self.settings.trackers.by_selection()
             for tracker_key, selection in TRACKER_TABLES.items():
@@ -1755,6 +1771,22 @@ class TypedTomlOperations:
                 api_token=speedapp_data["api_token"],
             )
 
+            anthelion_data = tracker_data["anthelion"]
+            anthelion_tracker = AnthelionInfo(
+                upload_enabled=anthelion_data["upload_enabled"],
+                announce_url=anthelion_data["announce_url"],
+                enabled=anthelion_data["enabled"],
+                source=anthelion_data["source"],
+                comments=anthelion_data["comments"],
+                nfo_template=anthelion_data["nfo_template"],
+                url_type=URLType(anthelion_data["url_type"]),
+                column_s=anthelion_data["column_s"],
+                column_space=anthelion_data["column_space"],
+                row_space=anthelion_data["row_space"],
+                api_key=anthelion_data["api_key"],
+                anonymous=anthelion_data["anonymous"],
+            )
+
             # torrent clients
             torrent_client_data = self._toml_mapping(toml_data, "torrent_client")
 
@@ -1982,6 +2014,7 @@ class TypedTomlOperations:
                     utp=utp_tracker,
                     yuscene=yuscene_tracker,
                     speedapp=speedapp_tracker,
+                    anthelion=anthelion_tracker,
                     fearnopeer=fearnopeer_tracker,
                 ),
                 torrent_clients=TorrentClientSettings(

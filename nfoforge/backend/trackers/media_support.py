@@ -28,6 +28,7 @@ TRACKER_SUPPORTED_MEDIA: dict[TrackerSelection, frozenset[MediaType]] = {
     TrackerSelection.UTOPIA: _MOVIE_AND_SERIES,
     TrackerSelection.YU_SCENE: _MOVIE_AND_SERIES,
     TrackerSelection.SPEEDAPP: _MOVIE_AND_SERIES,
+    TrackerSelection.ANTHELION: _MOVIE_ONLY,
     TrackerSelection.FEAR_NO_PEER: _MOVIE_AND_SERIES,
 }
 
@@ -58,6 +59,7 @@ TRACKER_SUPPORTED_DISCS: dict[TrackerSelection, frozenset[DiscType]] = {
     TrackerSelection.UTOPIA: _NO_DISCS,
     TrackerSelection.YU_SCENE: _NO_DISCS,
     TrackerSelection.SPEEDAPP: _NO_DISCS,
+    TrackerSelection.ANTHELION: _NO_DISCS,
     TrackerSelection.FEAR_NO_PEER: _NO_DISCS,
 }
 
@@ -66,6 +68,7 @@ TRACKER_SUPPORTED_DISCS: dict[TrackerSelection, frozenset[DiscType]] = {
 DISCS_UNCONFIRMED: frozenset[TrackerSelection] = frozenset(
     {
         TrackerSelection.AITHER,
+        TrackerSelection.ANTHELION,
         TrackerSelection.DARK_PEERS,
         TrackerSelection.FEAR_NO_PEER,
         TrackerSelection.SPEEDAPP,
