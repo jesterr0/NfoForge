@@ -151,15 +151,15 @@ Name a tracker by its short code or its full name, in any case: `--trackers tl,b
 
 | Code   | Tracker    | Code            | Tracker        |
 | ------ | ---------- | --------------- | -------------- |
-| `ATH`  | Aither     | `OE`            | OnlyEncodes    |
-| `BHD`  | BeyondHD   | `PTP`           | PassThePopcorn |
-| `BLU`  | Blutopia   | `RFX` (or `RF`) | ReelFliX       |
-| `DP`   | DarkPeers  | `SHRI`          | ShareIsland    |
-| `FNP`  | FearNoPeer | `SP`            | SeedPool       |
-| `HDB`  | HDBits     | `SPD`           | SpeedApp       |
-| `HUNO` | HUNO       | `TL`            | TorrentLeech   |
-| `LST`  | LST        | `ULCX`          | UploadCX       |
-|        |            | `UTP`           | UTP            |
+| `ANT`  | Anthelion  | `OE`            | OnlyEncodes    |
+| `ATH`  | Aither     | `PTP`           | PassThePopcorn |
+| `BHD`  | BeyondHD   | `RFX` (or `RF`) | ReelFliX       |
+| `BLU`  | Blutopia   | `SHRI`          | ShareIsland    |
+| `DP`   | DarkPeers  | `SP`            | SeedPool       |
+| `FNP`  | FearNoPeer | `SPD`           | SpeedApp       |
+| `HDB`  | HDBits     | `TL`            | TorrentLeech   |
+| `HUNO` | HUNO       | `ULCX`          | UploadCX       |
+| `LST`  | LST        | `UTP`           | UTP            |
 |        |            | `YUS`           | Yu-scene       |
 
 Before any work starts, the run checks everything it can without reading the release: that the trackers exist, are enabled and have an NFO template, and that `--image-host` and `--screenshot-dir` are usable. An unattended run also checks that every prompt token the templates ask for has a `--token`. Every problem found is reported at once, and nothing is renamed, generated or uploaded.
@@ -175,6 +175,7 @@ Before any work starts, the run checks everything it can without reading the rel
 | `--screenshots N` / `--screenshot-dir DIR` / `--no-screenshots` | Generate N, use existing images, or none |
 | `--release-notes TEXT` | Notes for the `release_notes` token of its NFOs; `@FILE` reads them from a file |
 | `--image-host NAME` | Upload every tracker's screenshots here, e.g. `Pixhost` (`Disabled` for none) |
+| `--fill-request TRACKER=REQUEST` | The request on a tracker's site that the upload fills, by its number or its page's address, e.g. `ANT=123` (repeatable; Anthelion only for now) |
 | `--source FILE` | The source the release was encoded from: screenshots become source/encode comparisons |
 | `--script FILE` | The encode's script, for the comparison's crop and resize (needs `--source`) |
 | `--review-screenshots` | Pick the screenshots from a review page instead of automatically |
@@ -297,6 +298,8 @@ Each question takes one form of answer, which `jobs show` names. An answer that 
 | screenshots | numbers, ranges, or `auto` | `--answer screenshot_pick=1,4,7` |
 | a review | `yes`, trackers, or a JSON object of `trackers` and `nfos` | `--answer overview=yes` |
 
+A film that TMDB lists no genres for needs some on Anthelion, so a run that goes there asks for them (`genres`). An unattended run stops at it unless it is given `--answer genres=drama,comedy`.
+
 ### When an upload fails
 
 An interactive run also asks when something goes wrong during the upload, once its automatic retries are spent:
@@ -306,6 +309,7 @@ An interactive run also asks when something goes wrong during the upload, once i
 | `upload_retry` | A tracker's upload failed, or its torrent could not be added to your client | try again, skip this tracker, or stop |
 | `image_retry` | Screenshots did not reach their image host | send the missing ones again, wait longer for the host, send them all to another host, or stop |
 | `two_factor` | PassThePopcorn wants a two-factor code: no TOTP secret is set, or its code was refused | the code, or nothing to give up |
+| `trump` | The release's slot on Anthelion is taken, and your class there (Guru and above) may replace what is in it | that yours is a trump, with a reason if you like, or that it is not |
 
 When the tracker may already have the release, the question says so and skipping is selected instead of trying again. Stopping saves the run as a failed job that `jobs resume` carries on, unless a tracker has, or may have, the release: it is then archived.
 

@@ -139,6 +139,35 @@ test('a tracker without an image host says so', async ({ page }) => {
   await expect(trackers).not.toContainText('No image host is set up')
 })
 
+test('a film without genres is asked about, and can fill a request', async ({ page }) => {
+  await start(page, 'Genreless')
+  await ready(page)
+  const id = page.url().split('/').at(-1)!
+  const changed = await page.request.patch(`/api/profiles/config/drafts/${id}`, { data: { trackers: ['ANT'] } })
+  expect(changed.ok()).toBe(true)
+  await page.getByRole('checkbox', { name: 'drama' }).check()
+  await page.getByRole('button', { name: 'Answer', exact: true }).click()
+  await ready(page)
+
+  const row = await trackerRow(page, 'Anthelion')
+  const box = row.getByLabel('Request it fills (optional)')
+  await box.fill('https://anthelion.me/requests.php?action=view&id=12')
+  await box.blur()
+  const given = async () =>
+    (await (await page.request.get(`/api/profiles/config/drafts/${id}`)).json()).request.tracker_requests
+  await expect.poll(given).toEqual({ ANTHELION: 'https://anthelion.me/requests.php?action=view&id=12' })
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/request.png`, fullPage: true })
+  const { violations } = await new AxeBuilder({ page }).analyze()
+  expect(violations.map((v) => `${v.id} ${v.nodes.map((n) => n.target).join(' ')}`)).toEqual([])
+
+  await box.fill('nonsense')
+  await box.blur()
+  await expect(page.getByText(/Not a request on Anthelion/).first()).toBeVisible()
+  await box.fill('')
+  await box.blur()
+  await expect.poll(given).toEqual({})
+})
+
 test('approved releases go out together', async ({ page }) => {
   for (const release of ['Approve.One', 'Approve.Two']) {
     await start(page, release)

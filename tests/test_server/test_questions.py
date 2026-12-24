@@ -91,3 +91,20 @@ def test_a_plugins_malformed_pairs_never_reach_the_page() -> None:
         }
     ]
     assert _confirm(pairs="text")["pairs"] == []
+
+
+def test_an_option_can_have_a_text_shown_over_it() -> None:
+    options = question_payload(
+        Decision(
+            DecisionKind.PLUGIN,
+            "Which?",
+            subject="some-plugin:match",
+            shape=DecisionShape.MULTI,
+            options=("1", "2"),
+            context={"labels": {"1": "a.mkv"}, "titles": {"1": "/srv/a.mkv"}},
+        )
+    )["options"]
+    assert options == [
+        {"value": "1", "label": "a.mkv", "title": "/srv/a.mkv"},
+        {"value": "2", "label": "2"},
+    ]

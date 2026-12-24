@@ -15,6 +15,7 @@ from typing import Any
 from fastapi import APIRouter, HTTPException, Request
 
 from nfoforge.backend.jobs import JobListing, JobStoreError, load_job
+from nfoforge.backend.trackers.media_support import FILLS_REQUESTS
 from nfoforge.cli.setup import setup_needed
 from nfoforge.config.config import ConfigManager
 from nfoforge.config.paths import (
@@ -130,6 +131,7 @@ def trackers(request: Request, name: str) -> list[dict[str, Any]]:
             "uploads": row.uploads,
             "credentials": row.credentials,
             "nfo_template": row.nfo_template,
+            "fills_requests": TrackerSelection[row.key] in FILLS_REQUESTS,
             "ticked": row.code in usual,
         }
         for row in tracker_rows(config)

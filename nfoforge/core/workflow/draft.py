@@ -240,6 +240,7 @@ _FIELD_PARTS: Mapping[str, Part | None] = {
     "tracker_hosts": Part.REVIEW,
     "save_path": Part.REVIEW,
     "no_inject": None,
+    "tracker_requests": None,
 }
 """The request's fields a draft can change, and the part each belongs to. None
 is for a field only the upload reads."""
@@ -460,6 +461,7 @@ def _changed(request: ReleaseRequest, changes: Mapping[str, Any]) -> ReleaseRequ
     )
     for name in (*changed.tracker_hosts, *changed.tracker_templates):
         _tracker(name)
+    changed.requests()
     return changed
 
 

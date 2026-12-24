@@ -197,8 +197,8 @@ def prepare_input(request: InputPrepareRequest) -> None:
 | Shape | Answer `ask` returns | What the decision gives |
 | --- | --- | --- |
 | `CONFIRM` | `bool` | `context["files"]`: lines to list above it; `context["pairs"]`: encodes to show beside their sources (below) |
-| `CHOICE` | one of `options` | labels in `context["labels"]` |
-| `MULTI` | list of `options` | `context["minimum"]`, `["maximum"]` |
+| `CHOICE` | one of `options` | labels in `context["labels"]`; text the web UI shows over an option, such as a full path, in `context["titles"]` |
+| `MULTI` | list of `options` | `context["labels"]` and `["titles"]` as for `CHOICE`, `context["minimum"]`, `["maximum"]` |
 | `TEXT` | `str`, or `int` with `context["numeric"]`; `None` if `context["optional"]` and empty | for a path, `context["path"]`: `"file"`, `"folder"` or `"any"`, which gives the web UI's question a file browser, and `context["start"]`: the folder it opens in |
 | `FIELDS` | `dict` of field name to `str` | `context["fields"]`: a list of `Field(...).to_dict()` (`nfoforge.core.workflow.answers`); a `FieldKind.SECRET` field is never shown or saved |
 | `MAPPING` | `dict` of row to one of `options` (or `None` if `context["optional"]`) | `context["rows"]`, labels in `context["row_labels"]` |

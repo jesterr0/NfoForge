@@ -17,6 +17,7 @@ from nfoforge.core.workflow.decisions import (
     DecisionShape,
     plugin_subject,
 )
+from nfoforge.core.workflow.events import LogLine
 from nfoforge.core.workflow.stages import Stage
 from nfoforge.enums.automation import AutomationMode, JobState
 from nfoforge.exceptions import PluginError
@@ -242,3 +243,23 @@ def test_a_preparer_can_be_named_by_string() -> None:
         resolve_input_preparer("tests.nowhere:thing")
     with pytest.raises(PluginError, match="package.module:function"):
         resolve_input_preparer("not a reference")
+
+
+def test_work_folders_without_an_input_plugin_are_warned_about(
+    config: ConfigManager, movie: Path
+) -> None:
+    def warnings() -> list[str]:
+        workflow, sink = _workflow(
+            config, FakeSearch({"42": _row("42")}), FakeProcess()
+        )
+        workflow.start(_request(movie.parent))
+        return [
+            event.message
+            for event in sink.of(LogLine)
+            if "no input plugin" in event.message
+        ]
+
+    assert warnings() == []
+    (movie.parent / f"{movie.name}_tmp").mkdir()
+    [warning] = warnings()
+    assert str(movie.parent) in warning

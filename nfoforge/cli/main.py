@@ -300,6 +300,13 @@ def build_parser() -> argparse.ArgumentParser:
         help="Notes for the release_notes token of its NFOs; @FILE reads them "
         "from a file.",
     )
+    naming.add_argument(
+        "--fill-request",
+        action="append",
+        metavar="TRACKER=REQUEST",
+        help="The request on a tracker's site that this upload fills: its number "
+        "or its page's address. Repeatable.",
+    )
     shots = upload.add_argument_group("screenshots")
     shots_mode = shots.add_mutually_exclusive_group()
     shots_mode.add_argument(
@@ -615,6 +622,7 @@ def cmd_upload(
         "screenshot_dir": args.screenshot_dir,
         "no_screenshots": args.no_screenshots,
         "image_host": args.image_host,
+        "tracker_requests": _pairs(args.fill_request, "--fill-request") or None,
         "comparison_source": args.comparison_source,
         "comparison_script": args.comparison_script,
         "review_screenshots": args.review_screenshots,

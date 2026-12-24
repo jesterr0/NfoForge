@@ -34,14 +34,19 @@ def test_no_two_entries_share_an_object() -> None:
 
 @pytest.mark.parametrize(
     "tracker",
-    [TrackerSelection.PASS_THE_POPCORN, TrackerSelection.HUNO],
+    [
+        TrackerSelection.PASS_THE_POPCORN,
+        TrackerSelection.HUNO,
+        TrackerSelection.ANTHELION,
+    ],
 )
 def test_trackers_with_no_release_name_field_say_so(
     tracker: TrackerSelection,
 ) -> None:
     # PTP derives its release from structured fields plus the name inside
     # the torrent; HUNO auto mode builds its name from the torrent filename,
-    # MediaInfo and TMDB. There is nothing for a title to shape on either.
+    # MediaInfo and TMDB. Anthelion takes the title from TMDB. There is nothing
+    # for a title to shape on any of them.
     assert TITLE_RULES[tracker].has_release_name_field is False
     assert TITLE_RULES[tracker].composition is None
 
@@ -55,7 +60,11 @@ def test_every_other_tracker_has_a_release_name_field() -> None:
         if not entry.has_release_name_field
     }
 
-    assert without == {TrackerSelection.PASS_THE_POPCORN, TrackerSelection.HUNO}
+    assert without == {
+        TrackerSelection.PASS_THE_POPCORN,
+        TrackerSelection.HUNO,
+        TrackerSelection.ANTHELION,
+    }
 
 
 def test_seedpool_is_the_only_dotted_entry() -> None:
