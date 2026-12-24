@@ -25,7 +25,7 @@ from fastapi import (
     Response,
 )
 from fastapi.responses import FileResponse, StreamingResponse
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 from nfoforge.backend.jobs import JobAssetError, JobStoreError
 from nfoforge.core.audio_spectrum import AudioSpectrumError
@@ -159,6 +159,8 @@ class DraftChanges(BaseModel):
     mal_id: str | None = None
     alt_title: str | None = None
     """One of the match's `alt_titles`, or any other title to use."""
+    year: int | None = Field(None, ge=1870, le=2100)
+    """The year to use instead of TMDB's."""
     season: int | None = None
     episode: int | None = None
     episode_order: str | None = None

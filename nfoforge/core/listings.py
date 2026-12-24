@@ -19,7 +19,11 @@ from nfoforge.backend.utils.title_inference import MediaTitleInferer
 from nfoforge.config.config import ConfigManager
 from nfoforge.config.presets import RunPreset
 from nfoforge.core.config_check import required_credentials
-from nfoforge.core.metadata.resolve import MediaSearchJobResult, run_media_search
+from nfoforge.core.metadata.resolve import (
+    MediaSearchJobResult,
+    run_id_search,
+    run_media_search,
+)
 from nfoforge.core.trackers.validate import resolve_tracker_names
 from nfoforge.core.workflow.steps import collect_media_files
 from nfoforge.enums.tracker_selection import TrackerSelection
@@ -275,7 +279,7 @@ def search_release(
     config: ConfigManager, path: Path, query: str | None = None
 ) -> MediaSearchJobResult:
     """What TMDB matches the release at `path`, searching for `query` or the
-    title inferred from it. A path with no media raises `WorkflowError`."""
+    title inferred from it. `query` can be a TMDB or IMDb ID or page. A path with no media raises `WorkflowError`."""
     files = collect_media_files(path, settle_playlist=False)
     query = query or MediaTitleInferer().infer(path, video_files=tuple(files)).title
     settings = config.settings
@@ -284,8 +288,9 @@ def search_release(
         timeout=settings.general.timeout,
         api_key=settings.api_keys.tmdb_api_key,
     )
-    return run_media_search(
-        backend, query, path, tuple(files), settings.general.media_search_mode
+    mode = settings.general.media_search_mode
+    return run_id_search(backend, query, mode) or run_media_search(
+        backend, query, path, tuple(files), mode
     )
 
 

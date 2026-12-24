@@ -16,7 +16,7 @@ from typing import Any
 
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import FileResponse, StreamingResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from nfoforge.backend.jobs import JobStoreError, load_job
 from nfoforge.config.config import ConfigManager
@@ -67,6 +67,7 @@ class UploadBody(BaseModel):
     imdb_id: str | None = None
     tvdb_id: str | None = None
     mal_id: str | None = None
+    year: int | None = Field(None, ge=1870, le=2100)
     season: int | None = None
     episode: int | None = None
     playlist: str | None = None

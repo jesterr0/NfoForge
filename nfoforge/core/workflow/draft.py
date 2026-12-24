@@ -211,6 +211,7 @@ _FIELD_PARTS: Mapping[str, Part | None] = {
     "tvdb_id": Part.MATCH,
     "mal_id": Part.MATCH,
     "alt_title": Part.MATCH,
+    "year": Part.MATCH,
     "season": Part.EPISODES,
     "episode": Part.EPISODES,
     "episode_order": Part.EPISODES,
@@ -249,7 +250,7 @@ _ARCHIVE_PARTS = (Part.TRACKERS, Part.NOTES, Part.REVIEW)
 """The parts of a release that is out already which are worked out again to send
 it to more trackers. The others are as they were uploaded."""
 
-_KEEPS_ANSWERS = {"picks", "alt_title"}
+_KEEPS_ANSWERS = {"picks", "alt_title", "year"}
 """Fields whose change leaves their own part's answers standing."""
 
 _REMAKES_SCREENSHOTS = {"comparison_script", "crop"}
@@ -811,7 +812,7 @@ class ReleaseDraft:
             ]
             self.request = request
             if any(
-                _FIELD_PARTS[name] is Part.MATCH and name != "alt_title"
+                _FIELD_PARTS[name] is Part.MATCH and name not in ("alt_title", "year")
                 for name in changed
             ) or any(
                 part is Part.MATCH and self.answers.get(key) != value
@@ -821,6 +822,7 @@ class ReleaseDraft:
                 self.request = replace(
                     self.request,
                     alt_title=request.alt_title if "alt_title" in changes else None,
+                    year=request.year if "year" in changes else None,
                     episode_order=request.episode_order
                     if "episode_order" in changes
                     else None,
@@ -1772,6 +1774,9 @@ def _match(_draft: ReleaseDraft, run: Run) -> dict[str, Any]:
     # the rest is replaced by the search; these only when AniList has it
     search.anilist_id = search.anilist_data = search.mal_id = None
     identify(run)
+    _title, file_year = MediaSearchBackEnd._guessit(
+        run.context.media_input.require_input_path().name
+    )
     return {
         "title": search.title,
         "tmdb_title": run.tmdb_title,
@@ -1784,6 +1789,8 @@ def _match(_draft: ReleaseDraft, run: Run) -> dict[str, Any]:
         ],
         "original_title": search.original_title,
         "year": search.year,
+        "tmdb_year": run.tmdb_year,
+        "file_year": int(file_year) if file_year.isdecimal() else None,
         "media_type": str(search.media_type) if search.media_type else None,
         "tmdb_id": search.tmdb_id,
         "imdb_id": search.imdb_id,

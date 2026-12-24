@@ -451,6 +451,9 @@ export type PartDetails = {
     alt_titles: { title: string; countries: string[]; type: string }[]
     original_title: string | null
     year: number | null
+    /** TMDB's own year, whichever is used, and the one in the file's name. */
+    tmdb_year: number | null
+    file_year: number | null
     media_type: string | null
     tmdb_id: string | null
     imdb_id: string | null
@@ -552,6 +555,7 @@ export type DraftRequest = {
   tvdb_id: string | null
   mal_id: string | null
   alt_title: string | null
+  year: number | null
   playlist: string | null
   episode_order: string | null
   episode_format: string | null
@@ -691,6 +695,10 @@ export type SearchResult = {
     year: string | number | null
     media_type: string
     preferred: boolean
+    /** Its original title, when that is another one. */
+    original?: string
+    plot?: string
+    poster?: string
   }[]
 }
 

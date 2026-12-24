@@ -104,26 +104,42 @@ class MediaSearchBackEnd:
             "query": media_title,
         }
         forced_media_type: str | None = None
+        year_param: str | None = None
         if search_mode is MediaSearchMode.MOVIES:
             endpoint = "movie"
             forced_media_type = "movie"
-            if media_year:
-                search_params["primary_release_year"] = media_year
+            year_param = "primary_release_year"
         elif search_mode is MediaSearchMode.TV:
             endpoint = "tv"
             forced_media_type = "tv"
-            if media_year:
-                search_params["first_air_date_year"] = media_year
+            year_param = "first_air_date_year"
         else:
             endpoint = "multi"
             if media_year:
                 # Preserve the existing mixed-search request behavior.
                 search_params["year"] = media_year
 
-        search_results = self._fetch_tmdb_results(
-            f"https://api.themoviedb.org/3/search/{endpoint}",
-            params=search_params,
-        )
+        url = f"https://api.themoviedb.org/3/search/{endpoint}"
+        if year_param and media_year:
+            search_results = self._fetch_tmdb_results(
+                url, params={**search_params, year_param: media_year}
+            )
+            # TMDB leaves out every other year, and a film shown at festivals
+            # one year and released the next is often named by the first
+            wanted = self._normalize_match_title(media_title)
+            if not any(
+                wanted == self._normalize_match_title(result.get(key))
+                for result in search_results
+                for key in ("title", "original_title", "name", "original_name")
+            ):
+                found = {result.get("id") for result in search_results}
+                search_results = search_results + [
+                    result
+                    for result in self._fetch_tmdb_results(url, params=search_params)
+                    if result.get("id") not in found
+                ]
+        else:
+            search_results = self._fetch_tmdb_results(url, params=search_params)
 
         media_dict: dict[str, dict[str, Any]] = {}
         base_num = 0
@@ -186,7 +202,8 @@ class MediaSearchBackEnd:
         A release year is only allowed to influence results with a credible
         title match. This prevents an unrelated same-year result from beating
         the intended title while still making the year a strong discriminator
-        between remakes and similarly named releases.
+        between remakes and similarly named releases. The very title from the
+        year before or after beats one that is only alike from the same year.
         """
 
         if not media_data:
@@ -224,9 +241,23 @@ class MediaSearchBackEnd:
             if result[1] >= cls._MATCH_TITLE_THRESHOLD
         ]
         if credible_results:
+            exact = {
+                item_key
+                for item_key, item_data in media_data.items()
+                if normalized_query
+                in (
+                    cls._normalize_match_title(item_data.get("title")),
+                    cls._normalize_match_title(item_data.get("original_title")),
+                )
+            }
             return max(
                 credible_results,
-                key=lambda result: (result[2], result[1], -result[3]),
+                key=lambda result: (
+                    result[0] in exact and result[2] > 0,
+                    result[2],
+                    result[1],
+                    -result[3],
+                ),
             )[0]
 
         # With no credible title, year evidence is unsafe. Pick the closest
@@ -375,6 +406,22 @@ class MediaSearchBackEnd:
             return media_dict
 
         raise last_error or MediaSearchError("TMDB ID not found.")
+
+    def resolve_imdb_id(self, imdb_id: str) -> dict[str, dict[str, Any]]:
+        """The title TMDB has this IMDb ID on, as `resolve_tmdb_reference`
+        gives it. Empty when it is on none."""
+        found = self._fetch_tmdb_json(
+            f"https://api.themoviedb.org/3/find/{imdb_id}",
+            {**self.params, "external_source": "imdb_id"},
+            "IMDb ID lookup",
+        )
+        for key, media_type in (
+            ("movie_results", MediaType.MOVIE),
+            ("tv_results", MediaType.SERIES),
+        ):
+            for item in found.get(key) or []:
+                return self.resolve_tmdb_reference(str(item.get("id")), media_type)
+        return {}
 
     def _row_from_complete_data(
         self, media_type: MediaType, data: dict[str, Any]

@@ -454,6 +454,70 @@ test('while the files are read there is no pile of waiting cards, and trackers c
   await expect(match.getByLabel('Title to search for')).toHaveCount(0)
 })
 
+test('the year and the IDs can be set by hand', async ({ page }) => {
+  await start(page, 'Start')
+  await ready(page)
+  const match = section(page, 'Release')
+  const patched = () =>
+    page.waitForRequest((request) => request.method() === 'PATCH').then((request) => request.postDataJSON())
+
+  // without an IMDb ID it warns, and can be uploaded all the same
+  await expect(match).toContainText('No IMDb ID was found')
+  await expect(match).toContainText('1 to check')
+  await expect(match.getByRole('link', { name: 'look for it on IMDb' })).toHaveAttribute('href', /imdb\.com\/find/)
+  await expect(page.getByRole('button', { name: /^Upload to/ })).toBeEnabled()
+
+  await match.getByRole('button', { name: /^Year to use/ }).click()
+  let sent = patched()
+  await match.getByLabel('Year to use', { exact: true }).last().fill('2023')
+  await match.getByLabel('Year to use', { exact: true }).last().press('Tab')
+  expect(await sent).toEqual({ year: 2023 })
+  await ready(page)
+  await expect(match.getByText(/\(2023\)/).first()).toBeVisible()
+
+  // an IMDb ID that TMDB has on another title is asked about
+  const found = { key: 'one', title: 'By Design', year: 2026, media_type: 'Movie', tmdb_id: '1355496', preferred: true }
+  await page.route(/\/search(\?|$)/, (route) => route.fulfill({ json: { query: 'x', results: [found] } }))
+  const edit = match.getByRole('button', { name: 'Edit IDs' })
+  const use = match.getByRole('button', { name: 'Use these IDs' })
+  await edit.click()
+  const was = await match.getByLabel('TMDB ID or link').inputValue()
+  expect(was).toMatch(/^\d+$/)
+  await expect(use).toBeDisabled()
+  await match.getByLabel('IMDb ID or link').fill('tt33365660')
+  await use.click()
+  await expect(match.getByText(/TMDB has tt33365660 on/)).toBeVisible()
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/ids.png`, fullPage: true })
+  const { violations } = await new AxeBuilder({ page }).analyze()
+  expect(violations.map((v) => `${v.id} ${v.nodes.map((n) => n.target).join(' ')}`)).toEqual([])
+  sent = patched()
+  await match.getByRole('button', { name: /^Keep/ }).click()
+  expect(await sent).toMatchObject({ tmdb_id: `https://www.themoviedb.org/movie/${was}`, imdb_id: 'tt33365660' })
+  await ready(page)
+  await expect(match.getByRole('link', { name: 'IMDb tt33365660' })).toBeVisible()
+  await expect(match).not.toContainText('No IMDb ID was found')
+  await expect(match).not.toContainText('to check')
+
+  await edit.click()
+  await match.getByLabel('IMDb ID or link').fill('tt33365661')
+  await use.click()
+  sent = patched()
+  await match.getByRole('button', { name: 'By Design (2026)' }).click()
+  expect(await sent).toMatchObject({ tmdb_id: 'https://www.themoviedb.org/movie/1355496', imdb_id: 'tt33365661' })
+  await ready(page)
+
+  // the search has the IDs too, and each result's page
+  await match.getByRole('button', { name: 'Not this one' }).click()
+  await expect(
+    match.getByRole('list', { name: 'TMDB results' }).getByRole('link', { name: 'TMDB 1355496' }),
+  ).toBeVisible()
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/search.png`, fullPage: true })
+  await match.getByLabel('TMDB ID or link').fill('7')
+  sent = patched()
+  await use.click()
+  expect(await sent).toEqual({ tmdb_id: '7', imdb_id: null, tvdb_id: null, mal_id: null })
+})
+
 test('progress, the question and carrying on are in one place', async ({ page }) => {
   await start(page, 'Start')
   await ready(page)

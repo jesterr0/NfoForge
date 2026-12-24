@@ -251,6 +251,9 @@ def build_parser() -> argparse.ArgumentParser:
     ids.add_argument("--imdb-id", metavar="ID")
     ids.add_argument("--tvdb-id", metavar="ID")
     ids.add_argument("--mal-id", metavar="ID", help="Its MyAnimeList ID, for anime.")
+    ids.add_argument(
+        "--year", type=int, metavar="YEAR", help="The year to use instead of TMDB's."
+    )
     ids.add_argument("--season", type=int, metavar="N")
     ids.add_argument("--episode", type=int, metavar="N")
     ids.add_argument(
@@ -608,6 +611,7 @@ def cmd_upload(
         "imdb_id": args.imdb_id,
         "tvdb_id": args.tvdb_id,
         "mal_id": args.mal_id,
+        "year": args.year,
         "season": args.season,
         "episode": args.episode,
         "playlist": args.playlist,
