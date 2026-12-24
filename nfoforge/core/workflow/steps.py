@@ -37,7 +37,11 @@ from nfoforge.backend.utils.arr_client import (
 )
 from nfoforge.backend.utils.file_utilities import generate_unique_date_name
 from nfoforge.backend.utils.images import compare_resolutions, extract_images_from_str
-from nfoforge.backend.utils.srrdb_client import SrrdbError, find_scene_release
+from nfoforge.backend.utils.srrdb_client import (
+    SceneRelease,
+    SrrdbError,
+    find_scene_release,
+)
 from nfoforge.backend.utils.title_inference import MediaTitleInferer, TitleWeight
 from nfoforge.backend.utils.tmdb_reference import TmdbReference, parse_tmdb_reference
 from nfoforge.backend.utils.working_dir import processing_dir
@@ -66,7 +70,13 @@ from nfoforge.core.metadata.resolve import (
     run_media_search,
     run_tmdb_id_lookup,
 )
-from nfoforge.core.release_checks import banned_groups, pack_notes, runtime_note
+from nfoforge.core.release_checks import (
+    SCENE_RELEASE,
+    banned_groups,
+    pack_notes,
+    release_name,
+    runtime_note,
+)
 from nfoforge.core.rename.choices import (
     RenameChoices,
     quality_problem,
@@ -1157,13 +1167,20 @@ def _check_held_rename(run: Run) -> None:
         raise WorkflowError(f"The files could not be renamed: {problem}")
 
 
-def release_name(context: ProcessingContext) -> str:
-    """The name a release goes by: a pack's folder or a movie's file."""
-    media_input = context.media_input
-    if len(media_input.file_list) == 1 and not media_input.is_disc():
-        return media_input.file_list[0].stem
-    path = media_input.require_input_path()
-    return path.name if media_input.input_is_directory() else path.stem
+def look_up_scene(run: Run) -> SceneRelease | None:
+    """The scene release this is, if the profile asks for that. What was found
+    is kept with the release, for the trackers that are told."""
+    context = run.context
+    context.shared_data.dynamic_data.pop(SCENE_RELEASE, None)
+    if not run.settings.general.check_scene:
+        return None
+    try:
+        scene = find_scene_release(release_name(context))
+    except SrrdbError as error:
+        run.log(f"{error}, so it is not known if this is a scene release")
+        return None
+    context.shared_data.dynamic_data[SCENE_RELEASE] = scene.name if scene else ""
+    return scene
 
 
 def note_release(run: Run, edition: str, *, renamed: bool) -> None:
@@ -1172,14 +1189,7 @@ def note_release(run: Run, edition: str, *, renamed: bool) -> None:
     if context.media_search.media_type is not MediaType.SERIES:
         if note := runtime_note(context, edition):
             run.note(note)
-    if not run.settings.general.check_scene:
-        return
-    try:
-        scene = find_scene_release(release_name(context))
-    except SrrdbError as error:
-        run.log(f"{error}, so it is not known if this is a scene release")
-        return
-    if scene is not None:
+    if (scene := look_up_scene(run)) is not None:
         run.note(
             f"This is a scene release: {scene.name}. "
             + (
@@ -2194,6 +2204,13 @@ def _publish(
     if held is not None:
         _execute_rename(run, held)
 
+    # a run that renames nothing has not looked yet
+    if (
+        TrackerSelection.ANTHELION in trackers
+        and SCENE_RELEASE not in context.shared_data.dynamic_data
+    ):
+        look_up_scene(run)
+
     tracker_data = run_tracker_data(context)
     for tracker in trackers:
         run.outcomes.setdefault(tracker, TrackerRunOutcome.NOT_ATTEMPTED)
@@ -2223,6 +2240,7 @@ def _publish(
         else None
     )
     backend.prompt_2fa = live.two_factor if live else None
+    backend.confirm_trump = live.trump if live else None
     try:
         backend.process_trackers(
             process_dict=tracker_data,

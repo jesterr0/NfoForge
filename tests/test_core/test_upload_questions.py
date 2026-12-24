@@ -11,6 +11,7 @@ from nfoforge.backend.upload_retry import (
     ImageRetryAction,
     ImageUploadFailure,
     TrackerRunOutcome,
+    TrumpOffer,
     UploadFailure,
     UploadFailurePhase,
     UploadRetryAction,
@@ -30,6 +31,8 @@ from nfoforge.core.workflow.retry import (
     LiveQuestions,
     image_retry_answer,
     image_retry_decision,
+    trump_decision,
+    trump_reason_decision,
     two_factor_decision,
     upload_retry_decision,
 )
@@ -158,6 +161,44 @@ def test_a_code_reaches_the_tracker_and_declining_gives_up() -> None:
     assert [live.two_factor() for _ in range(3)] == ["012345", None, None]
 
 
+OFFER = TrumpOffer(
+    TrackerSelection.ANTHELION, "The slot is filled.", "1080p Encode", "https://x/9"
+)
+
+
+def test_a_trump_is_not_the_default_and_its_reason_is_optional() -> None:
+    decision = trump_decision(OFFER, 1)
+    assert decision.default == "skip"
+    assert "https://x/9" in decision.prompt
+    reason = trump_reason_decision(OFFER, 1)
+    assert "1080p Encode" in reason.prompt
+    assert reason.id != decision.id
+    assert check_answer(reason, {}) == {}
+
+
+@pytest.mark.parametrize(
+    ("given", "expected"),
+    [
+        (["trump", {"reason": " grain "}], "grain"),
+        (["trump", {}], ""),
+        (["skip"], None),
+        ([DECLINED], None),
+        (["trump", DECLINED], None),
+    ],
+)
+def test_only_a_confirmed_trump_is_one(given: list[Any], expected: str | None) -> None:
+    policy = InteractivePolicy(lambda _decision: given.pop(0))
+    live = LiveQuestions(lambda decision: require(policy, decision), lambda: [])
+    assert live.trump(OFFER) == expected
+    assert given == []
+
+
+def test_a_trump_is_never_confirmed_in_advance() -> None:
+    decision = trump_decision(OFFER, 1)
+    policy = InteractivePolicy(lambda _d: "skip", {decision.id: "trump"})
+    assert policy.resolve(decision) == Answered("skip")
+
+
 def test_an_answer_given_in_advance_never_settles_a_failure() -> None:
     decision = upload_retry_decision(_failure(server_accepted=True), 1)
     policy = InteractivePolicy(lambda _d: "skip", {decision.id: "retry"})
@@ -181,6 +222,7 @@ class FailingProcess(FakeProcess):
     def process_trackers(self, **kwargs: Any) -> None:
         ask = kwargs["upload_retry_cb"]
         self.asks_for_codes = cast(Any, self).prompt_2fa is not None
+        assert self.asks_for_codes == (cast(Any, self).confirm_trump is not None)
         assert (ask is None) == (kwargs["image_retry_cb"] is None)
         failed = (
             TrackerRunOutcome.MAY_HAVE_UPLOADED

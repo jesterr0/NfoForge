@@ -21,12 +21,34 @@ from nfotokens.utils.filename_claims import detect_file_claims
 
 _MOST_NAMED = 5
 
+SCENE_RELEASE = "scene_release"
+"""Where `shared_data.dynamic_data` has the scene release the files were found
+to be, or "" for none. Without it, nobody has looked."""
+
 
 def _named(items: Sequence[str]) -> str:
     """The first few of `items`, and how many more there are."""
     more = len(items) - _MOST_NAMED
     text = ", ".join(items[:_MOST_NAMED])
     return f"{text} and {more} more" if more > 0 else text
+
+
+# --------------------------------------------------------------------------
+# scene releases
+# --------------------------------------------------------------------------
+def release_name(context: ProcessingContext) -> str:
+    """The name a release goes by: a pack's folder or a movie's file."""
+    media_input = context.media_input
+    if len(media_input.file_list) == 1 and not media_input.is_disc():
+        return media_input.file_list[0].stem
+    path = media_input.require_input_path()
+    return path.name if media_input.input_is_directory() else path.stem
+
+
+def is_scene_release(context: ProcessingContext) -> bool:
+    """Whether the release was found to be a scene one and still has its name."""
+    found = str(context.shared_data.dynamic_data.get(SCENE_RELEASE) or "")
+    return bool(found) and found.casefold() == release_name(context).casefold()
 
 
 # --------------------------------------------------------------------------

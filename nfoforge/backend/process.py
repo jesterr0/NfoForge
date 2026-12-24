@@ -106,6 +106,7 @@ from nfoforge.backend.upload_retry import (
     ImageRetryDecision,
     ImageUploadFailure,
     TrackerRunOutcome,
+    TrumpPrompt,
     UploadFailure,
     UploadFailurePhase,
     UploadRetryAction,
@@ -130,7 +131,7 @@ from nfoforge.config.config import ConfigManager
 from nfoforge.config.tv_tokens import get_tvr_title_token
 from nfoforge.context.processing_context import ProcessingContext
 from nfoforge.core.disc import DiscRelease, detect_region, disc_release
-from nfoforge.core.release_checks import release_groups
+from nfoforge.core.release_checks import is_scene_release, release_groups
 from nfoforge.core.signals import ErrorSignal
 from nfoforge.enums.image_host import ImageHost, ImageSource
 from nfoforge.enums.media_type import MediaType
@@ -251,6 +252,10 @@ def upload_disc_release(context: ProcessingContext) -> DiscRelease | None:
 class ProcessBackEnd:
     nfo_templates: Mapping[TrackerSelection, str] = MappingProxyType({})
     """One run's own NFO templates, over the profile's."""
+
+    confirm_trump: TrumpPrompt | None = None
+    """Asks if a release is a trump of the one in its slot. `None` means nobody
+    can be asked, and then it never is one."""
 
     def __init__(
         self,
@@ -802,6 +807,7 @@ class ProcessBackEnd:
         return Anthelion(
             self.config.settings.trackers.anthelion.api_key,
             self.config.settings.general.timeout,
+            self.confirm_trump,
         )
 
     def _upload_client(self, tracker: TrackerSelection) -> SpeedApp | Anthelion | None:
@@ -3561,6 +3567,7 @@ class ProcessBackEnd:
                 ),
                 media_info=mediainfo_obj,
                 disc=disc,
+                scene=is_scene_release(context),
                 media=media_search_obj,
                 screenshots=[
                     image.url for _, image in sorted(images.items()) if image.url

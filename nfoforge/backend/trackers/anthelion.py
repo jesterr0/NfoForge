@@ -23,7 +23,12 @@ from tenacity import (
 )
 
 from nfoforge.backend.trackers.utils import API_TRACKER_HEADERS
-from nfoforge.backend.upload_retry import RETRY_ATTEMPTS, classify_upload_post_error
+from nfoforge.backend.upload_retry import (
+    RETRY_ATTEMPTS,
+    TrumpOffer,
+    TrumpPrompt,
+    classify_upload_post_error,
+)
 from nfoforge.backend.utils import cancellation
 from nfoforge.backend.utils.hdr_identity import resolve_hdr_identity
 from nfoforge.backend.utils.http_client import new_http_session
@@ -237,9 +242,16 @@ class Anthelion:
     """One upload, or a search. Keep it for every retry of the same upload: it
     knows when the site has the release and only its torrent is missing."""
 
-    def __init__(self, api_key: str | None, timeout: int) -> None:
+    def __init__(
+        self,
+        api_key: str | None,
+        timeout: int,
+        confirm_trump: TrumpPrompt | None = None,
+    ) -> None:
         self.api_key = api_key
         self.timeout = timeout
+        # `None` when nobody can be asked: a trump is then never claimed
+        self.confirm_trump = confirm_trump
         self._pending_download: str | None = None
 
     def _request(self, method: str, url: str = _API_URL, **kwargs: Any) -> Response:
@@ -380,6 +392,7 @@ class Anthelion:
         edition: str | None = None,
         anonymous: bool = False,
         disc: DiscRelease | None = None,
+        scene: bool = False,
     ) -> Path:
         """Upload, and return the torrent to seed. `name` is the file's or folder's.
 
@@ -418,6 +431,7 @@ class Anthelion:
             "screenshots": "\n".join(self._usable_screenshots(screenshots)),
             "release_desc": nfo,
             "anonymous": "1" if anonymous else None,
+            "scene": "1" if scene else None,
         }
         data.update({key: value for key, value in optional.items() if value})
 
@@ -445,6 +459,44 @@ class Anthelion:
         return usable[:_MAX_SCREENSHOTS]
 
     def _publish(self, data: dict[str, Any], torrent: bytes) -> dict[str, Any]:
+        """Send the upload, and again as a trump for as long as the site offers
+        that and the person says it is one."""
+        status, body = self._post(data, torrent)
+        while (
+            self.confirm_trump is not None
+            and status == 409
+            and body is not None
+            and (key := str(body.get("trump_key") or ""))
+        ):
+            reason = self.confirm_trump(
+                TrumpOffer(
+                    TrackerSelection.ANTHELION,
+                    # the site explains here why a key it was sent did not do
+                    " ".join(
+                        self._safe_text(body[name])
+                        for name in ("error", "key_error")
+                        if isinstance(body.get(name), str) and body[name]
+                    ).replace(key, "[redacted]"),
+                    slot=self._safe_text(body.get("slot") or ""),
+                    url=self._safe_text(body.get("dupe_url") or ""),
+                )
+            )
+            if reason is None:
+                raise TrackerError(
+                    f"Not uploaded to Anthelion: {self._refusal(status, body)}",
+                    status_code=status,
+                    retryable=False,
+                )
+            trump = {"trump_key": key, "trump_reason": reason}
+            status, body = self._post(
+                {**data, **{name: value for name, value in trump.items() if value}},
+                torrent,
+            )
+        return self._accepted(status, body)
+
+    def _post(
+        self, data: dict[str, Any], torrent: bytes
+    ) -> tuple[int, dict[str, Any] | None]:
         try:
             response = self._request(
                 "POST",
@@ -465,8 +517,10 @@ class Anthelion:
                 server_accepted=accepted,
             ) from None
 
-        status = response.status_code or 0
-        body = self._json(response)
+        return response.status_code or 0, self._json(response)
+
+    def _accepted(self, status: int, body: dict[str, Any] | None) -> dict[str, Any]:
+        """The site's answer to an upload it took. Raises for any other."""
         if (
             200 <= status < 300
             and body is not None
@@ -496,10 +550,10 @@ class Anthelion:
         reason = self._safe_text(body.get("error") or "no reason given")
         if page := body.get("dupe_url") or body.get("view"):
             reason = f"{reason} ({self._safe_text(page)})"
-        if status == 409:
+        if status == 409 and self.confirm_trump is None:
             reason = (
-                f"{reason} If yours is a trump of it, upload it on the site, which "
-                "asks you to confirm that."
+                f"{reason} If yours is a trump of it, upload it in an interactive run "
+                "or on the site, which ask you to confirm that."
             )
         return reason
 

@@ -281,7 +281,7 @@ HELP: Mapping[str, str] = {
     "general.check_for_updates": "Asks GitHub at most twice a day, and your plugin repositories once a day.",
     "general.check_scene": (
         "Says on the release page when a file has a scene release's name. "
-        "Sends that name to srrdb.com."
+        "Sends that name to srrdb.com. Anthelion is told about it too."
     ),
     "tracker.*.banned_groups": (
         "A release by one of these is left out for this tracker until you tick "

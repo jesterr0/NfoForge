@@ -16,6 +16,7 @@ from nfoforge.backend.trackers.anthelion import (
     media_source,
     release_flags,
 )
+from nfoforge.backend.upload_retry import TrumpOffer
 from nfoforge.core.disc import DiscRelease
 from nfoforge.enums.media_type import MediaType
 from nfoforge.enums.tracker_selection import TrackerSelection
@@ -240,6 +241,7 @@ def test_upload_sends_the_release(request_mock: Mock, torrent_path: Path) -> Non
         screenshots=["https://img.example/no.jpg", *shots],
         release_group="GRP",
         anonymous=True,
+        scene=True,
     )
 
     assert result == torrent_path
@@ -256,6 +258,7 @@ def test_upload_sends_the_release(request_mock: Mock, torrent_path: Path) -> Non
         "screenshots": "\n".join(shots[:4]),
         "release_desc": "notes",
         "anonymous": "1",
+        "scene": "1",
     }
     assert call.kwargs["files"]["file_input"][1] == b"original torrent"
 
@@ -439,8 +442,83 @@ def test_a_filled_slot_is_explained_without_its_trump_key(
     message = str(error.value)
     assert "slot is already filled" in message
     assert "torrentid=9" in message
-    assert "upload it on the site" in message
+    assert "in an interactive run" in message
     assert "a1B2c3D4e5F6g7H8" not in message
+
+
+TAKEN = {
+    "error": "This film's 1080p Encode slot is already filled.",
+    "slot": "1080p Encode",
+    "dupe_url": "https://anthelion.me/torrents.php?torrentid=9",
+    "trump_key": "a1B2c3D4e5F6g7H8",
+}
+
+
+@pytest.mark.parametrize("reason", ["better grain", ""])
+def test_a_confirmed_trump_is_sent_with_its_key(
+    request_mock: Mock, torrent_path: Path, reason: str
+) -> None:
+    request_mock.side_effect = [
+        response(409, TAKEN),
+        response(201, {"status": "success"}),
+    ]
+    confirm = Mock(return_value=reason)
+    assert upload(Anthelion(KEY, 5, confirm), torrent_path) == torrent_path
+
+    confirm.assert_called_once_with(
+        TrumpOffer(
+            TrackerSelection.ANTHELION,
+            TAKEN["error"],
+            slot="1080p Encode",
+            url=TAKEN["dupe_url"],
+        )
+    )
+    first, second = (call.kwargs for call in request_mock.call_args_list)
+    assert "trump_key" not in first["data"]
+    expected = {**first["data"], "trump_key": TAKEN["trump_key"]}
+    assert second["data"] == expected | ({"trump_reason": reason} if reason else {})
+    assert second["files"] == first["files"]
+
+
+def test_a_trump_that_is_none_is_not_sent(
+    request_mock: Mock, torrent_path: Path
+) -> None:
+    request_mock.return_value = response(409, TAKEN)
+    with pytest.raises(TrackerError, match="Not uploaded") as error:
+        upload(Anthelion(KEY, 5, Mock(return_value=None)), torrent_path)
+    assert request_mock.call_count == 1
+    assert not error.value.server_accepted
+    assert TAKEN["trump_key"] not in str(error.value)
+
+
+def test_a_key_that_lapsed_is_asked_about_again(
+    request_mock: Mock, torrent_path: Path
+) -> None:
+    renewed = {**TAKEN, "trump_key": "NEW", "key_error": "That key has expired."}
+    request_mock.side_effect = [
+        response(409, TAKEN),
+        response(409, renewed),
+        response(201, {"status": "success"}),
+    ]
+    confirm = Mock(return_value="")
+    upload(Anthelion(KEY, 5, confirm), torrent_path)
+    assert confirm.call_count == 2
+    assert "expired" in confirm.call_args.args[0].message
+    assert request_mock.call_args.kwargs["data"]["trump_key"] == "NEW"
+
+
+@pytest.mark.parametrize(
+    ("status", "body"),
+    [(403, TAKEN), (409, {"error": "filled"}), (409, None)],
+)
+def test_no_trump_is_offered_that_the_site_does_not(
+    request_mock: Mock, torrent_path: Path, status: int, body: Any
+) -> None:
+    request_mock.return_value = response(status, body)
+    confirm = Mock()
+    with pytest.raises(TrackerError):
+        upload(Anthelion(KEY, 5, confirm), torrent_path)
+    confirm.assert_not_called()
 
 
 # --------------------------------------------------------------------------
@@ -474,7 +552,8 @@ def test_the_run_hands_over_the_release(
     context.media_input.require_media_type.return_value = MediaType.MOVIE
     context.media_input.require_mediainfo.return_value = mediainfo()
     context.media_search = film(runtime=120)
-    context.shared_data.dynamic_data = {}
+    context.media_input.is_disc.return_value = False
+    context.shared_data.dynamic_data = {"scene_release": movie.stem.upper()}
     context.shared_data.uploaded_images = {
         TrackerSelection.ANTHELION: {
             1: ImageUploadData("https://img.example/b.png", None),
@@ -495,6 +574,7 @@ def test_the_run_hands_over_the_release(
     data = request_mock.call_args.kwargs["data"]
     assert data["mediainfo"] == "the report"
     assert data["releasegroup"] == "GRP"
+    assert data["scene"] == "1"
     assert data["screenshots"].split() == [
         "https://img.example/a.png",
         "https://img.example/b.png",

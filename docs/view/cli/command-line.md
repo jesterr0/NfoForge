@@ -306,6 +306,7 @@ An interactive run also asks when something goes wrong during the upload, once i
 | `upload_retry` | A tracker's upload failed, or its torrent could not be added to your client | try again, skip this tracker, or stop |
 | `image_retry` | Screenshots did not reach their image host | send the missing ones again, wait longer for the host, send them all to another host, or stop |
 | `two_factor` | PassThePopcorn wants a two-factor code: no TOTP secret is set, or its code was refused | the code, or nothing to give up |
+| `trump` | The release's slot on Anthelion is taken, and your class there (Guru and above) may replace what is in it | that yours is a trump, with a reason if you like, or that it is not |
 
 When the tracker may already have the release, the question says so and skipping is selected instead of trying again. Stopping saves the run as a failed job that `jobs resume` carries on, unless a tracker has, or may have, the release: it is then archived.
 
