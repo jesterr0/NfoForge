@@ -34,13 +34,17 @@ class ReleaseRequest:
     tmdb_id: str | None = None
     imdb_id: str | None = None
     tvdb_id: str | None = None
-    """Identify the release directly instead of searching by title."""
+    """Identify the release directly instead of searching by title. An IMDb ID
+    alone is looked up on TMDB; with a TMDB ID it is only what is sent."""
 
     mal_id: str | None = None
     """Its MyAnimeList ID, or that page's address, over what AniList says."""
 
     alt_title: str | None = None
     """One of TMDB's other titles for it, to use instead of its own."""
+
+    year: int | None = None
+    """The year to use instead of TMDB's."""
 
     season: int | None = None
     episode: int | None = None

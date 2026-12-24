@@ -93,6 +93,54 @@ def test_another_title_is_used_until_the_match_changes(
     assert _part(draft, "match")["details"]["title"] == "The Movie"
 
 
+def test_an_imdb_id_alone_picks_the_title_it_is_on(
+    config: ConfigManager, movie: Path
+) -> None:
+    draft = _draft(config, movie, results={"1": _titled("1")})
+    assert _part(draft, "match")["details"]["tmdb_id"] == "1"
+
+    # with or without its "tt", or as its page
+    for given in ("tt0000005", "5", "https://www.imdb.com/title/tt0000005/?ref_=x"):
+        draft.change({"imdb_id": given})
+        _work(draft)
+        details = _part(draft, "match")["details"]
+        assert (details["tmdb_id"], details["imdb_id"]) == ("5", "tt0000005")
+
+    # on no title: it goes with the one found by name
+    draft.change({"imdb_id": "tt0000006"})
+    _work(draft)
+    details = _part(draft, "match")["details"]
+    assert (details["tmdb_id"], details["imdb_id"]) == ("1", "tt0000006")
+
+    # and with a TMDB ID both are as given
+    draft.change({"tmdb_id": "7", "imdb_id": "tt0000005"})
+    _work(draft)
+    details = _part(draft, "match")["details"]
+    assert (details["tmdb_id"], details["imdb_id"]) == ("7", "tt0000005")
+
+    draft.change({"tmdb_id": None, "imdb_id": "nonsense"})
+    _work(draft)
+    assert "Not an IMDb ID" in str(_part(draft, "match"))
+
+
+def test_another_year_is_used_until_the_match_changes(
+    config: ConfigManager, movie: Path
+) -> None:
+    config.settings.movie.filename_token = "{title_clean} {release_year}"  # noqa: S105
+    draft = _draft(config, movie, results={"1": _titled("1")})
+    draft.change({"year": 2023, "rename": True})
+    _work(draft)
+    details = _part(draft, "match")["details"]
+    assert (details["year"], details["tmdb_year"]) == (2023, 2024)
+    names = _part(draft, "names")
+    assert "2023" in str(names["details"]), names
+
+    draft.change({"tmdb_id": "7"})
+    _work(draft)
+    assert draft.request.year is None
+    assert _part(draft, "match")["details"]["year"] == 2024
+
+
 # --------------------------------------------------------------------------
 # screenshots
 # --------------------------------------------------------------------------

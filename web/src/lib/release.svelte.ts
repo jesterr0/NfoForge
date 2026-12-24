@@ -115,9 +115,28 @@ export class Release {
   })
   /** The trackers to look at: they may have it already, or get no screenshots. */
   odd = $derived(this.rows.filter((row) => row.problem || this.homeless.some((one) => one.name === row.name)))
+  /** The IDs trackers want that nothing gave. A person may still find them. */
+  missingIds = $derived.by((): ('IMDb' | 'TVDB')[] => {
+    const match = this.parts?.match
+    if (match?.state !== 'ready' || this.view?.archive) return []
+    return [
+      ...(match.details.imdb_id ? [] : (['IMDb'] as const)),
+      ...(this.series && !match.details.tvdb_id ? (['TVDB'] as const) : []),
+    ]
+  })
+  /** A film whose file name has another year than TMDB, until a person says which is used. A series' file may well have
+   * its season's. */
+  yearDiffers = $derived.by(() => {
+    const match = this.parts?.match
+    if (match?.state !== 'ready' || this.view?.archive || this.series || this.view?.request.year) return false
+    const { file_year, tmdb_year } = match.details
+    return Boolean(file_year && tmdb_year && file_year !== tmdb_year)
+  })
+  /** What there is to look at about the title itself. */
+  oddMatch = $derived(this.missingIds.length + Number(this.yearDiffers))
   /** How much there is to look at in each section. None of it holds the upload up. */
   toCheck = $derived({
-    release: this.oddEpisodes.length + (this.parts?.episodes.details.notes?.length ?? 0),
+    release: this.oddMatch + this.oddEpisodes.length + (this.parts?.episodes.details.notes?.length ?? 0),
     presentation: this.view?.archive ? 0 : (this.parts?.names.details.notes?.length ?? 0),
     trackers: this.odd.length,
   })

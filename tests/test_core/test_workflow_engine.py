@@ -61,6 +61,9 @@ class FakeSearch:
     ) -> dict[str, dict[str, Any]]:
         return {tmdb_id: _row(tmdb_id)}
 
+    def resolve_imdb_id(self, imdb_id: str) -> dict[str, dict[str, Any]]:
+        return {"5": _row("5")} if imdb_id == "tt0000005" else {}
+
     async def parse_other_ids(self, *_args: object) -> dict[str, Any]:
         return {}
 

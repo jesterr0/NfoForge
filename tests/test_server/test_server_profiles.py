@@ -13,12 +13,14 @@ import tomlkit
 
 from nfoforge.backend.jobs import build_job, save_job
 from nfoforge.backend.jobs.models import JobSummary
+from nfoforge.backend.media_search import MediaSearchBackEnd
 from nfoforge.backend.utils.arr_client import Library
 from nfoforge.cli.main import main
 from nfoforge.config.paths import default_paths
 from nfoforge.core.metadata.resolve import MediaSearchJobResult
 from nfoforge.core.workflow.decisions import Decision, DecisionKind
 from nfoforge.enums.automation import JobState
+from nfoforge.exceptions import MediaSearchError
 from nfoforge.logger.nfo_forge_logger import LOG
 from nfoforge.server.app import create_app
 from nfoforge.server.routes import profiles as profile_routes
@@ -175,6 +177,20 @@ def test_search(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
     assert body["query"] == "Film"
     assert [r["preferred"] for r in body["results"]] == [True, False]
     assert body["results"][0]["tmdb_id"] == "1"
+
+
+def test_runtimes_leave_out_what_tmdb_does_not_say(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def runtime(_self: object, tmdb_id: str) -> int | None:
+        if tmdb_id == "3":
+            raise MediaSearchError("No such movie")
+        return {"1": 91}.get(tmdb_id)
+
+    monkeypatch.setattr(MediaSearchBackEnd, "movie_runtime", runtime)
+    url = "/api/profiles/config/runtimes"
+    assert client.get(url, params={"movie": ["1", "2", "3"]}).json() == {"1": 91}
+    assert client.get(url, params={"movie": ["../3"]}).status_code == 422
 
 
 def test_search_a_path_with_no_media(client: TestClient, tmp_path: Path) -> None:

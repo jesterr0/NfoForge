@@ -64,10 +64,12 @@ from nfoforge.core.disc import (
 from nfoforge.core.metadata.resolve import (
     ReleaseIds,
     apply_search_result,
+    imdb_number,
     lookup_metadata,
     mal_number,
     metadata_errors,
     metadata_transformer_id,
+    run_imdb_id_lookup,
     run_media_search,
     run_tmdb_id_lookup,
 )
@@ -267,6 +269,8 @@ class Run:
     graph_problems: list[str] = field(default_factory=list)
     tmdb_title: str = ""
     """TMDB's own title for the release, whichever one is used."""
+    tmdb_year: int | None = None
+    """And its year."""
     library_match: tuple[str, LibraryMatch] | None = None
     """The Radarr, Sonarr or Scryer that knew the release, and as what."""
     show_pairs: Callable[[Any], None] = lambda _pairs: None
@@ -691,7 +695,7 @@ def _result_labels(results: Mapping[str, Mapping[str, Any]]) -> dict[str, str]:
     return labels
 
 
-def _about_result(item: Mapping[str, Any]) -> dict[str, str]:
+def about_result(item: Mapping[str, Any]) -> dict[str, str]:
     """What tells one search result from another, for a page to show."""
     tmdb_id = str(item.get("tmdb_id") or "")
     series = item.get("media_type") == "Series"
@@ -754,7 +758,7 @@ def _choose_result(
                 context={
                     "labels": _result_labels(results),
                     "about": {
-                        name: _about_result(item) for name, item in results.items()
+                        name: about_result(item) for name, item in results.items()
                     },
                 },
             )
@@ -810,6 +814,20 @@ def _search(run: Run) -> tuple[str, dict[str, Any]]:
         key = next(iter(results))
         return key, results[key]
 
+    if run.request.imdb_id:
+        try:
+            imdb_id = imdb_number(run.request.imdb_id)
+        except ValueError as error:
+            raise WorkflowError(str(error)) from None
+        results = run_imdb_id_lookup(backend, imdb_id).results
+        if results:
+            key = next(iter(results))
+            return key, results[key]
+        run.log(
+            f"TMDB has {imdb_id} on no title; searching by name instead",
+            LogLevel.WARNING,
+        )
+
     known = _library_match(run)
     if known is not None:
         library, found = known
@@ -859,9 +877,13 @@ def identify(run: Run) -> None:
     run.progress("Looking the title up")
     _key, item = _search(run)
     known = run.library_match[1] if run.library_match else None
+    try:
+        given_imdb = imdb_number(run.request.imdb_id) if run.request.imdb_id else ""
+    except ValueError as error:
+        raise WorkflowError(str(error)) from None
     ids = ReleaseIds(
         # what the search page's ID entries show for the chosen row
-        imdb_id=run.request.imdb_id
+        imdb_id=given_imdb
         or str(item.get("imdb_id") or "")
         or (known.imdb_id if known else ""),
         # the request may name it by its TMDB page, which says movie or series
@@ -917,6 +939,9 @@ def identify(run: Run) -> None:
     if mal_id:
         context.media_search.mal_id = mal_id
     run.tmdb_title = str(item.get("title") or "")
+    run.tmdb_year = context.media_search.year
+    if run.request.year:
+        context.media_search.year = run.request.year
 
     errors = metadata_errors(media_data)
     if errors.transformer:

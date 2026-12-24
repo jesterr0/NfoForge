@@ -454,6 +454,126 @@ test('while the files are read there is no pile of waiting cards, and trackers c
   await expect(match.getByLabel('Title to search for')).toHaveCount(0)
 })
 
+test('the year and the IDs can be set by hand', async ({ page }) => {
+  await start(page, 'Start')
+  await ready(page)
+  const match = section(page, 'Release')
+  const patched = () =>
+    page.waitForRequest((request) => request.method() === 'PATCH').then((request) => request.postDataJSON())
+
+  // without an IMDb ID it warns, and can be uploaded all the same
+  await expect(match).toContainText('No IMDb ID was found')
+  await expect(match).toContainText('1 to check')
+  await expect(match.getByRole('link', { name: 'look for it on IMDb' })).toHaveAttribute('href', /imdb\.com\/find/)
+  await expect(page.getByRole('button', { name: /^Upload to/ })).toBeEnabled()
+
+  await match.getByRole('button', { name: /^Year to use/ }).click()
+  let sent = patched()
+  await match.getByLabel('Year to use', { exact: true }).last().fill('2023')
+  await match.getByLabel('Year to use', { exact: true }).last().press('Tab')
+  expect(await sent).toEqual({ year: 2023 })
+  await ready(page)
+  await expect(match.getByText(/\(2023\)/).first()).toBeVisible()
+
+  // an IMDb ID that TMDB has on another title is asked about
+  const found = { key: 'one', title: 'By Design', year: 2026, media_type: 'Movie', tmdb_id: '1355496', preferred: true }
+  await page.route(/\/search(\?|$)/, (route) => route.fulfill({ json: { query: 'x', results: [found] } }))
+  const edit = match.getByRole('button', { name: 'Edit IDs' })
+  await match.getByRole('button', { name: 'IMDb Add ID' }).click()
+  await expect(match.getByLabel('IMDb ID or link')).toBeVisible()
+  await edit.click()
+  const use = match.getByRole('button', { name: 'Use these IDs' })
+  await edit.click()
+  const was = await match.getByLabel('TMDB ID or link').inputValue()
+  expect(was).toMatch(/^\d+$/)
+  await expect(use).toBeDisabled()
+  await match.getByLabel('IMDb ID or link').fill('tt33365660')
+  await use.click()
+  await expect(match.getByText(/TMDB has tt33365660 on/)).toBeVisible()
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/ids.png`, fullPage: true })
+  const { violations } = await new AxeBuilder({ page }).analyze()
+  expect(violations.map((v) => `${v.id} ${v.nodes.map((n) => n.target).join(' ')}`)).toEqual([])
+  sent = patched()
+  await match.getByRole('button', { name: /^Keep/ }).click()
+  expect(await sent).toMatchObject({ tmdb_id: `https://www.themoviedb.org/movie/${was}`, imdb_id: 'tt33365660' })
+  await ready(page)
+  await expect(match.getByRole('link', { name: 'IMDb tt33365660' })).toBeVisible()
+  await expect(match).not.toContainText('No IMDb ID was found')
+  await expect(match).not.toContainText('to check')
+
+  await edit.click()
+  await match.getByLabel('IMDb ID or link').fill('tt33365661')
+  await use.click()
+  sent = patched()
+  await match.getByRole('button', { name: 'By Design (2026)' }).click()
+  expect(await sent).toMatchObject({ tmdb_id: 'https://www.themoviedb.org/movie/1355496', imdb_id: 'tt33365661' })
+  await ready(page)
+
+  // the search has the IDs too, and each result's page
+  await page.route(/\/runtimes\?/, (route) => route.fulfill({ json: { '1355496': 91 } }))
+  await match.getByRole('button', { name: 'Not this one' }).click()
+  await expect(
+    match.getByRole('list', { name: 'TMDB results' }).getByRole('link', { name: 'TMDB 1355496' }),
+  ).toBeVisible()
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/search.png`, fullPage: true })
+  await match.getByLabel('TMDB ID or link').fill('7')
+  sent = patched()
+  await use.click()
+  expect(await sent).toEqual({ tmdb_id: '7', imdb_id: null, tvdb_id: null, mal_id: null })
+})
+
+test('a year that differs from the file name is asked about, and holds nothing up', async ({ page }) => {
+  await start(page, 'Start')
+  await ready(page)
+  // the real draft, of a file that says another year than TMDB
+  let year: number | null = null
+  await page.route(/\/drafts\/[^/]+\/stream/, (route) => route.abort())
+  await page.route(/\/drafts\/[^/?]+$/, async (route) => {
+    if (route.request().method() === 'PATCH') year = route.request().postDataJSON().year
+    const response = await route.fetch({ method: 'GET', postData: undefined })
+    const draft = await response.json()
+    draft.seq += year ? 1 : 0
+    draft.request.year = year
+    Object.assign(draft.parts.match.details, { file_year: 2025, tmdb_year: 2026, year: year ?? 2026 })
+    draft.parts.match.details.imdb_id = 'tt33365660'
+    draft.parts.input.details.length = { file: 91.2, film: 91.2 }
+    await route.fulfill({ response, json: draft })
+  })
+  await page.reload()
+  await ready(page)
+  const release = section(page, 'Release')
+  await expect(release).toContainText('The file name says 2025 and TMDB says 2026.')
+  await expect(release).toContainText('1 to check')
+  await expect(page.getByRole('button', { name: /^Upload to/ })).toBeEnabled()
+  // the logos are there, not only their places
+  const logos = release.getByRole('link', { name: /^(TMDB|IMDb)/ }).locator('img')
+  await expect(logos).toHaveCount(2)
+  for (const logo of await logos.all())
+    await expect.poll(() => logo.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0)
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/year.png`, fullPage: true })
+  const { violations } = await new AxeBuilder({ page }).analyze()
+  expect(violations.map((v) => `${v.id} ${v.nodes.map((n) => n.target).join(' ')}`)).toEqual([])
+
+  // two of a kind are told apart by how long they run
+  const results = [
+    { key: 'a', title: 'Christmas by Design', year: 2025, media_type: 'Movie', tmdb_id: '1574364', preferred: false },
+    { key: 'b', title: 'By Design', year: 2026, media_type: 'Movie', tmdb_id: '1355496', preferred: true },
+  ]
+  await page.route(/\/search(\?|$)/, (route) => route.fulfill({ json: { query: 'By Design', results } }))
+  await page.route(/\/runtimes\?/, (route) => route.fulfill({ json: { '1574364': 85, '1355496': 91 } }))
+  await release.getByRole('button', { name: 'Not this one' }).click()
+  await expect(release).toContainText('The file runs 91 minutes.')
+  const found = release.getByRole('list', { name: 'TMDB results' }).getByRole('listitem')
+  await expect(found.nth(0)).toContainText('85 min')
+  await expect(found.nth(0)).not.toContainText('as long as the file')
+  await expect(found.nth(1)).toContainText('as long as the file')
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/runtimes.png`, fullPage: true })
+
+  await release.getByRole('button', { name: 'Use 2025', exact: true }).click()
+  await expect(release).not.toContainText('to check')
+  expect(year).toBe(2025)
+})
+
 test('progress, the question and carrying on are in one place', async ({ page }) => {
   await start(page, 'Start')
   await ready(page)

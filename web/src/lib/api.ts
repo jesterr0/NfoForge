@@ -434,6 +434,8 @@ export type PartDetails = {
   input: {
     path: string
     files: string[]
+    /** Minutes the file runs, and the film in it, which differ when it is sped up for PAL. Null for several files. */
+    length: { file: number; film: number } | null
     disc: string | null
     comparison: string | null
     /** The disc's playlist that is used, and those it has. */
@@ -451,6 +453,9 @@ export type PartDetails = {
     alt_titles: { title: string; countries: string[]; type: string }[]
     original_title: string | null
     year: number | null
+    /** TMDB's own year, whichever is used, and the one in the file's name. */
+    tmdb_year: number | null
+    file_year: number | null
     media_type: string | null
     tmdb_id: string | null
     imdb_id: string | null
@@ -552,6 +557,7 @@ export type DraftRequest = {
   tvdb_id: string | null
   mal_id: string | null
   alt_title: string | null
+  year: number | null
   playlist: string | null
   episode_order: string | null
   episode_format: string | null
@@ -691,6 +697,10 @@ export type SearchResult = {
     year: string | number | null
     media_type: string
     preferred: boolean
+    /** Its original title, when that is another one. */
+    original?: string
+    plot?: string
+    poster?: string
   }[]
 }
 
@@ -970,6 +980,12 @@ export const api = {
   jobs: (profile: string, waiting = false) =>
     request<JobListing[]>('GET', `${base(profile)}/jobs${waiting ? '?waiting=true' : ''}`),
   job: (profile: string, id: string) => request<JobDetail>('GET', `${base(profile)}/jobs/${encodeURIComponent(id)}`),
+  /** By the movies' TMDB IDs, for the first twelve; one TMDB does not say is left out. */
+  runtimes: (profile: string, movies: string[]) =>
+    request<Record<string, number>>(
+      'GET',
+      `${base(profile)}/runtimes?${new URLSearchParams(movies.slice(0, 12).map((id) => ['movie', id]))}`,
+    ),
   search: (profile: string, path: string, q?: string) =>
     request<SearchResult>('GET', `${base(profile)}/search${query({ path, query: q })}`),
   settings: (profile: string) => request<SettingsForm>('GET', `${base(profile)}/settings`),

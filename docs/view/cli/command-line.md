@@ -166,7 +166,8 @@ Before any work starts, the run checks everything it can without reading the rel
 
 | Option | What it does |
 | --- | --- |
-| `--tmdb-id`, `--imdb-id`, `--tvdb-id`, `--mal-id` | Identify the release instead of searching for it |
+| `--tmdb-id`, `--imdb-id`, `--tvdb-id`, `--mal-id` | Identify the release instead of searching for it. An IMDb ID alone is looked up on TMDB; with `--tmdb-id` both are used as given |
+| `--year YEAR` | The year to use instead of TMDB's |
 | `--season`, `--episode` | Numbering for a single file whose name has none |
 | `--rename` / `--no-rename` | Rename the files (and confirm the rename), or keep their names |
 | `--filename-token TEMPLATE` | Rename with this template instead of the profile's |
