@@ -46,6 +46,15 @@ test('storage says what there is', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Nothing to clear' })).toBeDisabled()
 })
 
+test('a browser that is not logged in is shown the login', async ({ page }) => {
+  await page.route('**/api/auth/status', async (route) => {
+    const response = await route.fetch()
+    await route.fulfill({ response, json: { ...(await response.json()), required: true } })
+  })
+  await page.goto('/')
+  await expect(page.getByRole('button', { name: 'Log in' })).toBeVisible()
+})
+
 test('no login is warned of only when others can reach the page', async ({ page }) => {
   await page.goto('/#/settings/logs')
   await expect(page.getByLabel('Lines of the log')).toBeVisible()
