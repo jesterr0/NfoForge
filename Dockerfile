@@ -62,11 +62,17 @@ LABEL org.opencontainers.image.title="NfoForge" \
       org.opencontainers.image.licenses="GPL-3.0-or-later"
 
 # libpsl is what pymediainfo's MediaInfo library is linked to and does not bring along;
+# fontconfig and a font are what FFmpeg draws the labels of comparison screenshots with;
 # tini reaps the tools' processes and passes Ctrl+C on; nano is `nfoforge config edit`'s editor
-RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates libpsl5t64 tini nano \
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates fontconfig fonts-dejavu-core libpsl5t64 tini nano \
     && rm -rf /var/lib/apt/lists/*
 
 COPY --from=ffmpeg /ffmpeg /ffprobe /usr/local/bin/
+# without a font FFmpeg draws no text and still succeeds, so its log is checked for the font it chose
+RUN printf '1\n00:00:00,000 --> 00:00:09,000\nSource\n' > /tmp/label.srt \
+    && ffmpeg -f lavfi -i color=s=320x180 -vf subtitles=filename=/tmp/label.srt -frames:v 1 -f null - 2>&1 \
+        | grep -E 'fontselect: .* -> /' \
+    && rm /tmp/label.srt
 COPY --from=tools /out/ /usr/local/bin/
 COPY --from=uv /uv /usr/local/bin/uv
 

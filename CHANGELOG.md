@@ -1,5 +1,11 @@
 # Changelog
 
+## [3.0.4] - 2026-12-24
+
+### Fixed
+
+- **Docker:** comparison screenshots had no labels (Source, Encode, frame number), because the image had no font to draw them with. Screenshots made before this stay as they are: use **Make new ones** on the release.
+
 ## [3.0.3] - 2026-12-24
 
 ### Changed
