@@ -265,10 +265,15 @@ def plugin_zip(
         f'schema_version = 1\nid = "{plugin_id}"\nmodule = "{module}"\n'
         f'name = "One"\nversion = "{version}"\napi_version = {api}\n'
     )
+    files = {
+        "one/nfoforge-plugin.toml": manifest,
+        f"one/{module}/__init__.py": f"VERSION = {version!r}\n",
+    }
     made = io.BytesIO()
     with zipfile.ZipFile(made, "w") as archive:
-        archive.writestr("one/nfoforge-plugin.toml", manifest)
-        archive.writestr(f"one/{module}/__init__.py", f"VERSION = {version!r}\n")
+        for name, content in files.items():
+            # a ZipInfo has a fixed date, so the same plugin has the same SHA-256
+            archive.writestr(zipfile.ZipInfo(name), content)
     return made.getvalue()
 
 
