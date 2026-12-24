@@ -186,6 +186,10 @@
               <p class="col-span-full text-muted-foreground">No tracker is set up in this profile yet.</p>
             {/each}
           </div>
+          <p class="text-sm text-muted-foreground">
+            {preset ? '' : 'Your picks are kept for the next release. '}A tracker that does not take a release, such as
+            a series, is left out of that one.
+          </p>
           {#if hiddenTrackers || allTrackers}
             <div class="flex flex-wrap gap-x-4 text-sm">
               <button

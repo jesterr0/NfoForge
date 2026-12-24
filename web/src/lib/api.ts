@@ -402,6 +402,8 @@ export type DraftReviewed = DraftTracker & {
   image_host: string
   edited: boolean
   outdated: boolean
+  /** Off: only its torrent and NFO are made. */
+  uploads?: boolean
 }
 
 /** One file of a series, as it was matched. */
@@ -495,7 +497,12 @@ export type PartDetails = {
     /** A series' files with what each one's own name claims, and what it is renamed with. */
     episodes: { file: string; detected: EpisodeClaims; claims: EpisodeClaims }[]
   }
-  trackers: { checked: boolean; trackers: DraftTracker[] }
+  trackers: {
+    checked: boolean
+    trackers: DraftTracker[]
+    /** The ones left out of this release, as they do not take its kind, by their code. */
+    unsuited?: { code: string; reason: string }[]
+  }
   notes: { release_notes: string; encode_logs: string; prompt_tokens: Record<string, string> }
   screenshots: {
     enabled: boolean

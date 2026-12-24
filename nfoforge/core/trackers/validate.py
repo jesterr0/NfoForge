@@ -94,6 +94,8 @@ def tracker_profile_problems(
     Deliberately silent about a tracker with no template assigned at all: a
     prepared job uploads a frozen NFO and does not care, and an unprepared one
     is stopped by `missing_nfo_templates`, which names the trackers precisely.
+    Nor is one with uploads off a problem: its torrent and NFO are made, for
+    whoever uploads them by hand.
     """
     available_templates = set(template_selector.load_templates())
     problems: list[str] = []
@@ -102,8 +104,6 @@ def tracker_profile_problems(
         if tracker_info is None:
             problems.append(f"{tracker}: not configured in this config")
             continue
-        if not tracker_info.upload_enabled:
-            problems.append(f"{tracker}: uploads are disabled in this config")
         template = tracker_info.nfo_template
         if template and template not in available_templates:
             problems.append(f"{tracker}: NFO template '{template}' no longer exists")

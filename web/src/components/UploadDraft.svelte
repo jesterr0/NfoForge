@@ -41,6 +41,7 @@
   const reviewed = $derived(draft?.parts.review?.details.trackers ?? [])
   const ticks = $derived(open ? savedTicks(profile, id) : {})
   const going = $derived(reviewed.filter((tracker) => isTicked(ticks, tracker, draft?.approved ?? null)))
+  const sent = $derived(going.filter((tracker) => tracker.uploads !== false).length)
   const left = $derived(reviewed.filter((tracker) => !going.includes(tracker)))
   const renames = $derived(draft?.parts.review?.details.renames ?? [])
 
@@ -95,6 +96,9 @@
                   ? `${tracker.screenshots} screenshots${tracker.image_host ? `, to ${tracker.image_host}` : ''}`
                   : 'No screenshots'}
               </p>
+              {#if tracker.uploads === false}<p class="text-sm text-muted-foreground">
+                  Uploads are off: only its torrent and NFO are made.
+                </p>{/if}
               {#if tracker.problem}<p class="text-sm text-warning wrap-anywhere">{tracker.problem}</p>{/if}
             </li>
           {:else}
@@ -120,7 +124,9 @@
         <Button disabled={!draft?.ready || !going.length || busy} onclick={upload}>
           <CloudUploadIcon />{busy
             ? 'Starting…'
-            : `Upload to ${going.length} ${going.length === 1 ? 'tracker' : 'trackers'}`}
+            : going.length && !sent
+              ? `Make files for ${going.length} ${going.length === 1 ? 'tracker' : 'trackers'}`
+              : `Upload to ${sent} ${sent === 1 ? 'tracker' : 'trackers'}`}
         </Button>
       </div>
     </div>

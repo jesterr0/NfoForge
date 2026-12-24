@@ -13,7 +13,12 @@ from nfoforge.config.config import ConfigManager
 from nfoforge.core.workflow.answers import label_of
 from nfoforge.core.workflow.decisions import DecisionKind
 from nfoforge.core.workflow.engine import Workflow
-from nfoforge.core.workflow.events import CollectingSink, DecisionNeeded, StageStarted
+from nfoforge.core.workflow.events import (
+    CollectingSink,
+    DecisionNeeded,
+    StageStarted,
+    TrackerStatus,
+)
 from nfoforge.core.workflow.request import ReleaseRequest
 from nfoforge.core.workflow.stages import Stage
 from nfoforge.enums.automation import AutomationMode, JobState
@@ -366,6 +371,23 @@ def rendered_name(monkeypatch: pytest.MonkeyPatch) -> None:
         "nfoforge.core.workflow.steps.render_movie_name",
         lambda *_args: Path("The.Movie.2024.mkv"),
     )
+
+
+def test_a_tracker_with_uploads_off_says_where_its_files_are(
+    config: ConfigManager, movie: Path
+) -> None:
+    class MakesOnly(FakeProcess):
+        def process_trackers(self, **kwargs: Any) -> None:
+            kwargs["run_outcome_cb"](AITHER, TrackerRunOutcome.UPLOAD_DISABLED)
+
+    config.settings.trackers.aither.upload_enabled = False
+    workflow, sink = _workflow(config, FakeSearch({"42": _row("42")}), MakesOnly())
+    result = workflow.start(_request(movie))
+    assert result.state is JobState.COMPLETE, result.error
+    assert result.outcomes == {AITHER: TrackerRunOutcome.UPLOAD_DISABLED}
+    folder = sink.of(TrackerStatus)[-1].folder
+    assert Path(folder).name == "aither"
+    assert Path(folder).is_dir()
 
 
 @pytest.mark.usefixtures("rendered_name")

@@ -42,6 +42,9 @@
   })
   const uploading = $derived(view.state === 'uploading' || view.state === 'closed')
   const going = $derived(release.going)
+  const sentTo = $derived(going.filter((tracker) => tracker.uploads !== false))
+  /** Those with uploads off: their files are made, to upload by hand. */
+  const madeFor = $derived(going.filter((tracker) => tracker.uploads === false))
   /** Another release's upload, which this one's waits for. */
   const other = $derived(runs.current && runs.current.draft !== release.id ? runs.current.title : '')
 
@@ -61,9 +64,13 @@
       const count = Math.max(...going.map((tracker) => tracker.screenshots))
       steps.push(`sends ${many(count, 'screenshot')} to ${list(hosts)}`)
     }
-    steps.push(`sends the release to ${list(going.map((tracker) => tracker.label))}`)
+    if (madeFor.length)
+      steps.push(
+        `makes the torrent and NFO for ${list(madeFor.map((tracker) => tracker.label))} without uploading, as uploads are off in Settings`,
+      )
+    if (sentTo.length) steps.push(`sends the release to ${list(sentTo.map((tracker) => tracker.label))}`)
     const clients = release.options?.clients ?? []
-    if (clients.length && !view.request.no_inject) steps.push(`adds the torrent to ${list(clients)}`)
+    if (sentTo.length && clients.length && !view.request.no_inject) steps.push(`adds the torrent to ${list(clients)}`)
     return list(steps)
   })
 
@@ -223,7 +230,11 @@
     data-key="upload"
     onclick={() => void release.upload()}
   >
-    <CloudUploadIcon />{going.length ? `Upload to ${many(going.length, 'tracker')}` : 'Upload'}
+    <CloudUploadIcon />{sentTo.length
+      ? `Upload to ${many(sentTo.length, 'tracker')}`
+      : madeFor.length
+        ? `Make files for ${many(madeFor.length, 'tracker')}`
+        : 'Upload'}
   </Button>
 {/snippet}
 

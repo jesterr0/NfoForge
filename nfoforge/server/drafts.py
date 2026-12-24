@@ -25,8 +25,13 @@ from nfoforge.backend.upload_retry import TrackerRunOutcome
 from nfoforge.config.config import ConfigManager
 from nfoforge.config.paths import default_paths
 from nfoforge.core.listings import JobNotFound, find_job, profile_jobs
-from nfoforge.core.profile_settings import SettingsError, remember_image_hosts
+from nfoforge.core.profile_settings import (
+    SettingsError,
+    remember_image_hosts,
+    remember_trackers,
+)
 from nfoforge.core.templates import Preview
+from nfoforge.core.trackers.validate import resolve_tracker_names
 from nfoforge.core.workflow.decisions import Decision, DecisionKind
 from nfoforge.core.workflow.draft import DraftError, ReleaseDraft
 from nfoforge.core.workflow.engine import Workflow, WorkflowResult
@@ -70,6 +75,19 @@ class Drafts:
             self._untold[draft.path.name] = ""
         self.wake()
         return draft
+
+    def remember_trackers(self, config: ConfigManager, names: Collection[str]) -> None:
+        """Tick the trackers `names` for the profile's next new release."""
+        picked, _unknown = resolve_tracker_names(
+            names, config.settings.trackers.by_selection()
+        )
+        if not picked:
+            return
+        profile = config.program.current_config
+        try:
+            remember_trackers(default_paths().user_configs / f"{profile}.toml", picked)
+        except (OSError, SettingsError) as error:
+            LOG.warning(LOG.LOG_SOURCE.BE, f"The trackers were not remembered: {error}")
 
     def extend(self, config: ConfigManager, name: str) -> ReleaseDraft:
         """Open an uploaded release to send it to more trackers. JobNotFound
@@ -370,8 +388,12 @@ class Drafts:
         ]
         if error:
             lines.append(error)
-        went = TrackerRunOutcome.UPLOADED in by_outcome
-        kind = NoticeKind.UPLOADED if went else NoticeKind.FAILED
+        if TrackerRunOutcome.UPLOADED in by_outcome:
+            kind = NoticeKind.UPLOADED
+        elif not error and set(by_outcome) == {TrackerRunOutcome.UPLOAD_DISABLED}:
+            kind = NoticeKind.MADE
+        else:
+            kind = NoticeKind.FAILED
         self._notifier.tell(config, kind, draft.name, "\n".join(lines))
 
     def _tell_progress(self, draft: ReleaseDraft) -> None:

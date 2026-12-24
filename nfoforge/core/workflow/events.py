@@ -78,6 +78,8 @@ class TrackerStatus(Event):
     """What it is doing, in words."""
     outcome: str = ""
     """How it ended (`TrackerRunOutcome`, lower case), once it has."""
+    folder: str = ""
+    """Where its torrent and NFO are, when they were made but not uploaded."""
 
 
 @dataclass(frozen=True, slots=True)

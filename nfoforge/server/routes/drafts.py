@@ -111,7 +111,16 @@ def create(request: Request, name: str, body: UploadBody) -> dict[str, Any]:
         body = body.model_copy(update={"review": True})
     release = release_request(config, body)
     with refusals():
-        return _show(request, drafts_of(request).create(config, release))
+        draft = drafts_of(request).create(config, release)
+    preset = config.settings.presets.get(body.preset) if body.preset else None
+    # a preset's trackers, or a script's, are not what a person usually ticks
+    if (
+        body.trackers
+        and not (preset and preset.trackers)
+        and not getattr(request.state, "api_key", False)
+    ):
+        drafts_of(request).remember_trackers(config, body.trackers)
+    return _show(request, draft)
 
 
 @router.post("/approved/upload")

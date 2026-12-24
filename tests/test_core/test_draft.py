@@ -734,6 +734,50 @@ def test_the_hosts_are_shown_when_an_nfo_cannot_be_made(
     assert review["details"]["hosts"] == {"AITHER": "Disabled"}
 
 
+def test_ticking_other_trackers_for_new_uploads_redoes_nothing(
+    config: ConfigManager, movie: Path
+) -> None:
+    draft = ReleaseDraft.create(_workflow(config, NamedProcess()), _request(movie))
+    _work(draft)
+    trackers = config.settings.trackers
+    ticked = replace(trackers, huno=replace(trackers.huno, enabled=True))
+    changed = SimpleNamespace(
+        settings=replace(config.settings, trackers=ticked),
+        plugin_manager=config.plugin_manager,
+    )
+    draft.rebase(_workflow(cast(ConfigManager, changed), NamedProcess()))
+    assert _work(draft) == []
+    assert draft.ready
+
+
+def test_a_tracker_that_takes_no_series_is_left_out_of_one(
+    config: ConfigManager, pack: Path
+) -> None:
+    process = NamedProcess()
+    known = {"episode_map": {"Unnumbered.mkv": {"season": 1, "episodes": [2]}}}
+    draft = _series(config, process, pack, trackers=("aither", "PTP"), **known)
+    assert draft.ready, _states(draft)
+    details = _part(draft, "trackers")["details"]
+    assert [row["name"] for row in details["trackers"]] == ["AITHER"]
+    assert details["unsuited"] == [
+        {"code": "PTP", "reason": "PassThePopcorn does not take series."}
+    ]
+    assert draft.request.trackers == ("aither", "PTP")
+
+    assert _upload(draft, config, process).state is JobState.COMPLETE
+    assert process.uploaded == [str(AITHER)]
+
+
+def test_a_series_that_no_picked_tracker_takes_stops(
+    config: ConfigManager, pack: Path
+) -> None:
+    known = {"episode_map": {"Unnumbered.mkv": {"season": 1, "episodes": [2]}}}
+    draft = _series(config, NamedProcess(), pack, trackers=("PTP",), **known)
+    part = _part(draft, "trackers")
+    assert part["state"] == "error"
+    assert part["problem"] == "PassThePopcorn does not take series."
+
+
 def test_another_releases_image_host_only_redoes_the_review(
     config: ConfigManager, movie: Path
 ) -> None:

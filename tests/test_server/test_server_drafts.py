@@ -15,6 +15,8 @@ import pytest
 from nfoforge.backend.jobs import load_job
 from nfoforge.cli.main import main
 from nfoforge.config.paths import default_paths
+from nfoforge.core.listings import usual_trackers
+from nfoforge.core.profile_settings import save_preset
 from nfoforge.core.workflow.engine import Workflow
 from nfoforge.enums.automation import JobState
 from nfoforge.enums.image_host import ImageHost
@@ -579,6 +581,40 @@ def test_a_draft_says_who_claimed_it_and_claims_it(
         assert WRITES not in client.get(path).text
     finally:
         site.close()
+
+
+def test_the_trackers_picked_are_remembered_for_the_next_release(
+    client: TestClient, process: NamedProcess, movie: Path, profile: Path
+) -> None:
+    load = client.app.state.profiles.load  # type: ignore[attr-defined]
+
+    def ticked() -> set[TrackerSelection]:
+        trackers = load("config").settings.trackers.by_selection()
+        return {tracker for tracker, info in trackers.items() if info.enabled}
+
+    _create(client, movie, trackers=["ATH", "PTP", "SHRI"])
+    first = {
+        TrackerSelection.AITHER,
+        TrackerSelection.PASS_THE_POPCORN,
+        TrackerSelection.SHARE_ISLAND,
+    }
+    assert ticked() == first
+    save_preset(profile, "one", {"trackers": ["HUNO"]})
+    _create(client, movie, preset="one", trackers=["HUNO"])
+    assert ticked() == first
+    _create(client, movie, trackers=["HUNO"])
+    assert ticked() == {TrackerSelection.HUNO}
+
+
+def test_a_ticked_tracker_with_uploads_off_needs_no_credentials(
+    client: TestClient,
+) -> None:
+    config = client.app.state.profiles.load("config")  # type: ignore[attr-defined]
+    aither = config.settings.trackers.aither
+    aither.enabled = True
+    assert "ATH" not in usual_trackers(config)
+    aither.upload_enabled = False
+    assert usual_trackers(config) == ["ATH"]
 
 
 def test_the_image_host_picked_is_remembered_for_the_next_release(

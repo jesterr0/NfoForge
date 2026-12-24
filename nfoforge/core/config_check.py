@@ -237,6 +237,15 @@ def _tracker_findings(
         Finding(Severity.PROBLEM, str(tracker), "no NFO template is assigned")
         for tracker in missing_nfo_templates(trackers, tracker_map)
     ]
+    findings += [
+        Finding(
+            Severity.WARNING,
+            str(tracker),
+            "uploads are off, so only its torrent and NFO are made",
+        )
+        for tracker in trackers
+        if not tracker_map[tracker].upload_enabled
+    ]
     findings += _empty_credentials(trackers, tracker_map)
     return findings
 

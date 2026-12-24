@@ -112,12 +112,10 @@ def test_a_tracker_the_profile_cannot_serve_is_reported(
     config: ConfigManager, release: Path
 ) -> None:
     aither = config.settings.trackers.by_selection()[AITHER]
-    aither.upload_enabled = False
     aither.nfo_template = ""
 
     problems = _problems(config, _request(release))
 
-    assert any("uploads are disabled" in problem for problem in problems)
     assert any("no NFO template" in problem for problem in problems)
 
 

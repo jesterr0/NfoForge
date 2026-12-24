@@ -17,6 +17,7 @@
   const asked = $derived(release.asked)
   const rows = $derived(release.rows)
   const unchecked = $derived(asked.filter((t) => !rows.some((row) => row.code === t.code)))
+  const unsuited = $derived(new Map((at.details.unsuited ?? []).map((one) => [one.code, one.reason])))
   let all = $state(false)
   // a release that is out already does not go there again
   const settled = $derived([...(release.view.archive?.uploaded ?? []), ...(release.view.archive?.uncertain ?? [])])
@@ -65,9 +66,13 @@
         </TrackerRow>
       {/each}
       {#each unchecked as tracker (tracker.code)}
+        {const reason = $derived(unsuited.get(tracker.code))}
         <li class="flex items-center gap-2 px-4 py-2">
-          <span class="min-w-0 flex-1 font-medium">{tracker.name}</span>
-          <span class="text-xs text-muted-foreground">Not checked yet</span>
+          <div class="min-w-0 flex-1">
+            <span class={['font-medium', reason && 'text-muted-foreground']}>{tracker.name}</span>
+            {#if reason}<p class="text-sm text-muted-foreground wrap-anywhere">{reason}</p>{/if}
+          </div>
+          <span class="text-xs text-muted-foreground">{reason ? 'left out' : 'Not checked yet'}</span>
           {@render takeOff(tracker.name, tracker.code)}
         </li>
       {/each}

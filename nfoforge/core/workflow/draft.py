@@ -74,6 +74,7 @@ from nfoforge.backend.torrent_clients.qbittorrent.save_path import (
 )
 from nfoforge.backend.utils.lookup_cache import LOOKUPS
 from nfoforge.config.config import ConfigManager
+from nfoforge.config.models import TrackerSettings
 from nfoforge.context.factory import create_processing_context
 from nfoforge.context.processing_context import ProcessingContext
 from nfoforge.core.audio_spectrum import (
@@ -140,8 +141,10 @@ from nfoforge.core.workflow.steps import (
     rename,
     render_review,
     render_template,
+    resolve_trackers,
     screenshots,
     settle_notes,
+    unsuited_trackers,
 )
 from nfoforge.core.workflow.upload import DupeCheckResult
 from nfoforge.enums.automation import AutomationMode, JobState
@@ -152,6 +155,7 @@ from nfoforge.enums.tracker_selection import TrackerSelection
 from nfoforge.exceptions import TrackerClientError, plain_error
 from nfoforge.logger.nfo_forge_logger import LOG
 from nfoforge.packages.custom_types import DISABLED_HOST, ImageHostRef, ImageUploadData
+from nfoforge.payloads.trackers import TrackerInfo
 from nfoforge.utils.secret_redaction import scrub_secrets
 from nfotokens.link_files import unlink_release
 from nfotokens.rename_files import RenameExecutor, RenamePlan
@@ -942,6 +946,7 @@ class ReleaseDraft:
                 before.settings,
                 release_notes=after.settings.release_notes,
                 presets=after.settings.presets,
+                trackers=_ticked_as(before.settings.trackers, after.settings.trackers),
             )
             if after.settings == same:
                 return
@@ -1941,6 +1946,16 @@ def _final_folder(context: ProcessingContext) -> str:
     return str((plan.final_path(file) if plan else file).parent)
 
 
+def _ticked_as(trackers: TrackerSettings, other: TrackerSettings) -> TrackerSettings:
+    """`trackers` with those ticked for new uploads that are in `other`."""
+    ticks: dict[str, Any] = {
+        one.name: replace(info, enabled=getattr(other, one.name).enabled)
+        for one in fields(trackers)
+        if isinstance(info := getattr(trackers, one.name), TrackerInfo)
+    }
+    return replace(trackers, **ticks)
+
+
 def _trackers(draft: ReleaseDraft, run: Run) -> dict[str, Any]:
     query = claim_query(run)
     with draft.lock:
@@ -1958,6 +1973,10 @@ def _trackers(draft: ReleaseDraft, run: Run) -> dict[str, Any]:
                 **dupes_shown(tracker, dupes),
             }
             for tracker in trackers
+        ],
+        "unsuited": [
+            {"code": tracker.short_name, "reason": reason}
+            for tracker, reason in unsuited_trackers(run, resolve_trackers(run)).items()
         ],
     }
     with draft.lock:
@@ -2068,6 +2087,7 @@ def _review(draft: ReleaseDraft, run: Run) -> dict[str, Any]:
     }
     # also when an NFO cannot be made, which may be for want of a host
     draft._shown = {"hosts": hosts}
+    by_selection = run.settings.trackers.by_selection()
     _save_paths(run).pop(TorrentClientSelection.QBITTORRENT, None)
     if given := draft._baseline.get("save_path"):
         _save_paths(run)[TorrentClientSelection.QBITTORRENT] = given
@@ -2101,6 +2121,9 @@ def _review(draft: ReleaseDraft, run: Run) -> dict[str, Any]:
                 | {
                     "edited": item["name"] in draft.request.nfo_edits,
                     "outdated": draft._outdated(item["name"]),
+                    "uploads": by_selection[
+                        TrackerSelection[item["name"]]
+                    ].upload_enabled,
                 }
                 for item in decision.context["trackers"]
             ],

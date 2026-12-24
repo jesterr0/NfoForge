@@ -1,5 +1,17 @@
 # Changelog
 
+## [Unreleased]
+
+### Changed
+
+- A tracker that does not take a release (a series, or a full disc) is left out of that upload with a note, instead of stopping it. The upload stops only when no tracker is left. This goes for the command line too.
+- Web UI: the trackers you start a release with are ticked again for the next one. Trackers that come with a preset are not remembered.
+- Webhook: a release whose files were only made is told as `made`.
+
+### Fixed
+
+- A tracker with **Upload to this tracker** off stopped the whole release. Now its torrent and NFO are made without uploading, as the setting says, and the web UI shows the folder they are in, to upload by hand. `nfoforge config check` warns about it instead of calling it a problem.
+
 ## [3.0.4] - 2026-12-24
 
 ### Fixed

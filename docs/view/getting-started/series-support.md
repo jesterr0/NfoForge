@@ -69,7 +69,7 @@ Selecting DVD order selects the **DVD** token set, which has its own filename an
 
 ## Tracker support
 
-NfoForge keeps backend guards in place and refuses trackers known not to support series.
+A tracker that does not take series is left out of a series release, and the others go on. It stays picked for your next release. The upload only stops when none of the trackers you picked takes series.
 
 | Tracker | Series status | Notes |
 | --- | --- | --- |

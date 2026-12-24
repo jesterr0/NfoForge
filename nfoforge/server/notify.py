@@ -38,6 +38,8 @@ class NoticeKind(StrEnum):
     QUESTION = "question"
     """It cannot go on without an answer, or something in it is wrong."""
     UPLOADED = "uploaded"
+    MADE = "made"
+    """Its files are made, for trackers that have uploads off."""
     FAILED = "failed"
     TEST = "test"
 
@@ -46,6 +48,7 @@ _WORDS: Mapping[NoticeKind, str] = {
     NoticeKind.REVIEW: "Ready for review",
     NoticeKind.QUESTION: "Needs you",
     NoticeKind.UPLOADED: "Uploaded",
+    NoticeKind.MADE: "Files made, not uploaded",
     NoticeKind.FAILED: "Not uploaded",
     NoticeKind.TEST: "Test message",
 }

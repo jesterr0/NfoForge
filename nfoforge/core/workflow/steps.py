@@ -1773,27 +1773,39 @@ def choose_trackers(run: Run) -> None:
     choose_image_hosts(run, check_trackers(run))
 
 
+def unsuited_trackers(
+    run: Run, trackers: list[TrackerSelection]
+) -> dict[TrackerSelection, str]:
+    """Those of `trackers` that do not take this kind of release, with why."""
+    context = run.context
+    discs = context.media_input.discs
+    disc_type = discs[0].disc_type if discs else None
+    image = bool(discs) and discs[0].is_image
+    unsuited: dict[TrackerSelection, str] = {}
+    if disc_type is not None:
+        for tracker in disc_unsupported_trackers(trackers, disc_type, image=image):
+            unsuited[tracker] = disc_refusal(tracker, disc_type, image=image)
+    for tracker in series_unsupported_trackers(
+        trackers, context.media_search.media_type
+    ):
+        unsuited[tracker] = f"{tracker} does not take series."
+    return unsuited
+
+
 def check_trackers(run: Run) -> list[TrackerSelection]:
-    """The run's trackers, held to what each of them takes and needs."""
+    """The run's trackers, held to what each of them takes and needs. One that
+    does not take this kind of release is left out of this run only: the
+    request keeps it. Raises when that leaves none."""
     context = run.context
     trackers = resolve_trackers(run)
     _refuse_settled(run, trackers)
 
-    unsupported = series_unsupported_trackers(trackers, context.media_search.media_type)
-    if unsupported:
-        raise WorkflowError(
-            "These trackers do not take series: " + ", ".join(map(str, unsupported))
-        )
-    discs = context.media_input.discs
-    disc_type = discs[0].disc_type if discs else None
-    image = bool(discs) and discs[0].is_image
-    no_discs = disc_unsupported_trackers(trackers, disc_type, image=image)
-    if no_discs and disc_type is not None:
-        raise WorkflowError(
-            "\n".join(
-                disc_refusal(tracker, disc_type, image=image) for tracker in no_discs
-            )
-        )
+    unsuited = unsuited_trackers(run, trackers)
+    trackers = [tracker for tracker in trackers if tracker not in unsuited]
+    if not trackers:
+        raise WorkflowError("\n".join(unsuited.values()))
+    for reason in unsuited.values():
+        run.log(f"Left out of this upload: {reason}", LogLevel.WARNING)
     check_templates(run, trackers)
     warning = multi_season_pack_warning(trackers, context)
     if warning and not run.decide(
@@ -2281,8 +2293,14 @@ def _publish(
 
     def record(tracker: TrackerSelection, outcome: TrackerRunOutcome) -> None:
         run.outcomes[tracker] = outcome
+        made = outcome is TrackerRunOutcome.UPLOAD_DISABLED
         run.sink.emit(
-            TrackerStatus(tracker.name, str(tracker), outcome=outcome.name.lower())
+            TrackerStatus(
+                tracker.name,
+                str(tracker),
+                outcome=outcome.name.lower(),
+                folder=str(tracker_data[str(tracker)]["path"].parent) if made else "",
+            )
         )
 
     def status(name: str, text: str) -> None:
