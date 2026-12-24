@@ -27,6 +27,7 @@ from nfoforge.backend.upload_retry import RETRY_ATTEMPTS, classify_upload_post_e
 from nfoforge.backend.utils import cancellation
 from nfoforge.backend.utils.hdr_identity import resolve_hdr_identity
 from nfoforge.backend.utils.http_client import new_http_session
+from nfoforge.core.disc import DiscRelease
 from nfoforge.enums.tracker_selection import TrackerSelection
 from nfoforge.exceptions import TrackerError
 from nfoforge.logger.nfo_forge_logger import LOG
@@ -72,6 +73,51 @@ _EDITIONS = {
     "criterion": "Criterion",
 }
 
+# The regions NfoForge reads off a disc's name, as the site's own country codes.
+# It refuses the upload for one that is no country, so any other is not sent.
+_COUNTRIES = {
+    "USA": "US",
+    "CAN": "CA",
+    "GBR": "GB",
+    "UK": "GB",
+    "IRL": "IE",
+    "FRA": "FR",
+    "GER": "DE",
+    "DEU": "DE",
+    "ITA": "IT",
+    "ESP": "ES",
+    "POR": "PT",
+    "PRT": "PT",
+    "NED": "NL",
+    "NLD": "NL",
+    "BEL": "BE",
+    "AUT": "AT",
+    "SUI": "CH",
+    "CHE": "CH",
+    "NOR": "NO",
+    "SWE": "SE",
+    "DEN": "DK",
+    "DNK": "DK",
+    "FIN": "FI",
+    "POL": "PL",
+    "CZE": "CZ",
+    "HUN": "HU",
+    "RUS": "RU",
+    "TUR": "TR",
+    "AUS": "AU",
+    "NZL": "NZ",
+    "JPN": "JP",
+    "KOR": "KR",
+    "CHN": "CN",
+    "HKG": "HK",
+    "TWN": "TW",
+    "THA": "TH",
+    "IND": "IN",
+    "BRA": "BR",
+    "MEX": "MX",
+    "ARG": "AR",
+}
+
 
 def _as_list(value: Any) -> list[Any]:
     if value is None:
@@ -95,6 +141,8 @@ def release_flags(
     media_info: MediaInfo,
     media: MediaSearchPayload,
     edition: str | None = None,
+    *,
+    is_disc: bool = False,
 ) -> list[str]:
     """The site's flags for a release.
 
@@ -130,7 +178,8 @@ def release_flags(
     original = _language((media.tmdb_data or {}).get("original_language"))
     languages = [_language(track.language) for track in audio]
     if (
-        original not in {"", "en"}
+        not is_disc  # the site never keeps it on a full disc
+        and original not in {"", "en"}
         and languages
         and languages[0] == original
         and "en" in languages[1:]
@@ -144,6 +193,26 @@ def release_flags(
     if "3D" in other:
         flags.append("3D")
     return flags
+
+
+def disc_country(region: str) -> str | None:
+    """The site's code for a disc's region, or `None` for one it may refuse."""
+    code = region.strip().upper()
+    return code if code in _COUNTRIES.values() else _COUNTRIES.get(code)
+
+
+def disc_report(disc: DiscRelease) -> dict[str, str]:
+    """The field that describes a full disc: a Blu-ray's BDInfo Quick Summary,
+    or the MediaInfo of a DVD's IFO."""
+    field, text = (
+        ("bdinfo", disc.bdinfo_summary)
+        if disc.is_bluray
+        else ("mediainfo", disc.ifo_mediainfo)
+    )
+    if not text:
+        kind = "BDInfo" if disc.is_bluray else "IFO"
+        raise TrackerError(f"Anthelion needs the disc's {kind} report")
+    return {field: text}
 
 
 def _resolution(media_info: MediaInfo) -> str | None:
@@ -303,15 +372,19 @@ class Anthelion:
         *,
         name: str,
         nfo: str,
-        media_info_text: str,
+        media_info_text: str = "",
         media_info: MediaInfo,
         media: MediaSearchPayload,
         screenshots: list[str],
         release_group: str | None = None,
         edition: str | None = None,
         anonymous: bool = False,
+        disc: DiscRelease | None = None,
     ) -> Path:
-        """Upload, and return the torrent to seed. `name` is the file's or folder's."""
+        """Upload, and return the torrent to seed. `name` is the file's or folder's.
+
+        A full disc is described by its own report, not by `media_info_text`.
+        """
         if self._pending_download is not None:
             return self._download_with_retry(torrent_path)
         if not media.tmdb_id or not media.tmdb_id.isdecimal():
@@ -329,11 +402,18 @@ class Anthelion:
             "action": "upload",
             "tmdbid": media.tmdb_id,
             "type": "1" if is_short else "0",
-            "mediainfo": media_info_text,
+            **(disc_report(disc) if disc else {"mediainfo": media_info_text}),
         }
+        if disc is None:
+            source = media_source(name)
+        else:
+            source = "BluRay" if disc.is_bluray else "DVD"
         optional = {
-            "media": media_source(name),
-            "flags[]": release_flags(name, media_info, media, edition),
+            "media": source,
+            "disc_country": disc_country(disc.region) if disc else None,
+            "flags[]": release_flags(
+                name, media_info, media, edition, is_disc=disc is not None
+            ),
             "releasegroup": release_group,
             "screenshots": "\n".join(self._usable_screenshots(screenshots)),
             "release_desc": nfo,

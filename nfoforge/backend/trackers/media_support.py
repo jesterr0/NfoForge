@@ -38,7 +38,7 @@ _BLURAY_ONLY = frozenset({DiscType.BDMV})
 _NO_DISCS: frozenset[DiscType] = frozenset()
 
 # Which full discs each tracker takes. Every TrackerSelection needs a row, as
-# above. BeyondHD, LST, ReelFliX, PTP and TorrentLeech take both; HDBits and
+# above. Anthelion, BeyondHD, LST, ReelFliX, PTP and TorrentLeech take both; HDBits and
 # Blutopia are HD-only, so Blu-ray only. Every other tracker is blocked until
 # its rules are checked: see DISCS_UNCONFIRMED.
 TRACKER_SUPPORTED_DISCS: dict[TrackerSelection, frozenset[DiscType]] = {
@@ -59,7 +59,7 @@ TRACKER_SUPPORTED_DISCS: dict[TrackerSelection, frozenset[DiscType]] = {
     TrackerSelection.UTOPIA: _NO_DISCS,
     TrackerSelection.YU_SCENE: _NO_DISCS,
     TrackerSelection.SPEEDAPP: _NO_DISCS,
-    TrackerSelection.ANTHELION: _NO_DISCS,
+    TrackerSelection.ANTHELION: _ALL_DISCS,
     TrackerSelection.FEAR_NO_PEER: _NO_DISCS,
 }
 
@@ -68,7 +68,6 @@ TRACKER_SUPPORTED_DISCS: dict[TrackerSelection, frozenset[DiscType]] = {
 DISCS_UNCONFIRMED: frozenset[TrackerSelection] = frozenset(
     {
         TrackerSelection.AITHER,
-        TrackerSelection.ANTHELION,
         TrackerSelection.DARK_PEERS,
         TrackerSelection.FEAR_NO_PEER,
         TrackerSelection.SPEEDAPP,

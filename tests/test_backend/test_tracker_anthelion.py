@@ -12,13 +12,18 @@ from nfoforge.backend.process import ProcessBackEnd
 from nfoforge.backend.trackers import anthelion
 from nfoforge.backend.trackers.anthelion import (
     Anthelion,
+    disc_country,
     media_source,
     release_flags,
 )
+from nfoforge.core.disc import DiscRelease
 from nfoforge.enums.media_type import MediaType
 from nfoforge.enums.tracker_selection import TrackerSelection
 from nfoforge.exceptions import TrackerError
 from nfoforge.payloads.media_search import MediaSearchPayload
+from nfotokens.disc.model import DiscType
+from nfotokens.disc.naming import DISC_REGIONS
+from nfotokens.disc.size import DiscSize
 from nfotokens.media import ImageUploadData
 
 KEY = "my-secret-key"
@@ -253,6 +258,63 @@ def test_upload_sends_the_release(request_mock: Mock, torrent_path: Path) -> Non
         "anonymous": "1",
     }
     assert call.kwargs["files"]["file_input"][1] == b"original torrent"
+
+
+def disc_of(disc_type: DiscType, **values: Any) -> DiscRelease:
+    return DiscRelease(disc_type, next(iter(DiscSize)), uhd=False, **values)
+
+
+def test_only_a_region_that_is_a_country_is_sent() -> None:
+    assert [region for region in DISC_REGIONS if disc_country(region) is None] == [
+        "EUR"
+    ]
+    assert disc_country("gb") == "GB"
+    assert disc_country("GER") == "DE"
+    assert [disc_country(region) for region in ("", "FREE", "EU", "B")] == [None] * 4
+
+
+@pytest.mark.parametrize(
+    ("disc", "expected"),
+    [
+        (
+            disc_of(DiscType.BDMV, bdinfo_summary="Disc Label: MOVIE", region="GBR"),
+            {"bdinfo": "Disc Label: MOVIE", "media": "BluRay", "disc_country": "GB"},
+        ),
+        (
+            disc_of(DiscType.DVD, ifo_mediainfo="IFO report", vob_mediainfo="VOB"),
+            {"mediainfo": "IFO report", "media": "DVD"},
+        ),
+    ],
+)
+def test_a_full_disc(
+    request_mock: Mock, torrent_path: Path, disc: DiscRelease, expected: dict[str, str]
+) -> None:
+    request_mock.return_value = response(201, {"status": "success"})
+    upload(
+        Anthelion(KEY, 5),
+        torrent_path,
+        name="Movie 2020",
+        media_info_text="",
+        media_info=mediainfo(track(language="ja"), track(language="en")),
+        media=film(original_language="ja"),
+        disc=disc,
+    )
+    assert request_mock.call_args.kwargs["data"] == {
+        "action": "upload",
+        "tmdbid": "603",
+        "type": "0",
+        "release_desc": "notes",
+        **expected,
+    }
+
+
+@pytest.mark.parametrize("disc_type", [DiscType.BDMV, DiscType.DVD])
+def test_a_disc_without_its_report_is_not_sent(
+    request_mock: Mock, torrent_path: Path, disc_type: DiscType
+) -> None:
+    with pytest.raises(TrackerError, match="needs the disc's"):
+        upload(Anthelion(KEY, 5), torrent_path, disc=disc_of(disc_type))
+    assert not request_mock.called
 
 
 @pytest.mark.parametrize(

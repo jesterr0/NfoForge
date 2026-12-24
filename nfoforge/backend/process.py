@@ -3556,8 +3556,11 @@ class ProcessBackEnd:
                 torrent_file,
                 name=input_path.name,
                 nfo=nfo,
-                media_info_text=MinimalMediaInfo(first_file).get_full_mi_str(),
+                media_info_text=(
+                    "" if disc else MinimalMediaInfo(first_file).get_full_mi_str()
+                ),
                 media_info=mediainfo_obj,
+                disc=disc,
                 media=media_search_obj,
                 screenshots=[
                     image.url for _, image in sorted(images.items()) if image.url
