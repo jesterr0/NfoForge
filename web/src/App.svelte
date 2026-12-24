@@ -124,7 +124,9 @@
     <Button variant="outline" onclick={() => location.reload()}>Try again</Button>
   </main>
 {:else if auth?.required}
-  <LoginForm />
+  <Tooltip.Provider delayDuration={400}>
+    <LoginForm />
+  </Tooltip.Provider>
 {:else if auth && health}
   <Tooltip.Provider delayDuration={400}>
     <div class="flex h-full">

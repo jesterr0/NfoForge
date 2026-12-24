@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased]
+
+### Fixed
+
+- Web UI: with a login set, a browser that was not logged in got a blank page instead of the login form.
+
 ## [3.0.1] - 2026-12-23
 
 ### Fixed
