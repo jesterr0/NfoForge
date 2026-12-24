@@ -477,6 +477,14 @@ def read_input(run: Run) -> None:
 
     media_input = run.context.media_input
     input_path = run.request.path.expanduser()
+    if _has_work_folders(input_path):
+        run.log(
+            f"{input_path} holds the work folders of encodes (_tmp or _temp), but "
+            "this profile has no input plugin, so everything in it is taken as the "
+            "release. To release the encodes, choose an input plugin in Settings > "
+            "Plugins",
+            LogLevel.WARNING,
+        )
     # an ambiguous disc is asked about below rather than refused here
     files, disc = collect_input(input_path, run.request.playlist, settle_playlist=False)
     if disc is not None and not disc.selected:
@@ -508,6 +516,19 @@ def read_input(run: Run) -> None:
     _read_media_info(run)
     if disc:
         _describe_disc(run, disc)
+
+
+def _has_work_folders(path: Path) -> bool:
+    """Whether it is, or holds, a folder StaxRip or VideoForge works in."""
+    suffixes = ("_temp", "_tmp")
+    if not path.is_dir():
+        return False
+    try:
+        return path.name.endswith(suffixes) or any(
+            entry.name.endswith(suffixes) and entry.is_dir() for entry in path.iterdir()
+        )
+    except OSError:
+        return False
 
 
 def _new_working_dir(run: Run, input_path: Path) -> Path:

@@ -213,7 +213,7 @@
               value={option.value}
               bind:group={choice}
             />
-            <span>{option.label}</span>
+            <span class="wrap-anywhere" title={option.title}>{option.label}</span>
           </label>
         {/if}
       {/each}
@@ -228,7 +228,7 @@
       {#each question.options as option (option.value)}
         <label class="flex cursor-pointer items-start gap-2 rounded-md px-2 py-1.5 hover:bg-accent">
           <input type="checkbox" class="mt-1 accent-primary" value={option.value} bind:group={ticked} />
-          <span>{option.label}</span>
+          <span class="wrap-anywhere" title={option.title}>{option.label}</span>
         </label>
       {/each}
     </fieldset>

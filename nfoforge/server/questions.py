@@ -52,6 +52,7 @@ def question_payload(
     shape = decision.answer_shape
     context = decision.context
     about = context.get("about") or {}
+    titles = context.get("titles") or {}
     payload: dict[str, Any] = {
         "id": decision.id,
         "kind": str(decision.kind),
@@ -64,6 +65,8 @@ def question_payload(
                 "label": label_of(decision, option),
                 # its poster, plot and page, when the question has them
                 **({"about": about[option]} if option in about else {}),
+                # shown over it, such as the full path of a file it names
+                **({"title": str(titles[option])} if option in titles else {}),
             }
             for option in decision.options
         ],

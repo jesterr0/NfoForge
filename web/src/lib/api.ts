@@ -221,6 +221,8 @@ export type JobListing = {
 export type Choice = {
   value: string
   label: string
+  /** Shown over it, such as the full path of the file it names. */
+  title?: string
   /** What tells a title from others called the same; each is "" when it is not known. */
   about?: {
     title: string
