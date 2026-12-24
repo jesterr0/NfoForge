@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Changed
+
+- Web UI: under each new name, the old one is marked **current name:** instead of **now**, which read as if it was the result.
+
 ### Added
 
 - A folder that holds the `_tmp` or `_temp` work folders of encodes gets a warning when the profile has no input plugin: everything in it is taken as the release.

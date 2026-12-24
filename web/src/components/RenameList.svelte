@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Files and folders by the name they get, with the one they have under it. A long list scrolls, until all of it is
+  // Files and folders by the name they get, with their current one under it. A long list scrolls, until all of it is
   // asked for.
   import { Button } from '$lib/components/ui/button'
   import type { Rename } from '$lib/api'
@@ -34,7 +34,7 @@
   {#each renames as item, i (i)}
     <li class="wrap-anywhere">
       <span class="block text-sm">{item.to}</span>
-      <span class="block text-xs text-muted-foreground"><span class="font-sans">now</span> {item.from}</span>
+      <span class="block text-xs text-muted-foreground"><span class="font-sans">current name:</span> {item.from}</span>
     </li>
   {/each}
   {#each kept as name, i (i)}<li class="text-sm wrap-anywhere">{name}</li>{/each}
