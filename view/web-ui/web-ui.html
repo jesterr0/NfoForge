@@ -1,0 +1,2043 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+      
+      
+      
+        <link rel="prev" href="../cli/docker.html">
+      
+      
+        <link rel="next" href="../token-replacer/introduction.html">
+      
+      
+      <link rel="icon" href="../../images/hammer_merged.ico">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.6.16">
+    
+    
+      
+        <title>Web UI - NfoForge Documentation</title>
+      
+    
+    
+      <link rel="stylesheet" href="../../assets/stylesheets/main.7e37652d.min.css">
+      
+        
+        <link rel="stylesheet" href="../../assets/stylesheets/palette.06af60db.min.css">
+      
+      
+
+
+    
+    
+      
+        <script src="https://unpkg.com/iframe-worker/shim"></script>
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Montserrat:300,300i,400,400i,700,700i%7CFira+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Montserrat";--md-code-font:"Fira Mono"}</style>
+      
+    
+    
+      <link rel="stylesheet" href="../../stylesheets/extra.css">
+    
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#web-ui" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+<header class="md-header" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href="../../index.html" title="NfoForge Documentation" class="md-header__button md-logo" aria-label="NfoForge Documentation" data-md-component="logo">
+      
+  <img src="../../images/hammer_merged.ico" alt="logo">
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            NfoForge Documentation
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Web UI
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme)" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m14.3 16-.7-2h-3.2l-.7 2H7.8L11 7h2l3.2 9zM20 8.69V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12zm-9.15 3.96h2.3L12 9z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_2" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 7a5 5 0 0 1 5 5 5 5 0 0 1-5 5 5 5 0 0 1-5-5 5 5 0 0 1 5-5m0 2a3 3 0 0 0-3 3 3 3 0 0 0 3 3 3 3 0 0 0 3-3 3 3 0 0 0-3-3m0-7 2.39 3.42C13.65 5.15 12.84 5 12 5s-1.65.15-2.39.42zM3.34 7l4.16-.35A7.2 7.2 0 0 0 5.94 8.5c-.44.74-.69 1.5-.83 2.29zm.02 10 1.76-3.77a7.131 7.131 0 0 0 2.38 4.14zM20.65 7l-1.77 3.79a7.02 7.02 0 0 0-2.38-4.15zm-.01 10-4.14.36c.59-.51 1.12-1.14 1.54-1.86.42-.73.69-1.5.83-2.29zM12 22l-2.41-3.44c.74.27 1.55.44 2.41.44.82 0 1.63-.17 2.37-.44z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to system preference"  type="radio" name="__palette" id="__palette_2">
+    
+      <label class="md-header__button md-icon" title="Switch to system preference" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m17.75 4.09-2.53 1.94.91 3.06-2.63-1.81-2.63 1.81.91-3.06-2.53-1.94L12.44 4l1.06-3 1.06 3zm3.5 6.91-1.64 1.25.59 1.98-1.7-1.17-1.7 1.17.59-1.98L15.75 11l2.06-.05L18.5 9l.69 1.95zm-2.28 4.95c.83-.08 1.72 1.1 1.19 1.85-.32.45-.66.87-1.08 1.27C15.17 23 8.84 23 4.94 19.07c-3.91-3.9-3.91-10.24 0-14.14.4-.4.82-.76 1.27-1.08.75-.53 1.93.36 1.85 1.19-.27 2.86.69 5.83 2.89 8.02a9.96 9.96 0 0 0 8.02 2.89m-1.64 2.02a12.08 12.08 0 0 1-7.8-3.47c-2.17-2.19-3.33-5-3.49-7.82-2.81 3.14-2.7 7.96.31 10.98 3.02 3.01 7.84 3.12 10.98.31"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+            
+<nav class="md-tabs" aria-label="Tabs" data-md-component="tabs">
+  <div class="md-grid">
+    <ul class="md-tabs__list">
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../../index.html" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Home
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../getting-started/install.html" class="md-tabs__link">
+          
+  
+  
+  Getting Started
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+    
+  
+  
+    <li class="md-tabs__item md-tabs__item--active">
+      <a href="web-ui.html" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Web UI
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../token-replacer/introduction.html" class="md-tabs__link">
+          
+  
+  
+  TokenReplacer
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../plugins/plugin-system.html" class="md-tabs__link">
+          
+  
+  
+  Plugins
+
+        </a>
+      </li>
+    
+  
+
+      
+    </ul>
+  </div>
+</nav>
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+  
+
+
+<nav class="md-nav md-nav--primary md-nav--lifted" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../../index.html" title="NfoForge Documentation" class="md-nav__button md-logo" aria-label="NfoForge Documentation" data-md-component="logo">
+      
+  <img src="../../images/hammer_merged.ico" alt="logo">
+
+    </a>
+    NfoForge Documentation
+  </label>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../index.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Home
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2" >
+        
+          
+          <label class="md-nav__link" for="__nav_2" id="__nav_2_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    Getting Started
+    
+  </span>
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2">
+            <span class="md-nav__icon md-icon"></span>
+            Getting Started
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../getting-started/install.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Install
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../getting-started/upgrading.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Upgrading
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../getting-started/how-torrents-are-built.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    How Torrents Are Built
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../getting-started/series-support.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Series Support
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../cli/command-line.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Command Line
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../cli/docker.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Docker
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    Web UI
+    
+  </span>
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="web-ui.html" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    Web UI
+    
+  </span>
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#start-it" class="md-nav__link">
+    <span class="md-ellipsis">
+      Start It
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Start It">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#windows" class="md-nav__link">
+    <span class="md-ellipsis">
+      Windows
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#linux-and-macos" class="md-nav__link">
+    <span class="md-ellipsis">
+      Linux and macOS
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#first-start" class="md-nav__link">
+    <span class="md-ellipsis">
+      First Start
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#upload-a-release" class="md-nav__link">
+    <span class="md-ellipsis">
+      Upload a Release
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#the-pages" class="md-nav__link">
+    <span class="md-ellipsis">
+      The Pages
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#the-release-page" class="md-nav__link">
+    <span class="md-ellipsis">
+      The Release Page
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="The Release Page">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#release" class="md-nav__link">
+    <span class="md-ellipsis">
+      Release
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#presentation" class="md-nav__link">
+    <span class="md-ellipsis">
+      Presentation
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#trackers" class="md-nav__link">
+    <span class="md-ellipsis">
+      Trackers
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#updating" class="md-nav__link">
+    <span class="md-ellipsis">
+      Updating
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#keeping-your-files-as-they-are" class="md-nav__link">
+    <span class="md-ellipsis">
+      Keeping Your Files as They Are
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#several-releases-at-once" class="md-nav__link">
+    <span class="md-ellipsis">
+      Several Releases at Once
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#checking-the-audio" class="md-nav__link">
+    <span class="md-ellipsis">
+      Checking the Audio
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#audio-and-hdr-graphs-in-the-nfo" class="md-nav__link">
+    <span class="md-ellipsis">
+      Audio and HDR Graphs in the NFO
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#comparing-nfos" class="md-nav__link">
+    <span class="md-ellipsis">
+      Comparing NFOs
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#radarr-sonarr-and-scryer" class="md-nav__link">
+    <span class="md-ellipsis">
+      Radarr, Sonarr and Scryer
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#your-groups-claims" class="md-nav__link">
+    <span class="md-ellipsis">
+      Your Group's Claims
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#several-profiles" class="md-nav__link">
+    <span class="md-ellipsis">
+      Several Profiles
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#testing-your-torrent-client" class="md-nav__link">
+    <span class="md-ellipsis">
+      Testing Your Torrent Client
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#is-it-seeding" class="md-nav__link">
+    <span class="md-ellipsis">
+      Is It Seeding?
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#a-folder-for-new-releases" class="md-nav__link">
+    <span class="md-ellipsis">
+      A Folder for New Releases
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#approving-releases" class="md-nav__link">
+    <span class="md-ellipsis">
+      Approving Releases
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#sending-a-release-to-more-trackers" class="md-nav__link">
+    <span class="md-ellipsis">
+      Sending a Release to More Trackers
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#stopping-an-upload" class="md-nav__link">
+    <span class="md-ellipsis">
+      Stopping an Upload
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#when-nfoforge-stops-during-an-upload" class="md-nav__link">
+    <span class="md-ellipsis">
+      When NfoForge Stops During an Upload
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#notifications" class="md-nav__link">
+    <span class="md-ellipsis">
+      Notifications
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#the-tray-icon" class="md-nav__link">
+    <span class="md-ellipsis">
+      The Tray Icon
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#from-another-device" class="md-nav__link">
+    <span class="md-ellipsis">
+      From Another Device
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#login" class="md-nav__link">
+    <span class="md-ellipsis">
+      Login
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#api-key" class="md-nav__link">
+    <span class="md-ellipsis">
+      API Key
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#logs-and-reports" class="md-nav__link">
+    <span class="md-ellipsis">
+      Logs and Reports
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#storage" class="md-nav__link">
+    <span class="md-ellipsis">
+      Storage
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#backup" class="md-nav__link">
+    <span class="md-ellipsis">
+      Backup
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4" >
+        
+          
+          <label class="md-nav__link" for="__nav_4" id="__nav_4_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    TokenReplacer
+    
+  </span>
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4">
+            <span class="md-nav__icon md-icon"></span>
+            TokenReplacer
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../token-replacer/introduction.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Introduction
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../token-replacer/tokens.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Tokens
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../token-replacer/flat.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Flat Strings
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../token-replacer/multi-line.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Multi-Line Strings
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../token-replacer/prompt-tokens.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Prompt Tokens
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../token-replacer/advanced.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Advanced
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../token-replacer/standalone.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Without NfoForge
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5" >
+        
+          
+          <label class="md-nav__link" for="__nav_5" id="__nav_5_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    Plugins
+    
+  </span>
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_5">
+            <span class="md-nav__icon md-icon"></span>
+            Plugins
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../plugins/plugin-system.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Plugin System
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../plugins/repositories.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Plugin Repositories
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../plugins/metadata-transformers.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Metadata Transformers
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#start-it" class="md-nav__link">
+    <span class="md-ellipsis">
+      Start It
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Start It">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#windows" class="md-nav__link">
+    <span class="md-ellipsis">
+      Windows
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#linux-and-macos" class="md-nav__link">
+    <span class="md-ellipsis">
+      Linux and macOS
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#first-start" class="md-nav__link">
+    <span class="md-ellipsis">
+      First Start
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#upload-a-release" class="md-nav__link">
+    <span class="md-ellipsis">
+      Upload a Release
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#the-pages" class="md-nav__link">
+    <span class="md-ellipsis">
+      The Pages
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#the-release-page" class="md-nav__link">
+    <span class="md-ellipsis">
+      The Release Page
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="The Release Page">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#release" class="md-nav__link">
+    <span class="md-ellipsis">
+      Release
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#presentation" class="md-nav__link">
+    <span class="md-ellipsis">
+      Presentation
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#trackers" class="md-nav__link">
+    <span class="md-ellipsis">
+      Trackers
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#updating" class="md-nav__link">
+    <span class="md-ellipsis">
+      Updating
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#keeping-your-files-as-they-are" class="md-nav__link">
+    <span class="md-ellipsis">
+      Keeping Your Files as They Are
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#several-releases-at-once" class="md-nav__link">
+    <span class="md-ellipsis">
+      Several Releases at Once
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#checking-the-audio" class="md-nav__link">
+    <span class="md-ellipsis">
+      Checking the Audio
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#audio-and-hdr-graphs-in-the-nfo" class="md-nav__link">
+    <span class="md-ellipsis">
+      Audio and HDR Graphs in the NFO
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#comparing-nfos" class="md-nav__link">
+    <span class="md-ellipsis">
+      Comparing NFOs
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#radarr-sonarr-and-scryer" class="md-nav__link">
+    <span class="md-ellipsis">
+      Radarr, Sonarr and Scryer
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#your-groups-claims" class="md-nav__link">
+    <span class="md-ellipsis">
+      Your Group's Claims
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#several-profiles" class="md-nav__link">
+    <span class="md-ellipsis">
+      Several Profiles
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#testing-your-torrent-client" class="md-nav__link">
+    <span class="md-ellipsis">
+      Testing Your Torrent Client
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#is-it-seeding" class="md-nav__link">
+    <span class="md-ellipsis">
+      Is It Seeding?
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#a-folder-for-new-releases" class="md-nav__link">
+    <span class="md-ellipsis">
+      A Folder for New Releases
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#approving-releases" class="md-nav__link">
+    <span class="md-ellipsis">
+      Approving Releases
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#sending-a-release-to-more-trackers" class="md-nav__link">
+    <span class="md-ellipsis">
+      Sending a Release to More Trackers
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#stopping-an-upload" class="md-nav__link">
+    <span class="md-ellipsis">
+      Stopping an Upload
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#when-nfoforge-stops-during-an-upload" class="md-nav__link">
+    <span class="md-ellipsis">
+      When NfoForge Stops During an Upload
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#notifications" class="md-nav__link">
+    <span class="md-ellipsis">
+      Notifications
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#the-tray-icon" class="md-nav__link">
+    <span class="md-ellipsis">
+      The Tray Icon
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#from-another-device" class="md-nav__link">
+    <span class="md-ellipsis">
+      From Another Device
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#login" class="md-nav__link">
+    <span class="md-ellipsis">
+      Login
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#api-key" class="md-nav__link">
+    <span class="md-ellipsis">
+      API Key
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#logs-and-reports" class="md-nav__link">
+    <span class="md-ellipsis">
+      Logs and Reports
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#storage" class="md-nav__link">
+    <span class="md-ellipsis">
+      Storage
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#backup" class="md-nav__link">
+    <span class="md-ellipsis">
+      Backup
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+
+<h1 id="web-ui">Web UI</h1>
+<p>NfoForge in a browser: start releases, look over exactly what each tracker will get, and upload. It takes the place of the desktop app, and uses the same settings and saved releases.</p>
+<p><img alt="A release's page, ready to upload" src="../../images/web-ui/release.png" /></p>
+<h2 id="start-it">Start It</h2>
+<table>
+<thead>
+<tr>
+<th>You have</th>
+<th>Do this</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Windows</td>
+<td><a href="#windows">Download the web UI</a> and run <strong>NfoForge.exe</strong></td>
+</tr>
+<tr>
+<td>Linux or macOS</td>
+<td><a href="#linux-and-macos">Download the web UI</a> and run <code>./nfoforge</code></td>
+</tr>
+<tr>
+<td>A server or NAS with Docker</td>
+<td><a href="../cli/docker.html#the-web-ui">Run the image</a> and open <code>http://SERVER:8766</code></td>
+</tr>
+<tr>
+<td>A source checkout</td>
+<td><a href="../cli/command-line.html#the-web-ui"><code>nfoforge serve --open</code></a></td>
+</tr>
+</tbody>
+</table>
+<h3 id="windows">Windows</h3>
+<ol>
+<li>Download <code>NfoForge-Web-&lt;version&gt;-windows.zip</code> from the <a href="https://github.com/jesterr0/NfoForge/releases">releases</a> and extract it to a folder of your own.</li>
+<li>Get FFmpeg if you do not have it: run <code>winget install Gyan.FFmpeg</code> in a terminal. It makes the screenshots.</li>
+<li>Run <strong>NfoForge.exe</strong>. It adds an icon to the tray and opens the page in your browser.</li>
+</ol>
+<p>NfoForge finds FFmpeg by itself when it is on the <code>PATH</code>. Otherwise give the path of <code>ffmpeg.exe</code> under <strong>Settings &gt; Tools</strong>; <code>ffprobe.exe</code> is found beside it. Everything else is in the folder: Python, FrameForge, bdinfo-rs, mkbrr, dovi_tool and hdr10plus_tool. Your settings are kept in <a href="../getting-started/install.html#where-your-settings-are-kept">the same place</a>; a folder named <code>data</code> beside <strong>NfoForge.exe</strong> keeps them there instead.</p>
+<p>To update, quit NfoForge, extract the new version into a new folder and move your <code>data</code> folder over if you made one.</p>
+<p><code>nfoforge.cmd</code> in the folder is the <a href="../cli/command-line.html">command line</a>: <code>.\nfoforge.cmd --help</code>.</p>
+<h3 id="linux-and-macos">Linux and macOS</h3>
+<p>The downloads are for 64-bit Intel and AMD on Linux, and for Apple silicon on macOS.</p>
+<ol>
+<li>Download <code>NfoForge-Web-&lt;version&gt;-linux.tar.gz</code> or <code>NfoForge-Web-&lt;version&gt;-macos.tar.gz</code> from the <a href="https://github.com/jesterr0/NfoForge/releases">releases</a> and extract it: <code>tar xzf NfoForge-Web-*.tar.gz</code>.</li>
+<li>Get FFmpeg if you do not have it, from your system's packages or with <code>brew install ffmpeg</code>.</li>
+<li>In the <code>NfoForge-Web</code> folder, run <code>./nfoforge</code>. It opens the page in your browser, and runs until you press <code>Ctrl+C</code>.</li>
+</ol>
+<p>The folder holds the same as <a href="#windows">the Windows one</a>, and settings are kept in the same way. With something after it, <code>nfoforge</code> is the <a href="../cli/command-line.html">command line</a>: <code>./nfoforge --help</code>. On a machine with no browser, run <code>./nfoforge serve</code>. There is no tray icon, and a new version is not installed from the page: extract it into a new folder, and move your <code>data</code> folder over if you made one.</p>
+<ul>
+<li><strong>macOS refuses to open it:</strong> the download is not signed. Run <code>xattr -dr com.apple.quarantine NfoForge-Web</code> once.</li>
+<li><strong>Linux cannot read media files:</strong> MediaInfo needs the <code>libpsl</code> library, which nearly every desktop has but a small server may not. Install <code>libpsl5t64</code> on Debian 13 or Ubuntu 24.04 and newer, <code>libpsl5</code> on older ones, or <code>libpsl</code> on Fedora and Arch.</li>
+</ul>
+<h2 id="first-start">First Start</h2>
+<p>The first time, the page offers to set NfoForge up. That makes your first profile, or brings your settings over from an older NfoForge's folder. Then:</p>
+<ol>
+<li><strong>Settings → Trackers:</strong> fill in the credentials of the trackers you upload to.</li>
+<li><strong>Settings → Templates:</strong> make a template with <strong>New template</strong>, and tick the trackers that use it. A tracker without one uploads with no NFO.</li>
+<li><strong>Settings → Image hosts:</strong> set one up if you upload screenshots.</li>
+<li><strong>Settings → Check</strong> says what is still missing.</li>
+</ol>
+<p>After an update that changes how profiles are kept, the page asks to bring them up to date first. A copy of each is kept in <code>old_configs</code>; an older NfoForge cannot open them after that.</p>
+<h2 id="upload-a-release">Upload a Release</h2>
+<p><img alt="The Upload page" src="../../images/web-ui/upload.png" /></p>
+<ol>
+<li>On <strong>Upload</strong>, pick the release and press <strong>Start</strong>. It opens on <a href="#the-release-page">a page of its own</a>.</li>
+<li>Answer what it asks, at the top of that page.</li>
+<li>Look at the names and screenshots under <strong>Presentation</strong>, and at each tracker's title and NFO under <strong>Trackers</strong>.</li>
+<li>Press <strong>Upload to … trackers</strong>.</li>
+</ol>
+<p>Nothing is sent and no file is renamed before that last step.</p>
+<h2 id="the-pages">The Pages</h2>
+<p>The page has four parts, with a picker for the profile when there are several:</p>
+<ul>
+<li><strong>Upload</strong> starts a release: pick it from the server's folders (or paste its path), a preset and the trackers. <strong>Start</strong> opens it on <a href="#the-release-page">a page of its own</a>. Several can be started at once with the same preset and trackers: tick them in the browser, or <strong>Add another</strong> path. Each gets its own page, listed on Releases, and one that can't start is named without holding up the others. To upload by hand, tick <strong>Only make the files</strong> at a tracker on the release's page, for that release only, or turn <strong>Upload to this tracker</strong> off in Settings for all of them: the release's torrent and NFO are made for that tracker, and the page shows the folder they are in. Under <strong>Files</strong> they can be downloaded, one by one or all in a ZIP, and the title, NFO and MediaInfo copied into the tracker's upload form. A finished release keeps them on its page until its working files are cleaned up; the NFOs and MediaInfo stay. A torrent has your passkey in it, so do not share it. Press <strong>I uploaded it</strong> once you have: the release then counts as uploaded to that tracker and is not sent there again. <strong>Undo</strong> takes that back. Its screenshots still go to your image host, for the links in the NFO. The trackers you start with are ticked again next time, in Settings too, unless they came with a preset. When a plugin reads the release, its options (<code>--plugin-opt</code>) are offered too. A saved job that is carried on shows its stages, progress and log here, and its questions are asked on the page, <a href="../cli/command-line.html#reviewing-an-upload">the review</a> among them. <strong>Stop and save the job</strong> at a question saves it. An upload or image host that fails <a href="../cli/command-line.html#when-an-upload-fails">is asked about</a> here too.</li>
+<li><strong>Releases</strong> lists the run going on and the saved jobs, to filter by state or find by name or tracker. Several can be <a href="#several-releases-at-once">deleted at once</a>. A draft opens on its release page. <strong>Upload</strong> on a draft shows what would go out and where, and sends it once you confirm. <strong>Upload approved</strong> sends <a href="#approving-releases">the approved ones</a>. Opening one that has a question answers it and carries it on (<code>jobs answer</code>, <code>jobs resume</code>).</li>
+<li><strong>Presets</strong> makes, changes and deletes <a href="../cli/command-line.html#presets">presets</a>. A release's page can also be saved as one, without what fits that release alone. Picking a preset with trackers on Upload ticks them.</li>
+<li><strong>Settings</strong> edits the profile, a section at a time (or find a setting by name). It also holds the profile's check and where its files are (<code>config check</code>, <code>config path</code>), whether each tracker is set up, the plugins that loaded or why one did not, and the page's login.</li>
+</ul>
+<p>One run goes at a time, in the server: closing the tab leaves it waiting at its question until the page is opened again. The side menu shows it from every page, and the browser tab's title follows its progress. More releases can be started meanwhile; they are worked out once it is done. <strong>Upload</strong> on one that is ready already has it wait for its turn: it then goes out by itself, as <a href="#approving-releases">the approved ones</a> do.</p>
+<p>Press <code>?</code> for the keyboard shortcuts. On a release's page, <code>A</code> approves it, <code>Ctrl+Enter</code> uploads it and <code>N</code> goes to the next release that waits. <strong>Help</strong> in the side menu opens these pages.</p>
+<p>In Settings, Save writes only what changed, keeps the previous file in <code>old_configs</code>, and refuses a change that would stop the profile loading, saying why. Changes not saved yet are kept in the browser, also when the tab is closed or reloaded, except for passwords and keys, which have to be typed again. <strong>Appearance</strong> has the page's colors, size and corners, for this browser. If <code>config edit</code> saved the file since the page read it, Save refuses and asks for a reload, which keeps your changes. Credentials are never shown, only whether each is filled in; type a new one to replace it. A profile that does not load opens there too, to be fixed. Plugins are installed, updated and removed there too, from a ZIP or a <a href="../plugins/repositories.html">plugin repository</a>.</p>
+<p>Some sections do more than list settings:</p>
+<ul>
+<li><strong>Trackers</strong> are split into yours and those not set up. Their upload order is dragged into place, or moved with the arrow buttons.</li>
+<li><strong>Movies</strong> and <strong>Series</strong> show what each name comes out as while you change it, made from an example release. <strong>Naming rules</strong> does the same for the title clean-up rules, on a title you type.</li>
+<li><strong>Image hosts</strong> also holds your Chevereto sites: V4 sites take an API key, V3 sites a login.</li>
+<li><strong>Templates</strong> edits the NFO templates themselves: their text with its tokens and blocks in color, a list of tokens to insert, a preview filled in from an example or from one of your drafts, and which trackers use each. A draft's preview is the NFO its tracker would get, with stand-ins for screenshots not uploaded yet; it goes by the saved settings. <strong>Rename</strong> changes the name in every profile and draft that uses the template. A template is saved with its own button, as every profile shares it. A deleted one is moved to <code>deleted</code> inside the templates folder.</li>
+<li><strong>User tokens</strong> are your own <code>usr_</code> tokens, for names or for NFOs. Each can say what it is for, which is shown wherever tokens are listed.</li>
+</ul>
+<p><img alt="The template editor, with the tokens to insert beside it" src="../../images/web-ui/templates.png" /></p>
+<p>Templates run in Jinja's sandbox: a template can use its tokens, filters and blocks, but cannot reach into Python.</p>
+<h2 id="the-release-page">The Release Page</h2>
+<p>A release started on the Upload page gets a page of its own, in three sections: <strong>Release</strong> (is it the right thing), <strong>Presentation</strong> (does it look right) and <strong>Trackers</strong> (where does it go). Nothing has to be done in order.</p>
+<p>The box at the top says what is being worked out. Questions and problems come up in that same box, with what it takes to settle them: the title search when TMDB has no match, or the files that have no episode. It goes away once the release is ready. Scrolled down, press <strong>1 question needs you</strong> in the pinned bar to get back to it. When you change something later, a thin line in that bar shows it is being worked out, and only what is made again is dimmed.</p>
+<p>The bar at the top stays in view, with the main buttons and a link to each section. A section with something odd in it says so there, such as <strong>11 to check</strong>: press it to go to what it is about. It holds nothing up, so look and then upload. On a phone, <strong>Approve</strong> and <strong>Upload</strong> are at the bottom. <strong>More</strong> has the audio check, saving as a preset and deleting the draft, and <strong>Next release</strong> goes on to the next one that waits.</p>
+<p>What you rarely change is folded to one line with what it holds now, and says <strong>set by you</strong> if you changed it.</p>
+<h3 id="release">Release</h3>
+<ul>
+<li><strong>The title</strong> is what TMDB found. When several titles have the same name and year, the page asks which one it is, with each one's poster, plot, original title and page. <strong>Not this one</strong> searches again, by title or by a TMDB or IMDb link, and shows how long each movie runs so you can compare it with the file, and <strong>Edit IDs</strong> has the TMDB, IMDb, TVDB and MyAnimeList IDs that are sent, to correct or fill in. A missing IMDb ID (or TVDB ID, for a series) is something to check, with a link to look for it; you can upload without. When TMDB has the IMDb ID you give on another title, the page asks whether to switch to that one or to keep yours with that ID. <strong>Title to use</strong> offers the other titles TMDB has for it, <strong>Year to use</strong> takes another year than TMDB's, such as the one in the file name. When a film's file name has another year than TMDB, that is something to check too, and TMDB's is used until you choose, and a Blu-ray with several playlists can be switched to another one. What TMDB, TVDB and AniList answer is kept for an hour; <strong>Refresh metadata</strong> asks them again, for when something was just added or corrected there.</li>
+<li><strong>Episodes</strong>, for a series, says which episode each file is. Change a season, its episodes (<code>1-2</code> or <code>1,3</code> for a file with several) or a title in the list; the arrow takes a file back to how it was matched. <strong>Numbered in</strong> picks which of TVDB's orderings the files follow, with how well each fits them, and <strong>Named as</strong> the pattern their names use. <strong>Match by episode title</strong> says how alike a file's name and an episode's title have to be when the name has no episode numbers, or turns that off. A file with no episode, two files on the same one, and a file name with another episode's title are pointed out. So are a special or another season's file in a pack, and episodes missing from the middle of a season, though a pack can be right as it is. <strong>Look an episode up on TVDB</strong> searches the show's episodes. Choosing another match clears what was changed here.</li>
+</ul>
+<h3 id="presentation">Presentation</h3>
+<p><img alt="Names and screenshots under Presentation" src="../../images/web-ui/presentation.png" /></p>
+<ul>
+<li><strong>Tokens for this release</strong>, under the names, sets what a token says in this release's names and titles whatever its files say, and can use another file name template. Both are for this release only; a preset can hold them for many.</li>
+<li><strong>Names</strong> has the new file names, with the present ones under them. <strong>Change the names</strong> has the values they are made of. Each says where it came from (the file name, the profile, or you), and one you set can go back to what was found. For a pack these are the folder's and the title's; under <strong>Each episode</strong>, every file has its own edition, repack, service and so on, set one at a time or for all. A movie whose length does not fit TMDB's is pointed out: much longer often means a longer cut whose edition is not set. TMDB lists one length, so it cannot say which cut it is. With <strong>Look scene releases up on srrDB</strong> on in Settings, so is a file with a scene release's name.</li>
+<li><strong>Screenshots</strong> shows the picked ones. Pick others, make new ones or another number of them, compare with the source, or use none. <strong>Where they come from</strong> also takes your own: a folder of images on the server, or the links an image host gave you, which are used as they are. For a comparison, the page says how the source is cropped when it differs in size from the encode, and lets you set the crop yourself and move the source by some frames when the two are out of step.</li>
+<li><strong>Notes</strong> holds the release notes, which can be kept under a name and used again, the encode logs (the <code>encode_logs</code> token), and whatever the NFO templates ask for. A release that VideoForge made fills its encode log in by itself, also when its video was reused from an earlier VideoForge encode: NfoForge looks for the job record in the <code>_tmp</code> folders beside the file, its folder and its source, and in VideoForge's own data on the same computer. For any other, <strong>Take it from a log</strong> reads x264 or x265's closing statistics from a StaxRip, FFmpeg or encoder log. A film that TMDB lists no genres for is asked about here when it goes to Anthelion, which needs some.</li>
+</ul>
+<h3 id="trackers">Trackers</h3>
+<p><img alt="A tracker's title, image host and NFO" src="../../images/web-ui/trackers.png" /></p>
+<ul>
+<li><strong>Each tracker</strong> has a tick, its title, and the possible dupes. <strong>NFO and options</strong> under it says what it gets and opens the rest; open as many as you like to compare. With only one tracker, it is open already. One that does not take this kind of release, such as a series or a full disc, is left out and says why, and stays picked for your next release. Take one off with its cross, or add another below. That works from the start, while the files are still read.</li>
+<li><strong>Its image host and NFO template</strong> are for this release only, but the host you pick is used again for that tracker's next release. A tracker that has used none yet gets the profile's image host when there is just one; with several, the page asks you to pick. A tracker that may already have the release is left out until you tick <strong>Upload to … anyway</strong>. So is one whose list of groups it does not take has this release's group; fill that list in under the tracker in Settings. Ticks are remembered in this browser until the duplicate check finds something else.</li>
+<li><strong>Request it fills</strong>, on trackers whose uploads can say so (Anthelion), takes the number of a request on the site or its page's address. The upload's log says whether it was filled.</li>
+<li><strong>Its NFO</strong> can be edited. If the release changes after that, the page says so and lets you keep yours or take the new one.</li>
+<li><strong>Upload options</strong> turns the search for dupes and adding to your torrent client off for this release. With qBittorrent in use, the folder it finds the release in can be changed here too.</li>
+</ul>
+<p>Every change is saved at once, and only the parts that depend on it are worked out again, so a release can be left and opened later from <strong>Releases</strong>. Nothing is sent and no file is renamed until you press <strong>Upload</strong>, which lists what it is about to do. With <strong>Review each upload before it goes out</strong> turned off in Settings (General), or <code>review = false</code> in the preset, a release uploads by itself once it is ready. It still waits when something needs you, when a tracker may already have it, or once you change anything on its page. The page then shows how each tracker goes, with a failure's question on its tracker, and in the end the title each one got. The log is under it: it follows the newest line until you scroll up, <strong>Latest</strong> goes back there and <strong>Copy</strong> takes all of it. <strong>Stop the upload</strong> finishes the tracker it is at and leaves the rest. An upload that fails before it reaches a tracker leaves the release as it was, to change and upload again. <strong>Give the files their old names back</strong> undoes the rename.</p>
+<h2 id="updating">Updating</h2>
+<p>When a newer NfoForge is out, the side menu and the tray icon's menu say so. Click it to read what is new.</p>
+<p>The Windows release with the tray icon installs it for you: press <strong>Install and restart</strong>. It downloads the release, compares it with GitHub's checksum and starts it once to see that it runs. Then NfoForge closes, swaps the program's folders and starts again, and the open page comes back by itself. An upload in progress is finished first.</p>
+<ul>
+<li>Your data folder is not touched, nor is anything of yours in the NfoForge folder, such as <code>data</code> or your own programs in <code>tools</code>.</li>
+<li>If a file is in use, for example by a command line still running from that folder, the version you had is put back and the page says so.</li>
+<li>From another device, set a login first (<strong>Settings &gt; Login</strong>).</li>
+</ul>
+<p>Everything else shows the new version only. Update Docker with <code>docker pull</code>, a source checkout with <code>git pull</code>, and <a href="#linux-and-macos">Linux and macOS</a> with the new download.</p>
+<p>The side menu also says when a plugin has an update; see <a href="../plugins/repositories.html">Plugin Repositories</a>.</p>
+<p>NfoForge asks GitHub at most twice a day, and your plugin repositories once a day. <strong>Look for new versions</strong> in Settings turns both off.</p>
+<h2 id="keeping-your-files-as-they-are">Keeping Your Files as They Are</h2>
+<p>With a folder picked for <strong>Seed hard links from</strong> in Settings, uploading does not rename your files. It makes hard links with the new names in that folder and seeds those. A hard link is a second name for the same data, so it takes no space, and deleting one name leaves the other.</p>
+<ul>
+<li>The folder has to be on the same drive or share as your releases. In Docker, both have to be in one volume.</li>
+<li>With qBittorrent's save location set to the source's folder, it seeds from the links by itself. With a fixed or default location, point that at the links' folder.</li>
+<li>A release whose names do not change is seeded from where it is.</li>
+<li>When an upload fails before it reached a tracker, its links are taken away again.</li>
+</ul>
+<h2 id="several-releases-at-once">Several Releases at Once</h2>
+<p>Tick releases on the <strong>Releases</strong> page to work on them together. Hold the left button and slide over the boxes, or Shift+click, for a range. The bar at the bottom says how many are picked, and how many of those the search or filter leaves out:</p>
+<ul>
+<li><strong>Change…</strong>, for drafts, gives all of them the same trackers, the same release notes, or both. Everything else stays as it is on each.</li>
+<li><strong>Approve</strong>, for drafts, approves those that are ready. One with a possible dupe or anything else to look at is left for you, and the page says why.</li>
+<li><strong>Delete…</strong> deletes any of them from NfoForge, never the releases' own files. It lists them and asks first. NfoForge then no longer knows which trackers a finished one went to.</li>
+</ul>
+<p><strong>Delete finished</strong>, above the list, does that for every finished release the search finds, without ticking them. With the <strong>Failed</strong> filter on it is <strong>Delete failed</strong>. A release that may be on a tracker, though nobody could tell, is left out.</p>
+<h2 id="checking-the-audio">Checking the Audio</h2>
+<p>The sound button at the top of a release's page draws the frequencies of an audio track. FFmpeg reads five minutes from the middle of the file, which can take a minute over a network. For a season it is the first episode.</p>
+<p>Real lossless audio usually fades out toward the top. A hard edge along the whole length, often at 16 to 20 kHz, is a sign that the track was made from a lossy one. It is not proof: some recordings end there by themselves. The picture stays on the page, unless your template has the <code>audio_spectrum</code> token.</p>
+<h2 id="audio-and-hdr-graphs-in-the-nfo">Audio and HDR Graphs in the NFO</h2>
+<p>Three tokens put a picture in an NFO. Nothing is made or uploaded unless a tracker's template has one.</p>
+<table>
+<thead>
+<tr>
+<th>Token</th>
+<th>Picture</th>
+<th>Needs</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>{{ audio_spectrum }}</code></td>
+<td>The frequencies of the first audio track</td>
+<td>FFmpeg</td>
+</tr>
+<tr>
+<td><code>{{ dv_graph }}</code></td>
+<td>How bright Dolby Vision makes each frame</td>
+<td><a href="https://github.com/quietvoid/dovi_tool">dovi_tool</a></td>
+</tr>
+<tr>
+<td><code>{{ hdr10plus_graph }}</code></td>
+<td>How bright HDR10+ makes each frame</td>
+<td><a href="https://github.com/quietvoid/hdr10plus_tool">hdr10plus_tool</a></td>
+</tr>
+</tbody>
+</table>
+<p>A token is empty when the release has no such thing, so put it in an <code>if</code> to leave out its heading too:</p>
+<div class="language-jinja highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="cp">{%</span> <span class="k">if</span> <span class="nv">dv_graph</span> <span class="cp">%}</span>
+</span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="x">Dolby Vision</span>
+</span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="cp">{{</span> <span class="nv">dv_graph</span> <span class="cp">}}</span>
+</span><span id="__span-0-4"><a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="cp">{%</span> <span class="k">endif</span> <span class="cp">%}</span>
+</span></code></pre></div>
+<ul>
+<li>The pictures go to the image host each tracker's screenshots go to. A tracker whose screenshots go nowhere gets none.</li>
+<li>The review shows them before anything is sent, and says why one was left out.</li>
+<li>The HDR graphs work for HEVC video. The whole file is read once for them, which can take several minutes over a network. For a season it is the first episode.</li>
+<li>dovi_tool and hdr10plus_tool are in the Windows release and the Docker image. With a source checkout, put them on the <code>PATH</code> or give their paths under <strong>Settings &gt; Tools</strong>.</li>
+</ul>
+<h2 id="comparing-nfos">Comparing NFOs</h2>
+<p><strong>Compare</strong>, above a tracker's NFO on the release page, shows only the lines that differ: from the NFO as the template made it, or from the one another tracker gets.</p>
+<h2 id="radarr-sonarr-and-scryer">Radarr, Sonarr and Scryer</h2>
+<p>If you use Radarr, Sonarr or <a href="https://github.com/scryer-media/scryer">Scryer</a>, they already know what your files are. Add each one under <strong>Settings &gt; Radarr, Sonarr and Scryer</strong> with its address and API key, and press <strong>Test</strong>. There can be several of each, such as a second Radarr for 4K. Before it searches TMDB, NfoForge then asks them for the release by its name. When it is of a movie or series in their library, that one's TMDB, IMDb and TVDB IDs are used, and the Match card says so.</p>
+<ul>
+<li>In Scryer, make a key under <strong>Settings &gt; Profile &gt; API keys</strong>. A key that can only see the library is enough. Scryer is searched by title and year, and two titles it cannot tell apart are left to TMDB.</li>
+<li>Nothing in them is changed, and the paths there do not have to be the same as here.</li>
+<li>A release they do not know, or one of them that does not answer, is searched for on TMDB as usual.</li>
+<li>An ID you give yourself always comes first.</li>
+<li>They are asked from top to bottom: Sonarrs first for a name with a season or episode, Radarrs first for any other. The first one that knows the release settles it.</li>
+<li>Untick one to keep it without asking it.</li>
+</ul>
+<h2 id="your-groups-claims">Your Group's Claims</h2>
+<p>If your group uses <a href="https://github.com/jesterr0/enc0re">Enc0re</a> (0.5.0 or newer), NfoForge can ask it who has claimed a release before you upload it. Add the site under <strong>Settings &gt; Enc0re</strong> with its address and a token from the site's <strong>Account &gt; API tokens</strong>, and press <strong>Test</strong>. There can be several sites.</p>
+<ul>
+<li>A release's page says whether it is claimed, by whom and until when, and has a button to claim it or renew your claim.</li>
+<li>When somebody else has claimed it, the upload asks before it goes on (<code>claimed</code>). An upload that nobody follows stops there.</li>
+<li><strong>Claim what I upload, or renew my claim on it</strong> does that by itself, just before the upload. It leaves alone what the site warns about, such as a release the group already has; the log says so.</li>
+<li>The <strong>Claims</strong> page lists your active claims, the one that runs out first on top, and the open requests nobody has claimed. <code>nfoforge claims</code> prints the same.</li>
+<li>Checking takes a read-only token. Claiming and renewing take one with read and write access.</li>
+<li>The site reads the release's file or folder name by your group's own rules, so a release of another group, or a single episode, is nothing to claim.</li>
+<li>A site that does not answer never stops an upload.</li>
+</ul>
+<p>To install the group's plugins from the same site, see <a href="../plugins/repositories.html#on-an-enc0re-site">Plugin Repositories</a>.</p>
+<h2 id="several-profiles">Several Profiles</h2>
+<p>A profile has its own trackers, credentials, names and other settings. <strong>Settings → Profiles</strong> makes a new one, copies one, opens another, and deletes one. With more than one, the picker at the top of the side menu changes between them too.</p>
+<ul>
+<li><strong>A copy</strong> has every saved setting and credential of the first, except <strong>Folder for new releases</strong>: two profiles on one folder would each start a draft of the same release.</li>
+<li><strong>Deleting</strong> moves the profile's file to <code>old_configs</code> inside the profiles folder. Its releases stay in its working folder. It is refused while something of it is being worked on, and the last profile cannot be deleted.</li>
+<li><strong>To rename one</strong>, copy it under the new name and delete the old one.</li>
+</ul>
+<p>Templates and plugins are shared by every profile.</p>
+<h2 id="testing-your-torrent-client">Testing Your Torrent Client</h2>
+<p>Under <strong>Settings → Torrent clients</strong>, open a client and press <strong>Test</strong>. NfoForge logs in with what is on the form, saved or not, and says why when it does not work. A saved password or API key is only sent to the address it was saved with: to test another address, type it again or save first.</p>
+<h2 id="is-it-seeding">Is It Seeding?</h2>
+<p>After an upload to qBittorrent, NfoForge waits until the files are checked, at most two minutes, and says for each tracker whether the torrent seeds. When it does not, the reason is usually that qBittorrent looks for the files in another folder. <strong>Check that it seeds</strong>, in qBittorrent's settings, turns this off.</p>
+<h2 id="a-folder-for-new-releases">A Folder for New Releases</h2>
+<p>Set <strong>Folder for new releases</strong> in Settings (General) and, while <code>nfoforge serve</code> runs, each release that appears in it becomes a draft on the Releases page. <strong>Preset for new releases</strong> fills them in; without one they go to the trackers ticked for new uploads.</p>
+<ul>
+<li>A release is taken once nothing in it has changed for a minute, and not while a file has an unfinished download's name (<code>.!qB</code>, <code>.part</code> and the like).</li>
+<li>What was in the folder when it was first looked at is left alone.</li>
+<li>Only what is directly in the folder counts: a file, or a folder as one release.</li>
+<li>These drafts always wait for you. Turning the review off, in Settings or in the preset, does not make them upload by themselves.</li>
+</ul>
+<h2 id="approving-releases">Approving Releases</h2>
+<p><strong>Approve</strong>, next to <strong>Upload</strong>, says a release is fine as it is without sending it yet. <strong>Upload approved</strong> on the Releases page then uploads every approved one, one after the other in the order they were approved. Nobody is asked anything meanwhile: a release with a possible dupe that was not there before, or a tracker that could not be checked, is left as a draft that says why, and the next one goes. A tracker that fails is tried again by itself, then reported. <strong>Stop after this one</strong> leaves the rest approved.</p>
+<p>Changing an approved release takes its approval back. So does anything else that makes its review come out differently, a changed profile for one. Approvals outlast a restart of the server, but the uploads do not start again by themselves.</p>
+<h2 id="sending-a-release-to-more-trackers">Sending a Release to More Trackers</h2>
+<p><strong>Send to more trackers</strong>, on the page of a release that was uploaded, opens it again with only its trackers, notes and review. The files, names and screenshots stay as they were uploaded, and it goes out with the torrent saved with it, so the files themselves may be gone. Trackers that have the release are not offered. The <strong>X</strong> leaves it as it was.</p>
+<p>When nobody could tell whether an upload went through, the release's page asks: look on the tracker, then say whether it is there. Until then it is not sent there again. A release can also be renamed there, or deleted from NfoForge, which forgets which trackers it went to.</p>
+<h2 id="stopping-an-upload">Stopping an Upload</h2>
+<p>There are two buttons while a release uploads:</p>
+<ul>
+<li><strong>Stop the upload</strong> finishes the tracker it is at, and leaves the rest.</li>
+<li><strong>Cancel now</strong> ends everything at once, after you confirm it. The program that hashes or takes screenshots is killed, image uploads are dropped, and nothing more is sent to a tracker.</li>
+</ul>
+<p>What a tracker was sent already cannot be taken back. If it has not answered within five seconds, its row says that it may have the release: look there before you upload again. A tracker that took the release keeps it, and the torrent is still added to your torrent client. Images that were uploaded stay on their host.</p>
+<p>A plugin that is at work is not interrupted: the upload ends once it is done.</p>
+<h2 id="when-nfoforge-stops-during-an-upload">When NfoForge Stops During an Upload</h2>
+<p>If NfoForge is closed while it sends a release, nobody can tell from here which trackers got it. The release's page lists the ones it was going to:</p>
+<ol>
+<li>Look on each tracker for the release.</li>
+<li>Tick the ones that have it.</li>
+<li>Press <strong>Open it again</strong>.</li>
+</ol>
+<p>The release opens for the others, with its duplicate check done again. Nothing is sent until you press <strong>Upload</strong>.</p>
+<h2 id="notifications">Notifications</h2>
+<p>NfoForge can tell you when a release needs you, so the page does not have to stay open. Put an address in <strong>Settings → General → Webhook for notifications</strong>, save, and press <strong>Send a test notification</strong>.</p>
+<ul>
+<li><strong>Discord:</strong> in the channel's settings, make a webhook under <strong>Integrations</strong> and copy its URL.</li>
+<li><strong>Anything else</strong> that takes JSON (Home Assistant, n8n, your own script) gets a <code>POST</code> with <code>event</code>, <code>release</code>, <code>title</code> (both in one line), <code>text</code> and <code>profile</code>.</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>Event</th>
+<th>When</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>review</code></td>
+<td>A release is ready to look over</td>
+</tr>
+<tr>
+<td><code>question</code></td>
+<td>A release has a question</td>
+</tr>
+<tr>
+<td><code>uploaded</code></td>
+<td>An upload finished</td>
+</tr>
+<tr>
+<td><code>made</code></td>
+<td>The files were made, with uploads off</td>
+</tr>
+<tr>
+<td><code>failed</code></td>
+<td>An upload failed, or did not reach every tracker</td>
+</tr>
+</tbody>
+</table>
+<p>The address works like a password: anyone who has it can post there. It is never shown again after saving, nor written to the log. Leave it empty for no notifications.</p>
+<h2 id="the-tray-icon">The Tray Icon</h2>
+<p>On Windows, closing the browser tab leaves NfoForge running with its uploads. Right-click its icon for:</p>
+<ul>
+<li><strong>Open NfoForge</strong> opens the page (a double-click does too). Running <strong>NfoForge.exe</strong> again does the same.</li>
+<li><strong>Enable network access…</strong> lets your other devices open the page. See below.</li>
+<li><strong>Quit</strong> stops NfoForge. During an upload it asks first.</li>
+</ul>
+<p>If port 8766 is taken, the next free one is used.</p>
+<h2 id="from-another-device">From Another Device</h2>
+<ol>
+<li>Set a login first, under <strong>Settings → Login</strong>. Without one, anyone who can reach the port can use NfoForge with your trackers.</li>
+<li>Right-click the tray icon and choose <strong>Enable network access…</strong>.</li>
+<li>Quit NfoForge and start it again. If Windows Firewall asks, allow it on <strong>private networks</strong> only.</li>
+<li>On the other device, open the address the tray menu shows, such as <code>http://my-pc:8766</code>.</li>
+</ol>
+<p>With <code>nfoforge serve</code> or Docker, <code>--host 0.0.0.0</code> does the same (the image has it set). A page opened by a host name NfoForge does not know is refused, which keeps other web pages from reaching it through your browser: add the name to <code>--allow-host</code> or <code>NFOFORGE_ALLOW_HOST</code>.</p>
+<h2 id="login">Login</h2>
+<p>There is none until you set one under <strong>Settings → Login</strong>. <strong>Only away from home</strong> skips it for this machine and your local network; <strong>Always</strong> asks everyone.</p>
+<p>Plain HTTP sends the password as it is. To reach NfoForge from outside your network, put it behind a proxy with HTTPS rather than opening its port on your router.</p>
+<p>Forgot the password? Quit NfoForge, delete <code>auth.json</code> from the data folder, and start it again.</p>
+<p>While other devices can reach the page and no login is set, a warning says so on every page. <strong>Don't show again</strong> hides it in that browser.</p>
+<h2 id="api-key">API Key</h2>
+<p><strong>Settings → Login</strong> also makes a key for scripts. It can list and start drafts, nothing else, and a draft it starts always waits for you, also with the review turned off. The key is shown once; a new one takes its place.</p>
+<div class="language-sh highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>curl<span class="w"> </span>-H<span class="w"> </span><span class="s2">"X-Api-Key: KEY"</span><span class="w"> </span>--json<span class="w"> </span><span class="s1">'{"path": "/data/Movie.2024.1080p.mkv"}'</span><span class="w"> </span>http://my-pc:8766/api/profiles/config/drafts
+</span></code></pre></div>
+<p><code>config</code> is the profile's name. Next to <code>path</code>, which is the server's, it takes <code>preset</code> and <code>trackers</code>. In qBittorrent, <strong>Run external program on torrent finished</strong> can send this with <code>%F</code> as the path.</p>
+<h2 id="logs-and-reports">Logs and Reports</h2>
+<p><strong>Settings → Logs</strong> shows the logs and downloads them. <strong>Copy a report</strong> puts together the version, your plugins, the profile's check and the end of the log, for asking for help. Keys, passwords and your home folder are taken out; names of releases and trackers are not, so read it before you post it.</p>
+<h2 id="storage">Storage</h2>
+<p><strong>Settings → Backup and storage</strong> shows what the profile's working folder takes up, and clears screenshots, torrents and NFOs that have not changed for a number of days. Finished releases can go too; they can then not be sent to more trackers. What a release that is not finished needs is always kept.</p>
+<h2 id="backup">Backup</h2>
+<p><strong>Settings → Backup and storage</strong> also saves every profile and NFO template to a ZIP, and brings one back, here or on another machine. With keys and passwords in it the file is not encrypted, so keep it somewhere safe. From another device this needs a login. See <a href="../cli/command-line.html#backing-up">Backing Up</a> for what is not in it.</p>
+<hr />
+<p>The film in the pictures is <a href="https://peach.blender.org/">Big Buck Bunny</a>, (c) copyright 2008, Blender Foundation, <a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>.</p>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+    
+      
+      <nav class="md-footer__inner md-grid" aria-label="Footer" >
+        
+          
+          <a href="../cli/docker.html" class="md-footer__link md-footer__link--prev" aria-label="Previous: Docker">
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+            </div>
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Previous
+              </span>
+              <div class="md-ellipsis">
+                Docker
+              </div>
+            </div>
+          </a>
+        
+        
+          
+          <a href="../token-replacer/introduction.html" class="md-footer__link md-footer__link--next" aria-label="Next: Introduction">
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Next
+              </span>
+              <div class="md-ellipsis">
+                Introduction
+              </div>
+            </div>
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M4 11v2h12l-5.5 5.5 1.42 1.42L19.84 12l-7.92-7.92L10.5 5.5 16 11z"/></svg>
+            </div>
+          </a>
+        
+      </nav>
+    
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      <script id="__config" type="application/json">{"base": "../..", "features": ["content.code.copy", "search.highlight", "navigation.tabs", "navigation.footer"], "search": "../../assets/javascripts/workers/search.d50fe291.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+    
+    
+      <script src="../../assets/javascripts/bundle.50899def.min.js"></script>
+      
+    
+  </body>
+</html>
