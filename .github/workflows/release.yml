@@ -1,8 +1,10 @@
 name: Build and Release
 
 on:
-  release:
-    types: [published]
+  # Pushing a version tag builds everything onto a draft release, to be published by hand.
+  push:
+    tags:
+      - "[0-9]+.[0-9]+.[0-9]+*"
   workflow_dispatch:
     inputs:
       tag:
@@ -16,7 +18,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: release-${{ github.event.release.tag_name || inputs.tag }}
+  group: release-${{ inputs.tag || github.ref_name }}
   cancel-in-progress: false
 
 jobs:
@@ -30,15 +32,9 @@ jobs:
 
       - name: Determine tag
         id: set
-        run: |
-          if [ "${{ github.event_name }}" = "release" ]; then
-            echo "tag=${{ github.event.release.tag_name }}" >> "$GITHUB_OUTPUT"
-          else
-            echo "tag=${{ inputs.tag }}" >> "$GITHUB_OUTPUT"
-          fi
+        run: echo "tag=${{ inputs.tag || github.ref_name }}" >> "$GITHUB_OUTPUT"
 
       - name: Ensure a release exists for this tag (create draft if missing)
-        if: github.event_name == 'workflow_dispatch'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -46,7 +42,7 @@ jobs:
           if ! gh release view "$TAG" --repo "${{ github.repository }}" >/dev/null 2>&1; then
             # Without --target, `gh release create` silently points the new
             # tag at the repo's default branch (main) instead of whatever
-            # ref/commit actually triggered this workflow_dispatch run -
+            # ref/commit actually triggered this run -
             # which then desyncs from what the build job below actually
             # checks out and builds.
             gh release create "$TAG" \
