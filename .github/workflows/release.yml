@@ -45,11 +45,22 @@ jobs:
             # ref/commit actually triggered this run -
             # which then desyncs from what the build job below actually
             # checks out and builds.
+            # this version's section of the changelog goes above GitHub's own notes
+            awk -v head="## [$TAG]" '
+              index($0, "## [") == 1 { keep = index($0, head) == 1; next }
+              keep
+            ' CHANGELOG.md > notes.md
+            if grep -q '[^[:space:]]' notes.md; then
+              printf '\n-----\n\n' >> notes.md
+            else
+              echo "::warning::CHANGELOG.md has no section for $TAG"
+            fi
             gh release create "$TAG" \
               --repo "${{ github.repository }}" \
               --target "${{ github.sha }}" \
               --draft \
               --title "$TAG" \
+              --notes-file notes.md \
               --generate-notes
           fi
 
