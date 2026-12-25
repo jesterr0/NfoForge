@@ -11,11 +11,13 @@
 ### Added
 
 - Web UI: a finished release has its **Files**: each tracker's torrent and NFO to download, one by one or all in a ZIP, and its title, NFO and the MediaInfo to copy. For uploading by hand, also when NfoForge runs on another machine.
+- Web UI: **Only make the files**, on each tracker of a release, makes its torrent and NFO without uploading, for that release only. With uploads off in Settings, unticking it uploads just this one.
 - Web UI: **I uploaded it**, under a finished release's Files, says that you put it on a tracker yourself. It then counts as uploaded there and is not sent to it again. **Undo** takes that back.
 
 ### Fixed
 
 - A tracker with **Upload to this tracker** off stopped the whole release. Now its torrent and NFO are made without uploading, as the setting says, and the web UI shows the folder they are in, to upload by hand. `nfoforge config check` warns about it instead of calling it a problem.
+- With a pre-upload plugin, a tracker with uploads off ended without a result.
 
 ## [3.0.4] - 2026-12-24
 

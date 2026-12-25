@@ -274,6 +274,8 @@ class ProcessBackEnd:
         self.prompt_2fa = prompt_2fa
         # Upload without handing torrents to any configured client.
         self.skip_injection = False
+        self.upload_overrides: Mapping[TrackerSelection, bool] = {}
+        """Whether this run uploads to a tracker, over what the profile says."""
         self.template_selector_be = TemplateSelectorBackEnd()
         self.template_selector_be.load_templates()
 
@@ -1859,10 +1861,10 @@ class ProcessBackEnd:
                 continue
 
             # upload
-            if (
-                tracker_info.upload_enabled
-                and pre_upload_decision is not PreUploadDecision.SKIP
-            ):
+            uploads = self.upload_overrides.get(
+                cur_tracker, tracker_info.upload_enabled
+            )
+            if uploads and pre_upload_decision is not PreUploadDecision.SKIP:
                 execute_upload = None
                 skipped_upload = False
                 try:
@@ -2007,16 +2009,13 @@ class ProcessBackEnd:
                         ),
                         error=scrub_secrets(str(upload_error)),
                     )
-            elif not tracker_info.upload_enabled and pre_upload_decision is None:
+            elif not uploads:
                 queued_text_update(
                     "<br /><span>Skipping upload & injection, upload is disabled</span>"
                 )
                 queued_status_update(tracker_name, "✅ Complete")
                 record_outcome(cur_tracker, TrackerRunOutcome.UPLOAD_DISABLED)
-            elif (
-                tracker_info.upload_enabled
-                and pre_upload_decision is PreUploadDecision.SKIP
-            ):
+            else:
                 queued_text_update(
                     "<br /><span>Skipping upload & injection, upload is disabled via plugin</span>"
                 )

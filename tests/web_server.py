@@ -299,7 +299,10 @@ def _serve(uvicorn: Any, media: Path, port: int) -> None:
                 data["path"].write_bytes(b"d4:infod4:name1:xee")
                 nfo = made[TrackerSelection(label)]["nfo"]
                 data["path"].with_suffix(".nfo").write_text(nfo, encoding="utf-8")
-                if not infos[TrackerSelection(label)].upload_enabled:
+                tracker = TrackerSelection(label)
+                if not self.upload_overrides.get(
+                    tracker, infos[tracker].upload_enabled
+                ):
                     off.append(label)
             for label in off:
                 kwargs["run_outcome_cb"](

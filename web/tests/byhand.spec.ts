@@ -1,7 +1,7 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
 import { readFileSync } from 'node:fs'
-import { record, section, sentTo, startAt } from './helpers.ts'
+import { ready, record, section, sentTo, startAt } from './helpers.ts'
 
 async function accessible(page: Page) {
   const { violations } = await new AxeBuilder({ page }).analyze()
@@ -10,6 +10,11 @@ async function accessible(page: Page) {
 
 const shot = async (page: Page, name: string) => {
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${name}.png`, fullPage: true })
+}
+
+async function byHand(page: Page) {
+  const { media } = await record(page)
+  await startAt(page, `${media.replace(/media$/, 'more')}/By.Hand.2024.1080p.BluRay.x264-GRP.mkv`)
 }
 
 /** Turns "Upload to this tracker" on or off for some trackers. */
@@ -24,8 +29,7 @@ async function uploads(page: Page, on: boolean) {
 test('with uploads off the files are made, to download and upload by hand', async ({ page }) => {
   await uploads(page, false)
   try {
-    const { media } = await record(page)
-    await startAt(page, `${media.replace(/media$/, 'more')}/By.Hand.2024.1080p.BluRay.x264-GRP.mkv`)
+    await byHand(page)
     await expect(page.locator('#upload-plan')).toContainText('without uploading', { timeout: 30_000 })
     await page.getByRole('button', { name: 'Make files for 2 trackers' }).click()
     await expect(page.getByText('Files made for 2 trackers, nothing uploaded')).toBeVisible()
@@ -61,6 +65,26 @@ test('with uploads off the files are made, to download and upload by hand', asyn
   } finally {
     await uploads(page, true)
   }
+})
+
+test('one release only has its files made for one tracker, and is uploaded to the other', async ({ page }) => {
+  await byHand(page)
+  await ready(page)
+  const upload = page.getByRole('button', { name: /^Upload to/ }).first()
+  await expect(upload).toHaveText('Upload to 2 trackers')
+  const only = section(page, 'Trackers').getByRole('checkbox', { name: 'Only make the files for HUNO' })
+  await only.check()
+  await expect(upload).toHaveText('Upload to 1 tracker')
+  await expect(page.locator('#upload-plan')).toContainText('makes the torrent and NFO for HUNO without uploading')
+  await page.reload()
+  await expect(only).toBeChecked()
+  await accessible(page)
+  await only.scrollIntoViewIfNeeded()
+  await shot(page, 'only-files')
+  await upload.click()
+  await expect(page.getByText('Uploaded to 1 tracker')).toBeVisible()
+  await expect(page.getByText('Torrent and NFO made, not uploaded')).toHaveCount(1)
+  expect((await sentTo(page, 'By.Hand')).at(-1)).toEqual(['Aither'])
 })
 
 test('a tracker that takes no series is left out of one, and stays ticked', async ({ page }) => {

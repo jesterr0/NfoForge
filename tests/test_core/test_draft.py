@@ -196,6 +196,7 @@ def test_refreshing_the_match_asks_again_but_keeps_the_title(
         ({"picks": [1]}, ["screenshots", "review"]),
         ({"image_host": "Disabled"}, ["review"]),
         ({"no_inject": True}, []),
+        ({"tracker_uploads": {"AITHER": False}}, []),
         ({"trackers": ["aither"]}, []),
     ],
 )
@@ -732,6 +733,21 @@ def test_the_hosts_are_shown_when_an_nfo_cannot_be_made(
     review = _part(draft, "review")
     assert review["state"] == "error"
     assert review["details"]["hosts"] == {"AITHER": "Disabled"}
+
+
+def test_whether_it_is_uploaded_is_said_for_one_release(
+    config: ConfigManager, movie: Path
+) -> None:
+    process = NamedProcess()
+    draft = ReleaseDraft.create(_workflow(config, process), _request(movie))
+    _work(draft)
+    with pytest.raises(ValueError, match="Not a tracker"):
+        draft.change({"tracker_uploads": {"NOPE": False}})
+    draft.change({"tracker_uploads": {"AITHER": False}})
+    assert draft.ready
+    assert _upload(draft, config, process).state is JobState.COMPLETE
+    assert process.upload_overrides == {AITHER: False}
+    assert config.settings.trackers.aither.upload_enabled
 
 
 def test_ticking_other_trackers_for_new_uploads_redoes_nothing(

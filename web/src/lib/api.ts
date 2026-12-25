@@ -402,7 +402,7 @@ export type DraftReviewed = DraftTracker & {
   image_host: string
   edited: boolean
   outdated: boolean
-  /** Off: only its torrent and NFO are made. */
+  /** Off in Settings: only its torrent and NFO are made, unless the request says otherwise. */
   uploads?: boolean
 }
 
@@ -598,6 +598,8 @@ export type DraftRequest = {
   tracker_templates: Record<string, string>
   /** The request each upload fills: its number, or its page's address. */
   tracker_requests: Record<string, string>
+  /** Whether it is uploaded to a tracker or only its files are made, by the tracker's name, over what Settings says. */
+  tracker_uploads: Record<string, boolean>
   no_inject: boolean
   save_path: string | null
 }

@@ -247,6 +247,7 @@ _FIELD_PARTS: Mapping[str, Part | None] = {
     "save_path": Part.REVIEW,
     "no_inject": None,
     "tracker_requests": None,
+    "tracker_uploads": None,
 }
 """The request's fields a draft can change, and the part each belongs to. None
 is for a field only the upload reads."""
@@ -465,7 +466,11 @@ def _changed(request: ReleaseRequest, changes: Mapping[str, Any]) -> ReleaseRequ
         episode_map=checked_episode_map(changed.episode_map),
         episode_claims=checked_episode_claims(changed.episode_claims),
     )
-    for name in (*changed.tracker_hosts, *changed.tracker_templates):
+    for name in (
+        *changed.tracker_hosts,
+        *changed.tracker_templates,
+        *changed.tracker_uploads,
+    ):
         _tracker(name)
     changed.requests()
     return changed
@@ -575,6 +580,7 @@ class ReleaseDraft:
         request = replace(
             request,
             trackers=tuple(left),
+            tracker_uploads={},  # it is opened again to be sent
             nfo_edits={
                 name: text for name, text in request.nfo_edits.items() if name in left
             },

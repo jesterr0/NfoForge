@@ -42,9 +42,9 @@
   })
   const uploading = $derived(view.state === 'uploading' || view.state === 'closed')
   const going = $derived(release.going)
-  const sentTo = $derived(going.filter((tracker) => tracker.uploads !== false))
-  /** Those with uploads off: their files are made, to upload by hand. */
-  const madeFor = $derived(going.filter((tracker) => tracker.uploads === false))
+  const sentTo = $derived(going.filter((tracker) => release.uploads(tracker.name)))
+  /** Those whose files are only made, to upload by hand. */
+  const madeFor = $derived(going.filter((tracker) => !release.uploads(tracker.name)))
   /** Another release's upload, which this one's waits for. */
   const other = $derived(runs.current && runs.current.draft !== release.id ? runs.current.title : '')
 
@@ -65,9 +65,7 @@
       steps.push(`sends ${many(count, 'screenshot')} to ${list(hosts)}`)
     }
     if (madeFor.length)
-      steps.push(
-        `makes the torrent and NFO for ${list(madeFor.map((tracker) => tracker.label))} without uploading, as uploads are off in Settings`,
-      )
+      steps.push(`makes the torrent and NFO for ${list(madeFor.map((tracker) => tracker.label))} without uploading`)
     if (sentTo.length) steps.push(`sends the release to ${list(sentTo.map((tracker) => tracker.label))}`)
     const clients = release.options?.clients ?? []
     if (sentTo.length && clients.length && !view.request.no_inject) steps.push(`adds the torrent to ${list(clients)}`)

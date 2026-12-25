@@ -2,7 +2,7 @@
   // The Upload button of a draft in the list: says what is about to go out and where, and sends it once that is confirmed.
   import CloudUploadIcon from '@lucide/svelte/icons/cloud-upload'
   import { Button } from '$lib/components/ui/button'
-  import { api, type DraftView } from '$lib/api'
+  import { api, type DraftReviewed, type DraftView } from '$lib/api'
   import { router } from '$lib/router.svelte'
   import { runs } from '$lib/runs.svelte'
   import { isTicked, savedTicks } from '$lib/ticks'
@@ -41,7 +41,8 @@
   const reviewed = $derived(draft?.parts.review?.details.trackers ?? [])
   const ticks = $derived(open ? savedTicks(profile, id) : {})
   const going = $derived(reviewed.filter((tracker) => isTicked(ticks, tracker, draft?.approved ?? null)))
-  const sent = $derived(going.filter((tracker) => tracker.uploads !== false).length)
+  const uploads = (tracker: DraftReviewed) => draft?.request.tracker_uploads[tracker.name] ?? tracker.uploads !== false
+  const sent = $derived(going.filter(uploads).length)
   const left = $derived(reviewed.filter((tracker) => !going.includes(tracker)))
   const renames = $derived(draft?.parts.review?.details.renames ?? [])
 
@@ -96,8 +97,8 @@
                   ? `${tracker.screenshots} screenshots${tracker.image_host ? `, to ${tracker.image_host}` : ''}`
                   : 'No screenshots'}
               </p>
-              {#if tracker.uploads === false}<p class="text-sm text-muted-foreground">
-                  Uploads are off: only its torrent and NFO are made.
+              {#if !uploads(tracker)}<p class="text-sm text-muted-foreground">
+                  Not uploaded: only its torrent and NFO are made.
                 </p>{/if}
               {#if tracker.problem}<p class="text-sm text-warning wrap-anywhere">{tracker.problem}</p>{/if}
             </li>

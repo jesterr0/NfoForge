@@ -2167,6 +2167,7 @@ def upload(run: Run) -> None:
         return
 
     run.process_backend.skip_injection = request.no_inject
+    run.process_backend.upload_overrides = request.uploads()
     settle_notes(run, trackers)
     apply_overrides(run)
 

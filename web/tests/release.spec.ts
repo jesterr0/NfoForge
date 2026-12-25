@@ -99,7 +99,7 @@ test('a release is uploaded from the list once that is confirmed', async ({ page
   await expect(page.getByText('Listed.2024.1080p.BluRay.x264-GRP', { exact: false }).first()).toBeVisible()
   // left out on its page, so also here
   const trackers = section(page, 'Trackers')
-  await trackers.getByRole('checkbox', { name: 'HUNO' }).uncheck()
+  await trackers.getByRole('checkbox', { name: 'HUNO', exact: true }).uncheck()
   await expect(page.getByRole('button', { name: 'Upload to 1 tracker' })).toBeEnabled()
 
   await page.goto('/#/releases')
@@ -740,7 +740,7 @@ test('it says whose NFO is read, and the trackers to add line up', async ({ page
   await start(page, 'Start')
   await ready(page)
   const row = await trackerRow(page, 'Aither')
-  const tick = row.getByRole('checkbox', { name: 'Aither' })
+  const tick = row.getByRole('checkbox', { name: 'Aither', exact: true })
   const nfo = row.getByRole('textbox', { name: 'NFO for Aither' })
   await page.setViewportSize({ width: 1280, height: 500 })
   await nfo.evaluate((box) => box.scrollIntoView({ block: 'end' }))
