@@ -25,5 +25,8 @@
   }
 </script>
 
-<Button size="sm" variant="outline" aria-label="{label} of {of}" onclick={copy}><CopyIcon />{label}</Button>
-<span class="text-sm text-muted-foreground" role="status">{said}</span>
+<!-- one item of the row it is in: what is said is always there, and takes no room while it is empty -->
+<span class="inline-flex items-center">
+  <Button size="sm" variant="outline" aria-label="{label} of {of}" onclick={copy}><CopyIcon />{label}</Button>
+  <span class={['text-sm text-muted-foreground', said && 'ml-2']} role="status">{said}</span>
+</span>

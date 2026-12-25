@@ -49,6 +49,15 @@ test('with uploads off the files are made, to download and upload by hand', asyn
     // still there when it is opened again
     await page.reload()
     await expect(files.getByRole('link', { name: 'Download all' })).toBeVisible()
+    // its buttons are evenly spaced
+    const row = files.getByRole('listitem').first()
+    const boxes = [
+      await row.getByRole('link', { name: 'NFO for Aither' }).boundingBox(),
+      await row.getByRole('button', { name: 'Copy NFO of Aither' }).boundingBox(),
+      await row.getByRole('button', { name: 'Copy title of Aither' }).boundingBox(),
+    ].map((box) => box!)
+    const gaps = [1, 2].map((n) => boxes[n].x - boxes[n - 1].x - boxes[n - 1].width)
+    expect(gaps[1]).toBeCloseTo(gaps[0], 0)
     await accessible(page)
     await shot(page, 'by-hand-saved')
 
