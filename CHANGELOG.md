@@ -10,6 +10,8 @@
 
 ### Added
 
+- `{{ encode_logs }}` fills itself in for a release that VideoForge made, on any tracker and without a plugin: x264 or x265's closing statistics, from VideoForge's job record. With VideoForge's next version that also works when the video was reused from an earlier encode.
+- Web UI: **Take it from a log**, under Notes, reads those statistics from a log you pick (StaxRip's, FFmpeg's, the encoder's own, or a VideoForge record), for older encodes and remuxes. On the command line it is `--encode-log FILE`.
 - Web UI: a finished release has its **Files**: each tracker's torrent and NFO to download, one by one or all in a ZIP, and its title, NFO and the MediaInfo to copy. For uploading by hand, also when NfoForge runs on another machine.
 - Web UI: **Only make the files**, on each tracker of a release, makes its torrent and NFO without uploading, for that release only. With uploads off in Settings, unticking it uploads just this one.
 - Web UI: **I uploaded it**, under a finished release's Files, says that you put it on a tracker yourself. It then counts as uploaded there and is not sent to it again. **Undo** takes that back.

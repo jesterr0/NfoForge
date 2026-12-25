@@ -120,6 +120,7 @@ from nfoforge.core.workflow.request import ReleaseRequest
 from nfoforge.core.workflow.review import dupes_shown, overview_decision, renames_shown
 from nfoforge.core.workflow.stages import Stage
 from nfoforge.core.workflow.steps import (
+    ENCODE_LOG_FROM,
     ClaimQuery,
     EpisodeMatching,
     Run,
@@ -2011,6 +2012,7 @@ def _notes(draft: ReleaseDraft, run: Run) -> dict[str, Any]:
     return {
         "release_notes": shared.release_notes or "",
         "encode_logs": shared.encode_logs or "",
+        "encode_log_from": shared.dynamic_data.get(ENCODE_LOG_FROM),
         "prompt_tokens": dict(shared.prompt_token_answers),
     }
 

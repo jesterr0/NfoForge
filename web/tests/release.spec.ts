@@ -811,3 +811,25 @@ test('two trackers are open at once, each with its own NFO', async ({ page }) =>
     if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/page-${name}.png`, fullPage: true })
   }
 })
+
+test("an encode's log is taken from a file on the server", async ({ page }) => {
+  const { media } = await record(page)
+  const film = media.replace(/media$/, 'more') + '/Old.Encode.2024.1080p.BluRay.x264-GRP.mkv'
+  await startAt(page, film)
+  await ready(page)
+  const notes = await fold(page, 'Notes')
+  const file = notes.getByRole('textbox', { name: 'Take it from a log' })
+  await file.fill(film)
+  await notes.getByRole('button', { name: 'Use this log' }).click()
+  await expect(notes.getByRole('alert')).toContainText('No VideoForge record was found')
+  await file.fill(film.replace(/\.2024.*/, '_staxrip.log'))
+  await notes.getByRole('button', { name: 'Use this log' }).click()
+  await expect(notes.getByRole('textbox', { name: 'Encode logs' })).toHaveValue(
+    'x264 [info]: frame I:20 Avg QP:17.39\nencoded 120 frames, 48.00 fps',
+  )
+  await expect(file).toHaveValue('')
+  const { violations } = await new AxeBuilder({ page }).analyze()
+  expect(violations.map((v) => `${v.id} ${v.nodes.map((n) => n.target).join(' ')}`)).toEqual([])
+  if (process.env.SHOTS) await notes.screenshot({ path: `${process.env.SHOTS}/encode-log.png` })
+  await ready(page)
+})

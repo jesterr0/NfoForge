@@ -518,6 +518,23 @@ def test_release_notes_are_given_as_text_or_in_a_file(tmp_path: Path) -> None:
     assert "release notes" in err
 
 
+@pytest.mark.usefixtures("stubbed")
+def test_the_encodes_log_is_read_from_a_file(tmp_path: Path) -> None:
+    log = tmp_path / "x264.log"
+    log.write_text("x264 [info]: frame I:2\nencoded 9 frames", encoding="utf-8")
+    upload = ("upload", "x.mkv", "--trackers", "AITHER")
+    assert _run(*upload, "--encode-log", str(log))[0] == ExitCode.OK
+    given = _Workflow.started[-1][0].encode_logs
+    assert given == "x264 [info]: frame I:2\nencoded 9 frames"
+    assert _run(*upload)[0] == ExitCode.OK
+    assert _Workflow.started[-1][0].encode_logs is None
+
+    log.write_text("nothing", encoding="utf-8")
+    code, _out, err = _run(*upload, "--encode-log", str(log))
+    assert code == ExitCode.FAILED
+    assert "no x264 or x265 statistics" in err
+
+
 def _plugin_question(shape: DecisionShape, **kwargs: Any) -> Decision:
     return Decision(
         DecisionKind.PLUGIN,

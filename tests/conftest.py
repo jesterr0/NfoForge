@@ -74,6 +74,10 @@ def _sandbox_every_data_root(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) ->
     """
     monkeypatch.setenv(DATA_DIR_ENV_VAR, str(tmp_path / "user_data"))
     monkeypatch.delenv(DEV_PLUGINS_ENV_VAR, raising=False)
+    # VideoForge's records on the developer's computer are not a test's
+    monkeypatch.setattr(
+        "nfoforge.backend.utils.encode_log.videoforge_data_dir", lambda: None
+    )
 
     # The location file lives in the real per-user directory, and the tests
     # that delete the override above would otherwise read whatever folder the

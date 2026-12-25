@@ -97,6 +97,11 @@ def _media() -> Path:
     write_sample_media(more / "Slow.2024.1080p.BluRay.x264-GRP.mkv")
     write_sample_media(more / "Slow.Cancel.2024.1080p.BluRay.x264-GRP.mkv")
     write_sample_media(more / f"{LONG}.mkv")
+    write_sample_media(more / "Old.Encode.2024.1080p.BluRay.x264-GRP.mkv")
+    (more / "Old.Encode_staxrip.log").write_text(
+        "x264 [info]: frame I:20 Avg QP:17.39\nencoded 120 frames, 48.00 fps\n",
+        encoding="utf-8",
+    )
     write_sample_media(more / "By.Hand.2024.1080p.BluRay.x264-GRP.mkv")
     for number in range(1, 13):
         if number != 2:

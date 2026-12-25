@@ -95,7 +95,7 @@ class ReleaseRequest:
 
     encode_logs: str | None = None
     """The encode's log, for the `encode_logs` token of its NFOs, over what an
-    input plugin gave. "" is a decision: none."""
+    input plugin gave or VideoForge recorded. "" is a decision: none."""
 
     screenshot_count: int | None = None
     """How many screenshots to generate, instead of the profile's count."""

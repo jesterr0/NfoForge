@@ -36,6 +36,7 @@ from nfoforge.backend.utils.arr_client import (
     library_at,
     likely_first,
 )
+from nfoforge.backend.utils.encode_log import find_encode_log
 from nfoforge.backend.utils.file_utilities import generate_unique_date_name
 from nfoforge.backend.utils.images import compare_resolutions, extract_images_from_str
 from nfoforge.backend.utils.srrdb_client import (
@@ -2221,14 +2222,35 @@ def _settle_genres(run: Run, trackers: list[TrackerSelection]) -> None:
     )
 
 
+ENCODE_LOG_FROM = "encode_log_from"
+"""In the shared data: the job record the encode's log was taken from."""
+
+
+def _settle_encode_logs(run: Run) -> None:
+    """The encode's log: the one given, else the input plugin's, else the one in
+    VideoForge's record of the job that made the file."""
+    shared, media_input = run.context.shared_data, run.context.media_input
+    shared.dynamic_data.pop(ENCODE_LOG_FROM, None)
+    if run.request.encode_logs is not None:
+        shared.encode_logs = run.request.encode_logs or None
+        return
+    if shared.encode_logs or media_input.discs:
+        return
+    pair = media_input.comparison_pair
+    found = find_encode_log(media_input.file_list, pair.source if pair else None)
+    if found:
+        shared.encode_logs, record = found
+        shared.dynamic_data[ENCODE_LOG_FROM] = str(record)
+        run.log(f"The encode's log is from VideoForge's record {record}")
+
+
 def settle_notes(run: Run, trackers: list[TrackerSelection]) -> None:
     """The release's notes, and the values its NFO templates ask for."""
     request, backend = run.request, run.process_backend
     shared = run.context.shared_data
     if request.release_notes:
         shared.release_notes = request.release_notes
-    if request.encode_logs is not None:
-        shared.encode_logs = request.encode_logs or None
+    _settle_encode_logs(run)
     requests = request.requests()
     shared.dynamic_data[TRACKER_REQUESTS] = {
         tracker.name: number for tracker, number in requests.items()

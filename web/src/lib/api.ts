@@ -503,7 +503,13 @@ export type PartDetails = {
     /** The ones left out of this release, as they do not take its kind, by their code. */
     unsuited?: { code: string; reason: string }[]
   }
-  notes: { release_notes: string; encode_logs: string; prompt_tokens: Record<string, string> }
+  notes: {
+    release_notes: string
+    encode_logs: string
+    /** The VideoForge record they were found in. */
+    encode_log_from?: string | null
+    prompt_tokens: Record<string, string>
+  }
   screenshots: {
     enabled: boolean
     generated: boolean
@@ -1128,6 +1134,7 @@ export const api = {
   knownReleases: (profile: string, path: string) =>
     request<Record<string, string>>('GET', `${base(profile)}/known-releases${query({ path })}`),
   browse: (path = '') => request<Listing>('GET', `/api/browse${query({ path })}`),
+  encodeLog: (path: string) => request<{ log: string }>('GET', `/api/encode-log${query({ path })}`),
 }
 
 /** Follow a stream of views: `onview` gets one each time something changes, with only what is new since the last. Ends
