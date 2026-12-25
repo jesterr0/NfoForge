@@ -126,7 +126,7 @@ from nfoforge.core.workflow.steps import (
     ScreenshotChoice,
     WorkflowError,
     apply_overrides,
-    ask_if_all_dupes,
+    ask_if_all_held,
     check_templates,
     check_trackers,
     choose_image_hosts,
@@ -986,7 +986,6 @@ class ReleaseDraft:
         """The next part that can be worked out. The lock is held."""
         if self.closed or self.uploading:
             return None
-        trackers = self._parts[Part.TRACKERS].question
         for part, record in self._parts.items():
             if record.state is not PartState.STALE:
                 continue
@@ -994,15 +993,21 @@ class ReleaseDraft:
                 self._parts[need].state is not PartState.READY for need in _NEEDS[part]
             ):
                 continue
-            if (
-                part is Part.SCREENSHOTS
-                and trackers is not None
-                and trackers.id == str(DecisionKind.DUPES_FOUND)
-            ):
-                # every tracker may have this release already
+            if part is Part.SCREENSHOTS and self._nowhere_to_go():
                 continue
             return part
         return None
+
+    def _nowhere_to_go(self) -> bool:
+        """Whether every tracker may have this release already or bans its
+        group, and nobody said to go on: it is being asked, or the answer was
+        no. The lock is held."""
+        trackers, asked = self._parts[Part.TRACKERS], str(DecisionKind.DUPES_FOUND)
+        if trackers.question is not None:
+            return trackers.question.id == asked
+        return (
+            trackers.state is not PartState.READY and self.answers.get(asked) is False
+        )
 
     @property
     def has_work(self) -> bool:
@@ -1988,7 +1993,7 @@ def _trackers(draft: ReleaseDraft, run: Run) -> dict[str, Any]:
     with draft.lock:
         draft._dupes = dupes
     draft._shown = details  # what the question below is about
-    ask_if_all_dupes(run, trackers, dupes)
+    ask_if_all_held(run, trackers, dupes)
     return details
 
 

@@ -70,6 +70,22 @@ test('a tracker with a dupe is left out until it is ticked, also after a reload'
   expect(await sentTo(page, 'Dupe.One')).toEqual([])
 })
 
+test('no to a dupe on the only tracker stops there, until told to go on', async ({ page }) => {
+  await start(page, 'Dupe.Two')
+  await ready(page)
+  await page.getByRole('button', { name: 'Take Aither off this release' }).click()
+  await expect(now(page)).toContainText('HUNO may already have this release. Go on to the review anyway?')
+  await now(page).getByRole('button', { name: 'No', exact: true }).click()
+  await expect(now(page)).toContainText('Stopped: HUNO may already have this release')
+  await expect(now(page).getByRole('button', { name: 'Delete this draft' })).toBeVisible()
+  const { violations } = await new AxeBuilder({ page }).analyze()
+  expect(violations.map((v) => v.id)).toEqual([])
+  await now(page).getByRole('button', { name: 'Go on anyway' }).click()
+  await expect(page.getByRole('checkbox', { name: 'Upload to HUNO anyway' })).toBeVisible()
+  await expect(now(page)).toHaveText('')
+  expect(await sentTo(page, 'Dupe.Two')).toEqual([])
+})
+
 test('an upload that fails is a draft again and says why', async ({ page }) => {
   await start(page, 'Broken')
   await ready(page)

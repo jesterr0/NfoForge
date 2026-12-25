@@ -362,7 +362,11 @@
       </dl>
     {/if}
 
-    <NowBox {release} failed={repeated ? failed : undefined} />
+    <NowBox
+      {release}
+      failed={repeated ? failed : undefined}
+      ondelete={view.archive ? undefined : () => (deleting = true)}
+    />
 
     {#if view.by_itself}
       <div class="flex flex-wrap items-center gap-3 rounded-lg border border-info/50 bg-card p-4">

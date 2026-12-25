@@ -221,7 +221,7 @@ A tracker that may already have the release, or could not be checked, says so an
 
 Links to `nfoforge.invalid` in the NFO stand in for the screenshots, and become the real ones once those are uploaded. To change an NFO on the command line, answer with JSON: `{"trackers": ["ATH"], "nfos": {"ATH": "the whole NFO"}}`; the web UI edits it in place. An upload is refused if a stand-in link is left in an edited NFO.
 
-Before making screenshots, a reviewed run looks for duplicates. When every tracker may already have the release it asks whether to go on (`dupes_found`), so none are made for nothing.
+Before making screenshots, a reviewed run looks for duplicates and banned groups. When every tracker may already have the release or bans its group, it asks whether to go on (`dupes_found`), so none are made for nothing.
 
 Each tracker's `banned_groups` in the profile lists the groups it does not take, e.g. `banned_groups = ["ABC", "XYZ*"]`. A release by one starts left out in a review. Without a review it is a question for that tracker, `banned_group:HUNO`, and an unattended run stops there unless it was answered.
 

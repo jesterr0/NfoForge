@@ -46,7 +46,7 @@ SEASON = "{title_clean} S{season_number|zfill(2)}"
 EPISODE = SEASON + "E{episode_number|zfill(2)}"
 
 RELEASES = (
-    "Bulk.One", "Bulk.Two", "Start", "Remake", "Dupe.One", "Broken", "Approve.One", "Approve.Two", "Phone",
+    "Bulk.One", "Bulk.Two", "Start", "Remake", "Dupe.One", "Dupe.Two", "Broken", "Approve.One", "Approve.Two", "Phone",
     "Cut.Off", "Graph", "Claim", "Listed", "Hostless", "Genreless", "Lost",
 )  # fmt: skip
 

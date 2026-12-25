@@ -162,7 +162,7 @@ test('the list scrolls while the mouse is held at its edge', async ({ page }) =>
   await row(page, 'Approve.One').hover()
   await page.mouse.down()
   await page.getByRole('button', { name: 'Cancel' }).hover()
-  await expect(page.getByText('16 picked')).toBeVisible()
+  await expect(page.getByText('17 picked')).toBeVisible()
   await expect(row(page, 'Start')).toBeInViewport()
   await page.mouse.up()
 })

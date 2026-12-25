@@ -427,6 +427,40 @@ def test_a_tracker_with_a_dupe_is_uploaded_only_by_name(
     assert not asked  # it was seen in the review
 
 
+def test_no_to_a_dupe_stops_the_work(config: ConfigManager, movie: Path) -> None:
+    process = NamedProcess(dupes=("Other.Release",))
+    draft = ReleaseDraft.create(_workflow(config, process), _request(movie))
+    _work(draft)
+    question = _part(draft, "trackers")["question"]
+    assert question.prompt.startswith("Aither may already have this release")
+
+    draft.change(answers={"dupes_found": False})
+    assert _work(draft) == ["trackers"]
+    assert _states(draft)["screenshots"] == "stale"
+    assert "Aither may already" in _part(draft, "trackers")["problem"]
+    # nor when it is opened again
+    draft = ReleaseDraft.open(_workflow(config, process), draft.path)
+    assert _work(draft) == []
+    assert draft.state == "error"
+
+    # a yes after all goes on where it stopped
+    draft.change(answers={"dupes_found": True})
+    assert "screenshots" in _work(draft)
+    assert draft.ready
+
+
+def test_another_tracker_goes_on_after_a_no(config: ConfigManager, movie: Path) -> None:
+    process = NamedProcess(dupes=("Other.Release",))
+    draft = ReleaseDraft.create(_workflow(config, process), _request(movie))
+    _work(draft)
+    draft.change(answers={"dupes_found": False})
+    _work(draft)
+    process.dupes = []
+    draft.change({"trackers": ["HUNO"]})
+    assert "screenshots" in _work(draft)
+    assert draft.ready, _states(draft)
+
+
 def test_a_dupe_found_since_the_review_is_asked_about(
     config: ConfigManager, movie: Path
 ) -> None:

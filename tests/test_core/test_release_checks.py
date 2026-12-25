@@ -67,6 +67,45 @@ def test_a_run_asks_about_a_group_a_tracker_does_not_take(
     assert process.uploaded == [str(AITHER)]
 
 
+@pytest.mark.parametrize(
+    ("dupes", "banned", "skip", "said"),
+    [
+        (True, ["huno"], False, "may already have this release or bans the release"),
+        (False, ["aither", "huno"], True, "Every tracker bans the release's group"),
+    ],
+)
+def test_a_draft_stops_when_no_tracker_is_left_to_take_it(
+    config: ConfigManager,
+    movie: Path,
+    dupes: bool,
+    banned: list[str],
+    skip: bool,
+    said: str,
+) -> None:
+    class OneDupe(NamedProcess):
+        async def dupe_checks(self, *args: Any, **kwargs: Any) -> Any:
+            found = await super().dupe_checks(*args, **kwargs)
+            return found | {HUNO: (HUNO, True, [])}
+
+    for name in banned:
+        getattr(config.settings.trackers, name).banned_groups = ["GRP"]
+    process = OneDupe(dupes=("Other.Release",) if dupes else ())
+    draft = ReleaseDraft.create(
+        _draft_workflow(config, process),
+        _request(movie, trackers=("aither", "huno"), skip_dupe_check=skip),
+    )
+    assert "screenshots" not in _work(draft)
+    question = _part(draft, "trackers")["question"]
+    assert said in question.prompt
+    assert any("banned groups for HUNO" in line for line in question.context["matches"])
+
+    draft.change(answers={"dupes_found": False})
+    assert _work(draft) == ["trackers"]
+    draft.change(answers={"dupes_found": True})
+    _work(draft)
+    assert draft.ready
+
+
 def test_a_draft_leaves_out_the_tracker_and_goes_by_the_name_it_gets(
     config: ConfigManager, movie: Path
 ) -> None:

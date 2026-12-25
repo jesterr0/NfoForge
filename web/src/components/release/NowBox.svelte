@@ -17,10 +17,13 @@
   let {
     release,
     failed,
+    ondelete,
   }: {
     release: Release
     /** What there is to do about an upload that failed for the reason shown here. */
     failed?: Snippet
+    /** Asks whether to delete the draft; left out for a release that is out already. */
+    ondelete?: () => void
   } = $props()
 
   const PARTS: Record<PartName, { doing: string; about: string; section: [id: string, title: string] | null }> = {
@@ -77,6 +80,9 @@
     ...view.progress,
   })
 
+  /** Every tracker may have it already or bans its group, and the answer was not to go on. */
+  const declined = $derived(parts.trackers.state === 'error' && view.answers.dupes_found === false)
+
   let searching = $state(false)
   let box = $state<HTMLElement>()
 
@@ -113,7 +119,27 @@
       {const at = $derived(parts[part])}
       {const { about, section } = $derived(PARTS[part])}
       <section class="space-y-4 p-4" aria-label="About {about}">
-        {#if at.problem}
+        {#if part === 'trackers' && declined}
+          <!-- what was asked for, so not shown as something that went wrong -->
+          <p class="font-medium wrap-anywhere">{at.problem}</p>
+          <p class="text-sm text-muted-foreground">
+            Nothing more is made for it. Pick other trackers below, go on anyway, or delete it.
+          </p>
+          <div class="flex flex-wrap gap-2">
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={release.saving > 0}
+              onclick={() => void release.change({ answers: { dupes_found: true } })}
+            >
+              Go on anyway
+            </Button>
+            <Button size="sm" variant="outline" disabled={release.saving > 0} onclick={() => release.redo(part)}>
+              <RefreshCwIcon />Check again
+            </Button>
+            {#if ondelete}<Button size="sm" variant="outline" onclick={ondelete}>Delete this draft</Button>{/if}
+          </div>
+        {:else if at.problem}
           <div class="flex flex-wrap items-start gap-3 rounded-md border border-destructive/40 bg-destructive/5 p-3">
             <p class="min-w-0 flex-1 basis-60 wrap-anywhere whitespace-pre-wrap text-destructive">
               {#if failed && at.problem === view.error}

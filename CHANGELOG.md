@@ -18,6 +18,8 @@
 
 - A tracker with **Upload to this tracker** off stopped the whole release. Now its torrent and NFO are made without uploading, as the setting says, and the web UI shows the folder they are in, to upload by hand. `nfoforge config check` warns about it instead of calling it a problem.
 - With a pre-upload plugin, a tracker with uploads off ended without a result.
+- Web UI: answering **No** when every tracker may already have a release still made its screenshots. Now the work stops there, and you can go on anyway, check again, pick other trackers or delete the draft. With one tracker, the question names it.
+- When each tracker of a reviewed release either may already have it or bans its group, that is asked before screenshots are made. It used to be asked only when all of them may already have it.
 
 ## [3.0.4] - 2026-12-24
 

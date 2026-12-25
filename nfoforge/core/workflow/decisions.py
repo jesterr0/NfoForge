@@ -67,7 +67,8 @@ class DecisionKind(StrEnum):
     """Somebody else in the group has claimed this release."""
     DUPES_FOUND = "dupes_found"
     """A tracker may already have this release. Without a subject: every
-    tracker may, asked before a reviewed run makes screenshots."""
+    tracker may, or bans its group, asked before a reviewed run makes
+    screenshots."""
     DUPE_CHECK_FAILED = "dupe_check_failed"
     """A tracker could not be asked whether it has this release."""
     TORRENT_OVERWRITE = "torrent_overwrite"

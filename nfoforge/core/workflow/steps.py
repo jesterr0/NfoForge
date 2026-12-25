@@ -1422,36 +1422,50 @@ def _settle_early_dupes(run: Run) -> None:
         run.draft  # looked for with its trackers
         or not request.review
         or request.dry_run
-        or request.skip_dupe_check
     ):
         return
     trackers = resolve_trackers(run)
-    ask_if_all_dupes(run, trackers, find_dupes(run, trackers))
+    objections = find_objections(run, trackers, dupes=not request.skip_dupe_check)
+    ask_if_all_held(run, trackers, objections)
 
 
-def ask_if_all_dupes(
+def ask_if_all_held(
     run: Run, trackers: list[TrackerSelection], dupes: DupeCheckResult
 ) -> None:
-    """Ask whether to go on when every tracker may already have the release."""
+    """Ask whether to go on when every tracker may already have the release or
+    bans its group."""
     for name in dupes.found:
         run.log(f"{name} may already have this release", LogLevel.WARNING)
+    held = {*dupes.found, *dupes.banned}
     unattended = run.request.mode is AutomationMode.UNATTENDED
-    if len(dupes.found) < len(trackers) or unattended:
+    if len(held) < len(trackers) or unattended:
         return
+    one = len(trackers) == 1
+    reasons = [
+        *(["may already have this release"] if dupes.found else []),
+        *(["bans the release's group"] if dupes.banned else []),
+    ]
+    what = (
+        f"{trackers[0] if one else 'Every tracker'} "
+        f"{(' and ' if one else ' or ').join(reasons)}"
+    )
     decision = Decision(
         DecisionKind.DUPES_FOUND,
-        "Every tracker may already have this release. Go on to the review anyway?",
-        hint="pass --skip-dupe-check to upload without checking",
+        f"{what}. Go on to the review anyway?",
+        hint="leave those trackers out"
+        if dupes.banned
+        else "pass --skip-dupe-check to upload without checking",
         context={
             "matches": [
                 f"{name}: {getattr(item, 'name', None) or item}"
                 for name in dupes.found
                 for item in dupes.matches.get(name, [])
             ]
+            + list(dupes.banned.values())
         },
     )
     if not run.decide(decision):
-        raise WorkflowError("Stopped: every tracker may already have this release")
+        raise WorkflowError(f"Stopped: {what}")
 
 
 def screenshots(run: Run) -> None:
