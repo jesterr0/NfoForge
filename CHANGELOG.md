@@ -1,5 +1,28 @@
 # Changelog
 
+## [3.0.5] - 2026-12-24
+
+### Changed
+
+- A tracker that does not take a release (a series, or a full disc) is left out of that upload with a note, instead of stopping it. The upload stops only when no tracker is left. This goes for the command line too.
+- Web UI: the trackers you start a release with are ticked again for the next one. Trackers that come with a preset are not remembered.
+- Webhook: a release whose files were only made is told as `made`.
+
+### Added
+
+- `{{ encode_logs }}` fills itself in for a release that VideoForge made, on any tracker and without a plugin: x264 or x265's closing statistics, from VideoForge's job record. With VideoForge's next version that also works when the video was reused from an earlier encode.
+- Web UI: **Take it from a log**, under Notes, reads those statistics from a log you pick (StaxRip's, FFmpeg's, the encoder's own, or a VideoForge record), for older encodes and remuxes. On the command line it is `--encode-log FILE`.
+- Web UI: a finished release has its **Files**: each tracker's torrent and NFO to download, one by one or all in a ZIP, and its title, NFO and the MediaInfo to copy. For uploading by hand, also when NfoForge runs on another machine.
+- Web UI: **Only make the files**, on each tracker of a release, makes its torrent and NFO without uploading, for that release only. With uploads off in Settings, unticking it uploads just this one.
+- Web UI: **I uploaded it**, under a finished release's Files, says that you put it on a tracker yourself. It then counts as uploaded there and is not sent to it again. **Undo** takes that back.
+
+### Fixed
+
+- A tracker with **Upload to this tracker** off stopped the whole release. Now its torrent and NFO are made without uploading, as the setting says, and the web UI shows the folder they are in, to upload by hand. `nfoforge config check` warns about it instead of calling it a problem.
+- With a pre-upload plugin, a tracker with uploads off ended without a result.
+- Web UI: answering **No** when every tracker may already have a release still made its screenshots. Now the work stops there, and you can go on anyway, check again, pick other trackers or delete the draft. With one tracker, the question names it.
+- When each tracker of a reviewed release either may already have it or bans its group, that is asked before screenshots are made. It used to be asked only when all of them may already have it.
+
 ## [3.0.4] - 2026-12-24
 
 ### Fixed

@@ -2,7 +2,8 @@
 
 The release, its source and its script are on the server, not on the computer
 the page is open on, so they are picked from the server's folders. Read-only:
-names, kinds, dates and sizes, never a file's contents. As open as the rest of the
+names, kinds, dates and sizes, never a file's contents but for the encoder's
+statistics in a log that is picked. As open as the rest of the
 API: the optional login is what guards it.
 
 The folders last picked from and those pinned are kept in the data folder, so
@@ -22,6 +23,7 @@ from typing import Any
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 
+from nfoforge.backend.utils.encode_log import EncodeLogError, read_encode_log
 from nfoforge.config.persistence import atomic_write_text
 
 router = APIRouter(prefix="/api")
@@ -116,6 +118,19 @@ def _roots() -> list[dict[str, Any]]:
             if os.path.exists(drive)
         ]
     return [{"name": "/", "path": "/", "dir": True, "size": None, "modified": None}]
+
+
+@router.get("/encode-log")
+def encode_log(path: str) -> dict[str, str]:
+    """The encoder's statistics in a log or a VideoForge record, and nothing else
+    of the file."""
+    text = path.strip().strip("\"'")
+    if not text:
+        raise HTTPException(422, "Choose a log")
+    try:
+        return {"log": read_encode_log(Path(text).expanduser())}
+    except EncodeLogError as error:
+        raise HTTPException(422, f"{error}.") from None
 
 
 @router.get("/browse")

@@ -12,6 +12,7 @@
   import CancelRun from '../CancelRun.svelte'
   import ProgressBar from '../ProgressBar.svelte'
   import QuestionForm from '../QuestionForm.svelte'
+  import MadeFiles from '../MadeFiles.svelte'
   import RunLog from '../RunLog.svelte'
   import NextRelease from './NextRelease.svelte'
 
@@ -58,21 +59,22 @@
     skipped: { word: 'Skipped', tone: 'text-muted-foreground' },
     upload_failed: { word: 'Failed; nothing reached it', tone: 'text-destructive' },
     may_have_uploaded: { word: 'Failed, but it may have the release: check there', tone: 'text-destructive' },
-    upload_disabled: { word: 'Uploads are off in the profile', tone: 'text-muted-foreground' },
+    upload_disabled: { word: 'Torrent and NFO made, not uploaded', tone: 'text-muted-foreground' },
   }
 
-  type Row = { name: string; label: string; status: string; outcome: string }
+  type Row = { name: string; label: string; status: string; outcome: string; folder: string }
   const rows = $derived.by(() => {
     const found = new Map<string, Row>()
     for (const event of events) {
       if (event.kind !== 'tracker') continue
       const [name, label] = [String(event.tracker), String(event.label)]
-      const row = found.get(name) ?? { name, label, status: '', outcome: '' }
+      const row = found.get(name) ?? { name, label, status: '', outcome: '', folder: '' }
       found.set(name, {
         ...row,
         // without the marks in front
         status: String(event.status || row.status).replace(/^[^\p{L}\p{N}]+/u, ''),
         outcome: String(event.outcome || row.outcome),
+        folder: String(event.folder || row.folder),
       })
     }
     return [...found.values()]
@@ -85,6 +87,8 @@
   const about = $derived(question?.id.split(':')[1] ?? '')
   const onRow = $derived(rows.some((row) => row.name === about))
   const done = $derived(rows.filter((row) => ['uploaded', 'injection_failed'].includes(row.outcome)).length)
+
+  const made = $derived(rows.filter((row) => row.outcome === 'upload_disabled').length)
 
   let next = $state(false)
   let stopError = $state('')
@@ -123,6 +127,8 @@
     {#if !view}Starting the upload
     {:else if question}The upload has a question
     {:else if !ended}{cancelling ? 'Cancelling' : stopping ? 'Stopping' : 'Uploading'}
+    {:else if outcome?.state === 'complete' && made && !done}Files made for {made}
+      {made === 1 ? 'tracker' : 'trackers'}, nothing uploaded
     {:else if outcome?.state === 'complete'}Uploaded to {done} {done === 1 ? 'tracker' : 'trackers'}
     {:else if view.cancelled}The upload was cancelled
     {:else}The upload failed{/if}
@@ -156,6 +162,11 @@
           {#if titles[row.name] && ['uploaded', 'injection_failed', 'may_have_uploaded'].includes(row.outcome)}
             <p class="font-mono text-sm wrap-anywhere"><span class="sr-only">Title: </span>{titles[row.name]}</p>
           {/if}
+          {#if row.folder}
+            <p class="text-sm wrap-anywhere">
+              <span class="text-muted-foreground">The files are in</span> <span class="font-mono">{row.folder}</span>
+            </p>
+          {/if}
           {#if asks}{@render asked()}{/if}
         </li>
       {/each}
@@ -183,6 +194,8 @@
   {#if outcome?.error}<p class="wrap-anywhere whitespace-pre-wrap text-destructive" role="alert">
       {outcome.error}
     </p>{/if}
+
+  {#if outcome?.state === 'complete' && outcome.job}<MadeFiles {profile} id={outcome.job} />{/if}
 
   <RunLog {events} />
 

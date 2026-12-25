@@ -21,7 +21,12 @@ from nfoforge.enums.media_type import MediaType
 from nfoforge.enums.tracker_selection import TrackerSelection
 from nfoforge.exceptions import ProcessCancelled, TrackerClientError, TrackerError
 from nfoforge.payloads.shared_data import SharedPayload
-from nfoforge.plugins.api import PluginDefinition, PostUploadOutcome, PostUploadRequest
+from nfoforge.plugins.api import (
+    PluginDefinition,
+    PostUploadOutcome,
+    PostUploadRequest,
+    PreUploadDecision,
+)
 from nfoforge.plugins.manager import PluginManager
 
 _CLAIMS_OFF = ClaimSwitches(
@@ -481,6 +486,7 @@ def test_injection_cancel_marks_remaining_trackers_and_disconnects(
     backend._handle_injection = MagicMock(  # type: ignore[method-assign]
         side_effect=TrackerClientError("client offline")
     )
+    backend.upload_overrides = {}
     backend.disconnect_from_clients = MagicMock()  # type: ignore[method-assign]
     # These tests are about the upload lifecycle, not about titles. The
     # context here is a stub with no metadata, which a tracker's hardcoded
@@ -572,7 +578,7 @@ def _process_trackers_backend(
     )
     pre_upload_plugin_id = ""
     if skip_via_pre_upload:
-        from nfoforge.plugins.api import PreUploadDecision, PreUploadRequest
+        from nfoforge.plugins.api import PreUploadRequest
 
         def skip(request: PreUploadRequest) -> PreUploadDecision:
             return PreUploadDecision.SKIP
@@ -630,6 +636,7 @@ def _process_trackers_backend(
         )
     else:
         backend._handle_injection = MagicMock(return_value=None)  # type: ignore[method-assign]
+    backend.upload_overrides = {}
     backend.disconnect_from_clients = MagicMock()  # type: ignore[method-assign]
     # These tests are about the upload lifecycle, not about titles. The
     # context here is a stub with no metadata, which a tracker's hardcoded
@@ -642,7 +649,11 @@ def _process_trackers_backend(
 
 
 def _run_process_trackers(
-    backend: ProcessBackEnd, tmp_path: Path, *, upload_retry_cb: object = None
+    backend: ProcessBackEnd,
+    tmp_path: Path,
+    *,
+    upload_retry_cb: object = None,
+    run_outcome_cb: Any = None,
 ) -> None:
     context = cast(
         ProcessingContext,
@@ -669,7 +680,44 @@ def _run_process_trackers(
         caught_error=MagicMock(),
         context=context,
         upload_retry_cb=upload_retry_cb,  # type: ignore[arg-type]
+        run_outcome_cb=run_outcome_cb,
     )
+
+
+@pytest.mark.parametrize("plugin", [False, True])
+@pytest.mark.parametrize(
+    ("profile", "said", "uploads"),
+    [(True, False, False), (False, True, True), (False, None, False)],
+)
+def test_a_run_says_whether_it_uploads_over_the_profile(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    profile: bool,
+    said: bool | None,
+    uploads: bool,
+    plugin: bool,
+) -> None:
+    _patch_torrent_pipeline(monkeypatch, tmp_path)
+    backend, _received = _process_trackers_backend()
+    aither = TrackerSelection.AITHER
+    backend.config.settings.trackers.by_selection()[aither].upload_enabled = profile
+    if said is not None:
+        backend.upload_overrides = {aither: said}
+    if plugin:
+        # one that has nothing against it
+        backend._run_pre_upload_plugin = MagicMock(  # type: ignore[method-assign]
+            return_value=(PreUploadDecision.CONTINUE, None)
+        )
+    outcomes = []
+    _run_process_trackers(
+        backend, tmp_path, run_outcome_cb=lambda *given: outcomes.append(given)
+    )
+    assert cast(MagicMock, backend.upload).called is uploads
+    assert cast(MagicMock, backend._handle_injection).called is uploads
+    wanted = (
+        TrackerRunOutcome.UPLOADED if uploads else TrackerRunOutcome.UPLOAD_DISABLED
+    )
+    assert outcomes[-1] == (aither, wanted)
 
 
 def test_post_upload_plugin_fires_success_on_full_cycle(

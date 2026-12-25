@@ -23,6 +23,7 @@ from typing import Any, TextIO, cast
 
 from nfoforge.backend.jobs import JobListing, load_job
 from nfoforge.backend.upload_retry import TrackerRunOutcome
+from nfoforge.backend.utils.encode_log import EncodeLogError, read_encode_log
 from nfoforge.cli import completion, manage, plugins, serve, tui
 from nfoforge.cli.app import (
     PROGRAM,
@@ -302,6 +303,13 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="TEXT",
         help="Notes for the release_notes token of its NFOs; @FILE reads them "
         "from a file.",
+    )
+    naming.add_argument(
+        "--encode-log",
+        metavar="FILE",
+        help="The encode's log for the encode_logs token of its NFOs: a log with "
+        "x264 or x265's statistics (StaxRip's, FFmpeg's, ...) or a VideoForge job "
+        "record. Left out, VideoForge's record of the file is looked for.",
     )
     naming.add_argument(
         "--fill-request",
@@ -597,6 +605,15 @@ def _release_notes(text: str | None) -> str | None:
         raise CliError(f"Could not read the release notes: {error}") from error
 
 
+def _encode_log(path: str | None) -> str | None:
+    if not path:
+        return None
+    try:
+        return read_encode_log(Path(path).expanduser())
+    except EncodeLogError as error:
+        raise CliError(str(error)) from error
+
+
 def cmd_upload(
     args: argparse.Namespace, config: ConfigManager, out: TextIO, err: TextIO
 ) -> ExitCode:
@@ -622,6 +639,7 @@ def cmd_upload(
         "prompt_tokens": _pairs(args.token, "--token") or None,
         "plugin_options": _pairs(args.plugin_opt, "--plugin-opt") or None,
         "release_notes": _release_notes(args.release_notes),
+        "encode_logs": _encode_log(args.encode_log),
         "screenshot_count": args.screenshot_count,
         "screenshot_dir": args.screenshot_dir,
         "no_screenshots": args.no_screenshots,

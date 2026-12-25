@@ -74,6 +74,7 @@ from nfoforge.backend.torrent_clients.qbittorrent.save_path import (
 )
 from nfoforge.backend.utils.lookup_cache import LOOKUPS
 from nfoforge.config.config import ConfigManager
+from nfoforge.config.models import TrackerSettings
 from nfoforge.context.factory import create_processing_context
 from nfoforge.context.processing_context import ProcessingContext
 from nfoforge.core.audio_spectrum import (
@@ -119,13 +120,14 @@ from nfoforge.core.workflow.request import ReleaseRequest
 from nfoforge.core.workflow.review import dupes_shown, overview_decision, renames_shown
 from nfoforge.core.workflow.stages import Stage
 from nfoforge.core.workflow.steps import (
+    ENCODE_LOG_FROM,
     ClaimQuery,
     EpisodeMatching,
     Run,
     ScreenshotChoice,
     WorkflowError,
     apply_overrides,
-    ask_if_all_dupes,
+    ask_if_all_held,
     check_templates,
     check_trackers,
     choose_image_hosts,
@@ -140,8 +142,10 @@ from nfoforge.core.workflow.steps import (
     rename,
     render_review,
     render_template,
+    resolve_trackers,
     screenshots,
     settle_notes,
+    unsuited_trackers,
 )
 from nfoforge.core.workflow.upload import DupeCheckResult
 from nfoforge.enums.automation import AutomationMode, JobState
@@ -152,6 +156,7 @@ from nfoforge.enums.tracker_selection import TrackerSelection
 from nfoforge.exceptions import TrackerClientError, plain_error
 from nfoforge.logger.nfo_forge_logger import LOG
 from nfoforge.packages.custom_types import DISABLED_HOST, ImageHostRef, ImageUploadData
+from nfoforge.payloads.trackers import TrackerInfo
 from nfoforge.utils.secret_redaction import scrub_secrets
 from nfotokens.link_files import unlink_release
 from nfotokens.rename_files import RenameExecutor, RenamePlan
@@ -243,6 +248,7 @@ _FIELD_PARTS: Mapping[str, Part | None] = {
     "save_path": Part.REVIEW,
     "no_inject": None,
     "tracker_requests": None,
+    "tracker_uploads": None,
 }
 """The request's fields a draft can change, and the part each belongs to. None
 is for a field only the upload reads."""
@@ -461,7 +467,11 @@ def _changed(request: ReleaseRequest, changes: Mapping[str, Any]) -> ReleaseRequ
         episode_map=checked_episode_map(changed.episode_map),
         episode_claims=checked_episode_claims(changed.episode_claims),
     )
-    for name in (*changed.tracker_hosts, *changed.tracker_templates):
+    for name in (
+        *changed.tracker_hosts,
+        *changed.tracker_templates,
+        *changed.tracker_uploads,
+    ):
         _tracker(name)
     changed.requests()
     return changed
@@ -571,6 +581,7 @@ class ReleaseDraft:
         request = replace(
             request,
             trackers=tuple(left),
+            tracker_uploads={},  # it is opened again to be sent
             nfo_edits={
                 name: text for name, text in request.nfo_edits.items() if name in left
             },
@@ -942,6 +953,7 @@ class ReleaseDraft:
                 before.settings,
                 release_notes=after.settings.release_notes,
                 presets=after.settings.presets,
+                trackers=_ticked_as(before.settings.trackers, after.settings.trackers),
             )
             if after.settings == same:
                 return
@@ -975,7 +987,6 @@ class ReleaseDraft:
         """The next part that can be worked out. The lock is held."""
         if self.closed or self.uploading:
             return None
-        trackers = self._parts[Part.TRACKERS].question
         for part, record in self._parts.items():
             if record.state is not PartState.STALE:
                 continue
@@ -983,15 +994,21 @@ class ReleaseDraft:
                 self._parts[need].state is not PartState.READY for need in _NEEDS[part]
             ):
                 continue
-            if (
-                part is Part.SCREENSHOTS
-                and trackers is not None
-                and trackers.id == str(DecisionKind.DUPES_FOUND)
-            ):
-                # every tracker may have this release already
+            if part is Part.SCREENSHOTS and self._nowhere_to_go():
                 continue
             return part
         return None
+
+    def _nowhere_to_go(self) -> bool:
+        """Whether every tracker may have this release already or bans its
+        group, and nobody said to go on: it is being asked, or the answer was
+        no. The lock is held."""
+        trackers, asked = self._parts[Part.TRACKERS], str(DecisionKind.DUPES_FOUND)
+        if trackers.question is not None:
+            return trackers.question.id == asked
+        return (
+            trackers.state is not PartState.READY and self.answers.get(asked) is False
+        )
 
     @property
     def has_work(self) -> bool:
@@ -1941,6 +1958,16 @@ def _final_folder(context: ProcessingContext) -> str:
     return str((plan.final_path(file) if plan else file).parent)
 
 
+def _ticked_as(trackers: TrackerSettings, other: TrackerSettings) -> TrackerSettings:
+    """`trackers` with those ticked for new uploads that are in `other`."""
+    ticks: dict[str, Any] = {
+        one.name: replace(info, enabled=getattr(other, one.name).enabled)
+        for one in fields(trackers)
+        if isinstance(info := getattr(trackers, one.name), TrackerInfo)
+    }
+    return replace(trackers, **ticks)
+
+
 def _trackers(draft: ReleaseDraft, run: Run) -> dict[str, Any]:
     query = claim_query(run)
     with draft.lock:
@@ -1959,11 +1986,15 @@ def _trackers(draft: ReleaseDraft, run: Run) -> dict[str, Any]:
             }
             for tracker in trackers
         ],
+        "unsuited": [
+            {"code": tracker.short_name, "reason": reason}
+            for tracker, reason in unsuited_trackers(run, resolve_trackers(run)).items()
+        ],
     }
     with draft.lock:
         draft._dupes = dupes
     draft._shown = details  # what the question below is about
-    ask_if_all_dupes(run, trackers, dupes)
+    ask_if_all_held(run, trackers, dupes)
     return details
 
 
@@ -1981,6 +2012,7 @@ def _notes(draft: ReleaseDraft, run: Run) -> dict[str, Any]:
     return {
         "release_notes": shared.release_notes or "",
         "encode_logs": shared.encode_logs or "",
+        "encode_log_from": shared.dynamic_data.get(ENCODE_LOG_FROM),
         "prompt_tokens": dict(shared.prompt_token_answers),
     }
 
@@ -2068,6 +2100,7 @@ def _review(draft: ReleaseDraft, run: Run) -> dict[str, Any]:
     }
     # also when an NFO cannot be made, which may be for want of a host
     draft._shown = {"hosts": hosts}
+    by_selection = run.settings.trackers.by_selection()
     _save_paths(run).pop(TorrentClientSelection.QBITTORRENT, None)
     if given := draft._baseline.get("save_path"):
         _save_paths(run)[TorrentClientSelection.QBITTORRENT] = given
@@ -2101,6 +2134,9 @@ def _review(draft: ReleaseDraft, run: Run) -> dict[str, Any]:
                 | {
                     "edited": item["name"] in draft.request.nfo_edits,
                     "outdated": draft._outdated(item["name"]),
+                    "uploads": by_selection[
+                        TrackerSelection[item["name"]]
+                    ].upload_enabled,
                 }
                 for item in decision.context["trackers"]
             ],

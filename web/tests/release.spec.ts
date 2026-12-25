@@ -70,6 +70,22 @@ test('a tracker with a dupe is left out until it is ticked, also after a reload'
   expect(await sentTo(page, 'Dupe.One')).toEqual([])
 })
 
+test('no to a dupe on the only tracker stops there, until told to go on', async ({ page }) => {
+  await start(page, 'Dupe.Two')
+  await ready(page)
+  await page.getByRole('button', { name: 'Take Aither off this release' }).click()
+  await expect(now(page)).toContainText('HUNO may already have this release. Go on to the review anyway?')
+  await now(page).getByRole('button', { name: 'No', exact: true }).click()
+  await expect(now(page)).toContainText('Stopped: HUNO may already have this release')
+  await expect(now(page).getByRole('button', { name: 'Delete this draft' })).toBeVisible()
+  const { violations } = await new AxeBuilder({ page }).analyze()
+  expect(violations.map((v) => v.id)).toEqual([])
+  await now(page).getByRole('button', { name: 'Go on anyway' }).click()
+  await expect(page.getByRole('checkbox', { name: 'Upload to HUNO anyway' })).toBeVisible()
+  await expect(now(page)).toHaveText('')
+  expect(await sentTo(page, 'Dupe.Two')).toEqual([])
+})
+
 test('an upload that fails is a draft again and says why', async ({ page }) => {
   await start(page, 'Broken')
   await ready(page)
@@ -99,7 +115,7 @@ test('a release is uploaded from the list once that is confirmed', async ({ page
   await expect(page.getByText('Listed.2024.1080p.BluRay.x264-GRP', { exact: false }).first()).toBeVisible()
   // left out on its page, so also here
   const trackers = section(page, 'Trackers')
-  await trackers.getByRole('checkbox', { name: 'HUNO' }).uncheck()
+  await trackers.getByRole('checkbox', { name: 'HUNO', exact: true }).uncheck()
   await expect(page.getByRole('button', { name: 'Upload to 1 tracker' })).toBeEnabled()
 
   await page.goto('/#/releases')
@@ -740,7 +756,7 @@ test('it says whose NFO is read, and the trackers to add line up', async ({ page
   await start(page, 'Start')
   await ready(page)
   const row = await trackerRow(page, 'Aither')
-  const tick = row.getByRole('checkbox', { name: 'Aither' })
+  const tick = row.getByRole('checkbox', { name: 'Aither', exact: true })
   const nfo = row.getByRole('textbox', { name: 'NFO for Aither' })
   await page.setViewportSize({ width: 1280, height: 500 })
   await nfo.evaluate((box) => box.scrollIntoView({ block: 'end' }))
@@ -794,4 +810,26 @@ test('two trackers are open at once, each with its own NFO', async ({ page }) =>
     expect(wide).toBeLessThanOrEqual(0)
     if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/page-${name}.png`, fullPage: true })
   }
+})
+
+test("an encode's log is taken from a file on the server", async ({ page }) => {
+  const { media } = await record(page)
+  const film = media.replace(/media$/, 'more') + '/Old.Encode.2024.1080p.BluRay.x264-GRP.mkv'
+  await startAt(page, film)
+  await ready(page)
+  const notes = await fold(page, 'Notes')
+  const file = notes.getByRole('textbox', { name: 'Take it from a log' })
+  await file.fill(film)
+  await notes.getByRole('button', { name: 'Use this log' }).click()
+  await expect(notes.getByRole('alert')).toContainText('No VideoForge record was found')
+  await file.fill(film.replace(/\.2024.*/, '_staxrip.log'))
+  await notes.getByRole('button', { name: 'Use this log' }).click()
+  await expect(notes.getByRole('textbox', { name: 'Encode logs' })).toHaveValue(
+    'x264 [info]: frame I:20 Avg QP:17.39\nencoded 120 frames, 48.00 fps',
+  )
+  await expect(file).toHaveValue('')
+  const { violations } = await new AxeBuilder({ page }).analyze()
+  expect(violations.map((v) => `${v.id} ${v.nodes.map((n) => n.target).join(' ')}`)).toEqual([])
+  if (process.env.SHOTS) await notes.screenshot({ path: `${process.env.SHOTS}/encode-log.png` })
+  await ready(page)
 })

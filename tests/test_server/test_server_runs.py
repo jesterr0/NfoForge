@@ -503,6 +503,20 @@ def test_browse_lists_folders_first(client: TestClient, tmp_path: Path) -> None:
     assert client.get("/api/browse").json()["entries"]
 
 
+def test_only_the_statistics_of_a_log_are_given(
+    client: TestClient, tmp_path: Path
+) -> None:
+    log = tmp_path / "x.log"
+    log.write_text("secret\nx264 [info]: frame I:2\nencoded 9 frames\n", "utf-8")
+    good = client.get("/api/encode-log", params={"path": f'"{log}"'})
+    assert good.json() == {"log": "x264 [info]: frame I:2\nencoded 9 frames"}
+    log.write_text("secret", encoding="utf-8")
+    for path in (str(log), str(tmp_path / "no"), " "):
+        bad = client.get("/api/encode-log", params={"path": path})
+        assert bad.status_code == 422
+        assert "secret" not in bad.json()["detail"]
+
+
 def test_folders_are_remembered_and_pinned(client: TestClient, tmp_path: Path) -> None:
     for number in range(12):
         folder = tmp_path / f"f{number}"

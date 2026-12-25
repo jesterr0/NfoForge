@@ -127,6 +127,17 @@
           {release.parts.trackers.details.checked ? 'No dupes found' : 'Not checked for dupes'}
         </span>
       {/if}
+      {#if release.selected(row)}
+        <label class="flex items-center gap-2 text-sm" title="To upload it yourself. For this release only.">
+          <input
+            type="checkbox"
+            class="size-4 accent-primary"
+            checked={!release.uploads(row.name)}
+            onchange={(e) => release.setUploads(row.name, !e.currentTarget.checked)}
+          />
+          <span>Only make the files<span class="sr-only"> for {row.label}</span></span>
+        </label>
+      {/if}
       {@render actions()}
     </div>
   </div>

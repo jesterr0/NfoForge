@@ -316,6 +316,21 @@ export class Release {
     })
   }
 
+  /** Whether it is uploaded to a tracker, or only its torrent and NFO are made. */
+  uploads(name: string): boolean {
+    return (
+      this.request.tracker_uploads[name] ??
+      this.reviewed.find((tracker) => tracker.name === name)?.uploads ??
+      this.trackers.find((tracker) => tracker.key === name)?.uploads ??
+      true
+    )
+  }
+
+  /** Uploads to a tracker or only makes its files, for this release. */
+  setUploads(name: string, on: boolean): void {
+    void this.change((request) => ({ tracker_uploads: { ...request.tracker_uploads, [name]: on } }))
+  }
+
   /** The parts that need the person, in the page's order. */
   needsYou = $derived(
     PARTS.filter((part) => {

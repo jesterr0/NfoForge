@@ -11,6 +11,7 @@
   import { title, when } from '$lib/jobs'
   import { router } from '$lib/router.svelte'
   import { runs } from '$lib/runs.svelte'
+  import MadeFiles from './MadeFiles.svelte'
   import Modal from './Modal.svelte'
   import QuestionForm from './QuestionForm.svelte'
   import StateBadge from './StateBadge.svelte'
@@ -185,6 +186,7 @@
       </div>
     {/each}
     {#if job.archived}
+      <MadeFiles profile={name} id={job.id} onchange={reload} />
       <div class="flex flex-wrap items-center gap-3">
         <Button onclick={extend}><CloudUploadIcon />Send to more trackers</Button>
         <span class="text-sm text-muted-foreground">

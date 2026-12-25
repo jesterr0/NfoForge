@@ -63,14 +63,13 @@ def test_profile_problems_name_each_tracker_and_reason() -> None:
     problems = tracker_profile_problems(
         [AITHER, HUNO, TrackerSelection.LST],
         {
-            AITHER: _tracker(upload_enabled=False),
+            AITHER: _tracker(upload_enabled=False),  # its files are made
             HUNO: _tracker(nfo_template="deleted"),
         },
         _selector({}),
     )
 
     assert problems == [
-        f"{AITHER}: uploads are disabled in this config",
         f"{HUNO}: NFO template 'deleted' no longer exists",
         f"{TrackerSelection.LST}: not configured in this config",
     ]

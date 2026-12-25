@@ -95,7 +95,7 @@ class ReleaseRequest:
 
     encode_logs: str | None = None
     """The encode's log, for the `encode_logs` token of its NFOs, over what an
-    input plugin gave. "" is a decision: none."""
+    input plugin gave or VideoForge recorded. "" is a decision: none."""
 
     screenshot_count: int | None = None
     """How many screenshots to generate, instead of the profile's count."""
@@ -124,6 +124,10 @@ class ReleaseRequest:
     tracker_requests: dict[str, str] = field(default_factory=dict)
     """The request on a tracker's site that the upload fills, by tracker: its
     number or its page's address."""
+
+    tracker_uploads: dict[str, bool] = field(default_factory=dict)
+    """Whether it is uploaded to a tracker, by `TrackerSelection` name, or only
+    the torrent and NFO are made, over what the profile says."""
 
     no_screenshots: bool = False
 
@@ -181,6 +185,13 @@ class ReleaseRequest:
             TrackerSelection[name]: template
             for name, template in self.tracker_templates.items()
             if template
+        }
+
+    def uploads(self) -> dict[TrackerSelection, bool]:
+        """`tracker_uploads` by tracker."""
+        return {
+            TrackerSelection[name]: given
+            for name, given in self.tracker_uploads.items()
         }
 
     def requests(self) -> dict[TrackerSelection, str]:

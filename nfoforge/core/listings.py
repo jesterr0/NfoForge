@@ -47,11 +47,17 @@ class TrackerRow:
 
 def usual_trackers(config: ConfigManager) -> list[str]:
     """The trackers a new release goes to when nobody says, by their code: the
-    ones ticked for it, or with none ticked all that can be used."""
-    usable = [
-        row for row in tracker_rows(config) if row.uploads and row.credentials == "set"
+    ones ticked for it, or with none ticked all that can be uploaded to. One
+    with uploads off needs no credentials: only its files are made."""
+    rows = tracker_rows(config)
+    ticked = [
+        row.code
+        for row in rows
+        if row.ticked and (row.credentials == "set" or not row.uploads)
     ]
-    return [row.code for row in [r for r in usable if r.ticked] or usable]
+    return ticked or [
+        row.code for row in rows if row.uploads and row.credentials == "set"
+    ]
 
 
 def credentials_state(tracker: TrackerSelection, info: object) -> str:

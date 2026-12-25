@@ -42,6 +42,9 @@
   })
   const uploading = $derived(view.state === 'uploading' || view.state === 'closed')
   const going = $derived(release.going)
+  const sentTo = $derived(going.filter((tracker) => release.uploads(tracker.name)))
+  /** Those whose files are only made, to upload by hand. */
+  const madeFor = $derived(going.filter((tracker) => !release.uploads(tracker.name)))
   /** Another release's upload, which this one's waits for. */
   const other = $derived(runs.current && runs.current.draft !== release.id ? runs.current.title : '')
 
@@ -61,9 +64,11 @@
       const count = Math.max(...going.map((tracker) => tracker.screenshots))
       steps.push(`sends ${many(count, 'screenshot')} to ${list(hosts)}`)
     }
-    steps.push(`sends the release to ${list(going.map((tracker) => tracker.label))}`)
+    if (madeFor.length)
+      steps.push(`makes the torrent and NFO for ${list(madeFor.map((tracker) => tracker.label))} without uploading`)
+    if (sentTo.length) steps.push(`sends the release to ${list(sentTo.map((tracker) => tracker.label))}`)
     const clients = release.options?.clients ?? []
-    if (clients.length && !view.request.no_inject) steps.push(`adds the torrent to ${list(clients)}`)
+    if (sentTo.length && clients.length && !view.request.no_inject) steps.push(`adds the torrent to ${list(clients)}`)
     return list(steps)
   })
 
@@ -80,7 +85,7 @@
     }
     if (view.approved) return 'Approved'
     if (view.ready && !going.length) return 'Every tracker is left out'
-    return view.ready ? 'Ready to upload' : ''
+    return view.ready ? (sentTo.length ? 'Ready to upload' : 'Ready') : ''
   })
   // told once it settles, not at every step on the way
   const settled = $derived(['Saving', 'Working it out'].includes(status) ? '' : status)
@@ -223,7 +228,11 @@
     data-key="upload"
     onclick={() => void release.upload()}
   >
-    <CloudUploadIcon />{going.length ? `Upload to ${many(going.length, 'tracker')}` : 'Upload'}
+    <CloudUploadIcon />{sentTo.length
+      ? `Upload to ${many(sentTo.length, 'tracker')}`
+      : madeFor.length
+        ? `Make files for ${many(madeFor.length, 'tracker')}`
+        : 'Upload'}
   </Button>
 {/snippet}
 
@@ -291,7 +300,8 @@
           It goes out when you press <a class="text-primary hover:underline" href={router.href('releases')}>
             Upload approved
           </a> on Releases, or now with Upload. A change here takes the approval back.
-        {:else if release.ready}Upload {plan}{other ? `, once ${other} is done` : ''}.{:else if again && view.progress}
+        {:else if release.ready}{sentTo.length ? 'Upload' : 'It'}
+          {plan}{other ? `, once ${other} is done` : ''}.{:else if again && view.progress}
           {view.progress.message}{view.progress.total ? ` (${view.progress.current} of ${view.progress.total})` : ''}
         {:else}Nothing has been sent.{/if}
       </p>
@@ -352,7 +362,11 @@
       </dl>
     {/if}
 
-    <NowBox {release} failed={repeated ? failed : undefined} />
+    <NowBox
+      {release}
+      failed={repeated ? failed : undefined}
+      ondelete={view.archive ? undefined : () => (deleting = true)}
+    />
 
     {#if view.by_itself}
       <div class="flex flex-wrap items-center gap-3 rounded-lg border border-info/50 bg-card p-4">

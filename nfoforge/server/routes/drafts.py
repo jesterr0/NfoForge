@@ -111,7 +111,16 @@ def create(request: Request, name: str, body: UploadBody) -> dict[str, Any]:
         body = body.model_copy(update={"review": True})
     release = release_request(config, body)
     with refusals():
-        return _show(request, drafts_of(request).create(config, release))
+        draft = drafts_of(request).create(config, release)
+    preset = config.settings.presets.get(body.preset) if body.preset else None
+    # a preset's trackers, or a script's, are not what a person usually ticks
+    if (
+        body.trackers
+        and not (preset and preset.trackers)
+        and not getattr(request.state, "api_key", False)
+    ):
+        drafts_of(request).remember_trackers(config, body.trackers)
+    return _show(request, draft)
 
 
 @router.post("/approved/upload")
@@ -194,6 +203,8 @@ class DraftChanges(BaseModel):
     tracker_hosts: dict[str, str] | None = None
     tracker_requests: dict[str, str] | None = None
     """A request each upload fills: its number, or its page's address."""
+    tracker_uploads: dict[str, bool] | None = None
+    """Whether it is uploaded to a tracker, by name, or only its files are made."""
     no_inject: bool | None = None
     save_path: str | None = None
     """As qBittorrent sees it, so not a path on this server."""

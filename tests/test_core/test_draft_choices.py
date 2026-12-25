@@ -27,6 +27,7 @@ from nfoforge.enums.torrent_client import (
 from nfoforge.enums.tracker_selection import TrackerSelection
 from nfoforge.packages.custom_types import ComparisonPair, CropValues
 from tests.disc_helpers import make_bluray
+from tests.test_backend.test_encode_log import write_record
 from tests.test_core.test_draft import (
     NamedProcess,
     _part,
@@ -311,6 +312,26 @@ def test_screenshots_are_made_again_for_a_new_crop_only(
 # --------------------------------------------------------------------------
 # notes and the torrent client
 # --------------------------------------------------------------------------
+def test_a_release_videoforge_made_has_its_encode_log(
+    config: ConfigManager, movie: Path
+) -> None:
+    record = write_record(
+        movie.parent / "Source.mkv_tmp" / "main", movie, ["frame I:1", "encoded 2"]
+    )
+    draft = _draft(config, movie)
+    details = _part(draft, "notes")["details"]
+    assert details["encode_logs"] == "frame I:1\nencoded 2"
+    assert details["encode_log_from"] == str(record)
+
+    draft._baseline["encode_logs"] = "the plugin's"  # which knows better
+    for given, used in ((None, "the plugin's"), ("mine", "mine"), ("", "")):
+        draft.change({"encode_logs": "x"})
+        draft.change({"encode_logs": given})
+        _work(draft)
+        details = _part(draft, "notes")["details"]
+        assert (details["encode_logs"], details["encode_log_from"]) == (used, None)
+
+
 def test_encode_logs_go_with_the_release(config: ConfigManager, movie: Path) -> None:
     draft = _draft(config, movie, encode_logs="x264 [info]: done")
     assert _part(draft, "notes")["details"]["encode_logs"] == "x264 [info]: done"

@@ -175,6 +175,7 @@ Before any work starts, the run checks everything it can without reading the rel
 | `--token NAME=VALUE` | Answer an NFO template's prompt token (repeatable) |
 | `--screenshots N` / `--screenshot-dir DIR` / `--no-screenshots` | Generate N, use existing images, or none |
 | `--release-notes TEXT` | Notes for the `release_notes` token of its NFOs; `@FILE` reads them from a file |
+| `--encode-log FILE` | The encode's log, for the `encode_logs` token: a log with x264 or x265's closing statistics, or a VideoForge job record. Without it, VideoForge's record of the file is used when there is one |
 | `--image-host NAME` | Upload every tracker's screenshots here, e.g. `Pixhost` (`Disabled` for none) |
 | `--fill-request TRACKER=REQUEST` | The request on a tracker's site that the upload fills, by its number or its page's address, e.g. `ANT=123` (repeatable; Anthelion only for now) |
 | `--source FILE` | The source the release was encoded from: screenshots become source/encode comparisons |
@@ -221,7 +222,7 @@ A tracker that may already have the release, or could not be checked, says so an
 
 Links to `nfoforge.invalid` in the NFO stand in for the screenshots, and become the real ones once those are uploaded. To change an NFO on the command line, answer with JSON: `{"trackers": ["ATH"], "nfos": {"ATH": "the whole NFO"}}`; the web UI edits it in place. An upload is refused if a stand-in link is left in an edited NFO.
 
-Before making screenshots, a reviewed run looks for duplicates. When every tracker may already have the release it asks whether to go on (`dupes_found`), so none are made for nothing.
+Before making screenshots, a reviewed run looks for duplicates and banned groups. When every tracker may already have the release or bans its group, it asks whether to go on (`dupes_found`), so none are made for nothing.
 
 Each tracker's `banned_groups` in the profile lists the groups it does not take, e.g. `banned_groups = ["ABC", "XYZ*"]`. A release by one starts left out in a review. Without a review it is a question for that tracker, `banned_group:HUNO`, and an unattended run stops there unless it was answered.
 

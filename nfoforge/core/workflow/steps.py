@@ -36,6 +36,7 @@ from nfoforge.backend.utils.arr_client import (
     library_at,
     likely_first,
 )
+from nfoforge.backend.utils.encode_log import find_encode_log
 from nfoforge.backend.utils.file_utilities import generate_unique_date_name
 from nfoforge.backend.utils.images import compare_resolutions, extract_images_from_str
 from nfoforge.backend.utils.srrdb_client import (
@@ -1422,36 +1423,50 @@ def _settle_early_dupes(run: Run) -> None:
         run.draft  # looked for with its trackers
         or not request.review
         or request.dry_run
-        or request.skip_dupe_check
     ):
         return
     trackers = resolve_trackers(run)
-    ask_if_all_dupes(run, trackers, find_dupes(run, trackers))
+    objections = find_objections(run, trackers, dupes=not request.skip_dupe_check)
+    ask_if_all_held(run, trackers, objections)
 
 
-def ask_if_all_dupes(
+def ask_if_all_held(
     run: Run, trackers: list[TrackerSelection], dupes: DupeCheckResult
 ) -> None:
-    """Ask whether to go on when every tracker may already have the release."""
+    """Ask whether to go on when every tracker may already have the release or
+    bans its group."""
     for name in dupes.found:
         run.log(f"{name} may already have this release", LogLevel.WARNING)
+    held = {*dupes.found, *dupes.banned}
     unattended = run.request.mode is AutomationMode.UNATTENDED
-    if len(dupes.found) < len(trackers) or unattended:
+    if len(held) < len(trackers) or unattended:
         return
+    one = len(trackers) == 1
+    reasons = [
+        *(["may already have this release"] if dupes.found else []),
+        *(["bans the release's group"] if dupes.banned else []),
+    ]
+    what = (
+        f"{trackers[0] if one else 'Every tracker'} "
+        f"{(' and ' if one else ' or ').join(reasons)}"
+    )
     decision = Decision(
         DecisionKind.DUPES_FOUND,
-        "Every tracker may already have this release. Go on to the review anyway?",
-        hint="pass --skip-dupe-check to upload without checking",
+        f"{what}. Go on to the review anyway?",
+        hint="leave those trackers out"
+        if dupes.banned
+        else "pass --skip-dupe-check to upload without checking",
         context={
             "matches": [
                 f"{name}: {getattr(item, 'name', None) or item}"
                 for name in dupes.found
                 for item in dupes.matches.get(name, [])
             ]
+            + list(dupes.banned.values())
         },
     )
     if not run.decide(decision):
-        raise WorkflowError("Stopped: every tracker may already have this release")
+        raise WorkflowError(f"Stopped: {what}")
 
 
 def screenshots(run: Run) -> None:
@@ -1773,27 +1788,39 @@ def choose_trackers(run: Run) -> None:
     choose_image_hosts(run, check_trackers(run))
 
 
+def unsuited_trackers(
+    run: Run, trackers: list[TrackerSelection]
+) -> dict[TrackerSelection, str]:
+    """Those of `trackers` that do not take this kind of release, with why."""
+    context = run.context
+    discs = context.media_input.discs
+    disc_type = discs[0].disc_type if discs else None
+    image = bool(discs) and discs[0].is_image
+    unsuited: dict[TrackerSelection, str] = {}
+    if disc_type is not None:
+        for tracker in disc_unsupported_trackers(trackers, disc_type, image=image):
+            unsuited[tracker] = disc_refusal(tracker, disc_type, image=image)
+    for tracker in series_unsupported_trackers(
+        trackers, context.media_search.media_type
+    ):
+        unsuited[tracker] = f"{tracker} does not take series."
+    return unsuited
+
+
 def check_trackers(run: Run) -> list[TrackerSelection]:
-    """The run's trackers, held to what each of them takes and needs."""
+    """The run's trackers, held to what each of them takes and needs. One that
+    does not take this kind of release is left out of this run only: the
+    request keeps it. Raises when that leaves none."""
     context = run.context
     trackers = resolve_trackers(run)
     _refuse_settled(run, trackers)
 
-    unsupported = series_unsupported_trackers(trackers, context.media_search.media_type)
-    if unsupported:
-        raise WorkflowError(
-            "These trackers do not take series: " + ", ".join(map(str, unsupported))
-        )
-    discs = context.media_input.discs
-    disc_type = discs[0].disc_type if discs else None
-    image = bool(discs) and discs[0].is_image
-    no_discs = disc_unsupported_trackers(trackers, disc_type, image=image)
-    if no_discs and disc_type is not None:
-        raise WorkflowError(
-            "\n".join(
-                disc_refusal(tracker, disc_type, image=image) for tracker in no_discs
-            )
-        )
+    unsuited = unsuited_trackers(run, trackers)
+    trackers = [tracker for tracker in trackers if tracker not in unsuited]
+    if not trackers:
+        raise WorkflowError("\n".join(unsuited.values()))
+    for reason in unsuited.values():
+        run.log(f"Left out of this upload: {reason}", LogLevel.WARNING)
     check_templates(run, trackers)
     warning = multi_season_pack_warning(trackers, context)
     if warning and not run.decide(
@@ -2155,6 +2182,7 @@ def upload(run: Run) -> None:
         return
 
     run.process_backend.skip_injection = request.no_inject
+    run.process_backend.upload_overrides = request.uploads()
     settle_notes(run, trackers)
     apply_overrides(run)
 
@@ -2194,14 +2222,35 @@ def _settle_genres(run: Run, trackers: list[TrackerSelection]) -> None:
     )
 
 
+ENCODE_LOG_FROM = "encode_log_from"
+"""In the shared data: the job record the encode's log was taken from."""
+
+
+def _settle_encode_logs(run: Run) -> None:
+    """The encode's log: the one given, else the input plugin's, else the one in
+    VideoForge's record of the job that made the file."""
+    shared, media_input = run.context.shared_data, run.context.media_input
+    shared.dynamic_data.pop(ENCODE_LOG_FROM, None)
+    if run.request.encode_logs is not None:
+        shared.encode_logs = run.request.encode_logs or None
+        return
+    if shared.encode_logs or media_input.discs:
+        return
+    pair = media_input.comparison_pair
+    found = find_encode_log(media_input.file_list, pair.source if pair else None)
+    if found:
+        shared.encode_logs, record = found
+        shared.dynamic_data[ENCODE_LOG_FROM] = str(record)
+        run.log(f"The encode's log is from VideoForge's record {record}")
+
+
 def settle_notes(run: Run, trackers: list[TrackerSelection]) -> None:
     """The release's notes, and the values its NFO templates ask for."""
     request, backend = run.request, run.process_backend
     shared = run.context.shared_data
     if request.release_notes:
         shared.release_notes = request.release_notes
-    if request.encode_logs is not None:
-        shared.encode_logs = request.encode_logs or None
+    _settle_encode_logs(run)
     requests = request.requests()
     shared.dynamic_data[TRACKER_REQUESTS] = {
         tracker.name: number for tracker, number in requests.items()
@@ -2281,8 +2330,14 @@ def _publish(
 
     def record(tracker: TrackerSelection, outcome: TrackerRunOutcome) -> None:
         run.outcomes[tracker] = outcome
+        made = outcome is TrackerRunOutcome.UPLOAD_DISABLED
         run.sink.emit(
-            TrackerStatus(tracker.name, str(tracker), outcome=outcome.name.lower())
+            TrackerStatus(
+                tracker.name,
+                str(tracker),
+                outcome=outcome.name.lower(),
+                folder=str(tracker_data[str(tracker)]["path"].parent) if made else "",
+            )
         )
 
     def status(name: str, text: str) -> None:

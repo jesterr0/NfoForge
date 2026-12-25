@@ -5,6 +5,7 @@
   import { api } from '$lib/api'
   import { selectClass, textClass } from '$lib/form'
   import type { Release } from '$lib/release.svelte'
+  import PathInput from '../PathInput.svelte'
   import Fold from './Fold.svelte'
 
   let { release }: { release: Release } = $props()
@@ -32,6 +33,25 @@
   async function sendLogs(value: string) {
     const taken = await release.change({ encode_logs: value.trim() ? value : '' })
     if (taken && typedLogs === value) typeLogs(null)
+  }
+
+  let logFile = $state('')
+  let reading = $state(false)
+  let logError = $state('')
+
+  async function takeLog() {
+    reading = true
+    logError = ''
+    try {
+      const { log } = await api.encodeLog(logFile.trim())
+      typeLogs(log)
+      await sendLogs(log)
+      logFile = ''
+    } catch (err) {
+      logError = err instanceof Error ? err.message : String(err)
+    } finally {
+      reading = false
+    }
   }
 
   let name = $state('')
@@ -140,7 +160,23 @@
       onchange={(e) => void sendLogs(e.currentTarget.value)}></textarea>
     <p id="logs-help" class="text-xs text-muted-foreground">
       They go where the NFO template has <code class="font-mono">{'{{ encode_logs }}'}</code>.
+      {#if at.details.encode_log_from && release.request.encode_logs === null}
+        These are from VideoForge's record <span class="font-mono break-all">{at.details.encode_log_from}</span>.
+      {/if}
     </p>
+    <label for="notes-log-file" class="text-sm font-medium">Take it from a log</label>
+    <div class="flex flex-wrap gap-2">
+      <div class="min-w-64 flex-1">
+        <PathInput id="notes-log-file" pick="file" describedby="log-file-help" bind:value={logFile} />
+      </div>
+      <Button type="button" variant="outline" disabled={reading || !logFile.trim()} onclick={takeLog}>
+        Use this log
+      </Button>
+    </div>
+    <p id="log-file-help" class="text-xs text-muted-foreground">
+      The x264 or x265 statistics at the end of a StaxRip, FFmpeg or encoder log, or in a VideoForge record.
+    </p>
+    {#if logError}<p class="text-sm text-destructive" role="alert">{logError}</p>{/if}
   </div>
 
   {#if prompts.length}

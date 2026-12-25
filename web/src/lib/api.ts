@@ -402,6 +402,8 @@ export type DraftReviewed = DraftTracker & {
   image_host: string
   edited: boolean
   outdated: boolean
+  /** Off in Settings: only its torrent and NFO are made, unless the request says otherwise. */
+  uploads?: boolean
 }
 
 /** One file of a series, as it was matched. */
@@ -495,8 +497,19 @@ export type PartDetails = {
     /** A series' files with what each one's own name claims, and what it is renamed with. */
     episodes: { file: string; detected: EpisodeClaims; claims: EpisodeClaims }[]
   }
-  trackers: { checked: boolean; trackers: DraftTracker[] }
-  notes: { release_notes: string; encode_logs: string; prompt_tokens: Record<string, string> }
+  trackers: {
+    checked: boolean
+    trackers: DraftTracker[]
+    /** The ones left out of this release, as they do not take its kind, by their code. */
+    unsuited?: { code: string; reason: string }[]
+  }
+  notes: {
+    release_notes: string
+    encode_logs: string
+    /** The VideoForge record they were found in. */
+    encode_log_from?: string | null
+    prompt_tokens: Record<string, string>
+  }
   screenshots: {
     enabled: boolean
     generated: boolean
@@ -591,6 +604,8 @@ export type DraftRequest = {
   tracker_templates: Record<string, string>
   /** The request each upload fills: its number, or its page's address. */
   tracker_requests: Record<string, string>
+  /** Whether it is uploaded to a tracker or only its files are made, by the tracker's name, over what Settings says. */
+  tracker_uploads: Record<string, boolean>
   no_inject: boolean
   save_path: string | null
 }
@@ -686,6 +701,22 @@ export type JobDetail = JobListing & {
   /** The trackers it was being sent to when NfoForge closed. */
   cut_off_trackers: { name: string; label: string }[]
   pending: PendingQuestion | null
+}
+
+/** What a finished release made, to upload it by hand. */
+export type ReleaseFiles = {
+  mediainfo: string
+  trackers: {
+    name: string
+    label: string
+    title: string
+    /** Whether its torrent is still there. */
+    torrent: boolean
+    nfo: string
+    uploaded: boolean
+    /** A person said that it was uploaded, which can be taken back. */
+    by_hand: boolean
+  }[]
 }
 
 export type SearchResult = {
@@ -1043,6 +1074,18 @@ export const api = {
     request<DraftView>('POST', `${base(profile)}/jobs/${encodeURIComponent(id)}/reopen`, { there }),
   renameJob: (profile: string, id: string, name: string) =>
     request<{ name: string }>('PUT', `${base(profile)}/jobs/${encodeURIComponent(id)}/name`, { name }),
+  releaseFiles: (profile: string, id: string) =>
+    request<ReleaseFiles>('GET', `${base(profile)}/jobs/${encodeURIComponent(id)}/files`),
+  /** Says that a person uploaded it to a tracker, by its name, or takes that back. */
+  uploadedByHand: (profile: string, id: string, tracker: string, uploaded: boolean) =>
+    request<ReleaseFiles>(
+      'PUT',
+      `${base(profile)}/jobs/${encodeURIComponent(id)}/uploaded/${encodeURIComponent(tracker)}`,
+      { uploaded },
+    ),
+  /** Where one is downloaded: "all.zip", or a tracker's name with "torrent" or "nfo". */
+  releaseFile: (profile: string, id: string, file: string) =>
+    `${base(profile)}/jobs/${encodeURIComponent(id)}/files/${file}`,
   settleJob: (profile: string, id: string, trackers: Record<string, boolean>) =>
     request<{ uncertain_trackers: string[] }>('POST', `${base(profile)}/jobs/${encodeURIComponent(id)}/settle`, {
       trackers,
@@ -1091,6 +1134,7 @@ export const api = {
   knownReleases: (profile: string, path: string) =>
     request<Record<string, string>>('GET', `${base(profile)}/known-releases${query({ path })}`),
   browse: (path = '') => request<Listing>('GET', `/api/browse${query({ path })}`),
+  encodeLog: (path: string) => request<{ log: string }>('GET', `/api/encode-log${query({ path })}`),
 }
 
 /** Follow a stream of views: `onview` gets one each time something changes, with only what is new since the last. Ends

@@ -196,6 +196,7 @@ def test_refreshing_the_match_asks_again_but_keeps_the_title(
         ({"picks": [1]}, ["screenshots", "review"]),
         ({"image_host": "Disabled"}, ["review"]),
         ({"no_inject": True}, []),
+        ({"tracker_uploads": {"AITHER": False}}, []),
         ({"trackers": ["aither"]}, []),
     ],
 )
@@ -424,6 +425,40 @@ def test_a_tracker_with_a_dupe_is_uploaded_only_by_name(
     assert result.state is JobState.COMPLETE, result.error
     assert process.uploaded == [str(AITHER)]
     assert not asked  # it was seen in the review
+
+
+def test_no_to_a_dupe_stops_the_work(config: ConfigManager, movie: Path) -> None:
+    process = NamedProcess(dupes=("Other.Release",))
+    draft = ReleaseDraft.create(_workflow(config, process), _request(movie))
+    _work(draft)
+    question = _part(draft, "trackers")["question"]
+    assert question.prompt.startswith("Aither may already have this release")
+
+    draft.change(answers={"dupes_found": False})
+    assert _work(draft) == ["trackers"]
+    assert _states(draft)["screenshots"] == "stale"
+    assert "Aither may already" in _part(draft, "trackers")["problem"]
+    # nor when it is opened again
+    draft = ReleaseDraft.open(_workflow(config, process), draft.path)
+    assert _work(draft) == []
+    assert draft.state == "error"
+
+    # a yes after all goes on where it stopped
+    draft.change(answers={"dupes_found": True})
+    assert "screenshots" in _work(draft)
+    assert draft.ready
+
+
+def test_another_tracker_goes_on_after_a_no(config: ConfigManager, movie: Path) -> None:
+    process = NamedProcess(dupes=("Other.Release",))
+    draft = ReleaseDraft.create(_workflow(config, process), _request(movie))
+    _work(draft)
+    draft.change(answers={"dupes_found": False})
+    _work(draft)
+    process.dupes = []
+    draft.change({"trackers": ["HUNO"]})
+    assert "screenshots" in _work(draft)
+    assert draft.ready, _states(draft)
 
 
 def test_a_dupe_found_since_the_review_is_asked_about(
@@ -732,6 +767,65 @@ def test_the_hosts_are_shown_when_an_nfo_cannot_be_made(
     review = _part(draft, "review")
     assert review["state"] == "error"
     assert review["details"]["hosts"] == {"AITHER": "Disabled"}
+
+
+def test_whether_it_is_uploaded_is_said_for_one_release(
+    config: ConfigManager, movie: Path
+) -> None:
+    process = NamedProcess()
+    draft = ReleaseDraft.create(_workflow(config, process), _request(movie))
+    _work(draft)
+    with pytest.raises(ValueError, match="Not a tracker"):
+        draft.change({"tracker_uploads": {"NOPE": False}})
+    draft.change({"tracker_uploads": {"AITHER": False}})
+    assert draft.ready
+    assert _upload(draft, config, process).state is JobState.COMPLETE
+    assert process.upload_overrides == {AITHER: False}
+    assert config.settings.trackers.aither.upload_enabled
+
+
+def test_ticking_other_trackers_for_new_uploads_redoes_nothing(
+    config: ConfigManager, movie: Path
+) -> None:
+    draft = ReleaseDraft.create(_workflow(config, NamedProcess()), _request(movie))
+    _work(draft)
+    trackers = config.settings.trackers
+    ticked = replace(trackers, huno=replace(trackers.huno, enabled=True))
+    changed = SimpleNamespace(
+        settings=replace(config.settings, trackers=ticked),
+        plugin_manager=config.plugin_manager,
+    )
+    draft.rebase(_workflow(cast(ConfigManager, changed), NamedProcess()))
+    assert _work(draft) == []
+    assert draft.ready
+
+
+def test_a_tracker_that_takes_no_series_is_left_out_of_one(
+    config: ConfigManager, pack: Path
+) -> None:
+    process = NamedProcess()
+    known = {"episode_map": {"Unnumbered.mkv": {"season": 1, "episodes": [2]}}}
+    draft = _series(config, process, pack, trackers=("aither", "PTP"), **known)
+    assert draft.ready, _states(draft)
+    details = _part(draft, "trackers")["details"]
+    assert [row["name"] for row in details["trackers"]] == ["AITHER"]
+    assert details["unsuited"] == [
+        {"code": "PTP", "reason": "PassThePopcorn does not take series."}
+    ]
+    assert draft.request.trackers == ("aither", "PTP")
+
+    assert _upload(draft, config, process).state is JobState.COMPLETE
+    assert process.uploaded == [str(AITHER)]
+
+
+def test_a_series_that_no_picked_tracker_takes_stops(
+    config: ConfigManager, pack: Path
+) -> None:
+    known = {"episode_map": {"Unnumbered.mkv": {"season": 1, "episodes": [2]}}}
+    draft = _series(config, NamedProcess(), pack, trackers=("PTP",), **known)
+    part = _part(draft, "trackers")
+    assert part["state"] == "error"
+    assert part["problem"] == "PassThePopcorn does not take series."
 
 
 def test_another_releases_image_host_only_redoes_the_review(

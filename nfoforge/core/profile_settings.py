@@ -20,7 +20,7 @@ written it meanwhile. The original is copied into ``old_configs`` first.
 
 from __future__ import annotations
 
-from collections.abc import Mapping, MutableMapping, Sequence
+from collections.abc import Collection, Mapping, MutableMapping, Sequence
 from copy import deepcopy
 from dataclasses import dataclass, field
 from enum import Enum, StrEnum
@@ -48,6 +48,7 @@ from nfoforge.core.settings_text import (
     HELP,
     LABELS,
     PATHS,
+    TRACKER_TABLES,
     short_key,
     text_for,
 )
@@ -1052,6 +1053,28 @@ def remember_image_hosts(
     _place(document, _defaults(validator), _LAST_IMAGE_HOSTS, after)
     _write(path, data, document, validator)
     return True
+
+
+def remember_trackers(
+    path: Path,
+    picked: Collection[TrackerSelection],
+    validator: ConfigManager | None = None,
+) -> bool:
+    """Have the profile at `path` tick `picked`, and no others, for new uploads.
+    Returns whether that changed anything."""
+    data, document = _read(path)
+    validator = validator or ConfigManager.validator()
+    defaults = _defaults(validator)
+    tables = document.get("tracker", {})
+    changed = False
+    for table, tracker in TRACKER_TABLES.items():
+        ticked = tracker in picked
+        if bool(tables.get(table, {}).get("enabled", False)) != ticked:
+            _place(document, defaults, f"tracker.{table}.enabled", ticked)
+            changed = True
+    if changed:
+        _write(path, data, document, validator)
+    return changed
 
 
 def save_release_note(
