@@ -706,6 +706,8 @@ export type ReleaseFiles = {
     torrent: boolean
     nfo: string
     uploaded: boolean
+    /** A person said that it was uploaded, which can be taken back. */
+    by_hand: boolean
   }[]
 }
 
@@ -1066,6 +1068,13 @@ export const api = {
     request<{ name: string }>('PUT', `${base(profile)}/jobs/${encodeURIComponent(id)}/name`, { name }),
   releaseFiles: (profile: string, id: string) =>
     request<ReleaseFiles>('GET', `${base(profile)}/jobs/${encodeURIComponent(id)}/files`),
+  /** Says that a person uploaded it to a tracker, by its name, or takes that back. */
+  uploadedByHand: (profile: string, id: string, tracker: string, uploaded: boolean) =>
+    request<ReleaseFiles>(
+      'PUT',
+      `${base(profile)}/jobs/${encodeURIComponent(id)}/uploaded/${encodeURIComponent(tracker)}`,
+      { uploaded },
+    ),
   /** Where one is downloaded: "all.zip", or a tracker's name with "torrent" or "nfo". */
   releaseFile: (profile: string, id: string, file: string) =>
     `${base(profile)}/jobs/${encodeURIComponent(id)}/files/${file}`,

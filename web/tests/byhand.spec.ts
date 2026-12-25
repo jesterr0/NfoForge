@@ -47,6 +47,17 @@ test('with uploads off the files are made, to download and upload by hand', asyn
     await expect(files.getByRole('link', { name: 'Download all' })).toBeVisible()
     await accessible(page)
     await shot(page, 'by-hand-saved')
+
+    // once it was uploaded by hand it counts as uploaded, until that is taken back
+    const state = page.locator('dl')
+    await files.getByRole('button', { name: 'I uploaded it to Aither' }).click()
+    await expect(state).toContainText('Uploaded to Aither')
+    await expect(files).toContainText('uploaded by hand')
+    await expect(files.getByRole('listitem').first()).toContainText('Aither') // it stays where it was
+    await accessible(page)
+    await shot(page, 'by-hand-uploaded')
+    await files.getByRole('button', { name: 'Undo: it is not on Aither' }).click()
+    await expect(state).toContainText('Not uploaded to Aither, HUNO')
   } finally {
     await uploads(page, true)
   }

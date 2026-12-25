@@ -1,12 +1,22 @@
 <script lang="ts">
   // What a finished release made, to take along: each tracker's torrent, NFO and title, and the MediaInfo. For whoever
   // uploads by hand, or wants a torrent again.
+  import CheckIcon from '@lucide/svelte/icons/check'
   import DownloadIcon from '@lucide/svelte/icons/download'
   import { Button } from '$lib/components/ui/button'
   import { api, type ReleaseFiles } from '$lib/api'
   import CopyButton from './CopyButton.svelte'
 
-  let { profile, id }: { profile: string; id: string } = $props()
+  let {
+    profile,
+    id,
+    onchange,
+  }: {
+    profile: string
+    id: string
+    /** Called once it was said to be uploaded somewhere, or that was taken back. */
+    onchange?: () => void
+  } = $props()
 
   let files = $state.raw<ReleaseFiles | null>(null)
   let error = $state('')
@@ -20,6 +30,20 @@
     )
     return () => (current = false)
   })
+
+  let saving = $state(false)
+  async function mark(tracker: string, uploaded: boolean) {
+    saving = true
+    error = ''
+    try {
+      files = await api.uploadedByHand(profile, id, tracker, uploaded)
+      onchange?.()
+    } catch (err) {
+      error = err instanceof Error ? err.message : String(err)
+    } finally {
+      saving = false
+    }
+  }
 
   const titles: Record<string, HTMLElement> = $state({})
   const nfos: Record<string, HTMLElement> = $state({})
@@ -47,7 +71,9 @@
         <li class="space-y-2 p-3">
           <p class="font-medium">
             {one.label}
-            <span class="text-xs font-normal text-muted-foreground">{one.uploaded ? 'uploaded' : 'not uploaded'}</span>
+            <span class="text-xs font-normal text-muted-foreground">
+              {one.by_hand ? 'uploaded by hand' : one.uploaded ? 'uploaded' : 'not uploaded'}
+            </span>
           </p>
           {#if one.title}
             <p bind:this={titles[one.name]} class="font-mono text-sm wrap-anywhere">{one.title}</p>
@@ -80,6 +106,21 @@
             {/if}
             {#if one.title}
               <CopyButton text={one.title} label="Copy title" of={one.label} shown={() => titles[one.name]} />
+            {/if}
+            {#if one.by_hand || !one.uploaded}
+              <Button
+                size="sm"
+                variant={one.by_hand ? 'ghost' : 'outline'}
+                class="sm:ml-auto"
+                disabled={saving}
+                title={one.by_hand
+                  ? 'It is not there after all'
+                  : 'For when you uploaded it yourself. NfoForge does not send it there again.'}
+                aria-label={one.by_hand ? `Undo: it is not on ${one.label}` : `I uploaded it to ${one.label}`}
+                onclick={() => void mark(one.name, !one.by_hand)}
+              >
+                {#if one.by_hand}Undo{:else}<CheckIcon />I uploaded it{/if}
+              </Button>
             {/if}
           </div>
           {#if one.nfo}

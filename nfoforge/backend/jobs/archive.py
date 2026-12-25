@@ -108,6 +108,43 @@ def settle_uncertain(job: SavedJob, landed: Mapping[str, bool]) -> None:
     _summarize(job)
 
 
+def said_uploaded(job: SavedJob) -> set[str]:
+    """The trackers, by name, that somebody said have the release. Their titles
+    and NFOs are kept, unlike those of the ones NfoForge uploaded to."""
+    shared = job.context.get("shared_data")
+    kept = shared.get("tracker_release_data") if isinstance(shared, dict) else None
+    return set(job.uploaded_trackers) & set(kept or ())
+
+
+def mark_uploaded(job: SavedJob, name: str, there: bool) -> None:
+    """Say that a release was uploaded to the tracker `name` by hand, so it is
+    not sent there again, or with `there` False take that back. The caller
+    writes the job."""
+    shared = job.context.get("shared_data")
+    selected = shared.get("selected_trackers") if isinstance(shared, dict) else None
+    if not job.archived or not isinstance(shared, dict):
+        raise ValueError("This release is not finished")
+    if there:
+        if name not in (selected or ()):
+            raise ValueError(f"{name} is not one it was still to be uploaded to")
+        label = str(TrackerSelection[name])
+        left = [one for one in selected or () if one != name]
+        job.context = {
+            **job.context,
+            "shared_data": {**shared, "selected_trackers": left},
+        }
+        job.uploaded_trackers = sorted({*job.uploaded_trackers, name})
+        job.summary.trackers = [one for one in job.summary.trackers if one != label]
+    else:
+        if name not in said_uploaded(job):
+            raise ValueError(f"Nobody said it was uploaded to {name} by hand")
+        tracker = TrackerSelection[name]
+        job.context = reselect_trackers(job.context, [tracker])
+        job.uploaded_trackers = [one for one in job.uploaded_trackers if one != name]
+        job.summary.trackers = sorted({*job.summary.trackers, str(tracker)})
+    _summarize(job)
+
+
 def hold_uncertain(job: SavedJob, names: Iterable[str]) -> None:
     """Take uploads that were cut off as ones nobody can confirm."""
     cut_off = set(names) - set(job.uploaded_trackers)

@@ -11,6 +11,7 @@
 ### Added
 
 - Web UI: a finished release has its **Files**: each tracker's torrent and NFO to download, one by one or all in a ZIP, and its title, NFO and the MediaInfo to copy. For uploading by hand, also when NfoForge runs on another machine.
+- Web UI: **I uploaded it**, under a finished release's Files, says that you put it on a tracker yourself. It then counts as uploaded there and is not sent to it again. **Undo** takes that back.
 
 ### Fixed
 

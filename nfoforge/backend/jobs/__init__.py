@@ -12,7 +12,9 @@ from nfoforge.backend.jobs.archive import (
     hold_uncertain,
     keep_archive,
     load_archived,
+    mark_uploaded,
     restore_archive,
+    said_uploaded,
     settle_uncertain,
     tracker_members,
 )
@@ -85,6 +87,8 @@ __all__ = [
     "keep_archive",
     "load_archived",
     "restore_archive",
+    "mark_uploaded",
+    "said_uploaded",
     "settle_uncertain",
     "tracker_members",
     "archive_completed_run",

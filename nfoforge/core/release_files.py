@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Any
 import zipfile
 
-from nfoforge.backend.jobs import SavedJob
+from nfoforge.backend.jobs import SavedJob, said_uploaded
 from nfoforge.backend.jobs.assets import read_job_asset
 from nfoforge.backend.tracker_run_data import tracker_output_dir
 from nfoforge.backend.utils.file_utilities import release_stem
@@ -30,6 +30,8 @@ class TrackerFiles:
     """None once it was cleaned up."""
     nfo: str
     uploaded: bool
+    by_hand: bool
+    """Somebody said that it was uploaded, which can be taken back."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -78,6 +80,7 @@ def release_files(job: SavedJob, directory: Path) -> ReleaseFiles | None:
     names = dict.fromkeys(
         [*(shared.get("selected_trackers") or ()), *job.uploaded_trackers]
     )
+    by_hand = said_uploaded(job)
     found = []
     for name in names:
         if name not in TrackerSelection.__members__:
@@ -87,7 +90,7 @@ def release_files(job: SavedJob, directory: Path) -> ReleaseFiles | None:
         torrent = folder / f"{stem}.torrent"
         release = _mapping(releases.get(name))
         nfo = _nfo(folder / f"{stem}.nfo", release, directory)
-        if not torrent.is_file() and not nfo:
+        if not torrent.is_file() and not nfo and not release.get("title"):
             continue
         found.append(
             TrackerFiles(
@@ -96,8 +99,11 @@ def release_files(job: SavedJob, directory: Path) -> ReleaseFiles | None:
                 torrent if torrent.is_file() else None,
                 nfo,
                 name in job.uploaded_trackers,
+                name in by_hand,
             )
         )
+    # by name, so none moves when it is said to be uploaded
+    found.sort(key=lambda one: str(one.tracker).casefold())
     return ReleaseFiles(stem, found, _mediainfo(media, directory))
 
 

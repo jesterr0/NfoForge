@@ -13,6 +13,7 @@ from pydantic import BaseModel
 from nfoforge.backend.jobs import (
     delete_job,
     load_job,
+    mark_uploaded,
     settle_uncertain,
     write_job_document,
 )
@@ -83,8 +84,11 @@ def _download(content: bytes, name: str, kind: str) -> Response:
 @router.get("/{job}/files")
 def files(request: Request, name: str, job: str, response: Response) -> dict[str, Any]:
     """What a finished release made for each tracker, to upload it by hand."""
-    found = _files(request, name, job)
     response.headers["Cache-Control"] = "no-store"
+    return _shown(_files(request, name, job))
+
+
+def _shown(found: ReleaseFiles) -> dict[str, Any]:
     return {
         "mediainfo": found.mediainfo,
         "trackers": [
@@ -95,10 +99,30 @@ def files(request: Request, name: str, job: str, response: Response) -> dict[str
                 "torrent": one.torrent is not None,
                 "nfo": one.nfo,
                 "uploaded": one.uploaded,
+                "by_hand": one.by_hand,
             }
             for one in found.trackers
         ],
     }
+
+
+class ByHand(BaseModel):
+    uploaded: bool
+    """False takes it back."""
+
+
+@router.put("/{job}/uploaded/{tracker}")
+def by_hand(
+    request: Request, name: str, job: str, tracker: str, body: ByHand
+) -> dict[str, Any]:
+    """Say that somebody uploaded it to `tracker`, by its name, themselves.
+    Returns its files as they are now listed."""
+    with refusals():
+        path = drafts_of(request).idle_job(_config(request, name), job)
+        saved = load_job(path)
+        mark_uploaded(saved, tracker, body.uploaded)
+        write_job_document(saved, path)
+    return _shown(_files(request, name, job))
 
 
 @router.get("/{job}/files/all.zip")

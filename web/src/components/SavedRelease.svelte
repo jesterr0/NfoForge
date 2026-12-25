@@ -186,7 +186,7 @@
       </div>
     {/each}
     {#if job.archived}
-      <MadeFiles profile={name} id={job.id} />
+      <MadeFiles profile={name} id={job.id} onchange={reload} />
       <div class="flex flex-wrap items-center gap-3">
         <Button onclick={extend}><CloudUploadIcon />Send to more trackers</Button>
         <span class="text-sm text-muted-foreground">

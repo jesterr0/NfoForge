@@ -10,6 +10,8 @@ from nfoforge.backend.jobs import (
     archived_base_is_valid,
     base_torrent_path,
     load_job,
+    mark_uploaded,
+    said_uploaded,
     settle_uncertain,
     write_job_document,
 )
@@ -187,6 +189,38 @@ def test_an_unconfirmed_upload_is_settled_either_way(
 
     settle_uncertain(job, {"HUNO": False})
     assert job.uploaded_trackers == ["AITHER"]
+    write_job_document(job, archive)
+    draft = ReleaseDraft.extend(_workflow(config, TorrentProcess()), archive)
+    assert draft.request.trackers == ("HUNO",)
+
+
+def test_one_uploaded_by_hand_is_not_sent_there_again(
+    config: ConfigManager, archive: Path
+) -> None:
+    process = TorrentProcess(uncertain=("HUNO",))
+    draft = ReleaseDraft.extend(_workflow(config, process), archive)
+    draft.change({"trackers": ["huno"]})
+    _work(draft)
+    _upload(draft, config, process)
+    job = load_job(archive)
+    with pytest.raises(ValueError, match="not one it was still"):
+        mark_uploaded(job, "HUNO", True)  # nobody knows yet whether it is there
+    settle_uncertain(job, {"HUNO": False})
+
+    mark_uploaded(job, "HUNO", True)
+    assert said_uploaded(job) == {"HUNO"}
+    with pytest.raises(ValueError, match="Nobody said"):
+        mark_uploaded(job, "AITHER", False)  # NfoForge uploaded that one
+    write_job_document(job, archive)
+    draft = ReleaseDraft.extend(_workflow(config, TorrentProcess()), archive)
+    assert draft.request.trackers == ()
+    draft.change({"trackers": ["huno"]})
+    _work(draft)
+    assert "already on" in _part(draft, "trackers")["problem"]
+    draft.delete()
+
+    job = load_job(archive)
+    mark_uploaded(job, "HUNO", False)
     write_job_document(job, archive)
     draft = ReleaseDraft.extend(_workflow(config, TorrentProcess()), archive)
     assert draft.request.trackers == ("HUNO",)

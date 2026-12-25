@@ -655,6 +655,7 @@ def test_the_files_of_a_finished_release_are_downloaded(
             "torrent": True,
             "nfo": "the nfo",
             "uploaded": False,
+            "by_hand": False,
         }
     ]
     torrent = client.get(f"{files}/AITHER/torrent")
@@ -670,6 +671,22 @@ def test_the_files_of_a_finished_release_are_downloaded(
     }
     for wrong in ("HUNO/torrent", "..%2F..%2Fjob/nfo", "AITHER/json"):
         assert client.get(f"{files}/{wrong}").status_code in (404, 422)
+
+    # said to be uploaded by hand, taken back, and said again
+    by_hand = f"{jobs}/{job}/uploaded"
+    assert client.put(f"{by_hand}/HUNO", json={"uploaded": True}).status_code == 422
+    undo = client.put(f"{by_hand}/AITHER", json={"uploaded": False})
+    assert undo.status_code == 422
+    for there in (True, False, True):
+        said = client.put(f"{by_hand}/AITHER", json={"uploaded": there})
+        assert said.status_code == 200, said.text
+        (row,) = said.json()["trackers"]
+        assert (row["uploaded"], row["by_hand"]) == (there, there)
+        assert (row["title"], row["nfo"]) == ("The title", "the nfo")
+        saved = client.get(f"{jobs}/{job}").json()
+        assert saved["uploaded_trackers"] == (["AITHER"] if there else [])
+        assert saved["summary"]["uploaded_trackers"] == (["Aither"] if there else [])
+        assert saved["summary"]["trackers"] == ([] if there else ["Aither"])
 
     # the job has the NFO still once the working files are cleaned up
     for path in (movie.parent.parent).rglob("aither/*"):
