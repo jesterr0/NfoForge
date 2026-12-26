@@ -39,6 +39,7 @@ from nfoforge.backend.utils.arr_client import (
 from nfoforge.backend.utils.encode_log import find_encode_log
 from nfoforge.backend.utils.file_utilities import generate_unique_date_name
 from nfoforge.backend.utils.images import compare_resolutions, extract_images_from_str
+from nfoforge.backend.utils.ngpre_client import NgpreError, find_ngpre_release
 from nfoforge.backend.utils.srrdb_client import (
     SceneRelease,
     SrrdbError,
@@ -1203,10 +1204,20 @@ def look_up_scene(run: Run) -> SceneRelease | None:
     context.shared_data.dynamic_data.pop(SCENE_RELEASE, None)
     if not run.settings.general.check_scene:
         return None
+    name = release_name(context)
+    scene: SceneRelease | None = None
+    unanswered: SrrdbError | NgpreError | None = None
     try:
-        scene = find_scene_release(release_name(context))
+        scene = find_scene_release(name)
     except SrrdbError as error:
-        run.log(f"{error}, so it is not known if this is a scene release")
+        unanswered = error
+    if scene is None:
+        try:
+            scene = find_ngpre_release(name)
+        except NgpreError as error:
+            unanswered = unanswered or error
+    if scene is None and unanswered is not None:
+        run.log(f"{unanswered}, so it is not known if this is a scene release")
         return None
     context.shared_data.dynamic_data[SCENE_RELEASE] = scene.name if scene else ""
     return scene
