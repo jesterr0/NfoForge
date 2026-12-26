@@ -228,6 +228,8 @@ class Field:
     """For a path on the server: "file" or "folder"."""
     default: Any = None
     """For the clean-up rules: the ones NfoForge comes with."""
+    found: str | None = None
+    """For a tool left empty: the one NfoForge found and uses."""
     stored: Any = field(default=None, repr=False)
     """For the sites: the table as the file holds it, credentials and all.
     Never sent."""
@@ -250,6 +252,8 @@ class Field:
             out["browse"] = self.browse
         if self.default is not None:
             out["default"] = self.default
+        if self.found is not None:
+            out["found"] = self.found
         return out
 
 
@@ -620,6 +624,17 @@ def offer_plugins(
             found.choices.append(
                 {"value": found.value, "label": f"{found.value} (not loaded)"}
             )
+
+
+def offer_tools(form: SettingsForm, tools: object) -> None:
+    """Say which tool is in use where the profile names none. Only shown: saving
+    the path would tie the profile to this machine."""
+    for path, found in form.fields().items():
+        section, _, key = path.partition(".")
+        if section != "dependencies" or found.browse is None or found.value:
+            continue
+        if in_use := getattr(tools, key, None):
+            found.found = str(in_use)
 
 
 def offer_templates(form: SettingsForm, names: Sequence[str]) -> None:

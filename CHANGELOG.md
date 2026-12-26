@@ -6,6 +6,10 @@
 
 - Look scene releases up on NGP.re when srrDB has no match (thanks @zer0de-r00tSec)
 
+### Fixed
+
+- Web UI: Settings > Tools shows which tool NfoForge found where a path is left empty, instead of an empty box. This is most noticeable in Docker.
+
 ## [3.0.6] - 2026-12-24
 
 ### Changed

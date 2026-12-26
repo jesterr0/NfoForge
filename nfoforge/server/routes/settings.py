@@ -33,6 +33,7 @@ from nfoforge.core.profile_settings import (
     offer_plugins,
     offer_presets,
     offer_templates,
+    offer_tools,
     read_form,
     save_changes,
     save_preset,
@@ -85,6 +86,7 @@ def _as_dict(request: Request, name: str, form: SettingsForm) -> dict[str, Any]:
         config = profiles.load(name)
         choices = plugin_choices(config)
         offer_presets(form, sorted(config.settings.presets))
+        offer_tools(form, config.settings.dependencies)
     except (ProfileNotFound, ProfileUnavailable):
         choices = None
     if choices is not None:

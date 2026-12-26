@@ -805,6 +805,8 @@ export type SettingField = {
   value: unknown
   choices?: Choice[]
   set?: boolean
+  /** For a tool left empty: the one in use. */
+  found?: string
   help?: string
   /** A path on the server, and what it is. */
   browse?: 'file' | 'folder'

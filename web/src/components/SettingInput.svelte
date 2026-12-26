@@ -130,7 +130,13 @@
         oninput={(e) => put(e.currentTarget.value)}></textarea>
       <p class="text-xs text-muted-foreground">JSON</p>
     {:else if field.browse}
-      <PathInput {id} pick={field.browse} {describedby} bind:value={() => String(current ?? ''), put} />
+      <PathInput
+        {id}
+        pick={field.browse}
+        {describedby}
+        placeholder={field.found ? `Found: ${field.found}` : ''}
+        bind:value={() => String(current ?? ''), put}
+      />
     {:else}
       <Input
         {id}
