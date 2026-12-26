@@ -79,7 +79,7 @@ LABELS: Mapping[str, str] = {
     "torrent_client.*.specific_params.ca_bundle": "Certificates to trust",
     "general.link_folder": "Seed hard links from",
     "general.check_for_updates": "Look for new versions",
-    "general.check_scene": "Look scene releases up on srrDB",
+    "general.check_scene": "Look scene releases up on srrDB and NGP.re",
     "dependencies.ffmpeg": "FFmpeg",
     "dependencies.ffprobe": "FFprobe",
     "dependencies.frame_forge": "FrameForge",
@@ -281,7 +281,8 @@ HELP: Mapping[str, str] = {
     "general.check_for_updates": "Asks GitHub at most twice a day, and your plugin repositories once a day.",
     "general.check_scene": (
         "Says on the release page when a file has a scene release's name. "
-        "Sends that name to srrdb.com. Anthelion is told about it too."
+        "Sends that name to srrdb.com, and to ngp.re when srrDB does not have it. "
+        "Anthelion is told about it too."
     ),
     "tracker.*.banned_groups": (
         "A release by one of these is left out for this tracker until you tick "

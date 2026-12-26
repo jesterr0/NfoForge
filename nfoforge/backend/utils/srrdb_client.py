@@ -15,7 +15,7 @@ SRRDB_API = "https://api.srrdb.com/v1"
 SRRDB_RELEASE = "https://www.srrdb.com/release/details/"
 
 # a scene name is one word of these, ending in its group
-_SCENE_NAME = re.compile(r"[A-Za-z0-9._()\-]+-[A-Za-z0-9_]+")
+SCENE_NAME = re.compile(r"[A-Za-z0-9._()\-]+-[A-Za-z0-9_]+")
 
 
 @dataclass(frozen=True, slots=True)
@@ -36,7 +36,7 @@ def find_scene_release(
     A name that could not be a scene release's is never sent. Raises
     `SrrdbError` when there is no answer, which is not the same as a no.
     """
-    if not _SCENE_NAME.fullmatch(name):
+    if not SCENE_NAME.fullmatch(name):
         return None
     own = session is None
     session = session or new_http_session()
