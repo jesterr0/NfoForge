@@ -1,5 +1,11 @@
 # Changelog
 
+## [3.0.7] - 2026-12-26
+
+### Changed
+
+- Look scene releases up on NGP.re when srrDB has no match (thanks @zer0de-r00tSec)
+
 ## [3.0.6] - 2026-12-24
 
 ### Changed
