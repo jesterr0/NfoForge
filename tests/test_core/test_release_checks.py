@@ -7,6 +7,7 @@ from typing import Any, cast
 import niquests
 import pytest
 
+from nfoforge.backend.utils.ngpre_client import NgpreError, find_ngpre_release
 from nfoforge.backend.utils.srrdb_client import (
     SceneRelease,
     SrrdbError,
@@ -277,6 +278,26 @@ def test_only_the_same_name_is_a_scene_release() -> None:
         find_scene_release("A.Film-ABC", session=cast(Any, down))
 
 
+def test_ngpre_counts_only_the_same_name_from_the_scene() -> None:
+    def answer(name: str, source: str = "scene") -> Any:
+        return cast(Any, _Srrdb({"data": {"name": name, "source": source}}))
+
+    assert find_ngpre_release(
+        "A.Film-ABC", session=answer("a.film-abc")
+    ) == SceneRelease("a.film-abc", "https://ngp.re/release/a.film-abc")
+    assert find_ngpre_release("A.Film-ABC", session=answer("A.Film-ABC", "p2p")) is None
+    assert find_ngpre_release("A.Film-ABC", session=answer("Other-ABC")) is None
+    unknown = _Srrdb({"data": None})
+    assert find_ngpre_release("A.Film-ABC", session=cast(Any, unknown)) is None
+    unknown.asked.clear()
+    assert find_ngpre_release("A Film (2020)", session=cast(Any, unknown)) is None
+    assert unknown.asked == []
+
+    down = _Srrdb(niquests.exceptions.ConnectionError("down"))
+    with pytest.raises(NgpreError):
+        find_ngpre_release("A.Film-ABC", session=cast(Any, down))
+
+
 def test_srrdb_is_asked_only_when_turned_on(
     config: ConfigManager, movie: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -318,6 +339,7 @@ class SceneProcess(FakeProcess):
     ("tracker", "turned_on", "answer", "expected", "asks"),
     [
         ("anthelion", True, "same", True, 1),
+        ("anthelion", True, "ngpre", True, 1),  # srrDB does not have it
         ("anthelion", True, "none", False, 1),
         ("anthelion", True, "down", False, 1),
         ("anthelion", False, "same", False, 0),
@@ -342,7 +364,13 @@ def test_a_tracker_is_told_of_a_scene_release_that_was_found(
             raise SrrdbError("down")
         return SceneRelease(name.lower(), "") if answer == "same" else None
 
+    def find_ngpre(_name: str) -> SceneRelease | None:
+        if answer == "down":
+            raise NgpreError("down")
+        return SceneRelease(_name.lower(), "") if answer == "ngpre" else None
+
     monkeypatch.setattr("nfoforge.core.workflow.steps.find_scene_release", find)
+    monkeypatch.setattr("nfoforge.core.workflow.steps.find_ngpre_release", find_ngpre)
     config.settings.general.check_scene = turned_on
     process = SceneProcess()
     workflow, _sink = _workflow(config, FakeSearch({"42": _row("42")}), process)
