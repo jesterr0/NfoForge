@@ -1,6 +1,5 @@
-import AxeBuilder from '@axe-core/playwright'
 import { expect, test } from '@playwright/test'
-import { fold, ready, start } from './helpers.ts'
+import { fold, ready, start, settledAxe } from './helpers.ts'
 
 const NAMES = ['Single Track', 'Resolution Matches Source', 'Bitrate', 'Track Count', 'Encode Spec']
 
@@ -77,7 +76,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
     await expect(details.getByText('Encode Spec')).toBeVisible()
     await expect(details).not.toBeFocused()
     if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/pairs-${colorScheme}.png` })
-    const { violations } = await new AxeBuilder({ page }).analyze()
+    const { violations } = await (await settledAxe(page)).analyze()
     expect(
       violations.map((v) => `${v.id} ${v.nodes.map((n) => `${n.target} ${n.any[0]?.message}`).join(' ')}`),
     ).toEqual([])
@@ -137,7 +136,7 @@ test('frames are compared, a source is swapped, and the pairs stay on the page',
   await expect(frames.getByRole('img')).toHaveCount(2)
   expect(asked.sort()).toEqual(['2/encode?at=0.3', '2/source?at=0.3'])
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/frames.png` })
-  const { violations } = await new AxeBuilder({ page }).analyze()
+  const { violations } = await (await settledAxe(page)).analyze()
   expect(violations.map((v) => `${v.id} ${v.nodes.map((n) => n.target).join(' ')}`)).toEqual([])
   await frames.getByRole('button', { name: '70%' }).click()
   await expect.poll(() => asked).toContain('2/source?at=0.7')

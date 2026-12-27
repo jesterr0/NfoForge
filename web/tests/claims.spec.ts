@@ -1,12 +1,11 @@
-import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
-import { ready, start } from './helpers.ts'
+import { ready, start, settledAxe } from './helpers.ts'
 
 const owner = async (page: Page, name: string) =>
   (await page.request.post(`/api/tests/enc0re?owner=${name}`)).json() as Promise<{ url: string }>
 
 async function accessible(page: Page) {
-  const { violations } = await new AxeBuilder({ page }).analyze()
+  const { violations } = await (await settledAxe(page)).analyze()
   expect(violations.map((v) => `${v.id} ${v.nodes.map((n) => n.target).join(' ')}`)).toEqual([])
 }
 

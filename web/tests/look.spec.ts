@@ -1,5 +1,5 @@
-import AxeBuilder from '@axe-core/playwright'
 import { expect, test } from '@playwright/test'
+import { settledAxe } from './helpers.ts'
 
 const PALETTES = ['Forge', 'Gold', 'Indigo', 'Ocean', 'Forest', 'Ember', 'Rose', 'Slate']
 
@@ -15,7 +15,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
       for (const at of ['appearance', 'plugins', 'tracker']) {
         await page.goto(`/#/settings/${at}`)
         await expect(page.getByText('Loading…')).toHaveCount(0)
-        const { violations } = await new AxeBuilder({ page }).analyze()
+        const { violations } = await (await settledAxe(page)).analyze()
         expect
           .soft(
             violations.map(

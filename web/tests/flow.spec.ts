@@ -1,6 +1,5 @@
-import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
-import { now, ready, record, section, sentTo, start, startAt } from './helpers.ts'
+import { now, ready, record, section, sentTo, start, startAt, settledAxe } from './helpers.ts'
 
 // From one release to the next: what the pinned bar leads to, the keyboard, and an upload that is stopped.
 
@@ -8,7 +7,7 @@ const LONG =
   'Start.With.a.Very.Long.Name.2024.Directors.Cut.Hybrid.2160p.UHD.BluRay.REMUX.DV.HDR10P.HEVC.TrueHD.7.1.Atmos-GRP'
 const more = async (page: Page, name: string) => `${(await record(page)).media}/../more/${name}`
 const axe = async (page: Page) => {
-  const { violations } = await new AxeBuilder({ page }).analyze()
+  const { violations } = await (await settledAxe(page)).analyze()
   expect(violations.map((v) => `${v.id} ${v.nodes.map((n) => n.target).join(' ')}`)).toEqual([])
 }
 const shot = async (page: Page, name: string, fullPage = false) => {
