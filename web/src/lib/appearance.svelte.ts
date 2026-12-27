@@ -1,6 +1,7 @@
 // How the page looks: a palette, an accent of one's own, how dense it is, how round its corners are. Remembered in this
 // browser and put on <html> by main.ts before the page is drawn. Light, dark and system are mode-watcher's. The palettes
-// are in app.css as `:root[data-theme='<id>']`; the swatches here only draw their cards.
+// are in app.css as `:root[data-palette='<id>']` (data-theme is mode-watcher's, which clears it); the swatches here only
+// draw their cards.
 
 type Swatches = readonly [background: string, surface: string, primary: string]
 
@@ -146,7 +147,7 @@ class Appearance {
   apply(): void {
     const { palette, density, corners, accent, black } = this.#look
     const root = document.documentElement
-    root.dataset.theme = palette
+    root.dataset.palette = palette
     root.toggleAttribute('data-black', black)
     const set = (name: string, value: string | null) =>
       value === null ? root.style.removeProperty(name) : root.style.setProperty(name, value)

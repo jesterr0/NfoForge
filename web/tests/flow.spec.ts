@@ -68,7 +68,7 @@ test('in dark, the pinned bar is lighter than the panels that go under it', asyn
   await sections(page).getByRole('button', { name: 'Trackers' }).click()
   for (const palette of ['', 'gold', 'indigo', 'ocean', 'forest', 'ember', 'rose', 'slate', 'black']) {
     await page.evaluate((name) => {
-      document.documentElement.dataset.theme = name
+      document.documentElement.dataset.palette = name
       document.documentElement.toggleAttribute('data-black', name === 'black')
     }, palette)
     // how light each is, from 0 to 1

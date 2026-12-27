@@ -33,10 +33,12 @@ for (const colorScheme of ['light', 'dark'] as const) {
 test('the look is kept in this browser and can be put back', async ({ page }) => {
   await page.goto('/#/settings/appearance')
   const root = page.locator('html')
+  await page.getByRole('radio', { name: 'Ocean' }).check()
   await page.getByRole('radio', { name: 'Compact' }).check({ force: true })
   await page.getByRole('radio', { name: 'Sharp' }).check({ force: true })
   await page.getByLabel('Accent color').fill('#ffee00')
   await page.reload()
+  await expect(root).toHaveAttribute('data-palette', 'ocean')
   await expect(root).toHaveAttribute('style', /font-size: 90%/)
   await expect(root).toHaveAttribute('style', /--primary: #ffee00/)
   await expect(root).toHaveAttribute('style', /--primary-foreground: #000000/)

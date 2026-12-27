@@ -272,7 +272,7 @@
 
 /* The palettes of Settings > Appearance, over the block at the top (lib/appearance.svelte.ts has their swatches). What
    a colour means (done, a warning, an error) stays the same in all of them. */
-:root[data-theme='gold'] {
+:root[data-palette='gold'] {
   --background: #f5f5f4;
   --foreground: #1c1917;
   --card: #ffffff;
@@ -292,7 +292,7 @@
   --ring: #7d6237;
 }
 
-:root.dark[data-theme='gold'] {
+:root.dark[data-palette='gold'] {
   --background: #121214;
   --foreground: #e7e5e4;
   --card: #1a1a1d;
@@ -312,7 +312,7 @@
   --ring: #c9a876;
 }
 
-:root[data-theme='indigo'] {
+:root[data-palette='indigo'] {
   --background: #eef1f8;
   --foreground: #0f172a;
   --card: #ffffff;
@@ -332,7 +332,7 @@
   --ring: #4f46e5;
 }
 
-:root.dark[data-theme='indigo'] {
+:root.dark[data-palette='indigo'] {
   --background: #0f1220;
   --foreground: #e2e8f0;
   --card: #171b2e;
@@ -352,7 +352,7 @@
   --ring: #818cf8;
 }
 
-:root[data-theme='ocean'] {
+:root[data-palette='ocean'] {
   --background: #edf5fa;
   --foreground: #0c1a26;
   --card: #ffffff;
@@ -372,7 +372,7 @@
   --ring: #0369a1;
 }
 
-:root.dark[data-theme='ocean'] {
+:root.dark[data-palette='ocean'] {
   --background: #0a1520;
   --foreground: #e0eef7;
   --card: #112030;
@@ -392,7 +392,7 @@
   --ring: #38bdf8;
 }
 
-:root[data-theme='forest'] {
+:root[data-palette='forest'] {
   --background: #eff5ef;
   --foreground: #14231a;
   --card: #ffffff;
@@ -412,7 +412,7 @@
   --ring: #15743a;
 }
 
-:root.dark[data-theme='forest'] {
+:root.dark[data-palette='forest'] {
   --background: #0d1510;
   --foreground: #dfeee3;
   --card: #142019;
@@ -432,7 +432,7 @@
   --ring: #4ade80;
 }
 
-:root[data-theme='ember'] {
+:root[data-palette='ember'] {
   --background: #fbf3ec;
   --foreground: #26160e;
   --card: #ffffff;
@@ -452,7 +452,7 @@
   --ring: #b93c0a;
 }
 
-:root.dark[data-theme='ember'] {
+:root.dark[data-palette='ember'] {
   --background: #1a110d;
   --foreground: #f3e6dc;
   --card: #241812;
@@ -472,7 +472,7 @@
   --ring: #fb923c;
 }
 
-:root[data-theme='rose'] {
+:root[data-palette='rose'] {
   --background: #fbf0f3;
   --foreground: #2a1219;
   --card: #ffffff;
@@ -492,7 +492,7 @@
   --ring: #be123c;
 }
 
-:root.dark[data-theme='rose'] {
+:root.dark[data-palette='rose'] {
   --background: #1a0f13;
   --foreground: #f6e3e8;
   --card: #241519;
@@ -512,7 +512,7 @@
   --ring: #fb7185;
 }
 
-:root[data-theme='slate'] {
+:root[data-palette='slate'] {
   --background: #eef1f5;
   --foreground: #0f172a;
   --card: #ffffff;
@@ -532,7 +532,7 @@
   --ring: #334155;
 }
 
-:root.dark[data-theme='slate'] {
+:root.dark[data-palette='slate'] {
   --background: #0f1217;
   --foreground: #e2e8f0;
   --card: #171b22;

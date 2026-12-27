@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased]
+
+### Fixed
+
+- Web UI: the chosen colors no longer go back to the default ones when the page is reloaded.
+
 ## [3.0.7] - 2026-12-26
 
 ### Changed
