@@ -1,9 +1,10 @@
 <script lang="ts">
-  // How the page looks, in this browser only. Every choice shows at once.
-  import { mode, setMode, userPrefersMode } from 'mode-watcher'
+  // How the page looks, saved in the profile. Every choice shows at once.
+  import { mode } from 'mode-watcher'
   import type { Snippet } from 'svelte'
   import { Button } from '$lib/components/ui/button'
   import { appearance, CORNERS, DENSITIES, PALETTES } from '$lib/appearance.svelte'
+  import { profile } from '$lib/profile.svelte'
   import SettingsCard from './SettingsCard.svelte'
 
   const MODES = [
@@ -57,22 +58,16 @@
 {/snippet}
 
 {#snippet reset()}
-  <Button
-    variant="outline"
-    size="sm"
-    disabled={appearance.plain && userPrefersMode.current === 'system'}
-    onclick={() => {
-      appearance.reset()
-      setMode('system')
-    }}
-  >
-    Reset
-  </Button>
+  <Button variant="outline" size="sm" disabled={appearance.plain} onclick={() => appearance.reset()}>Reset</Button>
 {/snippet}
 
-<SettingsCard title="Appearance" note="Remembered in this browser, and changed as you pick." actions={reset}>
+<SettingsCard
+  title="Appearance"
+  note={profile.current ? `Saved in the profile ${profile.current} as you pick.` : 'Changed as you pick.'}
+  actions={reset}
+>
   <div class="space-y-6">
-    {@render choices('Theme', 'look-mode', MODES, userPrefersMode.current, (item) => setMode(item.id))}
+    {@render choices('Theme', 'look-mode', MODES, look.mode, (item) => appearance.set({ mode: item.id }))}
 
     <fieldset>
       <legend class="mb-2 text-sm font-medium">Colors</legend>
@@ -116,7 +111,8 @@
           class="h-9 w-14 cursor-pointer rounded-md border bg-transparent p-1"
           value={accent}
           aria-describedby="look-accent-help"
-          oninput={(e) => appearance.set({ accent: e.currentTarget.value })}
+          oninput={(e) => appearance.show({ accent: e.currentTarget.value })}
+          onchange={(e) => appearance.set({ accent: e.currentTarget.value })}
         />
         <p id="look-accent-help" class="text-sm text-muted-foreground">
           {look.accent ? `Your own, ${look.accent}, with every color set.` : 'The one of the colors above.'}

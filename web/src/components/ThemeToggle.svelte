@@ -1,11 +1,11 @@
 <script lang="ts">
-  // Light, dark, or follow the system (mode-watcher remembers the choice in this browser).
+  // Light, dark, or follow the system (saved with the rest of the look in the profile).
   import MonitorIcon from '@lucide/svelte/icons/monitor'
   import MoonIcon from '@lucide/svelte/icons/moon'
   import SunIcon from '@lucide/svelte/icons/sun'
-  import { setMode, userPrefersMode } from 'mode-watcher'
   import * as DropdownMenu from '$lib/components/ui/dropdown-menu'
   import { buttonVariants } from '$lib/components/ui/button'
+  import { appearance } from '$lib/appearance.svelte'
   import { cn } from '$lib/utils'
   import Tip from './Tip.svelte'
 
@@ -17,7 +17,7 @@
     { id: 'system', label: 'System', icon: MonitorIcon },
   ] as const
   let open = $state(false)
-  const current = $derived(MODES.find((m) => m.id === userPrefersMode.current) ?? MODES[2])
+  const current = $derived(MODES.find((m) => m.id === appearance.look.mode) ?? MODES[2])
 </script>
 
 <DropdownMenu.Root bind:open>
@@ -38,7 +38,7 @@
     <DropdownMenu.RadioGroup
       value={current.id}
       onValueChange={(v) => {
-        setMode(v as 'light' | 'dark' | 'system')
+        appearance.set({ mode: v as 'light' | 'dark' | 'system' })
         open = false
       }}
     >

@@ -1,7 +1,11 @@
-// How the page looks: a palette, an accent of one's own, how dense it is, how round its corners are. Remembered in this
-// browser and put on <html> by main.ts before the page is drawn. Light, dark and system are mode-watcher's. The palettes
-// are in app.css as `:root[data-palette='<id>']` (data-theme is mode-watcher's, which clears it); the swatches here only
-// draw their cards.
+// How the page looks: light or dark, a palette, an accent of one's own, how dense it is, how round its corners are. Saved
+// in the profile. This browser keeps a copy, put on <html> by main.ts before the page is drawn, which the login page has
+// too. The palettes are in app.css as `:root[data-palette='<id>']` (data-theme is mode-watcher's, which clears it); the
+// swatches here only draw their cards.
+import { setMode, userPrefersMode } from 'mode-watcher'
+import { toast } from 'svelte-sonner'
+import { api } from './api'
+import { profile } from './profile.svelte'
 
 type Swatches = readonly [background: string, surface: string, primary: string]
 
@@ -78,6 +82,7 @@ export const CORNERS = [
 ] as const
 
 export type Look = {
+  mode: 'light' | 'dark' | 'system'
   palette: (typeof PALETTES)[number]['id']
   density: (typeof DENSITIES)[number]['id']
   corners: (typeof CORNERS)[number]['id']
@@ -88,19 +93,50 @@ export type Look = {
 }
 
 const KEY = 'nfoforge.appearance'
-const PLAIN: Look = { palette: 'forge', density: 'default', corners: 'default', accent: null, black: false }
+/** Set once this browser's look is a profile's. Until then it is one chosen before profiles kept it. */
+const IN_PROFILE = 'nfoforge.appearanceInProfile'
+const PLAIN: Look = {
+  mode: 'system',
+  palette: 'forge',
+  density: 'default',
+  corners: 'default',
+  accent: null,
+  black: false,
+}
+
+type Stored = Partial<Record<keyof Look, unknown>>
+
+function local(key: string): string | null {
+  try {
+    return localStorage.getItem(key)
+  } catch {
+    return null
+  }
+}
+
+function keep(key: string, value: string): void {
+  try {
+    localStorage.setItem(key, value)
+  } catch {
+    /* storage blocked: the profile has it, and only the first moment looks plain */
+  }
+}
+
+function copy(): Stored {
+  try {
+    // the mode is in mode-watcher's own storage
+    return { ...JSON.parse(local(KEY) ?? '{}'), mode: userPrefersMode.current }
+  } catch {
+    return {}
+  }
+}
 
 /** What was stored, with whatever is not a choice (any more) as it comes. */
-function read(): Look {
-  let stored: Partial<Record<keyof Look, unknown>> = {}
-  try {
-    stored = JSON.parse(localStorage.getItem(KEY) ?? '{}') ?? {}
-  } catch {
-    /* blocked, or not ours */
-  }
+function known(stored: Stored): Look {
   const one = <T extends { id: string }>(of: readonly T[], id: unknown): T['id'] =>
     of.find((item) => item.id === id)?.id ?? 'default'
   return {
+    mode: stored.mode === 'light' || stored.mode === 'dark' ? stored.mode : 'system',
     palette: PALETTES.find((palette) => palette.id === stored.palette)?.id ?? PLAIN.palette,
     density: one(DENSITIES, stored.density),
     corners: one(CORNERS, stored.corners),
@@ -120,7 +156,12 @@ function textOn(hex: string): string {
 }
 
 class Appearance {
-  #look = $state<Look>(read())
+  #look = $state<Look>(known(copy()))
+  /** Goes up when a profile's file was changed here. */
+  saved = $state(0)
+  /** One read from the server before the last change here is out of date. */
+  #changes = 0
+  #saving = Promise.resolve()
 
   get look(): Readonly<Look> {
     return this.#look
@@ -130,14 +171,50 @@ class Appearance {
     return (Object.keys(PLAIN) as (keyof Look)[]).every((key) => this.#look[key] === PLAIN[key])
   }
 
-  set(changes: Partial<Look>): void {
-    this.#look = { ...this.#look, ...changes }
-    try {
-      localStorage.setItem(KEY, JSON.stringify(this.#look))
-    } catch {
-      /* storage blocked: the choice lasts until a reload */
-    }
+  /** Changes how the page looks, without saving it. */
+  show(changes: Stored): void {
+    this.#look = known({ ...this.#look, ...changes })
+    keep(KEY, JSON.stringify(this.#look))
+    setMode(this.#look.mode)
     this.apply()
+  }
+
+  set(changes: Partial<Look>): void {
+    this.#changes++
+    this.show(changes)
+    // none on the login page, or before NfoForge is set up: this browser keeps it until there is one
+    if (profile.current && !profile.info?.setup) this.#save(profile.current)
+  }
+
+  /** Shows the look of the profile `name`; without one of its own, the plain one. */
+  async load(name: string): Promise<void> {
+    const changes = this.#changes
+    let look: Stored | null
+    try {
+      look = (await api.appearance(name)).look
+    } catch {
+      return // this browser's copy stays
+    }
+    if (changes !== this.#changes || name !== profile.current) return
+    if (!look && !this.plain && !local(IN_PROFILE)) return this.#save(name)
+    this.show({ ...PLAIN, ...look })
+    keep(IN_PROFILE, '1')
+  }
+
+  /** One after the other, so that the last one stays. */
+  #save(name: string): void {
+    const look = $state.snapshot(this.#look)
+    this.#saving = this.#saving.then(async () => {
+      try {
+        await api.saveAppearance(name, look)
+        keep(IN_PROFILE, '1')
+        this.saved++
+      } catch (err) {
+        toast.error('The look was not saved in the profile', {
+          description: err instanceof Error ? err.message : String(err),
+        })
+      }
+    })
   }
 
   reset(): void {

@@ -1092,6 +1092,30 @@ def remember_trackers(
     return changed
 
 
+def read_appearance(path: Path) -> dict[str, Any] | None:
+    """How the web UI looks with the profile at `path`, or None when nobody has
+    chosen that in it. The page knows the choices, and shows its own for one it
+    does not."""
+    look = _read(path)[1].get("appearance")
+    return _plain(look) if isinstance(look, Mapping) else None
+
+
+def save_appearance(path: Path, look: Mapping[str, Any]) -> None:
+    """Keep how the web UI looks in the profile at `path`.
+
+    Nothing else in the file changes and nothing loads by it, so there is no
+    check, and no copy kept of the file as it was before each pick.
+    """
+    _, document = _read(path)
+    table = tomlkit.table()
+    table.update({key: value for key, value in look.items() if value is not None})
+    document["appearance"] = table
+    try:
+        atomic_write_text(path, tomlkit.dumps(document))
+    except OSError as error:
+        raise SettingsError(f"Could not save {path}: {error}") from error
+
+
 def save_release_note(
     path: Path, name: str, text: str | None, validator: ConfigManager | None = None
 ) -> None:
