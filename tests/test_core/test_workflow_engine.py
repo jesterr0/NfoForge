@@ -16,6 +16,7 @@ from nfoforge.core.workflow.engine import Workflow
 from nfoforge.core.workflow.events import (
     CollectingSink,
     DecisionNeeded,
+    ProgressEvent,
     StageStarted,
     TrackerStatus,
 )
@@ -388,6 +389,38 @@ def test_a_tracker_with_uploads_off_says_where_its_files_are(
     folder = sink.of(TrackerStatus)[-1].folder
     assert Path(folder).name == "aither"
     assert Path(folder).is_dir()
+
+
+def test_replacing_the_last_line_keeps_the_percentage(
+    config: ConfigManager, movie: Path
+) -> None:
+    class Copies(FakeProcess):
+        def process_trackers(self, **kwargs: Any) -> None:
+            append = kwargs["queued_text_update"]
+            replace_last_line = kwargs["queued_text_update_replace_last_line"]
+            set_progress = kwargs["progress_bar_cb"]
+
+            set_progress(100.0)  # the hashing, before the plugin starts
+            append("<br /><span>Copying</span>")
+            replace_last_line("<b>Copied:</b> nothing yet")
+            set_progress(42.0)
+            replace_last_line("<b>Copied:</b> 4.2 of 10 GiB")
+            super().process_trackers(**kwargs)
+
+    workflow, sink = _workflow(config, FakeSearch({"42": _row("42")}), Copies())
+    result = workflow.start(_request(movie))
+
+    assert result.state is JobState.COMPLETE, result.error
+    assert [
+        (event.message, event.percent)
+        for event in sink.of(ProgressEvent)
+        if event.stage == Stage.PROCESS
+    ] == [
+        ("Processing", 100.0),
+        ("Copied: nothing yet", None),
+        ("Processing", 42.0),
+        ("Copied: 4.2 of 10 GiB", 42.0),
+    ]
 
 
 @pytest.mark.usefixtures("rendered_name")
