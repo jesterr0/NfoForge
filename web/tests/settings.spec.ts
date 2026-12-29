@@ -1,7 +1,6 @@
-import AxeBuilder from '@axe-core/playwright'
 import { expect, test } from '@playwright/test'
 import { fresh } from '../playwright.config.ts'
-import { record, start, ready } from './helpers.ts'
+import { ready, record, start, settledAxe } from './helpers.ts'
 
 test('a first start is set up on the page', async ({ page }) => {
   await page.goto(`${fresh}/#/upload`)
@@ -112,7 +111,7 @@ test('what a setting needs is said beside it, and the credits are there', async 
   }
   await expect(page.getByText(/^Version /)).toBeVisible()
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/about.png` })
-  const { violations } = await new AxeBuilder({ page }).analyze()
+  const { violations } = await (await settledAxe(page)).analyze()
   expect(violations.map((v) => v.id)).toEqual([])
 })
 
@@ -143,7 +142,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
         () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
       )
       expect(wide, `${at} scrolls sideways`).toBeLessThanOrEqual(0)
-      const { violations } = await new AxeBuilder({ page }).analyze()
+      const { violations } = await (await settledAxe(page)).analyze()
       expect(violations.map((v) => `${at}: ${v.id} ${v.nodes.map((n) => n.target).join(' ')}`)).toEqual([])
     }
   })
@@ -179,7 +178,7 @@ test('Radarr is tried with what is typed, before it is saved', async ({ page, ba
   await radarr.getByLabel('API key').fill('a-key')
   await test.click()
   await expect(page.getByText('Radarr 5.1 answers.')).toBeVisible()
-  const { violations } = await new AxeBuilder({ page }).analyze()
+  const { violations } = await (await settledAxe(page)).analyze()
   expect(violations.map((v) => `${v.id} ${v.nodes.map((n) => n.target).join(' ')}`)).toEqual([])
 
   // a second one, kept beside the first with a key of its own
@@ -214,7 +213,7 @@ test('a template is written over the whole window, and Esc brings the page back'
   expect(card).toEqual({ x: 0, y: 0, width: 1280, height: 900 })
   const menu = page.locator('header', { has: page.getByRole('navigation', { name: 'Pages' }) })
   await expect(menu).toHaveAttribute('inert') // what is behind it is out of reach
-  const { violations } = await new AxeBuilder({ page }).analyze()
+  const { violations } = await (await settledAxe(page)).analyze()
   expect(violations.map((v) => `${v.id} ${v.nodes.map((n) => n.target).join(' ')}`)).toEqual([])
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/template-full.png` })
 

@@ -1,4 +1,5 @@
 // Thin typed client for /api. Errors carry the server's `detail` message.
+import type { Look } from './appearance.svelte'
 
 export type Health = {
   status: string
@@ -965,6 +966,9 @@ export const api = {
   profiles: () => request<Profiles>('GET', '/api/profiles'),
   createProfile: (name: string, copyOf: string | null) =>
     request<{ name: string }>('POST', '/api/profiles', { name, copy_of: copyOf }),
+  /** Null when nothing was chosen in it. */
+  appearance: (profile: string) => request<{ look: Partial<Look> | null }>('GET', `${base(profile)}/appearance`),
+  saveAppearance: (profile: string, look: Look) => request<{ look: Look }>('PUT', `${base(profile)}/appearance`, look),
   deleteProfile: (profile: string) => request<{ kept: string }>('DELETE', base(profile)),
   check: (profile: string, trackers?: string) =>
     request<ProfileCheck>('GET', `${base(profile)}/check${query({ trackers })}`),

@@ -240,6 +240,65 @@ def test_settings_wrong_value_is_422(client: TestClient) -> None:
     assert "whole number" in response.json()["detail"]
 
 
+def test_each_profile_keeps_its_own_look(client: TestClient, profile: Path) -> None:
+    url = "/api/profiles/{}/appearance"
+    look = {
+        "mode": "dark",
+        "palette": "ocean",
+        "density": "compact",
+        "corners": "default",
+        "accent": "#ffee00",
+        "black": True,
+    }
+    before = profile.read_text(encoding="utf-8")
+    client.post("/api/profiles", json={"name": "clean"})
+    assert client.get(url.format("config")).json() == {"look": None}
+
+    assert client.put(url.format("config"), json=look).status_code == 200
+    assert client.get(url.format("config")).json() == {"look": look}
+    assert client.get(url.format("clean")).json() == {"look": None}
+    client.post("/api/profiles", json={"name": "copy", "copy_of": "config"})
+    assert client.get(url.format("copy")).json() == {"look": look}
+
+    # the rest of the file is as it was, however often one is picked
+    plain = look | {"accent": None}
+    for _ in range(3):
+        client.put(url.format("config"), json=plain)
+    after = profile.read_text(encoding="utf-8")
+    assert after.startswith(before.rstrip()) and after.count("[appearance]") == 1
+    kept = client.get(url.format("config")).json()["look"]
+    assert kept == {key: value for key, value in plain.items() if value is not None}
+    assert client.get("/api/profiles/config/trackers").status_code == 200
+
+    # saving a setting leaves it alone
+    form = client.get("/api/profiles/config/settings").json()
+    client.put(
+        "/api/profiles/config/settings",
+        json={"version": form["version"], "changes": {"general.timeout": 90}},
+    )
+    assert client.get(url.format("config")).json() == {"look": kept}
+
+
+@pytest.mark.parametrize(
+    "change", [{"mode": "pink"}, {"accent": "red"}, {"palette": "a'] b"}, {"more": 1}]
+)
+def test_a_look_that_is_none_is_422(
+    client: TestClient, profile: Path, change: dict[str, object]
+) -> None:
+    before = profile.read_bytes()
+    look: dict[str, object] = {
+        "mode": "system",
+        "palette": "forge",
+        "density": "default",
+        "corners": "default",
+        "accent": None,
+        "black": False,
+    }
+    response = client.put("/api/profiles/config/appearance", json=look | change)
+    assert response.status_code == 422
+    assert profile.read_bytes() == before
+
+
 def test_settings_for_an_unknown_profile_is_404(client: TestClient) -> None:
     assert client.get("/api/profiles/nope/settings").status_code == 404
 

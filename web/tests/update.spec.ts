@@ -1,5 +1,5 @@
-import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
+import { settledAxe } from './helpers.ts'
 
 const release = {
   current: '2.0.1',
@@ -78,7 +78,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
     await page.getByRole('button', { name: '999.0.0 is out' }).click()
     await page.getByRole('button', { name: 'Install and restart' }).click()
     await expect(page.getByRole('progressbar')).toBeVisible()
-    const { violations } = await new AxeBuilder({ page }).analyze()
+    const { violations } = await (await settledAxe(page)).analyze()
     expect(violations.map((v) => `${v.id} ${v.nodes.map((n) => n.target).join(' ')}`)).toEqual([])
     if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/update-${colorScheme}.png` })
   })
