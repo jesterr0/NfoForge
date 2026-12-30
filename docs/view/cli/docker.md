@@ -83,7 +83,9 @@ If NfoForge hands torrents to a client running in another container, mount the m
 
 The [other variables](command-line.md#environment-variables) work here too.
 
-Running with `--user UID:GID` skips `PUID`/`PGID`.
+When started as root, NfoForge prepares `/config` for `PUID`/`PGID` and fixes ownership on existing NfoForge state where needed. It keeps existing permission modes. Running with `--user UID:GID` uses that identity and skips ownership repair.
+
+Mount `/config` read-write. If startup reports an access error, check the host appdata folder's permissions for the UID and GID in the message.
 
 ## Reviewing Screenshots
 

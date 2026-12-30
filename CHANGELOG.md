@@ -9,6 +9,7 @@
 ### Fixed
 
 - Web UI: the chosen colors no longer go back to the default ones when the page is reloaded.
+- Docker: first-run setup works with a root-owned `/config` bind mount, including on Unraid. Startup repairs ownership of NfoForge state when needed and reports how to fix access if the mount is still unwritable. The Web UI also explains permission errors during setup.
 
 ## [3.0.7] - 2026-12-26
 

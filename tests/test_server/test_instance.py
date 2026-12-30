@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import errno
 import io
 from pathlib import Path
 import socket
@@ -22,6 +23,7 @@ from nfoforge.config.paths import use_data_dir
 from nfoforge.server import instance as instance_module, tray
 from nfoforge.server.app import create_app
 from nfoforge.server.instance import Instance, find_free_port
+from nfoforge.server.routes import setup as setup_route
 from nfoforge.server.runs import Runs
 from nfoforge.server.settings import ServerSettings
 
@@ -212,6 +214,42 @@ def test_the_page_sets_nfoforge_up(data: Path) -> None:
         text.replace("schema_version = 15", "schema_version = 14"), "utf-8"
     )
     assert client.get("/api/profiles").json()["setup"] == "upgrade"
+    assert client.post("/api/setup", json={}).json()["needed"] == ""
+
+
+@pytest.mark.parametrize("failure", ["denied", "wrapped", "read-only"])
+def test_setup_reports_filesystem_permissions(
+    data: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+    failure: str,
+) -> None:
+    target = data / "config" / "profiles" / "config.toml"
+
+    def denied(*_args: object) -> None:
+        if failure == "read-only":
+            raise OSError(errno.EROFS, "Read-only filesystem", str(target))
+        try:
+            raise PermissionError(errno.EACCES, "Permission denied", str(target))
+        except PermissionError as error:
+            if failure == "wrapped":
+                raise CliError("A profile could not be created") from error
+            raise
+
+    client = TestClient(
+        create_app(ServerSettings(data_dir=data)), base_url="http://localhost"
+    )
+    with monkeypatch.context() as patch:
+        patch.setattr(setup_route, "run_setup", denied)
+        response = client.post("/api/setup", json={})
+
+    assert response.status_code == 409
+    assert str(target) in response.json()["detail"]
+    assert "retry setup" in response.json()["detail"]
+    assert str(target) in caplog.text
+    assert (
+        "Read-only filesystem" if failure == "read-only" else "Permission denied"
+    ) in caplog.text
     assert client.post("/api/setup", json={}).json()["needed"] == ""
 
 
