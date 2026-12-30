@@ -5,6 +5,7 @@
 ### Changed
 
 - Web UI: the look chosen in **Settings → Appearance**, and light or dark, are saved in the profile instead of the browser. Every browser shows them, each profile can have its own, and a copy or a backup of the profile has them too. What you chose before moves to the profile you open first; your other profiles start with the default look.
+- Updated numerous backend dependencies.
 
 ### Fixed
 
