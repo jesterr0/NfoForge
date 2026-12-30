@@ -1,7 +1,15 @@
-import AxeBuilder from '@axe-core/playwright'
 import { expect, test } from '@playwright/test'
+import { settledAxe } from './helpers.ts'
 
 const PALETTES = ['Forge', 'Gold', 'Indigo', 'Ocean', 'Forest', 'Ember', 'Rose', 'Slate']
+
+const PLAIN = { mode: 'system', palette: 'forge', density: 'default', corners: 'default', accent: null, black: false }
+const LOOK = '/api/profiles/config/appearance'
+
+// it is in the profile, which the other tests use too
+test.afterEach(async ({ page }) => {
+  await page.request.put(LOOK, { data: PLAIN })
+})
 
 for (const colorScheme of ['light', 'dark'] as const) {
   test(`every palette can be read, ${colorScheme}`, async ({ page }) => {
@@ -15,7 +23,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
       for (const at of ['appearance', 'plugins', 'tracker']) {
         await page.goto(`/#/settings/${at}`)
         await expect(page.getByText('Loading…')).toHaveCount(0)
-        const { violations } = await new AxeBuilder({ page }).analyze()
+        const { violations } = await (await settledAxe(page)).analyze()
         expect
           .soft(
             violations.map(
@@ -30,22 +38,68 @@ for (const colorScheme of ['light', 'dark'] as const) {
   })
 }
 
-test('the look is kept in this browser and can be put back', async ({ page }) => {
+test('the look is kept in the profile and can be put back', async ({ page, browser }) => {
   await page.goto('/#/settings/appearance')
   const root = page.locator('html')
+  await page.getByRole('radio', { name: 'Ocean' }).check()
+  await page.getByRole('radio', { name: 'Dark', exact: true }).check({ force: true })
   await page.getByRole('radio', { name: 'Compact' }).check({ force: true })
   await page.getByRole('radio', { name: 'Sharp' }).check({ force: true })
   await page.getByLabel('Accent color').fill('#ffee00')
+  const saved = async () => (await (await page.request.get(LOOK)).json()).look
+  await expect.poll(saved).toMatchObject({ mode: 'dark', palette: 'ocean', corners: 'sharp', accent: '#ffee00' })
   await page.reload()
+  await expect(root).toHaveAttribute('data-palette', 'ocean')
+  await expect(root).toHaveClass(/dark/)
   await expect(root).toHaveAttribute('style', /font-size: 90%/)
   await expect(root).toHaveAttribute('style', /--primary: #ffee00/)
   await expect(root).toHaveAttribute('style', /--primary-foreground: #000000/)
   await expect(page.getByRole('radio', { name: 'Sharp' })).toBeChecked()
+  const other = await browser.newPage()
+  await other.goto(page.url())
+  await expect(other.locator('html')).toHaveAttribute('data-palette', 'ocean')
+  await expect(other.locator('html')).toHaveClass(/dark/)
+  await other.close()
   await page.getByRole('button', { name: 'Reset' }).click()
   await expect(root).not.toHaveAttribute('style', /--primary/)
+  await expect(root).toHaveAttribute('data-palette', 'forge')
+  await expect.poll(saved).toMatchObject({ mode: 'system', palette: 'forge' })
   await page.setViewportSize({ width: 420, height: 860 })
   const wide = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
   expect(wide).toBeLessThanOrEqual(0)
+})
+
+test('a look chosen before profiles kept it becomes the profile’s, once', async ({ page }) => {
+  // the profile has one by now: as if it had none
+  let look: unknown = null
+  const saved: unknown[] = []
+  await page.route(`**${LOOK}`, async (route) => {
+    if (route.request().method() === 'PUT') saved.push((look = route.request().postDataJSON()))
+    await route.fulfill({ json: { look } })
+  })
+  await page.addInitScript(() => localStorage.setItem('nfoforge.appearance', '{"palette":"forest"}'))
+  await page.goto('/#/settings/appearance')
+  await expect.poll(() => saved).toEqual([{ ...PLAIN, palette: 'forest' }])
+  look = null
+  await page.reload()
+  await expect(page.locator('html')).toHaveAttribute('data-palette', 'forge')
+  expect(saved).toHaveLength(1)
+})
+
+test('a look picked while settings are being changed does not stop them being saved', async ({ page }) => {
+  await page.goto('/#/settings/general')
+  const timeout = page.getByLabel('Timeout')
+  const before = await timeout.inputValue()
+  await timeout.fill(String(Number(before) + 1))
+  await page.getByRole('button', { name: /^Theme:/ }).click()
+  const read = page.waitForResponse((r) => r.url().endsWith('/config/settings') && r.request().method() === 'GET')
+  await page.getByRole('menuitemradio', { name: 'Dark' }).click()
+  await read
+  await page.getByRole('button', { name: 'Save 1 change' }).click()
+  await expect(page.getByText('Saved 1 setting')).toBeVisible()
+  await timeout.fill(before)
+  await page.getByRole('button', { name: 'Save 1 change' }).click()
+  await expect(page.getByRole('button', { name: 'Save 1 change' })).toBeHidden()
 })
 
 test('what is not saved outlives a reload without asking, but a password is not stored', async ({ page }) => {

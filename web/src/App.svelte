@@ -15,6 +15,7 @@
   import { Toaster } from '$lib/components/ui/sonner'
   import * as Tooltip from '$lib/components/ui/tooltip'
   import { api, type AuthStatus, type Health } from '$lib/api'
+  import { appearance } from '$lib/appearance.svelte'
   import { drafts } from '$lib/drafts.svelte'
   import { layout } from '$lib/layout.svelte'
   import { profile } from '$lib/profile.svelte'
@@ -62,6 +63,9 @@
     )
   })
   const unsaved = $derived(drafts.count(profile.current))
+  $effect(() => {
+    if (profile.current && !profile.info?.setup) void appearance.load(profile.current)
+  })
 
   onMount(async () => {
     try {

@@ -1,10 +1,9 @@
-import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
 import { readFileSync } from 'node:fs'
-import { ready, record, section, sentTo, startAt } from './helpers.ts'
+import { ready, record, section, sentTo, startAt, settledAxe } from './helpers.ts'
 
 async function accessible(page: Page) {
-  const { violations } = await new AxeBuilder({ page }).analyze()
+  const { violations } = await (await settledAxe(page)).analyze()
   expect(violations.map((v) => `${v.id} ${v.nodes.map((n) => n.target).join(' ')}`)).toEqual([])
 }
 

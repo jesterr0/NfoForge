@@ -73,7 +73,7 @@ One run goes at a time, in the server: closing the tab leaves it waiting at its 
 
 Press `?` for the keyboard shortcuts. On a release's page, `A` approves it, `Ctrl+Enter` uploads it and `N` goes to the next release that waits. **Help** in the side menu opens these pages.
 
-In Settings, Save writes only what changed, keeps the previous file in `old_configs`, and refuses a change that would stop the profile loading, saying why. Changes not saved yet are kept in the browser, also when the tab is closed or reloaded, except for passwords and keys, which have to be typed again. **Appearance** has the page's colors, size and corners, for this browser. If `config edit` saved the file since the page read it, Save refuses and asks for a reload, which keeps your changes. Credentials are never shown, only whether each is filled in; type a new one to replace it. A profile that does not load opens there too, to be fixed. Plugins are installed, updated and removed there too, from a ZIP or a [plugin repository](../plugins/repositories.md).
+In Settings, Save writes only what changed, keeps the previous file in `old_configs`, and refuses a change that would stop the profile loading, saying why. Changes not saved yet are kept in the browser, also when the tab is closed or reloaded, except for passwords and keys, which have to be typed again. **Appearance** has the page's theme, colors, size and corners. They are saved in the profile as you pick, so every browser shows them. If `config edit` saved the file since the page read it, Save refuses and asks for a reload, which keeps your changes. Credentials are never shown, only whether each is filled in; type a new one to replace it. A profile that does not load opens there too, to be fixed. Plugins are installed, updated and removed there too, from a ZIP or a [plugin repository](../plugins/repositories.md).
 
 Some sections do more than list settings:
 
@@ -223,6 +223,7 @@ A profile has its own trackers, credentials, names and other settings. **Setting
 
 - **A copy** has every saved setting and credential of the first, except **Folder for new releases**: two profiles on one folder would each start a draft of the same release.
 - **Deleting** moves the profile's file to `old_configs` inside the profiles folder. Its releases stay in its working folder. It is refused while something of it is being worked on, and the last profile cannot be deleted.
+- **Each has its own look** (Settings → Appearance). One where nothing was picked looks as NfoForge comes.
 - **To rename one**, copy it under the new name and delete the old one.
 
 Templates and plugins are shared by every profile.

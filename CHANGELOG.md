@@ -1,5 +1,17 @@
 # Changelog
 
+## [3.0.8] - 2026-12-29
+
+### Changed
+
+- Web UI: the look chosen in **Settings → Appearance**, and light or dark, are saved in the profile instead of the browser. Every browser shows them, each profile can have its own, and a copy or a backup of the profile has them too. What you chose before moves to the profile you open first; your other profiles start with the default look.
+- Updated numerous backend dependencies.
+
+### Fixed
+
+- Web UI: the chosen colors no longer go back to the default ones when the page is reloaded.
+- Docker: first-run setup works with a root-owned `/config` bind mount, including on Unraid. Startup repairs ownership of NfoForge state when needed and reports how to fix access if the mount is still unwritable. The Web UI also explains permission errors during setup.
+
 ## [3.0.7] - 2026-12-26
 
 ### Changed

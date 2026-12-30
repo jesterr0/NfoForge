@@ -1,5 +1,5 @@
-import AxeBuilder from '@axe-core/playwright'
 import { expect, test } from '@playwright/test'
+import { settledAxe } from './helpers.ts'
 
 test('a key is made, shown once and removed', async ({ page }) => {
   await page.goto('/#/settings/access')
@@ -78,7 +78,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
     for (const at of ['access', 'backup', 'logs']) {
       await page.goto(`/#/settings/${at}`)
       await expect(page.getByText('Loading…')).toHaveCount(0)
-      const { violations } = await new AxeBuilder({ page }).analyze()
+      const { violations } = await (await settledAxe(page)).analyze()
       expect.soft(violations.map((v) => `${at}: ${v.id} ${v.nodes.map((n) => n.target).join(' ')}`)).toEqual([])
       await page.setViewportSize({ width: 420, height: 860 })
       const wide = await page.evaluate(

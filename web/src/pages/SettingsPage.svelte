@@ -17,6 +17,7 @@
     type Tracker,
     type UserToken,
   } from '$lib/api'
+  import { appearance } from '$lib/appearance.svelte'
   import { drafts } from '$lib/drafts.svelte'
   import { layout } from '$lib/layout.svelte'
   import { fieldsOf, valueOf } from '$lib/form'
@@ -83,17 +84,18 @@
     const known = new Set(AREAS.flatMap((area) => area.sections))
     const other = sections.filter((s) => !known.has(s.path)).map((s) => ({ id: s.path, title: s.title }))
     return [
-      ...(name
-        ? [
-            {
-              title: 'Profile',
-              entries: [
+      {
+        title: 'Profile',
+        entries: [
+          ...(name
+            ? [
                 { id: 'check', title: 'Check' },
                 { id: 'profiles', title: 'Profiles' },
-              ],
-            },
-          ]
-        : []),
+              ]
+            : []),
+          { id: 'appearance', title: 'Appearance' },
+        ],
+      },
       ...placed,
       { title: 'Other', entries: other },
       {
@@ -105,7 +107,6 @@
           { id: 'about', title: 'About' },
         ],
       },
-      { title: 'This browser', entries: [{ id: 'appearance', title: 'Appearance' }] },
     ].filter((area) => area.entries.length)
   })
   const entries = $derived(areas.flatMap((area) => area.entries))
@@ -151,6 +152,8 @@
   }
 
   $effect(() => {
+    // a look saved meanwhile changed the file, and a save has to know its version
+    void appearance.saved
     void load()
   })
 

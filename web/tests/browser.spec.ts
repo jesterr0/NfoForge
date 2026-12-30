@@ -1,6 +1,5 @@
-import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
-import { fileOf, record, start } from './helpers.ts'
+import { fileOf, record, start, settledAxe } from './helpers.ts'
 
 const box = (page: Page, name: string) => page.getByRole('checkbox', { name: `Pick ${name}` })
 const row = (page: Page, name: string) => page.getByRole('listitem').filter({ hasText: name })
@@ -48,7 +47,7 @@ test('sliding, Shift+click and the box at the top pick several', async ({ page }
   await expect(box(page, 'Bulk.One')).toBeChecked()
   await expect(all(page)).toHaveJSProperty('indeterminate', true)
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/browser.png` })
-  expect((await new AxeBuilder({ page }).include('dialog').analyze()).violations).toEqual([])
+  expect((await (await settledAxe(page)).include('dialog').analyze()).violations).toEqual([])
 
   await page.getByRole('button', { name: 'Clear' }).click()
   await filter(page).fill('bulk mkv')
@@ -111,7 +110,7 @@ test('a slow folder says so, holds everything back and can be left', async ({ pa
   await expect(page.getByRole('button', { name: 'Choose', exact: true })).toBeDisabled()
   await expect(page.locator('dialog [aria-busy=true]')).toHaveAttribute('inert')
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/browser-slow.png` })
-  expect((await new AxeBuilder({ page }).include('dialog').analyze()).violations).toEqual([])
+  expect((await (await settledAxe(page)).include('dialog').analyze()).violations).toEqual([])
 
   await page.getByRole('button', { name: 'Stop' }).click()
   await expect(loading).toHaveCount(0)

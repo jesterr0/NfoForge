@@ -2356,6 +2356,23 @@ def _publish(
         run.log(f"{tracker}: {text}")
         run.sink.emit(TrackerStatus(tracker.name, str(tracker), _plain(text)))
 
+    # Only the latest progress is shown, so a replaced line carries the percentage
+    # along; without it the bar would forget how far it was.
+    last_percent: float | None = None
+
+    def append_text(text: str) -> None:
+        nonlocal last_percent
+        last_percent = None  # a new line is new work
+        run.log_html(text)
+
+    def replace_last_line(text: str) -> None:
+        run.progress(_plain(text), percent=last_percent)
+
+    def set_percent(percent: float) -> None:
+        nonlocal last_percent
+        last_percent = percent
+        run.progress("Processing", percent=percent)
+
     # Only a run somebody is following asks about a failure as it happens. Any
     # other fails the tracker, or the run, once the automatic retries are spent.
     live = (
@@ -2374,11 +2391,9 @@ def _publish(
         backend.process_trackers(
             process_dict=tracker_data,
             queued_status_update=status,
-            queued_text_update=lambda text: run.log_html(text),
-            queued_text_update_replace_last_line=lambda text: run.progress(
-                _plain(text)
-            ),
-            progress_bar_cb=lambda percent: run.progress("Processing", percent=percent),
+            queued_text_update=append_text,
+            queued_text_update_replace_last_line=replace_last_line,
+            progress_bar_cb=set_percent,
             caught_error=_ErrorSignal(run),
             context=context,
             upload_retry_cb=live.upload_retry if live else None,

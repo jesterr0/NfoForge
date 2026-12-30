@@ -94,6 +94,7 @@ RUN uv sync --locked --no-dev --extra tui --extra server \
 RUN /opt/venv/bin/python -c "from pymediainfo import MediaInfo; assert MediaInfo.can_parse()"
 
 COPY docker/entrypoint.sh /usr/local/bin/entrypoint.sh
+COPY docker/config_permissions.py /usr/local/lib/nfoforge/config_permissions.py
 RUN chmod 0755 /usr/local/bin/entrypoint.sh
 
 # Everything the user owns (profiles, credentials, plugins, jobs, logs, tools of their own) is in

@@ -8,10 +8,10 @@ are a pick of its plugins rather than their ids as text.
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, HTTPException, Request
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, StringConstraints
 
 from nfoforge.backend.torrent_clients.trial import try_client
 from nfoforge.backend.utils.arr_client import LibraryError, library_at
@@ -34,7 +34,9 @@ from nfoforge.core.profile_settings import (
     offer_presets,
     offer_templates,
     offer_tools,
+    read_appearance,
     read_form,
+    save_appearance,
     save_changes,
     save_preset,
     save_release_note,
@@ -133,6 +135,43 @@ def settings(request: Request, name: str) -> dict[str, Any]:
     except SettingsError as error:
         raise HTTPException(409, str(error)) from None
     return _as_dict(request, name, form)
+
+
+Choice = Annotated[str, StringConstraints(pattern=r"^[a-z]{1,20}$")]
+
+
+class Appearance(BaseModel):
+    """The whole look. The choices are the page's (`appearance.svelte.ts`)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    mode: Literal["light", "dark", "system"]
+    palette: Choice
+    density: Choice
+    corners: Choice
+    accent: Annotated[str, StringConstraints(pattern=r"^#[0-9a-fA-F]{6}$")] | None
+    """None for the palette's own."""
+    black: bool
+
+
+@router.get("/profiles/{name}/appearance")
+def appearance(request: Request, name: str) -> dict[str, Any]:
+    """How the page looks with this profile; null when nothing was chosen."""
+    path = _profile_path(request, name)
+    try:
+        return {"look": read_appearance(path)}
+    except SettingsError as error:
+        raise HTTPException(409, str(error)) from None
+
+
+@router.put("/profiles/{name}/appearance")
+def put_appearance(request: Request, name: str, body: Appearance) -> dict[str, Any]:
+    path = _profile_path(request, name)
+    try:
+        save_appearance(path, body.model_dump())
+    except SettingsError as error:
+        raise HTTPException(409, str(error)) from None
+    return {"look": body.model_dump()}
 
 
 class ReleaseNote(BaseModel):

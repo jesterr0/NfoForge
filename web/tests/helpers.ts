@@ -1,3 +1,4 @@
+import AxeBuilder from '@axe-core/playwright'
 import { expect, type Page } from '@playwright/test'
 
 export type Record = {
@@ -60,4 +61,18 @@ export async function trackerRow(page: Page, name: string) {
   const more = row.getByRole('button', { name: `NFO and options of ${name}` })
   if ((await more.getAttribute('aria-expanded')) !== 'true') await more.click()
   return row
+}
+
+/** The accessibility check, once every fade is over: halfway through one, a button has neither of its colors. */
+export async function settledAxe(page: Page): Promise<AxeBuilder> {
+  // looked at again and again, as the `finished` of a fade does not always resolve. Not what never ends (a spinner) or
+  // follows the scrolling, nor the width of a progress bar, which keeps growing
+  await page.waitForFunction(() =>
+    document.getAnimations().every(({ effect, playState, timeline }) => {
+      if (!(effect instanceof KeyframeEffect) || playState !== 'running' || timeline !== document.timeline) return true
+      if (effect.getComputedTiming().endTime === Infinity) return true
+      return !effect.getKeyframes().some((frame) => Object.keys(frame).some((name) => /color|opacity/i.test(name)))
+    }),
+  )
+  return new AxeBuilder({ page })
 }
