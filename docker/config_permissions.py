@@ -9,6 +9,7 @@ import tempfile
 
 CONFIG = Path("/config")
 DIRECTORIES = {
+    "cache",
     "config",
     "cookies",
     "logs",

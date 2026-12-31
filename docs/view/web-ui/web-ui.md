@@ -363,6 +363,8 @@ curl -H "X-Api-Key: KEY" --json '{"path": "/data/Movie.2024.1080p.mkv"}' http://
 
 ## Storage
 
+What MediaInfo says of a file is kept in `cache/mediainfo` in the data folder, so a pack on a slow share is read once, also when NfoForge is restarted halfway. A file that changed is read again. The folder can be deleted at any time.
+
 **Settings → Backup and storage** shows what the profile's working folder takes up, and clears screenshots, torrents and NFOs that have not changed for a number of days. Finished releases can go too; they can then not be sent to more trackers. What a release that is not finished needs is always kept.
 
 ## Backup

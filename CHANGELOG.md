@@ -5,6 +5,12 @@
 ### Added
 
 - Web UI: a release's episode list sets the season of all its files in one go, and can number their episodes from a first one. One button takes them all back to how they were matched.
+- What MediaInfo says of a file is kept on disk, so a pack on a slow share is not read again after a restart or an error.
+- The log says when each part of a release starts, how long it took, what it waits for, and why it failed.
+
+### Changed
+
+- A file MediaInfo cannot read, as when a network share drops out for a moment, is tried twice more before the release stops.
 
 ### Fixed
 
