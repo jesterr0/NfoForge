@@ -14,6 +14,7 @@ DIRECTORIES = {
     "logs",
     "templates",
     "plugins",
+    "rclone",
     "tools",
     "apps",
     "jobs",

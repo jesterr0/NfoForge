@@ -6,6 +6,10 @@
 
 - Token filters `initial` and `no_article`, for libraries sorted from A to Z. A qBittorrent save path template of `/movies/{title|no_article|initial}` puts _The Matrix_ under `/movies/M`. A plugin's own flat filter can no longer have either name.
 - **Send releases to** in Settings copies the release to another folder, such as a share of the machine that seeds it, before it is uploaded. It takes file name tokens. A release you sent there yourself is used as it is, or renamed there when it still has its old names.
+- **Send releases to** takes an rclone remote as well (`seedbox:movies/{title|initial}`), for a seedbox outside your network. You add your seedbox to rclone once; its login stays there.
+- **Test the folder releases are sent to** in Settings says whether the folder is there and how much room it has. `nfoforge config check` reports one that cannot be reached.
+- The releases and the Docker image come with rclone. In Docker its configuration is in `/config/rclone`.
+- Docs: [Seeding From Another Machine](docs/view/getting-started/seeding-elsewhere.md), with the steps for a NAS and for a seedbox.
 - Docs: qBittorrent's save path choices, templates included.
 
 ### Changed

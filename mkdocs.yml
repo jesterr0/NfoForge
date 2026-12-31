@@ -9,6 +9,7 @@ nav:
       - Upgrading: view/getting-started/upgrading.md
       - How Torrents Are Built: view/getting-started/how-torrents-are-built.md
       - Series Support: view/getting-started/series-support.md
+      - Seeding From Another Machine: view/getting-started/seeding-elsewhere.md
       - Command Line: view/cli/command-line.md
       - Docker: view/cli/docker.md
   - Web UI: view/web-ui/web-ui.md

@@ -9,6 +9,7 @@ NfoForge comes as a container image for servers, such as Unraid, a seedbox or a 
 | bdinfo-rs | BDInfo reports for full Blu-ray discs |
 | mkbrr | Building torrents |
 | dovi_tool, hdr10plus_tool | [HDR graphs](../web-ui/web-ui.md#audio-and-hdr-graphs-in-the-nfo) in NFOs |
+| rclone | [Sending releases to a seedbox](#sending-to-a-seedbox) |
 | Textual | The [full-screen interface](command-line.md#the-full-screen-interface) |
 
 The image is built for `linux/amd64`.
@@ -54,18 +55,34 @@ docker run --rm -it -v /mnt/user/appdata/nfoforge:/config ghcr.io/jesterr0/nfofo
 
 `setup` creates the profile, `config edit` opens it in nano, and `config check` reports what is still missing. To bring over a profile from another machine instead, copy your data folder into `/config` and run `setup`, which upgrades it.
 
-The tool paths are filled in for you: setup finds the image's FFmpeg, FFprobe, FrameForge, bdinfo-rs, mkbrr, dovi_tool and hdr10plus_tool in `/usr/local/bin`. A profile copied from Windows still points at `.exe` paths. Clear those (`ffmpeg = ""`) and the next run finds the image's tools.
+The tool paths are filled in for you: setup finds the image's FFmpeg, FFprobe, FrameForge, bdinfo-rs, mkbrr, dovi_tool, hdr10plus_tool and rclone in `/usr/local/bin`. A profile copied from Windows still points at `.exe` paths. Clear those (`ffmpeg = ""`) and the next run finds the image's tools.
 
 ## Folders
 
 | Path | Holds |
 | --- | --- |
-| `/config` | The data folder: profiles, credentials, templates, plugins, saved jobs, logs. Mount it, or everything is lost when the container is removed |
+| `/config` | The data folder: profiles, credentials, templates, plugins, saved jobs, logs, and rclone's configuration. Mount it, or everything is lost when the container is removed |
 | `/data` | Your media. It is also the working directory, so relative paths start here |
 
 Plugins go in `/config/plugins`, the same as the data folder's `plugins` folder elsewhere. The page installs them from a [plugin repository](../plugins/repositories.md) or a ZIP once a login is set. To use your own build of a tool, put it under `/config` and set its path in the profile's `[dependencies]`.
 
 If NfoForge hands torrents to a client running in another container, mount the media at the same path in both, so the save path NfoForge sends is one the client can find.
+
+## Sending to a Seedbox
+
+The image has rclone, which NfoForge [sends releases to a seedbox](../getting-started/seeding-elsewhere.md#a-seedbox) with. Add your seedbox to it once, in the running container and as your `PUID:PGID`:
+
+```bash
+docker exec -it -u 99:100 nfoforge rclone config
+docker exec -it -u 99:100 nfoforge rclone lsd seedbox:
+```
+
+The [questions it asks](../getting-started/seeding-elsewhere.md#2-add-your-seedbox-to-rclone) are the same as elsewhere. Its configuration is in `/config/rclone/rclone.conf`, so it stays when the container is updated. It has your seedbox's login: treat a backup of `/config` accordingly.
+
+- Unraid's **Console** button runs as root, and so would own the file that `rclone config` writes. Use the command above, or restart the container afterwards: NfoForge then takes the file over.
+- A configuration you have already can be copied to `/config/rclone/rclone.conf`.
+- An SSH key goes in `/config/rclone` too. Give its path in the container as the remote's `key_file`.
+- To limit its speed, add `-e RCLONE_BWLIMIT=5M` to the container.
 
 ## Settings
 
@@ -79,6 +96,7 @@ If NfoForge hands torrents to a client running in another container, mount the m
 | `NFOFORGE_ALLOW_ORIGIN` |  | A proxy's address, when it rewrites the host, e.g. `https://nfoforge.example.com`. Comma-separated |
 | `NFOFORGE_REVIEW_HOST` | `0.0.0.0` | The address the screenshot review page is served on |
 | `NFOFORGE_REVIEW_PORT` | `8765` | The screenshot review page's port |
+| `RCLONE_CONFIG` | `/config/rclone/rclone.conf` | rclone's configuration. Its other options have variables too, such as `RCLONE_BWLIMIT` |
 | `NFOFORGE_CONFIG` |  | The profile the command line uses, as `--config` does |
 
 The [other variables](command-line.md#environment-variables) work here too.
@@ -110,4 +128,4 @@ cd NfoForge
 docker build -t nfoforge .
 ```
 
-The tools' versions are build arguments at the top of the `Dockerfile` (`FRAMEFORGE_VERSION`, `BDINFO_VERSION`, `MKBRR_VERSION`, `DOVI_TOOL_VERSION`, `HDR10PLUS_TOOL_VERSION`, `FFMPEG_IMAGE`), each with the SHA-256 its download is checked against.
+The tools' versions are build arguments at the top of the `Dockerfile` (`FRAMEFORGE_VERSION`, `BDINFO_VERSION`, `MKBRR_VERSION`, `DOVI_TOOL_VERSION`, `HDR10PLUS_TOOL_VERSION`, `RCLONE_VERSION`, `FFMPEG_IMAGE`), each with the SHA-256 its download is checked against.

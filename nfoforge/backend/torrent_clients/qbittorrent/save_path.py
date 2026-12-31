@@ -3,6 +3,7 @@ import re
 from urllib.parse import urlsplit
 
 from nfoforge.backend.token_replacer import TokenReplacer
+from nfoforge.backend.utils.rclone import remote_name
 from nfoforge.config.models import AppConfig
 from nfoforge.context.processing_context import ProcessingContext
 from nfoforge.enums.media_type import MediaType
@@ -182,6 +183,12 @@ def resolve_configured_qbittorrent_save_path(
 
     if qbit_config.save_path_mode is QBittorrentSavePathMode.SOURCE:
         if send_folder := config.general.send_folder.strip():
+            if remote_name(send_folder):
+                raise TrackerClientError(
+                    "qBittorrent cannot find the release by the path it is sent to "
+                    "with rclone. Set qBittorrent's save path to Template, and write "
+                    "the same folder there as qBittorrent sees it."
+                )
             # the release is seeded from where it is sent to
             return render_folder_template(config, context, send_folder)
         input_path = context.media_input.require_input_path()

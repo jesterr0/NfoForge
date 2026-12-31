@@ -19,6 +19,7 @@ Movies are supported, and series support is now available for standard TV episod
 - Torrent cloning support for multi-tracker releases without re-generation.
 - Duplicate release checker - checks trackers for duplicates pre-upload.
 - Integration with Deluge, qBittorrent, Transmission, rTorrent, and watch folders, as well as fast resume support.
+- Sends releases to the machine that seeds them: [a NAS or a seedbox](view/getting-started/seeding-elsewhere.md).
 - Plugin support for Python (.py) and compiled (.pyd) files (.pyd compiled files require the same Python version as NfoForge).
 - Support for movie files in MKV and MP4 format.
 - Series matching, renaming, NFO generation, and supported tracker uploads.

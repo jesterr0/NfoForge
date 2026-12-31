@@ -95,7 +95,7 @@ from nfotokens.tokens import TokenSelection
 
 PayloadT = TypeVar("PayloadT", bound=CheveretoV3Payload | CheveretoV4Payload)
 
-_GRAPH_TOOLS = ("dovi_tool", "hdr10plus_tool")
+_OPTIONAL_TOOLS = ("dovi_tool", "hdr10plus_tool", "rclone")
 LIBRARIES = ("radarr", "sonarr", "scryer")
 
 # `migrations._CLAIM_NAMES` is a separate, frozen copy of the first six: the
@@ -339,7 +339,7 @@ class TypedTomlOperations:
             dependencies_data["bdinfo"] = self.resolve_dependency(
                 self.settings.dependencies.bdinfo
             )
-            for tool in _GRAPH_TOOLS:
+            for tool in _OPTIONAL_TOOLS:
                 dependencies_data[tool] = self.resolve_dependency(
                     getattr(self.settings.dependencies, tool)
                 )
@@ -1992,7 +1992,7 @@ class TypedTomlOperations:
                     bdinfo=bdinfo,
                     **{
                         tool: Path(dependencies_data[tool])
-                        for tool in _GRAPH_TOOLS
+                        for tool in _OPTIONAL_TOOLS
                         if dependencies_data.get(tool)
                     },
                 ),

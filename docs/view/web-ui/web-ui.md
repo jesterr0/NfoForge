@@ -19,7 +19,7 @@ NfoForge in a browser: start releases, look over exactly what each tracker will 
 2. Get FFmpeg if you do not have it: run `winget install Gyan.FFmpeg` in a terminal. It makes the screenshots.
 3. Run **NfoForge.exe**. It adds an icon to the tray and opens the page in your browser.
 
-NfoForge finds FFmpeg by itself when it is on the `PATH`. Otherwise give the path of `ffmpeg.exe` under **Settings > Tools**; `ffprobe.exe` is found beside it. Everything else is in the folder: Python, FrameForge, bdinfo-rs, mkbrr, dovi_tool and hdr10plus_tool. Your settings are kept in [the same place](../getting-started/install.md#where-your-settings-are-kept); a folder named `data` beside **NfoForge.exe** keeps them there instead.
+NfoForge finds FFmpeg by itself when it is on the `PATH`. Otherwise give the path of `ffmpeg.exe` under **Settings > Tools**; `ffprobe.exe` is found beside it. Everything else is in the folder: Python, FrameForge, bdinfo-rs, mkbrr, dovi_tool, hdr10plus_tool and rclone. Your settings are kept in [the same place](../getting-started/install.md#where-your-settings-are-kept); a folder named `data` beside **NfoForge.exe** keeps them there instead.
 
 To update, quit NfoForge, extract the new version into a new folder and move your `data` folder over if you made one.
 
@@ -156,22 +156,11 @@ A template does not move files. They have to be there already, or qBittorrent fi
 
 ## Sending the Release to Another Machine
 
-When you encode on one machine and seed from another, fill in **Send releases to** in Settings with a folder of the seeding machine, as NfoForge sees it: a share, or a drive or folder where it is mounted. It takes [file name tokens and filters](../token-replacer/flat.md#filters). qBittorrent's **Template** save path says where the same folder is for qBittorrent:
+When your torrent client runs on a NAS, a server or a seedbox, fill in **Send releases to** under **Settings > General**: a share (`\\tower\media\movies`), or a remote of [rclone](https://rclone.org/) (`seedbox:movies`). On upload, NfoForge has the release there under its new names before it goes to any tracker. One you sent there yourself is used, and renamed if it still has its old names.
 
-| Setting                     | Example                                      |
-| --------------------------- | -------------------------------------------- |
-| Send releases to            | `\\tower\media\movies\{title\|initial}`      |
-| qBittorrent's save path     | `/media/movies/{title\|initial}`             |
+**Test the folder releases are sent to** looks for the folder with what is on the form, and changes nothing there.
 
-On upload, after the files got their new names and before anything goes to a tracker, NfoForge looks at that folder:
-
-- **The release is not there**: it is copied. Each file gets its name only once it is whole.
-- **You sent it already**, and it has its final names: it is used as it is.
-- **You sent it already under its old names**: it is renamed there. It is looked for in the letter's folder and in the one above the first token, here `movies`. If a torrent already seeds that file, it loses it.
-
-A file counts as the same when its name and size match. qBittorrent then checks the content itself before it seeds. Your own files stay where they are, and nothing on the other machine is written over or deleted. When the release cannot be sent, it is not uploaded either.
-
-The folder before the first token has to exist; the ones after it are made. Of the torrent clients, only qBittorrent can be given another folder per release, so leave the tokens out for the others and set their folder to match. Turning off adding to your torrent client under **Upload options** turns the sending off as well.
+[Seeding From Another Machine](../getting-started/seeding-elsewhere.md) has the steps for each, and what to do when it does not work.
 
 ## Keeping Your Files as They Are
 

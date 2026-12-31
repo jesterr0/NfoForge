@@ -4,6 +4,8 @@
 #   docker compose exec -u 99:100 nfoforge nfoforge setup --no-import
 #   docker compose exec -u 99:100 nfoforge nfoforge config edit
 #   docker compose exec -u 99:100 nfoforge nfoforge upload /data/Movie.2024.1080p.BluRay.x264-GRP.mkv --trackers TL
+# To send releases to a seedbox, add it to the rclone in the container:
+#   docker compose exec -u 99:100 nfoforge rclone config
 services:
   nfoforge:
     image: ghcr.io/jesterr0/nfoforge:latest

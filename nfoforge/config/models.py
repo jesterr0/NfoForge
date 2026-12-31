@@ -136,8 +136,8 @@ class GeneralSettings:
     # files stay as they are. None renames the files themselves.
     link_folder: Path | None = None
     # Where an upload sends the release before its torrent is added, such as
-    # a share of the machine that seeds it. Takes file name tokens. Empty
-    # sends nothing.
+    # a share of the machine that seeds it or an rclone remote. Takes file
+    # name tokens. Empty sends nothing.
     send_folder: str = ""
     # Asking sends the file's name to srrdb.com and ngp.re, so it is off
     # until wanted.
@@ -156,6 +156,8 @@ class DependencySettings:
     # for the HDR graphs, only when a template has their tokens
     dovi_tool: Path | None = None
     hdr10plus_tool: Path | None = None
+    # only when releases are sent to one of its remotes
+    rclone: Path | None = None
 
 
 @dataclass(slots=True)

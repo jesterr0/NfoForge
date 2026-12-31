@@ -154,3 +154,19 @@ def test_a_tool_set_to_a_missing_file_is_a_problem(
     config.settings.dependencies.ffmpeg = tmp_path / "ffmpeg.exe"
 
     assert any(p.startswith("FFmpeg") for p in _problems(_check(config)))
+
+
+def test_a_folder_to_send_to_that_is_not_there_is_a_problem(
+    config: ConfigManager, tmp_path: Path
+) -> None:
+    _ready(config)
+    config.settings.general.send_folder = f"{tmp_path}/{{title|initial}}"
+    assert _problems(_check(config)) == []
+    config.settings.general.send_folder = f"{tmp_path}/gone/{{title|initial}}"
+    (said,) = _problems(_check(config))
+    assert said.startswith("Send releases to: ")
+    assert "cannot be reached" in said
+    config.settings.general.send_folder = "seedbox:movies"
+    config.settings.dependencies.rclone = None
+    (said,) = _problems(_check(config))
+    assert "rclone" in said

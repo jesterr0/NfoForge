@@ -89,6 +89,7 @@ LABELS: Mapping[str, str] = {
     "dependencies.bdinfo": "BDInfo",
     "dependencies.dovi_tool": "dovi_tool",
     "dependencies.hdr10plus_tool": "hdr10plus_tool",
+    "dependencies.rclone": "rclone",
     "tracker.settings.tracker_order": "Trackers",
     "tracker.*.upload_enabled": "Upload to this tracker",
     "tracker.*.enabled": "Ticked for new uploads",
@@ -284,7 +285,8 @@ HELP: Mapping[str, str] = {
     "general.send_folder": (
         "For a torrent client on another machine: a share or folder the release "
         "is copied to before it is uploaded, as this machine sees it. Takes file "
-        "name tokens, e.g. /mnt/nas/movies/{title|initial}. What you sent there "
+        "name tokens, e.g. /mnt/nas/movies/{title|initial}. For a seedbox, a remote "
+        "set up in rclone: seedbox:movies/{title|initial}. What you sent there "
         "yourself is used, and renamed if it has its old name. Blank sends nothing."
     ),
     "general.check_for_updates": "Asks GitHub at most twice a day, and your plugin repositories once a day.",
@@ -311,6 +313,8 @@ HELP: Mapping[str, str] = {
     "dependencies.ffmpeg": "Makes the screenshots. Found by itself when it is on the "
     "PATH.",
     "dependencies.ffprobe": "Found by itself when it is beside FFmpeg.",
+    "dependencies.rclone": "Only for sending releases to a remote of its. Found by "
+    "itself when it is on the PATH.",
     "dependencies.enable_mkbrr": "Falls back to the built-in maker if it fails.",
     "watch_folder.enabled": "For a torrent client that adds what appears there by itself.",
     "libraries.instances": "Asked what a release is before TMDB is searched.",
@@ -366,6 +370,7 @@ PATHS: Mapping[str, str] = {
     "dependencies.bdinfo": "file",
     "dependencies.dovi_tool": "file",
     "dependencies.hdr10plus_tool": "file",
+    "dependencies.rclone": "file",
 }
 
 # `mvr_` and `tvr_` name the section a setting is already shown in

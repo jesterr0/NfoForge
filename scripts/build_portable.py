@@ -7,7 +7,7 @@
     nfoforge        Linux and macOS: the web UI, or the command line when given a command
     app/            the nfoforge package, assets/ and the built page (web/dist)
     runtime/        a Python of its own with the locked dependencies
-    tools/          FrameForge, bdinfo-rs, mkbrr, dovi_tool and hdr10plus_tool
+    tools/          FrameForge, bdinfo-rs, mkbrr, dovi_tool, hdr10plus_tool and rclone
                     (portable_tools.toml)
 
 FFmpeg is not in it: the user has it or gets it. What was built is started and asked for its page before an archive is made of it.
