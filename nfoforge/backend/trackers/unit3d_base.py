@@ -20,7 +20,9 @@ from nfoforge.backend.trackers.unit3d_ids import (
 from nfoforge.backend.trackers.utils import (
     API_TRACKER_HEADERS,
     TRACKER_HEADERS,
+    credentials_rejected,
     looks_like_torrent,
+    search_json,
 )
 from nfoforge.backend.upload_retry import RETRY_ATTEMPTS, classify_upload_post_error
 from nfoforge.backend.utils import cancellation
@@ -270,6 +272,14 @@ class Unit3dBaseUploader:
                     timeout=self.timeout,
                 ) as response:
                     status_code = getattr(response, "status_code", None)
+                    if status_code == 401:
+                        raise TrackerError(
+                            credentials_rejected(
+                                self.tracker_name, status_code=status_code
+                            ),
+                            retryable=False,
+                            status_code=status_code,
+                        )
                     try:
                         response_json = response.json()
                     except niquests.exceptions.InvalidJSONError as error:
@@ -781,12 +791,17 @@ class Unit3dBaseSearch:
                 params=params,
                 timeout=self.timeout,
             ) as response:
+                if response.status_code == 401:
+                    raise TrackerError(
+                        credentials_rejected(self.tracker_name, status_code=401),
+                        status_code=401,
+                    )
                 if response.status_code != 200:
                     raise TrackerError(
                         f"Error searching {self.tracker_name}: "
                         f"HTTP {response.status_code} ({response.reason})"
                     )
-                response_json = response.json()
+                response_json = search_json(self.tracker_name, response)
                 results = self._convert_response(response_json)
         except niquests.exceptions.RequestException as error_message:
             raise TrackerError(str(error_message)) from error_message

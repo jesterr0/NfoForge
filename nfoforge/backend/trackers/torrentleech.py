@@ -7,7 +7,7 @@ from niquests.typing import MultiPartFilesAltType
 from pymediainfo import MediaInfo
 
 from nfoforge.backend.trackers.cookie_storage import load_cookies, save_cookies
-from nfoforge.backend.trackers.utils import TRACKER_HEADERS
+from nfoforge.backend.trackers.utils import TRACKER_HEADERS, credentials_rejected
 from nfoforge.backend.upload_retry import classify_upload_post_error
 from nfoforge.backend.utils.file_utilities import release_stem
 from nfoforge.backend.utils.http_client import new_http_session
@@ -376,7 +376,16 @@ class TLSearch:
             self.SEARCH_URL.format(media_title=file_input), timeout=self.timeout
         )
         if response.ok and response.status_code == 200:
-            results = response.json()["torrentList"]
+            try:
+                results = response.json()["torrentList"]
+            except niquests.exceptions.InvalidJSONError as error:
+                # Without a login, the search answers with the login page.
+                raise TrackerError(
+                    credentials_rejected(
+                        TrackerSelection.TORRENT_LEECH,
+                        "username, password or 2FA token",
+                    )
+                ) from error
             search_results = self._sort_results(results)
             return search_results
         else:

@@ -6,6 +6,10 @@
 
 - Blutopia: searches no longer fail with HTTP 400, and uploads no longer fail with a JSON error. The API key is now sent as a Bearer token to every UNIT3D tracker, which also keeps it out of URLs.
 - UNIT3D trackers: an upload answered with something other than JSON reports the HTTP status.
+- UNIT3D trackers, BeyondHD, HDBits and PassThePopcorn: a duplicate search answered with something other than JSON reports the HTTP status.
+- Trackers: a rejected API key, passkey or login is reported as that, with where to change it, instead of a JSON error.
+- HDBits: a duplicate search with a wrong username or passkey reports it instead of finding no duplicates.
+- PassThePopcorn: an upload with a rejected API key stops instead of going ahead without the movie's existing group.
 
 ## [3.0.8] - 2026-12-29
 

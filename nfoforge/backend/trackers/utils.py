@@ -1,11 +1,14 @@
 from collections.abc import Mapping
 import platform
 import re
+from typing import Any
 
 import flatbencode as bencode
+import niquests
 from niquests.structures import CaseInsensitiveDict
 
 from nfoforge.enums.tracker_selection import TrackerSelection
+from nfoforge.exceptions import TrackerError
 from nfoforge.logger.nfo_forge_logger import LOG
 from nfoforge.version import __version__, program_name
 
@@ -17,6 +20,31 @@ TRACKER_HEADERS = {
 # Do not add this to TRACKER_HEADERS: several trackers upload through ordinary
 # browser-style forms and legitimately return HTML or plain text.
 API_TRACKER_HEADERS = {**TRACKER_HEADERS, "Accept": "application/json"}
+
+
+def credentials_rejected(
+    tracker: TrackerSelection,
+    credential: str = "API key",
+    status_code: int | None = None,
+) -> str:
+    """Tell the user which credential a tracker refused and where to change it."""
+    status = f" (HTTP {status_code})" if status_code is not None else ""
+    return (
+        f"{tracker} rejected your {credential}{status}. "
+        f"Check it under Settings -> Trackers -> {tracker}."
+    )
+
+
+def search_json(tracker: TrackerSelection, response: niquests.Response) -> Any:
+    """Return the JSON body of a search, or say what came back instead."""
+    try:
+        return response.json()
+    except niquests.exceptions.InvalidJSONError as error:
+        raise TrackerError(
+            f"Error searching {tracker}: HTTP {response.status_code} "
+            f"({response.reason}), the response was not JSON",
+            status_code=response.status_code,
+        ) from error
 
 
 # Audio channel layout -- 1.0, 2.0, 2.1 ... 7.1, 8.1, plus Atmos-style height
