@@ -228,7 +228,6 @@ class Unit3dBaseUploader:
         season_pack: bool = False,
         disc: DiscRelease | None = None,
     ) -> bool | None:
-        params = {"api_token": self.api_key}
         upload_payload = self._build_upload_payload(
             tracker_title=tracker_title,
             imdb_id=imdb_id,
@@ -266,12 +265,28 @@ class Unit3dBaseUploader:
                 with _SESSION.post(
                     url=self.upload_url,
                     files=request_files,
-                    params=params,
                     data=request_data,
-                    headers=API_TRACKER_HEADERS,
+                    headers=unit3d_api_headers(self.api_key),
                     timeout=self.timeout,
                 ) as response:
-                    response_json = response.json()
+                    status_code = getattr(response, "status_code", None)
+                    try:
+                        response_json = response.json()
+                    except niquests.exceptions.InvalidJSONError as error:
+                        # A 4xx page is a refusal. Anything else may have been
+                        # recorded, so it must not be re-sent automatically.
+                        refused = (
+                            isinstance(status_code, int) and 400 <= status_code < 500
+                        )
+                        raise TrackerError(
+                            f"HTTP {status_code} ({response.reason}): "
+                            "the response was not JSON",
+                            retryable=not refused or status_code in (408, 429),
+                            server_accepted=not refused,
+                            status_code=(
+                                status_code if isinstance(status_code, int) else None
+                            ),
+                        ) from error
                     # {'success': True, 'data': 'https://baseurl/torrent/download/45835.keydata', 'message': 'Torrent uploaded successfully.'}
                     message = response_json.get("message")
                     context = response_json.get("data")
@@ -284,7 +299,6 @@ class Unit3dBaseUploader:
                         response_context = context
                     else:
                         error_msg = f"Message='{message}' Context='{context}'"
-                        status_code = getattr(response, "status_code", None)
                         # 408/429 mean the request was rejected before it
                         # could be processed. A 5xx means the tracker
                         # received and answered the upload -- it may have
@@ -751,7 +765,6 @@ class Unit3dBaseSearch:
 
     def search(self, file_name: str) -> list[TrackerSearchResult]:
         params: dict[str, str] = {
-            "api_token": self.api_key,
             "file_name": file_name,
             "perPage": "50",
         }
@@ -764,7 +777,7 @@ class Unit3dBaseSearch:
             )
             with _SESSION.get(
                 self.search_url,
-                headers=TRACKER_HEADERS,
+                headers=unit3d_api_headers(self.api_key),
                 params=params,
                 timeout=self.timeout,
             ) as response:
@@ -821,6 +834,15 @@ class Unit3dBaseSearch:
         if timestamp:
             return datetime.strptime(timestamp, "%Y-%m-%dT%H:%M:%S.%fZ")
         return timestamp if timestamp else None
+
+
+def unit3d_api_headers(api_key: str) -> dict[str, str]:
+    """Return the headers for one authenticated UNIT3D API request.
+
+    UNIT3D also reads the key from an `api_token` query parameter, but some
+    sites (Blutopia) refuse that with HTTP 400, and it puts the key in URLs.
+    """
+    return {**API_TRACKER_HEADERS, "Authorization": f"Bearer {api_key.strip()}"}
 
 
 def cleanse_base_url(url: str) -> str:

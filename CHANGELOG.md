@@ -1,5 +1,12 @@
 # Changelog
 
+## [Unreleased]
+
+### Fixed
+
+- Blutopia: searches no longer fail with HTTP 400, and uploads no longer fail with a JSON error. The API key is now sent as a Bearer token to every UNIT3D tracker, which also keeps it out of URLs.
+- UNIT3D trackers: an upload answered with something other than JSON reports the HTTP status.
+
 ## [3.0.8] - 2026-12-29
 
 ### Changed

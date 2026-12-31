@@ -6,8 +6,11 @@ import niquests
 from niquests.typing import MultiPartFilesAltType
 from pymediainfo import MediaInfo
 
-from nfoforge.backend.trackers.unit3d_base import Unit3dBaseSearch, Unit3dBaseUploader
-from nfoforge.backend.trackers.utils import TRACKER_HEADERS
+from nfoforge.backend.trackers.unit3d_base import (
+    Unit3dBaseSearch,
+    Unit3dBaseUploader,
+    unit3d_api_headers,
+)
 from nfoforge.backend.utils.http_client import new_http_session
 from nfoforge.core.disc import DiscRelease
 from nfoforge.enums.media_type import MediaType
@@ -218,8 +221,7 @@ class HunoUploader(Unit3dBaseUploader):
         try:
             with _SESSION.get(
                 details_url,
-                params={"api_token": self.api_key},
-                headers=TRACKER_HEADERS,
+                headers=unit3d_api_headers(self.api_key),
                 timeout=self.timeout,
             ) as response:
                 response.raise_for_status()
