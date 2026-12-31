@@ -85,6 +85,9 @@ _LEGACY_SOURCE_OVERRIDES = {"webdl": QualitySelection.WEB_DL}
 _TITLE_UNSAFE_CHARS = re.compile(r'[:\\/<>\?*"|]')
 _REPEATED_WHITESPACE = re.compile(r"\s{2,}")
 
+# Needs a word after it, so a title that is only an article is kept.
+_LEADING_ARTICLE = re.compile(r"^\s*(?:the|an|a)\s+(?=\S)", re.IGNORECASE)
+
 # An edition that names itself a Cut. EDITION_INFO recognises the cuts
 # common enough to have a spelling worth normalising; a release can carry
 # one it has never heard of ("Assembly Cut", "Rogue Cut"), and dropping
@@ -609,11 +612,31 @@ class TokenReplacer:
                     old = m.group(2)
                     new = m.group(4)
                     value = value.replace(old, new)
+            elif f_lowered == "no_article":
+                value = _LEADING_ARTICLE.sub("", value)
+            elif f_lowered == "initial":
+                value = self._initial(value)
+            elif f_lowered.startswith("initial(") and f_lowered.endswith(")"):
+                value = self._initial(value, self._parse_filter_argument(f))
             # extensible filters (supporting both simple filters and functions with parameters)
             else:
                 value = self._apply_extensible_filter(value, f)
 
         return value
+
+    @staticmethod
+    def _initial(value: str, other: str = "") -> str:
+        """Return the letter ``value`` is filed under in an A-Z library.
+
+        Leading punctuation is skipped and accents are dropped. Anything that
+        does not start with a letter gets ``other``, "#" when that is empty.
+        """
+        for char in unidecode.unidecode(value):
+            if char.isalpha():
+                return char.upper()
+            if char.isdigit():
+                break
+        return other or "#"
 
     @staticmethod
     def _parse_filter_argument(filter_expr: str) -> str:

@@ -539,6 +539,8 @@ export type PartDetails = {
     renames: Rename[]
     /** Where qBittorrent finds the release; null when it is not used. */
     save_path: SaveLocation | null
+    /** Where the upload sends the release first; null when it sends none. */
+    send: { folder: string; problem: string } | null
   }
 }
 

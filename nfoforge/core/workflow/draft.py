@@ -68,6 +68,7 @@ from nfoforge.backend.jobs.store import (
     JOB_MEDIAINFO_DIR_NAME,
 )
 from nfoforge.backend.media_search import MediaSearchBackEnd
+from nfoforge.backend.send_release import SendError, destination, problem
 from nfoforge.backend.torrent_clients.qbittorrent.save_path import (
     get_qbittorrent_save_path_warning,
     resolve_configured_qbittorrent_save_path,
@@ -2091,6 +2092,20 @@ def _save_location(run: Run) -> dict[str, Any] | None:
     }
 
 
+def _send_location(run: Run) -> dict[str, str] | None:
+    """Where the upload sends the release; None when it sends none."""
+    if run.request.no_inject:
+        return None
+    try:
+        with planned_names(run.context.media_input):
+            place = destination(run.settings, run.context)
+        if place is None:
+            return None
+        return {"folder": str(place.folder), "problem": problem(place)}
+    except (SendError, TrackerClientError) as error:
+        return {"folder": "", "problem": str(error)}
+
+
 def _review(draft: ReleaseDraft, run: Run) -> dict[str, Any]:
     shared, trackers = run.context.shared_data, _selected(run)
     choose_image_hosts(run, trackers)
@@ -2110,6 +2125,10 @@ def _review(draft: ReleaseDraft, run: Run) -> dict[str, Any]:
         draft._shown |= {"save_path": location}
         if not run.request.no_inject:
             raise WorkflowError(location["problem"])
+    send = _send_location(run)
+    if send and send["problem"]:
+        draft._shown |= {"save_path": location, "send": send}
+        raise WorkflowError(send["problem"])
     release_data, images = render_review(run, trackers)
     decision = overview_decision(
         release_data,
@@ -2151,6 +2170,7 @@ def _review(draft: ReleaseDraft, run: Run) -> dict[str, Any]:
             "comparison": decision.context["comparison"],
             "renames": decision.context["renames"],
             "save_path": location,
+            "send": send,
         }
 
 

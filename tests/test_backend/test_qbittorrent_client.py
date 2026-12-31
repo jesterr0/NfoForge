@@ -412,16 +412,19 @@ class _Seeds:
 
 
 @pytest.mark.parametrize(
-    ("states", "said"),
+    ("states", "size", "said"),
     [
-        ((Seeding.YES,), "✅ Complete, seeding"),
-        ((Seeding.MISSING, Seeding.CHECKING, Seeding.YES), "✅ Complete, seeding"),
-        ((Seeding.CHECKING,), "still being checked"),
-        ((Seeding.INCOMPLETE,), "not complete"),
+        ((Seeding.YES,), 1, "✅ Complete, seeding"),
+        ((Seeding.MISSING, Seeding.CHECKING, Seeding.YES), 1, "✅ Complete, seeding"),
+        ((Seeding.CHECKING,), 1, "still being checked"),
+        ((Seeding.INCOMPLETE,), 1, "not complete"),
+        # five minutes of checking: too long for a small one only
+        ((*[Seeding.CHECKING] * 60, Seeding.YES), 1, "still being checked"),
+        ((*[Seeding.CHECKING] * 60, Seeding.YES), 50 * 10**9, "✅ Complete, seeding"),
     ],
 )
 def test_an_upload_waits_for_the_check_and_says_how_it_ended(
-    monkeypatch: pytest.MonkeyPatch, states: tuple[Seeding, ...], said: str
+    monkeypatch: pytest.MonkeyPatch, states: tuple[Seeding, ...], size: int, said: str
 ) -> None:
     clock = iter(range(0, 10_000, 5))
     monkeypatch.setattr(
@@ -432,7 +435,7 @@ def test_an_upload_waits_for_the_check_and_says_how_it_ended(
     monkeypatch.setattr(
         process,
         "Torrent",
-        SimpleNamespace(read=lambda _p: SimpleNamespace(infohash="a")),
+        SimpleNamespace(read=lambda _p: SimpleNamespace(infohash="a", size=size)),
     )
     backend = ProcessBackEnd.__new__(ProcessBackEnd)
     backend.config = cast(

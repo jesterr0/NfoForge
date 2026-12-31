@@ -24,6 +24,12 @@ from nfoforge.backend.media_search import MediaSearchBackEnd
 from nfoforge.backend.process import ProcessBackEnd
 from nfoforge.backend.rename_encode import RenameEncodeBackEnd
 from nfoforge.backend.rename_encode_series import RenameEncodeSeriesBackEnd
+from nfoforge.backend.send_release import (
+    SendError,
+    destination,
+    release_files,
+    send_release,
+)
 from nfoforge.backend.template_selector import TemplateSelectorBackEnd
 from nfoforge.backend.trackers.anthelion import GENRES
 from nfoforge.backend.trackers.media_support import disc_refusal
@@ -195,7 +201,7 @@ from nfoforge.enums.series import EpisodeFormat
 from nfoforge.enums.torrent_client import TorrentClientSelection
 from nfoforge.enums.tracker_selection import TrackerSelection
 from nfoforge.enums.upload_process import RunPhase
-from nfoforge.exceptions import PluginError, ProcessCancelled
+from nfoforge.exceptions import PluginError, ProcessCancelled, TrackerClientError
 from nfoforge.packages.custom_types import (
     ComparisonPair,
     CropValues,
@@ -1161,6 +1167,22 @@ def _rename_agreed(run: Run, plan: RenamePlan) -> bool:
     return False
 
 
+EARLIER_NAMES = "names_before_rename"
+"""In the shared data: the names each file had before it was renamed, by its
+path now. A release may have been sent to the seeding machine under them."""
+
+
+def _keep_earlier_names(run: Run, plan: RenamePlan) -> dict[str, list[str]]:
+    """The names the plan's files have now, to be kept once it is carried out."""
+    known = run.context.shared_data.dynamic_data.get(EARLIER_NAMES) or {}
+    if plan.input_path is None:
+        return known
+    return {
+        str(plan.final_path(path)): [str(name), *known.get(str(path), ())]
+        for path, name in release_files(plan.input_path).items()
+    }
+
+
 def _execute_rename(run: Run, plan: RenamePlan) -> None:
     """Rename the files on disk and point the run at them."""
     media_input = run.context.media_input
@@ -1168,6 +1190,7 @@ def _execute_rename(run: Run, plan: RenamePlan) -> None:
     # a mounted image cannot be renamed; it is mounted again just below
     media_input.unmount_disc_images()
     linked = plan.link_folder is not None
+    earlier_names = _keep_earlier_names(run, plan)
     result = link_release(plan) if linked else RenameExecutor.execute(plan)
     if result.path_mapping or result.updated_input_path != media_input.input_path:
         media_input.apply_rename_mapping(result.path_mapping, result.updated_input_path)
@@ -1178,6 +1201,7 @@ def _execute_rename(run: Run, plan: RenamePlan) -> None:
             run.stage = Stage.RENAME
         raise WorkflowError(result.message or "The rename failed")
     media_input.rename_plan = None
+    run.context.shared_data.dynamic_data[EARLIER_NAMES] = earlier_names
     media_input.require_existing_media_paths(include_comparison=True)
     if linked:
         run.log(f"Made hard links with the new names in {plan.link_folder}")
@@ -2316,6 +2340,34 @@ def apply_overrides(run: Run) -> None:
         ) | dict(request.token_overrides)
 
 
+def _send(run: Run, trackers: list[TrackerSelection]) -> None:
+    """Have the release where the torrent client looks for it, before any
+    tracker gets it: a release that cannot be sent is not uploaded."""
+    context, backend = run.context, run.process_backend
+    by_selection = run.settings.trackers.by_selection()
+    if run.request.no_inject or not any(
+        backend.upload_overrides.get(tracker, by_selection[tracker].upload_enabled)
+        for tracker in trackers
+    ):
+        return
+    backend._seed_claim_overrides(context)
+    try:
+        place = destination(run.settings, context)
+        if place is None:
+            return
+        run.log(f"Sending the release to {place.folder}")
+        sent = send_release(
+            context.media_input.require_input_path(),
+            place,
+            context.shared_data.dynamic_data.get(EARLIER_NAMES) or {},
+            lambda text, percent: run.progress(text, percent=percent),
+            run.stopping,
+        )
+    except (SendError, TrackerClientError, ProcessCancelled) as error:
+        raise WorkflowError(str(error)) from error
+    run.log(str(sent))
+
+
 def _publish(
     run: Run,
     trackers: list[TrackerSelection],
@@ -2333,6 +2385,8 @@ def _publish(
         and SCENE_RELEASE not in context.shared_data.dynamic_data
     ):
         look_up_scene(run)
+
+    _send(run, trackers)
 
     tracker_data = run_tracker_data(context)
     for tracker in trackers:

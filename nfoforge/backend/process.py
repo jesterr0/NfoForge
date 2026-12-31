@@ -192,6 +192,10 @@ PayloadT = TypeVar("PayloadT", bound=CheveretoV3Payload | CheveretoV4Payload)
 # how long an upload waits for qBittorrent to check the files it seeds: a whole
 # release has to be read, but the run holds up the next one
 SEEDING_WAIT_SECONDS = 120
+# a big one on slow disks takes longer, so it gets the time to be read at this
+# speed, up to the longest wait
+SEEDING_CHECK_BYTES_PER_SECOND = 50_000_000
+SEEDING_LONGEST_WAIT_SECONDS = 30 * 60
 SEEDING_SETTLE_SECONDS = 8
 SEEDING_POLL_SECONDS = 2
 
@@ -3962,11 +3966,19 @@ class ProcessBackEnd:
             return
         queued_text_update("<br /><span>Checking that qBittorrent is seeding</span>")
         try:
-            hashes = {
-                name: str(Torrent.read(path).infohash)
-                for name, path in self._qbit_torrents.items()
+            torrents = {
+                name: Torrent.read(path) for name, path in self._qbit_torrents.items()
             }
-            states = self._wait_for_seeding(client, set(hashes.values()))
+            hashes = {name: str(item.infohash) for name, item in torrents.items()}
+            to_read = sum(item.size for item in torrents.values())
+            states = self._wait_for_seeding(
+                client,
+                set(hashes.values()),
+                min(
+                    max(SEEDING_WAIT_SECONDS, to_read / SEEDING_CHECK_BYTES_PER_SECOND),
+                    SEEDING_LONGEST_WAIT_SECONDS,
+                ),
+            )
         except Exception as error:
             safe_message = scrub_secrets(str(error))
             LOG.warning(LOG.LOG_SOURCE.BE, f"Seeding check failed: {safe_message}")
@@ -3987,7 +3999,7 @@ class ProcessBackEnd:
             queued_status_update(name, f"⚠️ Uploaded, not seeding: {state.value}")
 
     def _wait_for_seeding(
-        self, client: QBittorrentClient, hashes: set[str]
+        self, client: QBittorrentClient, hashes: set[str], longest: float
     ) -> dict[str, Seeding]:
         """Each torrent's state once qBittorrent is done with its files, or as it
         is when the wait is up."""
@@ -4002,7 +4014,7 @@ class ProcessBackEnd:
                 if state is Seeding.CHECKING
                 or (state is not Seeding.YES and waited < SEEDING_SETTLE_SECONDS)
             }
-            if not unsettled or waited >= SEEDING_WAIT_SECONDS:
+            if not unsettled or waited >= longest or cancellation.cancelled():
                 return states
             time.sleep(SEEDING_POLL_SECONDS)
 

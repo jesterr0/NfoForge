@@ -32,6 +32,7 @@
   const codes = $derived(asked.map((t) => t.code))
   const clients = $derived(release.options?.clients ?? [])
   const location = $derived(release.parts.review.details.save_path)
+  const send = $derived(release.parts.review.details.send)
   const lost = $derived(Boolean(location?.problem && !release.request.save_path && !release.request.no_inject))
   const options = $derived(
     [
@@ -123,8 +124,14 @@
     title="Upload options"
     summary={options}
     given={release.request.skip_dupe_check || release.request.no_inject || Boolean(release.request.save_path)}
-    warning={lost ? 'No folder for qBittorrent' : location?.warning ? '1 to check' : ''}
-    attention={lost}
+    warning={send?.problem
+      ? 'The release cannot be sent'
+      : lost
+        ? 'No folder for qBittorrent'
+        : location?.warning
+          ? '1 to check'
+          : ''}
+    attention={lost || Boolean(send?.problem)}
   >
     <div class="flex flex-wrap gap-x-6 gap-y-2">
       <label class="flex items-center gap-2">
@@ -148,6 +155,16 @@
         </label>
       {/if}
     </div>
+
+    {#if send && !release.request.no_inject}
+      {#if send.problem}
+        <p class="text-destructive wrap-anywhere">{send.problem}</p>
+      {:else}
+        <p class="wrap-anywhere">
+          The release is sent to <span class="font-mono">{send.folder}</span> before it is uploaded.
+        </p>
+      {/if}
+    {/if}
 
     {#if location && !release.request.no_inject}
       <div class="max-w-xl space-y-1">

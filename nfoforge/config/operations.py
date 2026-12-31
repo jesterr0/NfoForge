@@ -315,6 +315,7 @@ class TypedTomlOperations:
             general_data["webhook_url"] = self.settings.general.webhook_url
             general_data["check_scene"] = self.settings.general.check_scene
             general_data["link_folder"] = str(self.settings.general.link_folder or "")
+            general_data["send_folder"] = self.settings.general.send_folder
             general_data["check_for_updates"] = self.settings.general.check_for_updates
             general_data["log_level"] = LogLevel(self.settings.general.log_level).value
             general_data["log_total"] = self.settings.general.log_total
@@ -1964,6 +1965,7 @@ class TypedTomlOperations:
                     link_folder=Path(general_data["link_folder"])
                     if general_data.get("link_folder")
                     else None,
+                    send_folder=str(general_data.get("send_folder", "")).strip(),
                     log_level=LogLevel(general_data["log_level"]),
                     log_total=int(general_data["log_total"]),
                     working_dir=Path(general_data["working_dir"])

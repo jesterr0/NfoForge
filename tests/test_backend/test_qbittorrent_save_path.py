@@ -51,7 +51,9 @@ def _config(
                 )
             ),
             user_tokens=SimpleNamespace(tokens=user_tokens or {}),
-            general=SimpleNamespace(releasers_name="", release_group=""),
+            general=SimpleNamespace(
+                releasers_name="", release_group="", send_folder=""
+            ),
             global_management=SimpleNamespace(
                 title_clean_rules=[],
                 video_dynamic_range=None,
@@ -559,3 +561,34 @@ def test_template_allows_a_separator_in_a_title_that_stays_under_the_root() -> N
     )
 
     assert path == "/mnt/media/Face/Off"
+
+
+@pytest.mark.parametrize(
+    ("title", "template", "expected"),
+    [
+        ("The Matrix", "/movies/{title|initial}", "/movies/T"),
+        ("The Matrix", "/movies/{title|no_article|initial}", "/movies/M"),
+        ("an Education", "/movies/{title|no_article|initial}", "/movies/E"),
+        ("Theater Camp", "/movies/{title|no_article}", "/movies/Theater Camp"),
+        ("A", "/movies/{title|no_article|initial}", "/movies/A"),
+        ("300", "/movies/{title|initial}", "/movies/#"),
+        ("(500) Days of Summer", "/movies/{title|initial('0-9')}", "/movies/0-9"),
+        ("300", "/movies/{title|initial()}", "/movies/#"),
+        ("...And Justice for All", "/movies/{title|initial}", "/movies/A"),
+        ("\u00c9lite", "/movies/{title_exact|initial}", "/movies/E"),
+        ("matrix", "D:\\movies\\{title|initial}\\{title}", "D:\\movies\\M\\matrix"),
+    ],
+)
+def test_template_sorts_titles_into_letter_folders(
+    title: str, template: str, expected: str
+) -> None:
+    context = _movie_context()
+    assert context.media_search is not None
+    context.media_search.title = title
+
+    assert (
+        resolve_qbittorrent_save_path(
+            _config(QBittorrentSavePathMode.TEMPLATE, template), context
+        )
+        == expected
+    )

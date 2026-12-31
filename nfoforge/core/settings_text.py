@@ -78,6 +78,7 @@ LABELS: Mapping[str, str] = {
     "torrent_client.*.specific_params.verify_tls": "Check its certificate",
     "torrent_client.*.specific_params.ca_bundle": "Certificates to trust",
     "general.link_folder": "Seed hard links from",
+    "general.send_folder": "Send releases to",
     "general.check_for_updates": "Look for new versions",
     "general.check_scene": "Look scene releases up on srrDB and NGP.re",
     "dependencies.ffmpeg": "FFmpeg",
@@ -217,7 +218,9 @@ HELP: Mapping[str, str] = {
     ),
     "torrent_client.qbittorrent.specific_params.save_path_template": (
         "The whole folder as qBittorrent sees it, with file name tokens and your "
-        "own. E.g. /media/movies/{title_exact} {release_year_parentheses}"
+        "own. E.g. /media/movies/{title_exact} {release_year_parentheses}, or "
+        "/media/movies/{title|initial} for folders from A to Z. Files are not "
+        "moved there."
     ),
     "torrent_client.deluge.host": (
         "Its Web UI's address with the port, e.g. http://127.0.0.1:8112. To reach "
@@ -277,6 +280,12 @@ HELP: Mapping[str, str] = {
         "Your files stay as they are, and the release is seeded under its new "
         "names from hard links here, which take no space. The folder has to be on "
         "the same drive or share. Blank renames the files themselves."
+    ),
+    "general.send_folder": (
+        "For a torrent client on another machine: a share or folder the release "
+        "is copied to before it is uploaded, as this machine sees it. Takes file "
+        "name tokens, e.g. /mnt/nas/movies/{title|initial}. What you sent there "
+        "yourself is used, and renamed if it has its old name. Blank sends nothing."
     ),
     "general.check_for_updates": "Asks GitHub at most twice a day, and your plugin repositories once a day.",
     "general.check_scene": (

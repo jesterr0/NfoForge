@@ -24,6 +24,9 @@ check_scene = false
 # Leave the files as they are and seed hard links with the new names from this
 # folder, on the same drive. Blank renames the files themselves.
 link_folder = ""
+# Copy the release to this folder before its torrent is added, such as a share
+# of the machine that seeds it. Takes file name tokens. Blank sends nothing.
+send_folder = ""
 check_for_updates = true
 log_level = 20
 log_total = 50

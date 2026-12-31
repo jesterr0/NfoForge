@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+### Added
+
+- Token filters `initial` and `no_article`, for libraries sorted from A to Z. A qBittorrent save path template of `/movies/{title|no_article|initial}` puts _The Matrix_ under `/movies/M`. A plugin's own flat filter can no longer have either name.
+- **Send releases to** in Settings copies the release to another folder, such as a share of the machine that seeds it, before it is uploaded. It takes file name tokens. A release you sent there yourself is used as it is, or renamed there when it still has its old names.
+- Docs: qBittorrent's save path choices, templates included.
+
+### Changed
+
+- The check that qBittorrent seeds waits longer for big releases: up to 30 minutes instead of 2.
+
 ### Fixed
 
 - Blutopia: searches no longer fail with HTTP 400, and uploads no longer fail with a JSON error. The API key is now sent as a Bearer token to every UNIT3D tracker, which also keeps it out of URLs.

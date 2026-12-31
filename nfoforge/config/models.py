@@ -135,6 +135,10 @@ class GeneralSettings:
     # A release gets its new names as hard links here, for seeding, and its own
     # files stay as they are. None renames the files themselves.
     link_folder: Path | None = None
+    # Where an upload sends the release before its torrent is added, such as
+    # a share of the machine that seeds it. Takes file name tokens. Empty
+    # sends nothing.
+    send_folder: str = ""
     # Asking sends the file's name to srrdb.com and ngp.re, so it is off
     # until wanted.
     check_scene: bool = False
