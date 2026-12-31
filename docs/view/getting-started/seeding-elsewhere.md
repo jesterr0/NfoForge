@@ -145,7 +145,7 @@ You do not have to wait for NfoForge to send the release. Send it with any progr
 
 ## Stopping and Trying Again
 
-**Stop the upload** stops the sending too, and NfoForge removes what is not finished. If it cannot, because the connection is what failed, a file that ends in `.nfoforge` stays behind. The next try of the same release removes it, or you can delete it. In a folder or share, such a file is called `.nfoforge-….part`, and is only left when NfoForge itself was closed; delete it.
+**Stop the upload** stops the sending too, and NfoForge removes what is not finished. If it cannot, because the connection is what failed, a file that ends in `.nfoforge` stays behind. The next try of the same release removes it, or you can delete it. In a folder or share, such a file is called `.nfoforge-….part`, and the next try removes it in the same way.
 
 A release that was sent, but then failed to upload, is still there. The next try finds it.
 

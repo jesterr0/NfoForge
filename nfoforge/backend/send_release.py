@@ -11,11 +11,11 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
+import hashlib
 import os
 from pathlib import Path
 import re
 import shutil
-import uuid
 
 from nfoforge.backend.torrent_clients.qbittorrent.save_path import (
     render_folder_template,
@@ -218,9 +218,17 @@ def _drop_empty(folder: Path, base: Path) -> None:
         folder = folder.parent
 
 
+def _passing(target: Path) -> Path:
+    """The name `target` has until it is whole: the same one at every try."""
+    digest = hashlib.sha256(target.name.encode("utf-8", "surrogatepass")).hexdigest()
+    return target.with_name(f".nfoforge-{digest[:12]}.part")
+
+
 def _copy(source: Path, target: Path, report: Callable[[int], None]) -> None:
     """Copy under a passing name, so that a file with the final one is whole."""
-    passing = target.with_name(f".nfoforge-{uuid.uuid4().hex[:12]}.part")
+    passing = _passing(target)
+    # one that ended with NfoForge itself, or with the connection, is still there
+    passing.unlink(missing_ok=True)
     try:
         with source.open("rb") as reader, passing.open("xb") as writer:
             while chunk := reader.read(_CHUNK):

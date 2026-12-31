@@ -181,3 +181,12 @@ def test_a_copy_that_is_stopped_leaves_no_part_of_a_file(tmp_path: Path) -> None
         send_release(release, place, {}, lambda _text, _percent: None, lambda: True)
     assert _files(place.root) == []
     assert len(_files(release)) == 2
+
+
+def test_what_a_cut_off_copy_left_is_gone_after_the_next_try(tmp_path: Path) -> None:
+    release, place = _pack(tmp_path)
+    left = module._passing(place.folder / release.name / "New.E01.mkv")
+    left.parent.mkdir(parents=True)
+    left.write_bytes(b"half")
+    _send(release, place)
+    assert [path.name for path in _files(place.root)] == ["New.E01.mkv", "New.E02.mkv"]
