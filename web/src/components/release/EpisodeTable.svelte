@@ -2,6 +2,7 @@
   // Files and the episodes they are, each to be changed in its row.
   import type { DraftEpisode } from '$lib/api'
   import type { Release } from '$lib/release.svelte'
+  import EpisodeBulk from './EpisodeBulk.svelte'
   import EpisodeRow from './EpisodeRow.svelte'
 
   let { release, files, label }: { release: Release; files: DraftEpisode[]; label: string } = $props()
@@ -11,6 +12,7 @@
 </script>
 
 <div class="@container space-y-2">
+  {#if files.length > 1}<EpisodeBulk {release} {files} />{/if}
   <!-- svelte-ignore a11y_no_noninteractive_tabindex (it scrolls, so it has to be reachable) -->
   <div class="well max-h-[32rem] overflow-auto rounded-md border" tabindex="0" role="region" aria-label={label}>
     <table class="w-full bg-inherit text-left text-sm @max-2xl:block">

@@ -2,6 +2,8 @@
 
 from pathlib import Path
 
+import pytest
+
 from nfoforge.core.series.match import (
     EpisodeMatcher,
     coerce_season,
@@ -180,3 +182,62 @@ def test_nothing_is_matched_without_episodes() -> None:
 
     assert matcher.match_files([Path("Show.S01E01.mkv")]).matched == 0
     assert matcher.mappings == {}
+
+
+def _by_year(*episodes: dict) -> EpisodeMatcher:
+    matcher = EpisodeMatcher(
+        episodes_by_type={
+            1: {
+                "type": "official",
+                "type_name": "Aired Order",
+                "episodes": [
+                    _episode(1, 5, "Early", aired="2020-10-31"),
+                    _episode(2, 5, "Premature Death", aired="2023-08-03"),
+                    *episodes,
+                ],
+            }
+        },
+        show_title="Show",
+    )
+    matcher.use_ordering(1)
+    return matcher
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "Show (2023) (Season 2) [1080p]/[G] Show (2023) - 05 - Premature Death [1080p].mkv",
+        "[G] Show (2023) (Season 2) [1080p]/Show.2023.S2023E05.1080p.BluRay-G.mkv",
+        "Show/Season 2/Show.2023.S2023E05.1080p.BluRay-G.mkv",
+        # nothing but the year to go by
+        "encodes/Show.2023.S2023E05.1080p.BluRay-G.mkv",
+    ],
+)
+def test_a_year_read_as_the_season_is_the_season_meant(path: str) -> None:
+    matcher, file = _by_year(), Path(path)
+
+    matcher.match_files([file])
+
+    mapping = matcher.mappings[file]
+    assert (mapping["season"], mapping["episode"]) == (2, 5)
+    assert mapping["verified"] is True
+
+
+def test_a_season_tvdb_numbers_by_year_is_kept() -> None:
+    matcher = _by_year(_episode(2023, 5, "Annual", aired="2023-05-01"))
+    file = Path("Show (Season 2)/Show.S2023E05.1080p.mkv")
+
+    matcher.match_files([file])
+
+    assert matcher.mappings[file]["season"] == 2023
+
+
+def test_a_year_that_fits_two_seasons_is_left_for_a_person() -> None:
+    matcher = _by_year(_episode(3, 5, "Later", aired="2023-12-01"))
+    file = Path("encodes/Show.2023.S2023E05.1080p.mkv")
+
+    matcher.match_files([file])
+
+    mapping = matcher.mappings[file]
+    assert (mapping["season"], mapping["episode"]) == (2023, 5)
+    assert mapping["verified"] is False

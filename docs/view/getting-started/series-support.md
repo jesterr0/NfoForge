@@ -33,6 +33,8 @@ Matching weighs numbers and titles together. Where a filename carries no episode
 
 A season and episode NfoForge reads cleanly from a filename is kept even when the selected ordering has no such episode — the file is kept and pointed out rather than dropped, so the pack still validates and you can correct it if it is wrong.
 
+A season that is really the show's year (`Show (2023) - 05`, or an encode named `S2023E05` after it) is read as the season the folder names, such as `(Season 2)`, or else the one season that aired that episode that year. A show whose seasons TVDB numbers by year keeps them.
+
 A file covering several episodes is named after the title its episodes share once part markers are removed, so `S01E01-E02` holding "Lost & Found (1)" and "Lost & Found (2)" renames to `Show.S01E01-02.Lost.and.Found...`. Where the episodes have genuinely different titles, none is used — one episode's title would not describe the file. Tracker release names never carry an episode title for a span, which is what those trackers' own rules require.
 
 ## Season packs

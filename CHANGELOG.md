@@ -1,5 +1,15 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+
+- Web UI: a release's episode list sets the season of all its files in one go, and can number their episodes from a first one. One button takes them all back to how they were matched.
+
+### Fixed
+
+- Series: a year in a file name is no longer taken for the season. _Show (2023) - 05_, or an encode named `S2023E05` after it, gets the season its folder names, or the one that aired that year. Shows whose seasons TVDB numbers by year keep them.
+
 ## [3.0.9] - 2026-12-31
 
 ### Added

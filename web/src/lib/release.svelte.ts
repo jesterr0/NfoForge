@@ -224,10 +224,18 @@ export class Release {
   }
 
   /** Says what a file is, or with null goes back to how it was matched. Throws why, when it does not fit. */
-  async setEpisode(file: string, edit: EpisodeEdit | null): Promise<void> {
+  setEpisode(file: string, edit: EpisodeEdit | null): Promise<void> {
+    return this.setEpisodes({ [file]: edit })
+  }
+
+  /** The same for several files at once: all are taken, or none. */
+  async setEpisodes(edits: Record<string, EpisodeEdit | null>): Promise<void> {
     await this.#send(() => {
-      const { [file]: before, ...rest } = this.request.episode_map
-      const episode_map = edit ? { ...rest, [file]: { ...before, ...edit } } : rest
+      const episode_map = { ...this.request.episode_map }
+      for (const [file, edit] of Object.entries(edits)) {
+        if (edit) episode_map[file] = { ...episode_map[file], ...edit }
+        else delete episode_map[file]
+      }
       return api.changeDraft(this.profile, this.id, { episode_map })
     }, true)
   }
