@@ -15,7 +15,11 @@ from pyotp.totp import TOTP
 from nfoforge.backend.image_host_uploading.base_image_host import ImageUploadRequest
 from nfoforge.backend.image_host_uploading.img_box import ImageBoxUploader
 from nfoforge.backend.trackers.cookie_storage import load_cookies, save_cookies
-from nfoforge.backend.trackers.utils import TRACKER_HEADERS
+from nfoforge.backend.trackers.utils import (
+    TRACKER_HEADERS,
+    credentials_rejected,
+    search_json,
+)
 from nfoforge.backend.upload_retry import classify_upload_post_error
 from nfoforge.backend.utils.file_utilities import release_stem
 from nfoforge.backend.utils.http_client import new_http_session
@@ -895,12 +899,13 @@ class PTPSearch:
             response = _PTP_SEARCH_SESSION.get(
                 self.URL, headers=headers, params=params, timeout=self.timeout
             )
+            self._check_credentials(response)
             if response.status_code != 200:
                 raise TrackerError(
                     "Error searching PassThePopcorn: "
                     f"HTTP {response.status_code} ({response.reason})"
                 )
-            response_json = response.json()
+            response_json = search_json(TrackerSelection.PASS_THE_POPCORN, response)
             movies = response_json.get("Movies", [])
             if not isinstance(movies, list):
                 return results
@@ -935,6 +940,22 @@ class PTPSearch:
         except niquests.exceptions.RequestException as error_message:
             raise TrackerError(str(error_message)) from error_message
 
+    @staticmethod
+    def _check_credentials(response: niquests.Response) -> None:
+        # PTP answers a malformed key with HTTP 400 and a plain-text reason.
+        if response.status_code == 401 or (
+            response.status_code == 400
+            and "credentials" in (response.text or "").lower()
+        ):
+            raise TrackerError(
+                credentials_rejected(
+                    TrackerSelection.PASS_THE_POPCORN,
+                    "API user or API key",
+                    response.status_code,
+                ),
+                status_code=response.status_code,
+            )
+
     def get_group_id(self, imdb_id: str) -> str | None:
         params = {
             "imdb": imdb_id,
@@ -949,6 +970,7 @@ class PTPSearch:
             response = _PTP_SEARCH_SESSION.get(
                 self.URL, headers=headers, params=params, timeout=self.timeout
             )
+            self._check_credentials(response)
             if response.ok and response.status_code == 200:
                 response_json = response.json()
                 if response_json.get("Page", "") == "Details":

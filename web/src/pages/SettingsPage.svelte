@@ -33,6 +33,7 @@
   import PluginList from '../components/PluginList.svelte'
   import ProfileCheck from '../components/ProfileCheck.svelte'
   import ProfileList from '../components/ProfileList.svelte'
+  import SendFolderTest from '../components/SendFolderTest.svelte'
   import SettingGroup from '../components/SettingGroup.svelte'
   import SettingsCard from '../components/SettingsCard.svelte'
   import StorageSettings from '../components/StorageSettings.svelte'
@@ -394,6 +395,15 @@
         {:else}
           {@render fields(open)}
           {#if section === 'general'}
+            <SendFolderTest
+              {name}
+              folder={String(
+                valueOf(
+                  open.fields.find((f) => f.path === 'general.send_folder'),
+                  edits,
+                ) ?? '',
+              )}
+            />
             <WebhookTest
               {name}
               set={Boolean(open.fields.find((f) => f.path === 'general.webhook_url')?.set)}

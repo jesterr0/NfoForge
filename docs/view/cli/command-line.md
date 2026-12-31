@@ -126,7 +126,7 @@ nfoforge --config main config check
 
 Reports everything that would stop an upload, all at once, without uploading anything:
 
-- **Problems** stop a run: a tracker with no NFO template or with uploads disabled, a template that no longer exists, an image host switched on without its credentials, a tool set to a file that is not there, a preset naming a tracker or image host that does not exist.
+- **Problems** stop a run: a tracker with no NFO template or with uploads disabled, a template that no longer exists, an image host switched on without its credentials, a tool set to a file that is not there, a [folder to send releases to](../getting-started/seeding-elsewhere.md) that cannot be reached, a preset naming a tracker or image host that does not exist.
 - **Warnings** may be deliberate: a tracker credential left empty, or FFmpeg not being set (so no screenshots can be generated).
 
 It checks the trackers your presets name and every tracker with a credential filled in. Name others with `--trackers A,B`. It exits with `1` when there is a problem, so it can gate a script.

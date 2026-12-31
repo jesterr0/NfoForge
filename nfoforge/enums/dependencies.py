@@ -12,6 +12,7 @@ class Dependencies(CaseInsensitiveEnum):
     BDINFO = auto_enum()
     DOVI_TOOL = auto_enum()
     HDR10PLUS_TOOL = auto_enum()
+    RCLONE = auto_enum()
 
     @override
     def __str__(self) -> str:
@@ -23,6 +24,7 @@ class Dependencies(CaseInsensitiveEnum):
             Dependencies.BDINFO: "BDInfo",
             Dependencies.DOVI_TOOL: "dovi_tool",
             Dependencies.HDR10PLUS_TOOL: "hdr10plus_tool",
+            Dependencies.RCLONE: "rclone",
         }
         return dep_map[self]
 
@@ -62,6 +64,11 @@ class Dependencies(CaseInsensitiveEnum):
                 "cfg_var": "hdr10plus_tool",
                 "app_folder": "hdr10plus_tool",
                 "executable": "hdr10plus_tool",
+            },
+            Dependencies.RCLONE: {
+                "cfg_var": "rclone",
+                "app_folder": "rclone",
+                "executable": "rclone",
             },
         }
         return dep_map[self]

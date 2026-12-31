@@ -1,5 +1,30 @@
 # Changelog
 
+## [3.0.9] - 2026-12-31
+
+### Added
+
+- Token filters `initial` and `no_article`, for libraries sorted from A to Z. A qBittorrent save path template of `/movies/{title|no_article|initial}` puts _The Matrix_ under `/movies/M`. A plugin's own flat filter can no longer have either name.
+- **Send releases to** in Settings copies the release to another folder, such as a share of the machine that seeds it, before it is uploaded. It takes file name tokens. A release you sent there yourself is used as it is, or renamed there when it still has its old names.
+- **Send releases to** takes an rclone remote as well (`seedbox:movies/{title|initial}`), for a seedbox outside your network. You add your seedbox to rclone once; its login stays there.
+- **Test the folder releases are sent to** in Settings says whether the folder is there and how much room it has. `nfoforge config check` reports one that cannot be reached.
+- The releases and the Docker image come with rclone. In Docker its configuration is in `/config/rclone`.
+- Docs: [Seeding From Another Machine](docs/view/getting-started/seeding-elsewhere.md), with the steps for a NAS and for a seedbox.
+- Docs: qBittorrent's save path choices, templates included.
+
+### Changed
+
+- The check that qBittorrent seeds waits longer for big releases: up to 30 minutes instead of 2.
+
+### Fixed
+
+- Blutopia: searches no longer fail with HTTP 400, and uploads no longer fail with a JSON error. The API key is now sent as a Bearer token to every UNIT3D tracker, which also keeps it out of URLs.
+- UNIT3D trackers: an upload answered with something other than JSON reports the HTTP status.
+- UNIT3D trackers, BeyondHD, HDBits and PassThePopcorn: a duplicate search answered with something other than JSON reports the HTTP status.
+- Trackers: a rejected API key, passkey or login is reported as that, with where to change it, instead of a JSON error.
+- HDBits: a duplicate search with a wrong username or passkey reports it instead of finding no duplicates.
+- PassThePopcorn: an upload with a rejected API key stops instead of going ahead without the movie's existing group.
+
 ## [3.0.8] - 2026-12-29
 
 ### Changed

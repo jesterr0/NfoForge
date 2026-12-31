@@ -3,6 +3,7 @@ import re
 from urllib.parse import urlsplit
 
 from nfoforge.backend.token_replacer import TokenReplacer
+from nfoforge.backend.utils.rclone import remote_name
 from nfoforge.config.models import AppConfig
 from nfoforge.context.processing_context import ProcessingContext
 from nfoforge.enums.media_type import MediaType
@@ -58,10 +59,10 @@ def _is_absolute(path_text: str) -> bool:
 
 def _unsafe_save_path_error() -> TrackerClientError:
     return TrackerClientError(
-        "The qBittorrent save location template resolved to a path outside the "
+        "The folder template resolved to a path outside the "
         "configured save location. Online metadata for this title contains "
         "path characters; use {title} in the template, which strips them, or "
-        "set the save location manually for this upload."
+        "write the folder without the title."
     )
 
 
@@ -181,13 +182,22 @@ def resolve_configured_qbittorrent_save_path(
         return None
 
     if qbit_config.save_path_mode is QBittorrentSavePathMode.SOURCE:
+        if send_folder := config.general.send_folder.strip():
+            if remote_name(send_folder):
+                raise TrackerClientError(
+                    "qBittorrent cannot find the release by the path it is sent to "
+                    "with rclone. Set qBittorrent's save path to Template, and write "
+                    "the same folder there as qBittorrent sees it."
+                )
+            # the release is seeded from where it is sent to
+            return render_folder_template(config, context, send_folder)
         input_path = context.media_input.require_input_path()
         path_text = str(input_path)
         if _is_windows_destination(path_text):
             return str(PureWindowsPath(path_text).parent)
         return str(input_path.parent)
 
-    return _render_save_path_template(
+    return render_folder_template(
         config,
         context,
         qbit_config.save_path_template,
@@ -234,11 +244,12 @@ def _split_windows_anchor(template: str) -> tuple[str, str]:
     return template[:anchor_length], template[anchor_length:]
 
 
-def _render_save_path_template(
+def render_folder_template(
     config: AppConfig,
     context: ProcessingContext,
     template: str,
 ) -> str:
+    """Fill in a folder setting that takes file name tokens."""
     # Strip once, up front, and use this value everywhere below.
     # `_is_windows_destination` and `_split_windows_anchor` must never be
     # asked to agree on two different strings -- a leading/trailing-space
@@ -263,7 +274,7 @@ def _render_save_path_template(
     )
     if unsupported_tokens:
         raise TrackerClientError(
-            "Unknown or unsupported token(s) in qBittorrent save location "
+            "Unknown or unsupported token(s) in the folder "
             f"template: {', '.join(unsupported_tokens)}"
         )
 
@@ -316,14 +327,12 @@ def _render_save_path_template(
     output = renderer.get_output() or ""
     full_output = anchor + output
     if not full_output.strip():
-        raise TrackerClientError(
-            "The qBittorrent save location template resolved to an empty path"
-        )
+        raise TrackerClientError("The folder template resolved to an empty path")
 
     unresolved = sorted(set(_UNRESOLVED_TOKEN_PATTERN.findall(output)))
     if unresolved:
         raise TrackerClientError(
-            "Unknown or unsupported token(s) in qBittorrent save location "
+            "Unknown or unsupported token(s) in the folder "
             f"template: {', '.join(unresolved)}"
         )
 

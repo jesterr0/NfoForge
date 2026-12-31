@@ -12,7 +12,10 @@ from tenacity import (
     wait_exponential,
 )
 
-from nfoforge.backend.trackers.utils import API_TRACKER_HEADERS
+from nfoforge.backend.trackers.utils import (
+    API_TRACKER_HEADERS,
+    credentials_rejected,
+)
 from nfoforge.backend.upload_retry import RETRY_ATTEMPTS, classify_upload_post_error
 from nfoforge.backend.utils import cancellation
 from nfoforge.backend.utils.http_client import new_http_session
@@ -98,6 +101,14 @@ class SpeedApp:
 
     def _expect(self, response: Response, *statuses: int) -> dict[str, Any]:
         status_code = response.status_code
+        if status_code == 401:
+            raise TrackerError(
+                credentials_rejected(
+                    TrackerSelection.SPEEDAPP, "personal API token", status_code
+                ),
+                status_code=status_code,
+                retryable=False,
+            )
         if status_code not in statuses:
             try:
                 detail = self._detail(self._json(response))

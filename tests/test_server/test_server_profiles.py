@@ -779,3 +779,24 @@ def test_a_plugins_own_buttons(client: TestClient, profile: Path) -> None:
     assert failed.status_code == 409 and "no such file" in failed.json()["detail"]
     assert client.post(f"{actions}/gone").status_code == 404
     assert client.post(f"{url}/gone/actions/sign-out").status_code == 404
+
+
+def test_the_folder_releases_are_sent_to_is_tested_as_typed(
+    client: TestClient, profile: Path, tmp_path: Path
+) -> None:
+    before = profile.read_bytes()
+
+    def test(folder: str) -> Any:
+        return client.post(
+            "/api/profiles/config/send-folder/test", json={"folder": folder}
+        )
+
+    assert "is there" in test(f"{tmp_path}/{{title|initial}}").json()["found"]
+    refused = test(f"{tmp_path}/gone/{{title|initial}}")
+    assert refused.status_code == 502
+    assert "cannot be reached" in refused.json()["detail"]
+    assert not (tmp_path / "gone").exists()
+    assert (
+        client.post("/api/profiles/nope/send-folder/test", json={"folder": "x"})
+    ).status_code == 404
+    assert profile.read_bytes() == before

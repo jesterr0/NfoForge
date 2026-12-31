@@ -162,6 +162,8 @@ class PluginManager:
                 "capitalize",
                 "zfill",
                 "replace",
+                "initial",
+                "no_article",
             )
         )
         self._reserved_custom_edition_names = frozenset(

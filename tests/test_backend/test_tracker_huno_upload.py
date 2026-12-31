@@ -1,6 +1,6 @@
 from io import BytesIO
 from pathlib import Path
-from unittest.mock import ANY, MagicMock, patch
+from unittest.mock import MagicMock, patch
 
 from nfoforge.backend.trackers.aither import AitherUploader
 from nfoforge.backend.trackers.huno import HunoUploader
@@ -156,8 +156,7 @@ def test_huno_resolves_download_link_from_torrent_details(
     assert result == "https://hawke.uno/torrent/download/42.key"
     get.assert_called_once_with(
         "https://hawke.uno/api/torrents/42",
-        params={"api_token": "api-key"},
-        headers=ANY,
+        headers={**API_TRACKER_HEADERS, "Authorization": "Bearer api-key"},
         timeout=60,
     )
     response.raise_for_status.assert_called_once_with()
@@ -242,7 +241,11 @@ def test_huno_upload_accepts_nested_success_response(
     assert _huno_uploader(tmp_path).upload(tracker_title="Ignored title") is True
 
     request = post.call_args.kwargs
-    assert request["headers"] == API_TRACKER_HEADERS
+    assert request["headers"] == {
+        **API_TRACKER_HEADERS,
+        "Authorization": "Bearer api-key",
+    }
+    assert "params" not in request
     assert request["data"] == {
         "category_id": "1",
         "type_id": "3",

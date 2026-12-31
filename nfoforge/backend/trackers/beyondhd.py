@@ -9,6 +9,8 @@ from niquests.typing import MultiPartFilesAltType
 from nfoforge.backend.trackers.utils import (
     API_TRACKER_HEADERS,
     TRACKER_HEADERS,
+    credentials_rejected,
+    search_json,
 )
 from nfoforge.backend.upload_retry import classify_upload_post_error
 from nfoforge.backend.utils.file_utilities import release_stem
@@ -285,13 +287,19 @@ class BHDUploader:
                     return status_2_msg
             else:
                 failed_error_msg = (
-                    f"Failed to upload torrent: {response_json.get('status_message')}"
+                    "Failed to upload torrent: "
+                    f"{_status_message(response_json.get('status_message'))}"
                 )
                 LOG.error(LOG.LOG_SOURCE.BE, failed_error_msg)
                 raise TrackerError(failed_error_msg)
 
         except niquests.exceptions.RequestException as error:
-            requests_exc_error_msg = f"Failed to upload to BeyondHD: {error}"
+            reason = (
+                "the response was not JSON"
+                if isinstance(error, niquests.exceptions.InvalidJSONError)
+                else error
+            )
+            requests_exc_error_msg = f"Failed to upload to BeyondHD: {reason}"
             LOG.error(LOG.LOG_SOURCE.BE, requests_exc_error_msg)
             retryable, server_accepted = classify_upload_post_error(error)
             raise TrackerError(
@@ -482,6 +490,13 @@ class BHDUploader:
         return MinimalMediaInfo(self.media_file).get_full_mi_str(cleansed=True)
 
 
+def _status_message(message: Any) -> str:
+    """BeyondHD answers a bad key with HTTP 200, so only its message tells."""
+    if "invalid api key" in str(message).lower():
+        return credentials_rejected(TrackerSelection.BEYOND_HD)
+    return str(message)
+
+
 class BHDSearch:
     """Search BeyondHD utilizing their API"""
 
@@ -512,7 +527,7 @@ class BHDSearch:
                 headers=TRACKER_HEADERS,
                 timeout=self._timeout,
             )
-            response_json = response.json()
+            response_json = search_json(TrackerSelection.BEYOND_HD, response)
             self._check_response(response_json)
             results = self._convert_response(response_json.get("results", []))
             LOG.info(LOG.LOG_SOURCE.BE, f"Total results found: {len(results)}")
@@ -550,10 +565,7 @@ class BHDSearch:
     def _check_response(response_json: dict[str, Any]) -> None:
         try:
             if not response_json["status_code"]:
-                if "invalid api key" in str(response_json["status_message"]).lower():
-                    raise TrackerError("Invalid API Key")
-                else:
-                    raise TrackerError(response_json["status_message"])
+                raise TrackerError(_status_message(response_json["status_message"]))
         except Exception as error:
             raise TrackerError(str(error)) from error
 

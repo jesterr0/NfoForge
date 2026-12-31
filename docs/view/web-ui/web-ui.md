@@ -19,7 +19,7 @@ NfoForge in a browser: start releases, look over exactly what each tracker will 
 2. Get FFmpeg if you do not have it: run `winget install Gyan.FFmpeg` in a terminal. It makes the screenshots.
 3. Run **NfoForge.exe**. It adds an icon to the tray and opens the page in your browser.
 
-NfoForge finds FFmpeg by itself when it is on the `PATH`. Otherwise give the path of `ffmpeg.exe` under **Settings > Tools**; `ffprobe.exe` is found beside it. Everything else is in the folder: Python, FrameForge, bdinfo-rs, mkbrr, dovi_tool and hdr10plus_tool. Your settings are kept in [the same place](../getting-started/install.md#where-your-settings-are-kept); a folder named `data` beside **NfoForge.exe** keeps them there instead.
+NfoForge finds FFmpeg by itself when it is on the `PATH`. Otherwise give the path of `ffmpeg.exe` under **Settings > Tools**; `ffprobe.exe` is found beside it. Everything else is in the folder: Python, FrameForge, bdinfo-rs, mkbrr, dovi_tool, hdr10plus_tool and rclone. Your settings are kept in [the same place](../getting-started/install.md#where-your-settings-are-kept); a folder named `data` beside **NfoForge.exe** keeps them there instead.
 
 To update, quit NfoForge, extract the new version into a new folder and move your `data` folder over if you made one.
 
@@ -139,6 +139,29 @@ The side menu also says when a plugin has an update; see [Plugin Repositories](.
 
 NfoForge asks GitHub at most twice a day, and your plugin repositories once a day. **Look for new versions** in Settings turns both off.
 
+## Where qBittorrent Finds the Files
+
+**Save path** under qBittorrent in Settings says which folder a torrent is added with:
+
+- **Client default** leaves it to qBittorrent: its own folder, or the category's.
+- **Source location** is the folder the release is in, its hard links when [those are used](#keeping-your-files-as-they-are), or where it [is sent to](#sending-the-release-to-another-machine).
+- **Template** is a folder you write yourself, with [file name tokens and filters](../token-replacer/flat.md#filters). Use it when folders differ per release, or when qBittorrent runs on another machine or in a container and sees them under another path.
+
+| Template                                | The Matrix         | 300                |
+| --------------------------------------- | ------------------ | ------------------ |
+| `/media/movies/{title\|initial}`            | `/media/movies/T`  | `/media/movies/#`  |
+| `/media/movies/{title\|no_article\|initial}` | `/media/movies/M`  | `/media/movies/#`  |
+
+A template does not move files. They have to be there already, or qBittorrent finds nothing to seed and may start downloading the release. For a single release, change the folder under **Upload options**.
+
+## Sending the Release to Another Machine
+
+When your torrent client runs on a NAS, a server or a seedbox, fill in **Send releases to** under **Settings > General**: a share (`\\tower\media\movies`), or a remote of [rclone](https://rclone.org/) (`seedbox:movies`). On upload, NfoForge has the release there under its new names before it goes to any tracker. One you sent there yourself is used, and renamed if it still has its old names.
+
+**Test the folder releases are sent to** looks for the folder with what is on the form, and changes nothing there.
+
+[Seeding From Another Machine](../getting-started/seeding-elsewhere.md) has the steps for each, and what to do when it does not work.
+
 ## Keeping Your Files as They Are
 
 With a folder picked for **Seed hard links from** in Settings, uploading does not rename your files. It makes hard links with the new names in that folder and seeds those. A hard link is a second name for the same data, so it takes no space, and deleting one name leaves the other.
@@ -234,7 +257,7 @@ Under **Settings → Torrent clients**, open a client and press **Test**. NfoFor
 
 ## Is It Seeding?
 
-After an upload to qBittorrent, NfoForge waits until the files are checked, at most two minutes, and says for each tracker whether the torrent seeds. When it does not, the reason is usually that qBittorrent looks for the files in another folder. **Check that it seeds**, in qBittorrent's settings, turns this off.
+After an upload to qBittorrent, NfoForge waits until the files are checked, two minutes or longer for a big release, and says for each tracker whether the torrent seeds. When it does not, the reason is usually that qBittorrent looks for the files in another folder. **Check that it seeds**, in qBittorrent's settings, turns this off.
 
 ## A Folder for New Releases
 

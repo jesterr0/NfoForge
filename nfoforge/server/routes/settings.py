@@ -13,6 +13,7 @@ from typing import Annotated, Any, Literal
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, StringConstraints
 
+from nfoforge.backend.send_release import SendError, try_folder
 from nfoforge.backend.torrent_clients.trial import try_client
 from nfoforge.backend.utils.arr_client import LibraryError, library_at
 from nfoforge.cli.app import CliError, require_data_folder_ready
@@ -227,6 +228,27 @@ def test_webhook(request: Request, name: str) -> dict[str, bool]:
     except WebhookProblem as error:
         raise HTTPException(502, str(error)) from None
     return {"sent": True}
+
+
+class SendFolder(BaseModel):
+    folder: str
+    """As typed, saved or not."""
+
+
+@router.post("/profiles/{name}/send-folder/test")
+def test_send_folder(request: Request, name: str, body: SendFolder) -> dict[str, str]:
+    """Look for the folder releases are sent to. rclone is the one the profile is
+    saved with: a program that is only typed is not run."""
+    try:
+        settings = request.app.state.profiles.load(name).settings
+    except ProfileNotFound:
+        raise HTTPException(404, f"No profile named {name!r}") from None
+    except ProfileUnavailable as error:
+        raise HTTPException(409, str(error)) from None
+    try:
+        return {"found": try_folder(body.folder, settings.dependencies.rclone)}
+    except SendError as error:
+        raise HTTPException(502, str(error)) from None
 
 
 class LibraryAddress(BaseModel):

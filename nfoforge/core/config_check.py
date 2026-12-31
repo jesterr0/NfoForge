@@ -17,6 +17,11 @@ from enum import StrEnum
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from nfoforge.backend.send_release import (
+    SendError,
+    fixed_folder,
+    problem as send_problem,
+)
 from nfoforge.backend.template_selector import TemplateSelectorBackEnd
 from nfoforge.backend.trackers.media_support import RETURNS_ITS_TORRENT
 from nfoforge.core.trackers.image_hosts import available_image_hosts, find_image_host
@@ -69,6 +74,7 @@ def check_profile(
 
     findings += _tool_findings(settings.dependencies)
     findings += _working_dir_findings(Path(settings.general.working_dir))
+    findings += _send_findings(settings)
     findings += _image_host_findings(settings)
     findings += _preset_findings(config)
     findings += _tracker_findings(settings, trackers, selector)
@@ -93,6 +99,7 @@ def _tool_findings(dependencies: Any) -> list[Finding]:
         "BDInfo": (dependencies.bdinfo, None),
         "dovi_tool": (dependencies.dovi_tool, None),
         "hdr10plus_tool": (dependencies.hdr10plus_tool, None),
+        "rclone": (dependencies.rclone, None),
     }
     for name, (path, needed_for) in tools.items():
         if path is None or not str(path):
@@ -105,6 +112,17 @@ def _tool_findings(dependencies: Any) -> list[Finding]:
                 Finding(Severity.PROBLEM, name, f"set to {path}, which does not exist")
             )
     return findings
+
+
+def _send_findings(settings: Any) -> list[Finding]:
+    """The folder releases are sent to. A remote of rclone's is only looked up in
+    its configuration, not connected to."""
+    try:
+        place = fixed_folder(settings.general.send_folder, settings.dependencies.rclone)
+        why = send_problem(place) if place else ""
+    except SendError as error:
+        why = str(error)
+    return [Finding(Severity.PROBLEM, "Send releases to", why)] if why else []
 
 
 def _working_dir_findings(working_dir: Path) -> list[Finding]:

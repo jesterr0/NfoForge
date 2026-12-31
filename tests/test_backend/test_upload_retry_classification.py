@@ -140,7 +140,7 @@ def test_connect_timeout_on_upload_is_still_retried_automatically(
 
 
 def _upload_raising_from_response(
-    response_json: dict[str, object], status_code: int, tmp_path: Path
+    response_json: dict[str, object] | Exception, status_code: int, tmp_path: Path
 ) -> TrackerError:
     """Run a real UNIT3D upload where the tracker responds with a structured failure."""
     torrent_file = tmp_path / "release.torrent"
@@ -148,7 +148,10 @@ def _upload_raising_from_response(
     mock_response = MagicMock()
     mock_response.__enter__.return_value = mock_response
     mock_response.__exit__.return_value = False
-    mock_response.json.return_value = response_json
+    if isinstance(response_json, Exception):
+        mock_response.json.side_effect = response_json
+    else:
+        mock_response.json.return_value = response_json
     mock_response.status_code = status_code
     with (
         patch.object(HunoUploader, "_build_upload_payload", return_value={}),
@@ -185,6 +188,30 @@ def test_unit3d_429_response_is_retryable(tmp_path: Path) -> None:
     assert error.retryable is True
     assert error.server_accepted is False
     assert ProcessBackEnd._is_automatic_upload_retryable(error) is True
+
+
+@pytest.mark.parametrize(
+    ("status_code", "server_accepted", "automatic_retry"),
+    [
+        (200, True, False),
+        (400, False, False),
+        (429, False, True),
+        (502, True, False),
+    ],
+)
+def test_unit3d_non_json_response_reports_the_http_status(
+    status_code: int, server_accepted: bool, automatic_retry: bool, tmp_path: Path
+) -> None:
+    error = _upload_raising_from_response(
+        niquests.exceptions.JSONDecodeError("Expecting value", "<html>", 0),
+        status_code,
+        tmp_path,
+    )
+
+    assert f"HTTP {status_code}" in str(error)
+    assert error.status_code == status_code
+    assert error.server_accepted is server_accepted
+    assert ProcessBackEnd._is_automatic_upload_retryable(error) is automatic_retry
 
 
 def test_unit3d_5xx_response_is_not_retried_automatically(tmp_path: Path) -> None:

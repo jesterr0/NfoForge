@@ -539,6 +539,8 @@ export type PartDetails = {
     renames: Rename[]
     /** Where qBittorrent finds the release; null when it is not used. */
     save_path: SaveLocation | null
+    /** Where the upload sends the release first; null when it sends none. */
+    send: { folder: string; problem: string } | null
   }
 }
 
@@ -980,6 +982,8 @@ export const api = {
     request<{ deleted: string }>('DELETE', `${base(profile)}/presets/${encodeURIComponent(name)}`),
   testLibrary: (profile: string, library: { app: string; url: string; api_key: string; id: string }) =>
     request<{ found: string }>('POST', `${base(profile)}/libraries/test`, library),
+  testSendFolder: (profile: string, folder: string) =>
+    request<{ found: string }>('POST', `${base(profile)}/send-folder/test`, { folder }),
   testClient: (profile: string, client: string, changes: Record<string, unknown>) =>
     request<{ found: string }>('POST', `${base(profile)}/clients/${client}/test`, { changes }),
   testEnc0re: (profile: string, site: { url: string; api_key: string; id: string }) =>

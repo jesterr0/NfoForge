@@ -11,7 +11,9 @@ from pymediainfo import MediaInfo
 
 from nfoforge.backend.trackers.utils import (
     TRACKER_HEADERS,
+    credentials_rejected,
     looks_like_torrent,
+    search_json,
 )
 from nfoforge.backend.upload_retry import classify_upload_post_error
 from nfoforge.backend.utils import cancellation
@@ -351,6 +353,8 @@ class HDBUploader:
             )
             info_response.raise_for_status()
             info_json = info_response.json()
+            if api_error := _api_error(info_json):
+                raise ValueError(api_error)
             filename = info_json["data"][0]["filename"]
         except (
             niquests.exceptions.RequestException,
@@ -410,6 +414,18 @@ class HDBUploader:
 
 
 _HDB_SEARCH_SESSION = new_http_session()
+
+_HDB_AUTH_FAILED = 5
+
+
+def _api_error(body: dict[str, Any]) -> str | None:
+    """HDBits answers a refused request with HTTP 200 and a non-zero `status`."""
+    status = body.get("status")
+    if not status:
+        return None
+    if status == _HDB_AUTH_FAILED:
+        return credentials_rejected(TrackerSelection.HDB, "username or passkey")
+    return f"HDBits refused the request: {body.get('message') or f'status {status}'}"
 
 
 class HDBSearch:
@@ -474,7 +490,15 @@ class HDBSearch:
                 headers=TRACKER_HEADERS,
                 timeout=self.timeout,
             )
-            response_json = response.json()
+            response_json = search_json(TrackerSelection.HDB, response)
+            if api_error := _api_error(response_json):
+                raise TrackerError(api_error, status_code=response.status_code)
+            if not response.ok:
+                raise TrackerError(
+                    f"Error searching HDBits: HTTP {response.status_code} "
+                    f"({response.reason})",
+                    status_code=response.status_code,
+                )
             results = self._convert_response(response_json.get("data", []))
             LOG.info(LOG.LOG_SOURCE.BE, f"Total results found: {len(results)}")
             LOG.debug(LOG.LOG_SOURCE.BE, f"Total results found: {results}")

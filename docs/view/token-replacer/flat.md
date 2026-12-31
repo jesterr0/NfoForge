@@ -155,6 +155,38 @@ You can use single or double quotes for the arguments, and any character (includ
 {:opt=hi :example_token|replace('foo,bar', 'baz,qux')}
 ```
 
+#### initial
+
+The letter a title is filed under in a library sorted from A to Z. It is always a capital, without an accent, and punctuation before it is skipped. A title that starts with a number gives `#`.
+
+{example_token} = tom
+
+```text
+/movies/{example_token|initial}
+```
+
+```text
+/movies/T
+```
+
+If your folder for numbers has another name, put it in the brackets: `{title|initial('0-9')}`.
+
+#### no_article
+
+Leaves out _The_, _A_ or _An_ at the start.
+
+{example_token} = The Matrix
+
+```text
+{example_token|no_article}
+```
+
+```text
+Matrix
+```
+
+Put it before `initial` to file _The Matrix_ under M: `{title|no_article|initial}`. With `{title|initial}` it goes under T.
+
 #### default
 
 Supplies a value when the token resolves to nothing. Every other filter describes a value it was given, so it is skipped when there is nothing to describe; `default` is the one filter that acts on an empty token.
