@@ -100,7 +100,7 @@ def _add(
     file = _file(archive, archive.name, base_url)
     if python:
         file |= {"python": python, "platform": platform}
-    known = versions.get((plugin_id, version))
+    known: dict[str, Any] | None = versions.get((plugin_id, version))
     if known is None:
         known = {"version": version, "api": api}
         if texts["min_app"]:

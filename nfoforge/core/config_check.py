@@ -15,7 +15,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, fields
 from enum import StrEnum
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 from nfoforge.backend.send_release import (
     SendError,
@@ -183,7 +183,7 @@ def tracker_credentials(info: object) -> dict[str, str]:
     """A tracker's credential fields and their values, "" for unset."""
     return {
         item.name: str(getattr(info, item.name) or "")
-        for item in fields(info)  # type: ignore[arg-type]
+        for item in fields(cast(Any, info))
         if item.name.casefold() in CREDENTIAL_FIELD_NAMES
     }
 

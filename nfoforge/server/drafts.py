@@ -435,7 +435,7 @@ class Drafts:
         read back from disk for every part. The lock is held."""
         drafts = list(self._open.values())
         if self._last in drafts:
-            drafts.insert(0, self._last)  # pyright: ignore[reportArgumentType]
+            drafts.insert(0, self._last)
         return next((draft for draft in drafts if draft.has_work), None)
 
     def _load(self, draft: ReleaseDraft) -> None:

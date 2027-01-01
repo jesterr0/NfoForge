@@ -2281,7 +2281,7 @@ class TokenReplacer:
                 resolution_value = int(
                     self._detect_resolution(self.source_file_mi_obj, True)
                 )
-            elif not track and self.media_info_obj and self.media_info_obj.video_tracks:
+            elif self.media_info_obj and self.media_info_obj.video_tracks:
                 track = self.media_info_obj.video_tracks[0]
                 resolution_value = int(
                     self._detect_resolution(self.media_info_obj, True)
@@ -2837,7 +2837,7 @@ class TokenReplacer:
         repack = ""
         if self.jinja_engine:
             detect_jinja_repack_n = self.jinja_engine.environment.globals.get(
-                "repack_n", ""
+                "repack_n"
             )
             if isinstance(detect_jinja_repack_n, str) and detect_jinja_repack_n:
                 detect_repack = re.search(
@@ -3013,7 +3013,7 @@ class TokenReplacer:
 
         if self.jinja_engine:
             detect_jinja_proper_n = self.jinja_engine.environment.globals.get(
-                "proper_n", ""
+                "proper_n"
             )
             if isinstance(detect_jinja_proper_n, str) and detect_jinja_proper_n:
                 detect_proper = re.search(
@@ -3149,10 +3149,9 @@ class TokenReplacer:
             except Exception:
                 filename_header = str(file_path)
 
-            if data:
-                meta_block = "\n".join(str(x) for x in data if x)
-                if meta_block:
-                    epi_data.append(f"{filename_header}\n{meta_block}")
+            meta_block = "\n".join(str(x) for x in data if x)
+            if meta_block:
+                epi_data.append(f"{filename_header}\n{meta_block}")
 
         return self._optional_user_input(
             "\n\n".join(epi_data) if epi_data else "", token_data
@@ -3677,7 +3676,7 @@ class TokenReplacer:
                 continue
             try:
                 if int(s) == season and int(e) == episode:
-                    episode_data = cast(dict[str, Any], ep)
+                    episode_data = ep
                     # initialize season dict if it doesn't exist
                     order_cache = self._series_episode_cache.setdefault(
                         episode_order_type_id, {}

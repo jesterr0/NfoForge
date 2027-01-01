@@ -86,7 +86,7 @@ def test_light(
 
 
 def test_the_library_is_the_one_that_reads_the_rpu() -> None:
-    version = MediaInfo._get_library()[2]  # pyright: ignore[reportPrivateUsage]
+    version = MediaInfo._get_library()[2]
     assert tuple(int(part) for part in version.split(".")[:2]) >= (26, 12)
 
 

@@ -9,7 +9,7 @@ duplicate checks, titles, NFOs -- runs inside `planned_names`.
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 import copy
 
@@ -18,7 +18,7 @@ from nfotokens.utils.media_info_utils import planned_mediainfo_names
 
 
 @contextmanager
-def planned_names(media_input: MediaInputPayload) -> Iterator[None]:
+def planned_names(media_input: MediaInputPayload) -> Generator[None]:
     """Name every path in `media_input` as its held rename will.
 
     The payload is changed in place, and put back at the end, because the

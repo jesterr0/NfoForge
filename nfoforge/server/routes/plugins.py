@@ -8,7 +8,7 @@ looking does: this machine's own browser, or a login.
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 from dataclasses import asdict
 from pathlib import Path
@@ -59,7 +59,7 @@ Store = Annotated[PluginStore, Depends(_store)]
 
 
 @contextmanager
-def _refusals() -> Iterator[None]:
+def _refusals() -> Generator[None]:
     try:
         yield
     except (IndexProblem, PluginInstallError) as error:

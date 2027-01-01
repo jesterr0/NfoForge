@@ -1,7 +1,7 @@
 import errno
 from pathlib import Path
 import ssl
-from typing import Any
+from typing import Any, cast
 from urllib.parse import urlsplit
 import xmlrpc
 import xmlrpc.client
@@ -156,7 +156,7 @@ class RTorrentClient:
 
     def _fast_resume(self, torrent_file: Path, file_path: Path) -> Path:
         try:
-            metainfo = bencode.bread(torrent_file)
+            metainfo = cast(dict[str, Any], bencode.bread(torrent_file))
             fast_resume = self._add_fast_resume(metainfo, file_path)
             new_meta = bencode.bencode(fast_resume)
 
@@ -172,31 +172,31 @@ class RTorrentClient:
             ) from exc_e
 
     def _add_fast_resume(
-        self, metainfo: bencode.Bencode, data_path: Path
-    ) -> bencode.Bencode:
+        self, metainfo: dict[str, Any], data_path: Path
+    ) -> dict[str, Any]:
         """
         Add fast resume data to a metafile dict using pathlib.
         Thanks L4G for the original code: https://github.com/L4GSP1KE/Upload-Assistant
         """
         data_path = Path(data_path)
-        files = metainfo["info"].get("files", None)  # pyright: ignore [reportIndexIssue]
+        files = metainfo["info"].get("files", None)
         single = files is None
 
         if single:
             if data_path.is_dir():
-                data_path = data_path / metainfo["info"]["name"]  # pyright: ignore [reportIndexIssue]s
+                data_path = data_path / metainfo["info"]["name"]
             files = [
                 Bunch(
                     path=[str(data_path.resolve())],
-                    length=metainfo["info"]["length"],  # pyright: ignore [reportIndexIssue]
+                    length=metainfo["info"]["length"],
                 )
             ]
 
-        resume = metainfo.setdefault("libtorrent_resume", {})  # pyright: ignore [reportAttributeAccessIssue]
-        resume["bitfield"] = len(metainfo["info"]["pieces"]) // 20  # pyright: ignore [reportIndexIssue]
+        resume = metainfo.setdefault("libtorrent_resume", {})
+        resume["bitfield"] = len(metainfo["info"]["pieces"]) // 20
         resume["files"] = []
 
-        piece_length = metainfo["info"]["piece length"]  # pyright: ignore [reportIndexIssue]
+        piece_length = metainfo["info"]["piece length"]
         offset = 0
 
         for file_info in files:

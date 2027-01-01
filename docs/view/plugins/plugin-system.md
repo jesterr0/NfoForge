@@ -57,7 +57,7 @@ plugin = PluginDefinition(
 )
 ```
 
-Plugin code should import its public contracts from `nfoforge.plugins.api`. Assigning a function with the wrong signature to `PluginDefinition` is reported by BasedPyright without requiring NfoForge to inspect annotations at runtime.
+Plugin code should import its public contracts from `nfoforge.plugins.api`. Assigning a function with the wrong signature to `PluginDefinition` is reported by ty without requiring NfoForge to inspect annotations at runtime.
 
 The current runtime contract is plugin API version 3, and a plugin made for another one is not loaded. Version 2 replaced the live `ProcessingContext` previously exposed to metadata transformers with the isolated `MetadataTransformContext` snapshot documented under Metadata Transformers.
 

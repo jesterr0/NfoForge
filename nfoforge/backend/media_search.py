@@ -841,7 +841,7 @@ class MediaSearchBackEnd:
 
             if not isinstance(raw_series_data, dict):
                 return None
-            series_data = cast(dict[str, Any], raw_series_data)
+            series_data = raw_series_data
 
             # extract available season types from the series data
             available_season_types: list[TVDBSeasonType] = []
@@ -1234,9 +1234,7 @@ class MatchAnilistTitle:
         if media is None:
             return None
 
-        filtered_media = self.filter_by_year(
-            cast(list[dict[str, Any]], media), self.year
-        )
+        filtered_media = self.filter_by_year(media, self.year)
 
         # find best match
         if filtered_media:

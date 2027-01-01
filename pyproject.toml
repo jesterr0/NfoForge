@@ -54,7 +54,7 @@ dev = [
     # the suite covers the web UI's server too
     "nfoforge[tui,server,tray]",
     "httpx>=0.28.1",  # fastapi.testclient
-    "basedpyright",
+    "ty>=1.5.0",
     "ruff>=0.16.2",
     "cython>=3.2.9,!=3.3.0",
     "pytest",
@@ -104,7 +104,6 @@ include = [
     "assets/plugin_examples/**/*.py",
     "scripts/**/*.py",
     "tests/**/*.py",
-    "typings/**/*.py",
 ]
 
 [tool.uv.workspace]
@@ -170,7 +169,7 @@ timeout = 60
 # dumps every thread's stack on the way out, which is what names the culprit.
 timeout_method = "thread"
 
-[tool.basedpyright]
+[tool.ty.src]
 include = [
     "nfoforge",
     "packages/nfotokens/src",
@@ -178,10 +177,12 @@ include = [
     "assets/plugin_examples/jinja2_plugin_example",
     "assets/plugin_examples/metadata_plugin_example",
 ]
-typeCheckingMode = "standard"
+
+[tool.ty.terminal]
+error-on-warning = true
 
 [tool.poe.tasks]
-typecheck = "basedpyright"
+typecheck = "ty check"
 lint = "ruff check ."
 lint-fix = "ruff check . --fix"
 format-check = "ruff format . --check"

@@ -12,6 +12,7 @@
 
 - A file MediaInfo cannot read, as when a network share drops out for a moment, is tried twice more before the release stops.
 - Updated deluge-web-client to 2.1.3.
+- Development: types are checked with ty instead of BasedPyright, and warnings fail the check. `poe typecheck` runs it as before.
 
 ### Fixed
 

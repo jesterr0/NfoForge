@@ -9,7 +9,7 @@ each part again once it is worked out. Uploading starts a run, followed under
 from __future__ import annotations
 
 import asyncio
-from collections.abc import AsyncIterator, Iterator
+from collections.abc import AsyncIterator, Generator
 from contextlib import contextmanager
 from functools import partial
 import json
@@ -47,7 +47,7 @@ router = APIRouter(prefix="/api/profiles/{name}/drafts")
 
 
 @contextmanager
-def refusals() -> Iterator[None]:
+def refusals() -> Generator[None]:
     """What a draft refuses, as the page is told it."""
     try:
         yield

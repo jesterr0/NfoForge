@@ -848,7 +848,7 @@ class Unit3dBaseSearch:
     def _handle_date(timestamp: str | None) -> datetime | None:
         if timestamp:
             return datetime.strptime(timestamp, "%Y-%m-%dT%H:%M:%S.%fZ")
-        return timestamp if timestamp else None
+        return None
 
 
 def unit3d_api_headers(api_key: str) -> dict[str, str]:

@@ -151,7 +151,7 @@ def _apply(store: PluginStore, out: TextIO, err: TextIO) -> ExitCode:
 def _list(
     _args: argparse.Namespace, store: PluginStore, out: TextIO, _err: TextIO
 ) -> ExitCode:
-    rows = [("Plugin", "Version", "From", "State")]
+    rows: list[tuple[str, ...]] = [("Plugin", "Version", "From", "State")]
     for row in store.installed():
         state = "on" if row.enabled else "off"
         if row.change:
@@ -193,7 +193,7 @@ def _catalog(store: PluginStore, err: TextIO) -> tuple[list[CatalogRow], set[str
 def _available(
     _args: argparse.Namespace, store: PluginStore, out: TextIO, err: TextIO
 ) -> ExitCode:
-    rows = [("Plugin", "Version", "Repository", "State", "")]
+    rows: list[tuple[str, ...]] = [("Plugin", "Version", "Repository", "State", "")]
     for row in _catalog(store, err)[0]:
         rows.append(
             (

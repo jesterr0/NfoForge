@@ -22,7 +22,7 @@ to load anyway, so there is nothing to gain by importing it early.
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from datetime import datetime
@@ -197,7 +197,7 @@ def _module_present(root: Path, module: str) -> bool:
 
 
 @contextmanager
-def extracted_archive(archive: Path) -> Iterator[PluginCandidate]:
+def extracted_archive(archive: Path) -> Generator[PluginCandidate]:
     """Unpack `archive` somewhere temporary and describe the plugin in it.
 
     A context manager because the extracted tree has to outlive inspection --

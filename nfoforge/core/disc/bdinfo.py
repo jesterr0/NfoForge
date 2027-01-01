@@ -7,11 +7,12 @@ The scanner is an external program the user points NfoForge at. It sits behind
 from __future__ import annotations
 
 from collections.abc import Callable
+from io import BufferedReader
 from pathlib import Path
 import re
 import subprocess
 import threading
-from typing import Protocol
+from typing import Protocol, cast
 
 from nfoforge.backend.utils import cancellation
 from nfoforge.backend.utils.subprocess_flags import get_subprocess_creation_flags
@@ -149,13 +150,13 @@ class _ProgressReader(threading.Thread):
         self._tail = b""
 
     def run(self) -> None:
-        stream = self._process.stderr
-        if stream is None:
+        if self._process.stderr is None:
             return
+        stream = cast(BufferedReader, self._process.stderr)
         last = -1
         # `read1` returns what has arrived instead of waiting for a full
         # buffer, which is what makes the progress live
-        while chunk := stream.read1(4096):  # type: ignore[union-attr]
+        while chunk := stream.read1(4096):
             self._tail = (self._tail + chunk)[-4096:]
             if self._progress is None:
                 continue
