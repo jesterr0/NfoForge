@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { now, ready, record, section, sentTo, start, startAt, settledAxe } from './helpers.ts'
+import { confirmUpload, now, ready, record, section, sentTo, start, startAt, settledAxe } from './helpers.ts'
 
 // From one release to the next: what the pinned bar leads to, the keyboard, and an upload that is stopped.
 
@@ -145,6 +145,7 @@ test('the keyboard approves, goes to the next release and uploads', async ({ pag
 
   await page.locator('h2').first().click()
   await page.keyboard.press('a')
+  await page.getByRole('dialog').getByRole('button', { name: 'Approve for 2 trackers' }).click()
   await expect(page.getByRole('button', { name: 'Take back' })).toBeVisible()
   await shot(page, 'approved')
   await page.keyboard.press('a')
@@ -164,6 +165,7 @@ test('the keyboard approves, goes to the next release and uploads', async ({ pag
   await ready(page)
   await page.locator('h2').first().click()
   await page.keyboard.press('Control+Enter')
+  await confirmUpload(page)
   await expect(page.getByText('Uploaded to 2 trackers')).toBeVisible()
   // what went out, and the way on
   await expect(page.getByRole('region', { name: 'Upload' }).getByRole('listitem').first()).toContainText('Bulk')
@@ -202,6 +204,7 @@ test('the log of an upload stays open, and follows its end until it is scrolled'
   await startAt(page, await more(page, 'Slow.2024.1080p.BluRay.x264-GRP.mkv'))
   await ready(page)
   await page.getByRole('button', { name: 'Upload to 2 trackers' }).click()
+  await confirmUpload(page)
   const log = page.getByRole('list', { name: 'Log' })
   const fromEnd = () => log.evaluate((list) => list.scrollHeight - list.scrollTop - list.clientHeight)
   await expect(log.getByText('Still at it').first()).toBeInViewport()
@@ -253,6 +256,7 @@ test('an upload is stopped, and another release can be started meanwhile', async
   await ready(page)
   const here = page.url()
   await page.getByRole('button', { name: 'Upload to 2 trackers' }).click()
+  await confirmUpload(page)
   await expect(page.getByRole('button', { name: 'Stop the upload' })).toBeVisible()
   await axe(page)
   await shot(page, 'uploading')
@@ -269,6 +273,7 @@ test('an upload is stopped, and another release can be started meanwhile', async
   expect(waiting).not.toBe(here)
   await page.goto(waiting)
   await page.getByRole('button', { name: 'Upload to 2 trackers' }).click()
+  await confirmUpload(page)
   await expect(page.locator('#upload-plan')).toContainText('Waiting for its turn to upload.')
   await expect(page.locator('#upload-plan')).toContainText('It goes out by itself once The Movie (2024) is done')
   await axe(page)
@@ -297,6 +302,7 @@ test('an upload is cancelled at once', async ({ page }) => {
   await ready(page)
   const here = page.url()
   await page.getByRole('button', { name: 'Upload to 2 trackers' }).click()
+  await confirmUpload(page)
   await expect(page.getByRole('button', { name: 'Stop the upload' })).toBeVisible()
   // pressed by accident, it goes on
   await page.getByRole('button', { name: 'Cancel now' }).click()

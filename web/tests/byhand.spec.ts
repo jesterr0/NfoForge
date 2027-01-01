@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { readFileSync } from 'node:fs'
-import { ready, record, section, sentTo, startAt, settledAxe } from './helpers.ts'
+import { confirmUpload, ready, record, section, sentTo, startAt, settledAxe } from './helpers.ts'
 
 async function accessible(page: Page) {
   const { violations } = await (await settledAxe(page)).analyze()
@@ -31,6 +31,7 @@ test('with uploads off the files are made, to download and upload by hand', asyn
     await byHand(page)
     await expect(page.locator('#upload-plan')).toContainText('without uploading', { timeout: 30_000 })
     await page.getByRole('button', { name: 'Make files for 2 trackers' }).click()
+    await confirmUpload(page)
     await expect(page.getByText('Files made for 2 trackers, nothing uploaded')).toBeVisible()
     const files = page.getByRole('region', { name: 'Files', exact: true })
     await expect(files.getByRole('link', { name: /^Torrent for/ })).toHaveCount(2)
@@ -90,6 +91,7 @@ test('one release only has its files made for one tracker, and is uploaded to th
   await only.scrollIntoViewIfNeeded()
   await shot(page, 'only-files')
   await upload.click()
+  await confirmUpload(page)
   await expect(page.getByText('Uploaded to 1 tracker')).toBeVisible()
   await expect(page.getByText('Torrent and NFO made, not uploaded')).toHaveCount(1)
   expect((await sentTo(page, 'By.Hand')).at(-1)).toEqual(['Aither'])

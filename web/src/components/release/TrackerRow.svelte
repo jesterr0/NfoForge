@@ -3,16 +3,16 @@
   // title is always seen, and its name stays in sight while what it is sent is read. An NFO changed here is kept until it is undone, and says so when the one made from the
   // template has changed since.
   import ChevronRightIcon from '@lucide/svelte/icons/chevron-right'
-  import { onDestroy, type Snippet } from 'svelte'
-  import { Button } from '$lib/components/ui/button'
+  import type { Snippet } from 'svelte'
   import { Input } from '$lib/components/ui/input'
-  import { api, type DraftNfo, type DraftTracker } from '$lib/api'
-  import { selectClass, textClass } from '$lib/form'
+  import { api, type DraftTracker } from '$lib/api'
+  import { selectClass } from '$lib/form'
   import type { Release } from '$lib/release.svelte'
   import { router } from '$lib/router.svelte'
   import DupeList from '../DupeList.svelte'
   import ShotStrip from '../ShotStrip.svelte'
-  import NfoCompare from './NfoCompare.svelte'
+  import NfoEditor from './NfoEditor.svelte'
+  import TrackerOptions from './TrackerOptions.svelte'
 
   let {
     release,
@@ -31,7 +31,6 @@
   const at = $derived(release.parts.review)
   /** What it is about to be sent, once that was made. */
   const sent = $derived(release.reviewed.find((item) => item.name === row.name))
-  const others = $derived(release.reviewed.filter((item) => item.name !== row.name))
   const done = $derived(at.state === 'ready')
 
   const tracker = $derived(release.trackers.find((t) => t.code === row.code))
@@ -58,7 +57,13 @@
         ? 'no screenshots'
         : `${sent.screenshots} ${sent.screenshots === 1 ? 'screenshot' : 'screenshots'}${sent.image_host ? ` to ${sent.image_host}` : ''}`,
   )
-  const summary = $derived([template && `${template} template`, shots].filter(Boolean).join(', '))
+  /** What is not in sight while it is folded: first what the upload says of itself. */
+  const said = $derived(release.said(row.name))
+  const summary = $derived(
+    [...(release.uploads(row.name) ? [...said.picked, ...said.on] : []), template && `${template} template`, shots]
+      .filter(Boolean)
+      .join(', '),
+  )
 
   const graphs = $derived(
     (at.details.graphs ?? []).map(({ file, label }) => ({
@@ -66,43 +71,6 @@
       url: api.draftFile(release.profile, release.id, 'graphs', file, 0),
     })),
   )
-
-  let nfo = $state.raw<DraftNfo | null>(null)
-  let typed = $state<string | null>(null)
-  let error = $state('')
-  let comparing = $state(false)
-  const lines = (text: string) => text.replaceAll('\r\n', '\n')
-  const text = $derived(typed ?? lines(nfo?.nfo ?? ''))
-
-  // read again each time the review was made again
-  $effect(() => {
-    if (at.state !== 'ready' || !sent || !open) return
-    let current = true
-    api.draftNfo(release.profile, release.id, row.name).then(
-      (found) => {
-        if (!current) return
-        nfo = found
-        error = ''
-      },
-      (err) => {
-        if (current) error = err instanceof Error ? err.message : String(err)
-      },
-    )
-    return () => (current = false)
-  })
-
-  function type(value: string | null) {
-    typed = value
-    release.typing[`nfo ${row.name}`] = value !== null
-  }
-  onDestroy(() => delete release.typing[`nfo ${row.name}`])
-
-  async function send(value: string | null) {
-    const taken = await release.editNfo(row.name, value)
-    if (!taken) return
-    nfo = taken
-    if (value === null || typed === value) type(null)
-  }
 </script>
 
 <li>
@@ -249,58 +217,11 @@
             {/if}
           </div>
 
-          {#if error}<p class="text-destructive" role="alert">{error}</p>{/if}
+          {#if release.uploads(row.name)}<TrackerOptions {release} name={row.name} label={row.label} />{/if}
+
           {#if sent}
             <div inert={!done} class={['space-y-4', !done && 'dimmed']}>
-              {#if nfo}
-                <div class="space-y-1.5">
-                  <div class="flex min-h-7 flex-wrap items-center gap-2">
-                    <label for="nfo-{row.name}" class="text-sm font-medium">
-                      NFO<span class="sr-only"> for {row.label}</span>
-                    </label>
-                    {#if nfo.edited || typed !== null}
-                      <Button variant="ghost" size="sm" onclick={() => send(null)}>Undo my changes</Button>
-                    {/if}
-                    {#if nfo.edited || typed !== null || others.length}
-                      <Button variant="ghost" size="sm" onclick={() => (comparing = true)}>Compare</Button>
-                    {/if}
-                  </div>
-                  {#if nfo.outdated}
-                    <div class="flex flex-wrap items-center gap-2 rounded-md border border-warning/60 p-3">
-                      <p class="min-w-0 flex-1 text-warning">
-                        The release changed after you edited this NFO, so parts of it may be wrong now.
-                      </p>
-                      <Button size="sm" variant="outline" onclick={() => send(null)}>Use the new NFO</Button>
-                      <Button size="sm" variant="outline" onclick={() => send(nfo!.nfo)}>Keep mine</Button>
-                    </div>
-                  {/if}
-                  <textarea
-                    id="nfo-{row.name}"
-                    class={[textClass, 'max-h-[32rem] min-h-40 text-xs']}
-                    rows="12"
-                    spellcheck="false"
-                    value={text}
-                    oninput={(e) => type(e.currentTarget.value)}
-                    onchange={(e) => void send(e.currentTarget.value)}></textarea>
-                  {#if text.includes('nfoforge.invalid')}
-                    <p class="text-xs text-muted-foreground">
-                      Links to nfoforge.invalid stand in for the screenshots. They become the real ones once those are
-                      uploaded.
-                    </p>
-                  {/if}
-                </div>
-              {/if}
-
-              {#if nfo && comparing}
-                <NfoCompare
-                  {release}
-                  tracker={sent}
-                  {others}
-                  {text}
-                  made={lines(nfo.made)}
-                  onclose={() => (comparing = false)}
-                />
-              {/if}
+              <NfoEditor {release} {sent} {open} />
 
               <p class="text-sm">
                 <span class="font-medium">Screenshots:</span>

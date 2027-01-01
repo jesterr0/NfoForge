@@ -57,7 +57,19 @@ export type Tracker = {
   fills_requests: boolean
   /** Picked for a new release. */
   ticked: boolean
+  /** What an upload can say of itself (promo, live or draft, anonymous), as the profile has it. */
+  options: UploadOption[]
 }
+
+export type UploadOption = {
+  key: string
+  label: string
+  kind: 'choice' | 'bool' | 'integer'
+  value: UploadOptionValue
+  choices?: { value: string; label: string }[]
+  help?: string
+}
+export type UploadOptionValue = string | boolean | number
 
 /** What a preset gives; anything left out is up to the profile. */
 export type PresetValues = {
@@ -609,6 +621,8 @@ export type DraftRequest = {
   tracker_requests: Record<string, string>
   /** Whether it is uploaded to a tracker or only its files are made, by the tracker's name, over what Settings says. */
   tracker_uploads: Record<string, boolean>
+  /** What an upload says of itself, by the tracker's name and the option, over what Settings says. */
+  tracker_options: Record<string, Record<string, UploadOptionValue>>
   no_inject: boolean
   save_path: string | null
 }

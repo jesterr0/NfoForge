@@ -25,7 +25,7 @@ from fastapi import (
     Response,
 )
 from fastapi.responses import FileResponse, StreamingResponse
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt
 
 from nfoforge.backend.jobs import JobAssetError, JobStoreError
 from nfoforge.core.audio_spectrum import AudioSpectrumError
@@ -205,6 +205,9 @@ class DraftChanges(BaseModel):
     """A request each upload fills: its number, or its page's address."""
     tracker_uploads: dict[str, bool] | None = None
     """Whether it is uploaded to a tracker, by name, or only its files are made."""
+    tracker_options: dict[str, dict[str, StrictBool | StrictInt | str]] | None = None
+    """What an upload says of itself, by tracker and setting, such as
+    `{"BEYOND_HD": {"promo": "PROMO_50"}}`, over the profile's."""
     no_inject: bool | None = None
     save_path: str | None = None
     """As qBittorrent sees it, so not a path on this server."""

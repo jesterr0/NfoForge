@@ -129,6 +129,11 @@ class ReleaseRequest:
     """Whether it is uploaded to a tracker, by `TrackerSelection` name, or only
     the torrent and NFO are made, over what the profile says."""
 
+    tracker_options: dict[str, dict[str, Any]] = field(default_factory=dict)
+    """What an upload says of itself (promo, live or draft, anonymous), by
+    `TrackerSelection` name and setting, over what the profile says. See
+    `core.trackers.options`."""
+
     no_screenshots: bool = False
 
     picks: tuple[int, ...] = ()

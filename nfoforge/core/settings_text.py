@@ -102,6 +102,7 @@ LABELS: Mapping[str, str] = {
     "tracker.*.row_space": "Lines between rows",
     "tracker.*.alt_2_fa_token": "Alternative 2FA token",
     "tracker.*.totp": "TOTP secret",
+    "tracker.lst.free": "Free (percent)",
     "watch_folder.enabled": "Put each torrent in a watch folder",
     "watch_folder.path": "Folder",
     **{

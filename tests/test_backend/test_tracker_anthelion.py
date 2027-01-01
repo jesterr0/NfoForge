@@ -541,6 +541,7 @@ def test_the_run_hands_over_the_release(
     monkeypatch.setattr("nfoforge.backend.process.MinimalMediaInfo", report)
     backend = cast(Any, ProcessBackEnd.__new__(ProcessBackEnd))
     backend.config = Mock()
+    backend.tracker_options = {}
     settings = backend.config.settings.trackers.anthelion
     settings.api_key, settings.announce_url, settings.anonymous = KEY, "", False
     movie = Path(NAME)

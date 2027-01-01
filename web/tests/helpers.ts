@@ -36,6 +36,15 @@ export async function startAt(page: Page, path: string): Promise<void> {
 export const ready = (page: Page) =>
   expect(page.locator('#upload-plan')).toContainText('Ready to upload', { timeout: 30_000 })
 
+/** The last look at a release, which its Upload button opens. */
+export const finalCheck = (page: Page) => page.getByRole('dialog', { name: 'Check before upload' })
+
+/** Says yes to it. */
+export const confirmUpload = (page: Page) =>
+  finalCheck(page)
+    .getByRole('button', { name: /^(Upload to|Make files for)/ })
+    .click()
+
 /** Release, Presentation or Trackers. */
 export const section = (page: Page, title: string) => page.getByRole('region', { name: title, exact: true })
 

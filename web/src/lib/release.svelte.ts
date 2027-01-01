@@ -16,6 +16,8 @@ import {
   type RenameChoices,
   type RunEvent,
   type Tracker,
+  type UploadOption,
+  type UploadOptionValue,
 } from './api'
 import { forgetTicks, isTicked, savedTicks, saveTicks, tick, type Judged, type Ticks } from './ticks'
 
@@ -301,14 +303,24 @@ export class Release {
     return this.#send(() => api.takeBackDraft(this.profile, this.id))
   }
 
-  async upload(): Promise<void> {
+  /** Waits for what was just changed to be taken. Resolves to whether it can go out as it is now. */
+  async settle(): Promise<boolean> {
+    if (!this.saving) this.error = ''
+    while (this.saving) await new Promise((done) => setTimeout(done, 50))
+    return !this.error && this.ready
+  }
+
+  /** Resolves to whether it is on its way. */
+  async upload(): Promise<boolean> {
     const trackers = this.going.map((tracker) => tracker.name)
     this.saving++
     try {
       await api.uploadDraft(this.profile, this.id, trackers)
       this.error = ''
+      return true
     } catch (err) {
       this.error = words(err)
+      return false
     } finally {
       this.saving--
     }
@@ -354,6 +366,42 @@ export class Release {
   /** Uploads to a tracker or only makes its files, for this release. */
   setUploads(name: string, on: boolean): void {
     void this.change((request) => ({ tracker_uploads: { ...request.tracker_uploads, [name]: on } }))
+  }
+
+  /** What an upload to a tracker can say of itself, each as it stands for this release and as the profile has it. */
+  uploadOptions(name: string): (UploadOption & { own: UploadOptionValue })[] {
+    const given = this.request.tracker_options[name] ?? {}
+    return (this.trackers.find((tracker) => tracker.key === name)?.options ?? []).map((option) => ({
+      ...option,
+      own: option.value,
+      value: given[option.key] ?? option.value,
+    }))
+  }
+
+  /** Sets one for this release; the profile's own value takes it back. */
+  setUploadOption(name: string, key: string, value: UploadOptionValue): void {
+    const own = this.trackers.find((tracker) => tracker.key === name)?.options.find((option) => option.key === key)
+    void this.change((request) => {
+      const { [name]: before, ...others } = request.tracker_options
+      const { [key]: _, ...rest } = before ?? {}
+      const now = value === own?.value ? rest : { ...rest, [key]: value }
+      return { tracker_options: Object.keys(now).length ? { ...others, [name]: now } : others }
+    })
+  }
+
+  /** What an upload to a tracker says of itself, in words: what is picked from a list, and then what is on. */
+  said(name: string): { picked: string[]; on: string[] } {
+    const options = this.uploadOptions(name)
+    return {
+      picked: options
+        .filter((option) => option.kind === 'choice')
+        .map(
+          (option) => option.choices?.find((choice) => choice.value === option.value)?.label ?? String(option.value),
+        ),
+      on: options
+        .filter((option) => option.kind !== 'choice' && option.value)
+        .map((option) => (option.kind === 'integer' ? `${option.label} ${option.value}` : option.label)),
+    }
   }
 
   /** The parts that need the person, in the page's order. */

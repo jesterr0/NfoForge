@@ -105,6 +105,7 @@ from nfoforge.core.series.match import (
     find_ordering,
 )
 from nfoforge.core.templates import Preview, fill
+from nfoforge.core.trackers.options import with_options
 from nfoforge.core.video_frame import VideoFrameError, draw_frame
 from nfoforge.core.workflow.answers import AnswerError, check_answer, secret_fields
 from nfoforge.core.workflow.decisions import (
@@ -258,6 +259,7 @@ _FIELD_PARTS: Mapping[str, Part | None] = {
     "no_inject": None,
     "tracker_requests": None,
     "tracker_uploads": None,
+    "tracker_options": None,
 }
 """The request's fields a draft can change, and the part each belongs to. None
 is for a field only the upload reads."""
@@ -824,6 +826,8 @@ class ReleaseDraft:
                 request = _changed(self.request, changes)
             except TypeError as error:
                 raise ValueError(str(error)) from error
+            if "tracker_options" in changes:
+                with_options(self.config.settings.trackers, request.tracker_options)
             checked: dict[str, tuple[Part, Decision, Any]] = {}
             for key, value in answers.items():
                 if key not in self._asked:
