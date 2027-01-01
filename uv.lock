@@ -376,14 +376,14 @@ wheels = [
 
 [[package]]
 name = "deluge-web-client"
-version = "2.1.2"
+version = "2.1.3"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "niquests" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/31/a1/5f989127a56470020e863f6b940f5f8628418e769f276190e9feaa7484a8/deluge_web_client-2.1.2.tar.gz", hash = "sha256:588328576213096d5a6920fa31d63abd4eb6366ff300eddca854a81fc9d21b03", size = 28460, upload-time = "2026-11-05T23:44:45.257Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/21/c9/ce3ed663ae8033ce51bff05c76a2ab1ca522154ca06de31af1df27d93c0e/deluge_web_client-2.1.3.tar.gz", hash = "sha256:eb4d67dfbc35e5bcdad1f6d1c3bea9a8b461f7026d0102074684c456fea71eaf", size = 28381, upload-time = "2026-12-31T22:07:32.182Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/a3/34/80456550a8871f47a8270871b2aa936b024ece9fe403294eb469941e2a71/deluge_web_client-2.1.2-py3-none-any.whl", hash = "sha256:0270008387dcc8456189e6d9d04b1ec76ccd25be00d8d997e87667dc632d9eaa", size = 16727, upload-time = "2026-11-05T23:44:44.123Z" },
+    { url = "https://files.pythonhosted.org/packages/2d/c0/e30f17da3ae9f96ef25fb9db68ae91dc93247f47bda56c48534b100c431c/deluge_web_client-2.1.3-py3-none-any.whl", hash = "sha256:d31c552822dc42cd718cbdf40b8233e8e956b8d266a50441990be90c90461402", size = 16698, upload-time = "2026-12-31T22:07:31.015Z" },
 ]
 
 [[package]]
@@ -920,7 +920,7 @@ requires-dist = [
     { name = "bencode-py", specifier = ">=4.1.0" },
     { name = "cython", marker = "extra == 'dev'", specifier = ">=3.2.9,!=3.3.0" },
     { name = "debugpy", marker = "extra == 'dev'" },
-    { name = "deluge-web-client", specifier = ">=2.1.2" },
+    { name = "deluge-web-client", specifier = ">=2.1.3" },
     { name = "fastapi", marker = "extra == 'server'", specifier = ">=0.168.3" },
     { name = "flatbencode" },
     { name = "guessit", specifier = ">=4.5.5" },
