@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [3.0.10] - 2026-12-31
 
 ### Added
 
@@ -11,6 +11,7 @@
 ### Changed
 
 - A file MediaInfo cannot read, as when a network share drops out for a moment, is tried twice more before the release stops.
+- Updated deluge-web-client to 2.1.3.
 
 ### Fixed
 

@@ -1,6 +1,6 @@
 [project]
 name = "NfoForge"
-version = "3.0.9"
+version = "3.0.10"
 description = "NFO generator and upload assistant"
 license = "GPL-3.0-or-later"
 readme = "README.md"
@@ -26,7 +26,7 @@ dependencies = [
     "qbittorrent-api>=2026.12.1",
     "bencode-py>=4.1.0",
     "transmission-rpc>=7.0.13",
-    "deluge-web-client>=2.1.2",
+    "deluge-web-client>=2.1.3",
     "niquests[speedups]>=3.21.6",
     "regex>=2026.12.32",
     "stdlib-list>=0.12.0",
