@@ -96,7 +96,14 @@
     } catch (err) {
       if (!(err instanceof ApiError && [404, 409].includes(err.status))) throw err
     }
-    return { job: await api.job(name, id) }
+    try {
+      return { job: await api.job(name, id) }
+    } catch (err) {
+      // an old address, or one of another profile; not when another was opened meanwhile
+      if (err instanceof ApiError && err.status === 404 && router.jobId === id)
+        router.gone('releases', 'That release is not there any more. It was deleted, or is in another profile.')
+      throw err
+    }
   }
 </script>
 
@@ -116,7 +123,7 @@
   <Loader load={() => open(id)}>
     {#snippet children(opened, reload)}
       {#if opened.draft}
-        {#key opened.draft.id}<ReleasePage {name} draft={opened.draft} />{/key}
+        {#key opened.draft.id}<ReleasePage {name} draft={opened.draft} {reload} />{/key}
       {:else}<SavedRelease {name} job={opened.job} {reload} />{/if}
     {/snippet}
   </Loader>

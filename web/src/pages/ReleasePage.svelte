@@ -27,9 +27,11 @@
   import TrackersSection from '../components/release/TrackersSection.svelte'
   import UploadProgress from '../components/release/UploadProgress.svelte'
 
-  let { name, draft }: { name: string; draft: DraftView } = $props()
+  let { name, draft, reload }: { name: string; draft: DraftView; reload: () => void } = $props()
 
-  const release = untrack(() => new Release(name, draft))
+  /** Being deleted from here, which needs no word about it being gone. */
+  let leaving = false
+  const release = untrack(() => new Release(name, draft, () => !leaving && reload()))
   onDestroy(() => {
     release.close()
     runs.watched = null
@@ -169,12 +171,14 @@
   let listening = $state(false)
   let deleting = $state(false)
   async function remove() {
+    leaving = true
     try {
       await api.deleteDraft(name, release.id)
       release.forgetTicks()
       release.typing = {}
       router.go('releases')
     } catch (err) {
+      leaving = false
       deleting = false
       release.error = err instanceof Error ? err.message : String(err)
     }

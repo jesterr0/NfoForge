@@ -103,6 +103,8 @@ def _media() -> Path:
         encoding="utf-8",
     )
     write_sample_media(more / "By.Hand.2024.1080p.BluRay.x264-GRP.mkv")
+    for name in ("Gone", "Gone.Elsewhere", "Gone.Not", "Gone.Cut.Off"):
+        write_sample_media(more / f"{name}.2024.1080p.BluRay.x264-GRP.mkv")
     for number in range(1, 13):
         if number != 2:
             write_sample_media(pack / f"Season.Gap.S01E{number:02}.1080p.mkv")

@@ -1,5 +1,7 @@
 // Hash routes: #/upload, #/upload/<run id>, #/releases, #/releases/<job id>, #/claims, #/presets, #/settings,
 // #/settings/<section>.
+import { toast } from 'svelte-sonner'
+
 export type Page = 'upload' | 'releases' | 'claims' | 'presets' | 'settings'
 
 export const PAGES: Page[] = ['upload', 'releases', 'claims', 'presets', 'settings']
@@ -56,6 +58,13 @@ class Router {
 
   go(page: Page, id: string | null = null): void {
     location.hash = this.href(page, id)
+  }
+
+  /** What the address names is not there any more: on to `page`, saying why. Back does not lead to it again. */
+  gone(page: Page, why: string): void {
+    history.replaceState(null, '', this.href(page))
+    this.#read()
+    toast.info(why, { id: 'gone' })
   }
 }
 

@@ -1147,14 +1147,25 @@ export const api = {
   encodeLog: (path: string) => request<{ log: string }>('GET', `/api/encode-log${query({ path })}`),
 }
 
+/** Whether the server says that what `look` asks for is not there (404), or is not what it was (409). A server that
+ * cannot be reached says neither. */
+const isGone = (look: () => Promise<unknown>): Promise<boolean> =>
+  look().then(
+    () => false,
+    (err) => err instanceof ApiError && [404, 409].includes(err.status),
+  )
+
 /** Follow a stream of views: `onview` gets one each time something changes, with only what is new since the last. Ends
- * with the view that is `last`. Returns a function that stops following. */
+ * with the view that is `last`, or with `ongone` once `look` finds that there is nothing to follow any more. Returns a
+ * function that stops following. */
 function follow<V extends { seq: number }>(
   url: string,
   after: number,
   last: (view: V) => boolean,
   onview: (view: V) => void,
+  look: () => Promise<unknown>,
   onerror?: () => void,
+  ongone?: () => void,
 ): () => void {
   let source: EventSource | null = null
   let closed = false
@@ -1166,11 +1177,17 @@ function follow<V extends { seq: number }>(
       onview(view)
       if (last(view)) source?.close()
     }
-    source.onerror = () => {
+    source.onerror = async () => {
+      // closed by itself, it was refused; the browser does not say with what status
+      const refused = source?.readyState === EventSource.CLOSED
       // the server closes the stream at its end; anything else, reopen from where it got to
       source?.close()
       if (closed) return
       onerror?.()
+      if (refused && ongone && (await isGone(look))) {
+        if (!closed) ongone()
+        return
+      }
       setTimeout(() => !closed && open(), 2000)
     }
   }
@@ -1181,8 +1198,16 @@ function follow<V extends { seq: number }>(
   }
 }
 
-export const followRun = (id: string, onview: (view: RunView) => void, onerror?: () => void) =>
-  follow<RunView>(`/api/runs/${id}/stream`, 0, (view) => view.state === 'ended', onview, onerror)
+export const followRun = (id: string, onview: (view: RunView) => void, onerror?: () => void, ongone?: () => void) =>
+  follow<RunView>(
+    `/api/runs/${id}/stream`,
+    0,
+    (view) => view.state === 'ended',
+    onview,
+    () => api.run(id),
+    onerror,
+    ongone,
+  )
 
 export const followDraft = (
   profile: string,
@@ -1190,4 +1215,14 @@ export const followDraft = (
   after: number,
   onview: (view: DraftView) => void,
   onerror?: () => void,
-) => follow<DraftView>(`${draftBase(profile, id)}/stream`, after, (view) => view.state === 'closed', onview, onerror)
+  ongone?: () => void,
+) =>
+  follow<DraftView>(
+    `${draftBase(profile, id)}/stream`,
+    after,
+    (view) => view.state === 'closed',
+    onview,
+    () => api.draft(profile, id),
+    onerror,
+    ongone,
+  )

@@ -14,6 +14,7 @@
 
 ### Fixed
 
+- Web UI: the address of an upload from before a restart no longer stays at _reconnecting_. It leads to the Upload page, and that of a deleted release to the list of releases, with a word on why. A release deleted in another window closes as well.
 - Series: a year in a file name is no longer taken for the season. _Show (2023) - 05_, or an encode named `S2023E05` after it, gets the season its folder names, or the one that aired that year. Shows whose seasons TVDB numbers by year keep them.
 
 ## [3.0.9] - 2026-12-31

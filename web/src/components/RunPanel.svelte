@@ -36,6 +36,8 @@
         view = next
       },
       () => (lost = true),
+      // the server keeps its runs only until it stops
+      () => router.gone('upload', 'That upload is not there any more. NfoForge was restarted since.'),
     )
   })
 
