@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { ready, record, startAt } from './helpers.ts'
+import { fold, ready, record, startAt } from './helpers.ts'
 
 // An address that led somewhere once: an old run, a deleted release.
 
@@ -66,4 +66,26 @@ test('a release whose upload a restart cut off shows that once the server is bac
   await page.request.post(`/api/tests/cut-off/${encodeURIComponent(idOf(page))}`)
   await expect(page.getByRole('group', { name: 'Tick the ones that have it' })).toBeVisible()
   expect(page.url()).toBe(old)
+})
+
+test('an open release goes on with the server once that was restarted', async ({ page }) => {
+  await start(page, 'Gone.Back')
+  await ready(page)
+  const url = await draftUrl(page)
+  const note = (text: string) => page.request.patch(url, { data: { release_notes: text } })
+  // the page has seen more changes than the draft has after the restart
+  for (let i = 0; i < 20; i++) await note(`Before ${i}`)
+  await ready(page)
+  await page.route('**/stream?*', (route) => route.fulfill({ status: 503 }))
+  await page.reload()
+  const notes = (await fold(page, 'Notes')).getByLabel('Release notes')
+  await expect(notes).toHaveValue('Before 19')
+  await expect(page.getByText('Reconnecting to the server')).toBeVisible()
+
+  await page.request.post(`/api/tests/reopen/${encodeURIComponent(idOf(page))}`)
+  await page.unroute('**/stream?*')
+  await expect(page.getByText('Reconnecting to the server')).toBeHidden()
+  expect((await note('After')).ok()).toBe(true)
+  await expect(notes).toHaveValue('After')
+  await ready(page)
 })

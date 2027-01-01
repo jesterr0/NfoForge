@@ -491,7 +491,9 @@ class ReleaseDraft:
         """Use `create` or `open`."""
         self.lock = threading.Condition(threading.RLock())
         self.path = path
-        self.seq = 0
+        self.seq = time.time_ns() // 1_000_000
+        """Raised with each change. It starts at the time in milliseconds, so a
+        page that followed this draft before a restart is behind, not ahead."""
         self.events: list[dict[str, Any]] = []
         self.progress: dict[str, Any] | None = None
         self.uploading = False
@@ -703,6 +705,8 @@ class ReleaseDraft:
         folder = saved.get("screenshots")
         self._screenshots: Path | None = Path(folder) if folder else None
         self._logged_progress = ""
+        for record in self._parts.values():
+            record.seq = self.seq
         if not job.context:
             self._invalidate(Part.INPUT, drop_answers=False)
         elif self._parts[Part.TRACKERS].state is PartState.READY:

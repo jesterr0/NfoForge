@@ -213,6 +213,22 @@ def test_a_change_redoes_what_depends_on_it(
     assert draft.ready
 
 
+def test_a_page_from_before_a_restart_gets_all_of_the_draft(
+    config: ConfigManager, movie: Path
+) -> None:
+    draft = ReleaseDraft.create(_workflow(config, NamedProcess()), _request(movie))
+    _work(draft)
+    for notes in ("One.", "Two.", "Three."):
+        draft.change({"release_notes": notes})
+        _work(draft)
+    seen = draft.seq
+
+    again = ReleaseDraft.open(_workflow(config, NamedProcess()), draft.path)
+
+    assert again.seq > seen
+    assert list(again.view(seen)["parts"]) == [str(part) for part in Part]
+
+
 @pytest.mark.parametrize(
     "change",
     [
