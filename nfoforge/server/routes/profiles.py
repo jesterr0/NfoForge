@@ -135,6 +135,7 @@ def trackers(request: Request, name: str) -> list[dict[str, Any]]:
             "nfo_template": row.nfo_template,
             "fills_requests": TrackerSelection[row.key] in FILLS_REQUESTS,
             "ticked": row.code in usual,
+            "options": row.options,
         }
         for row in tracker_rows(config)
     ]

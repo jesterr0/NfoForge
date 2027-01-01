@@ -138,6 +138,7 @@ from nfoforge.core.release_checks import (
     release_groups,
 )
 from nfoforge.core.signals import ErrorSignal
+from nfoforge.core.trackers.options import with_options
 from nfoforge.enums.image_host import ImageHost, ImageSource
 from nfoforge.enums.media_type import MediaType
 from nfoforge.enums.multi_episode_style import MultiEpisodeStyle
@@ -280,6 +281,9 @@ class ProcessBackEnd:
         self.skip_injection = False
         self.upload_overrides: Mapping[TrackerSelection, bool] = {}
         """Whether this run uploads to a tracker, over what the profile says."""
+        self.tracker_options: Mapping[str, Mapping[str, Any]] = {}
+        """What this run's uploads say of themselves, over what the profile says
+        (`core.trackers.options`)."""
         self.template_selector_be = TemplateSelectorBackEnd()
         self.template_selector_be.load_templates()
 
@@ -3138,8 +3142,9 @@ class ProcessBackEnd:
         ):
             raise TrackerError(disc_refusal(tracker, disc.disc_type, image=disc.image))
 
+        trackers = with_options(self.config.settings.trackers, self.tracker_options)
         if tracker is TrackerSelection.TORRENT_LEECH:
-            announce_key = self.config.settings.trackers.torrent_leech.torrent_passkey
+            announce_key = trackers.torrent_leech.torrent_passkey
             if not announce_key:
                 raise TrackerError("Missing announce key for TorrentLeech")
             return tl_upload(
@@ -3159,7 +3164,7 @@ class ProcessBackEnd:
                 episode=release_info.episode_start,
             )
         elif tracker is TrackerSelection.BEYOND_HD:
-            bhd_payload = self.config.settings.trackers.beyond_hd
+            bhd_payload = trackers.beyond_hd
             if not bhd_payload.api_key:
                 raise TrackerError("Missing API key for BeyondHD")
 
@@ -3196,7 +3201,7 @@ class ProcessBackEnd:
                 stream_optimized=bhd_payload.stream_optimized,
             )
         elif tracker is TrackerSelection.PASS_THE_POPCORN:
-            ptp_payload = self.config.settings.trackers.pass_the_popcorn
+            ptp_payload = trackers.pass_the_popcorn
             if (
                 not ptp_payload.api_user
                 or not ptp_payload.api_key
@@ -3227,7 +3232,7 @@ class ProcessBackEnd:
             )
         # Unit3d trackers
         elif tracker is TrackerSelection.REELFLIX:
-            rf_payload = self.config.settings.trackers.reelflix
+            rf_payload = trackers.reelflix
             if not rf_payload.api_key:
                 raise TrackerError("Missing API key for ReelFliX")
             return rf_uploader(
@@ -3253,7 +3258,7 @@ class ProcessBackEnd:
                 timeout=self.config.settings.general.timeout,
             )
         elif tracker is TrackerSelection.AITHER:
-            aither_payload = self.config.settings.trackers.aither
+            aither_payload = trackers.aither
             if not aither_payload.api_key:
                 raise TrackerError("Missing API key for Aither")
             return aither_uploader(
@@ -3282,7 +3287,7 @@ class ProcessBackEnd:
                 season_pack=release_info.is_pack,
             )
         elif tracker is TrackerSelection.HUNO:
-            huno_payload = self.config.settings.trackers.huno
+            huno_payload = trackers.huno
             if not huno_payload.api_key:
                 raise TrackerError("Missing API key for HUNO")
             return huno_uploader(
@@ -3304,7 +3309,7 @@ class ProcessBackEnd:
                 season_pack=release_info.is_pack,
             )
         elif tracker is TrackerSelection.LST:
-            lst_payload = self.config.settings.trackers.lst
+            lst_payload = trackers.lst
             if not lst_payload.api_key:
                 raise TrackerError("Missing API key for LST")
             return lst_uploader(
@@ -3333,7 +3338,7 @@ class ProcessBackEnd:
                 season_pack=release_info.is_pack,
             )
         elif tracker is TrackerSelection.DARK_PEERS:
-            dp_payload = self.config.settings.trackers.dark_peers
+            dp_payload = trackers.dark_peers
             if not dp_payload.api_key:
                 raise TrackerError("Missing API key for DarkPeers")
             return dp_uploader(
@@ -3356,7 +3361,7 @@ class ProcessBackEnd:
                 season_pack=release_info.is_pack,
             )
         elif tracker is TrackerSelection.SHARE_ISLAND:
-            shri_payload = self.config.settings.trackers.share_island
+            shri_payload = trackers.share_island
             if not shri_payload.api_key:
                 raise TrackerError("Missing API key for ShareIsland")
             return shri_uploader(
@@ -3380,7 +3385,7 @@ class ProcessBackEnd:
                 season_pack=release_info.is_pack,
             )
         elif tracker is TrackerSelection.UPLOAD_CX:
-            ulcx_payload = self.config.settings.trackers.upload_cx
+            ulcx_payload = trackers.upload_cx
             if not ulcx_payload.api_key:
                 raise TrackerError("Missing API key for UploadCX")
             return ulcx_uploader(
@@ -3403,7 +3408,7 @@ class ProcessBackEnd:
                 season_pack=release_info.is_pack,
             )
         elif tracker is TrackerSelection.ONLY_ENCODES:
-            oe_payload = self.config.settings.trackers.only_encodes
+            oe_payload = trackers.only_encodes
             if not oe_payload.api_key:
                 raise TrackerError("Missing API key for OnlyEncodes")
             return oe_uploader(
@@ -3426,7 +3431,7 @@ class ProcessBackEnd:
                 season_pack=release_info.is_pack,
             )
         elif tracker is TrackerSelection.HDB:
-            hdb_payload = self.config.settings.trackers.hdb
+            hdb_payload = trackers.hdb
             if not hdb_payload.username or not hdb_payload.passkey:
                 raise TrackerError("Missing username or passkey for HDBits")
             if not hdb_payload.session_cookie:
@@ -3456,7 +3461,7 @@ class ProcessBackEnd:
                 timeout=self.config.settings.general.timeout,
             )
         elif tracker is TrackerSelection.BLUTOPIA:
-            blutopia_payload = self.config.settings.trackers.blutopia
+            blutopia_payload = trackers.blutopia
             if not blutopia_payload.api_key:
                 raise TrackerError("Missing API key for Blutopia")
             return blu_uploader(
@@ -3480,7 +3485,7 @@ class ProcessBackEnd:
                 season_pack=release_info.is_pack,
             )
         elif tracker is TrackerSelection.SEEDPOOL:
-            seedpool_payload = self.config.settings.trackers.seedpool
+            seedpool_payload = trackers.seedpool
             if not seedpool_payload.api_key:
                 raise TrackerError("Missing API key for SeedPool")
             return sp_uploader(
@@ -3503,7 +3508,7 @@ class ProcessBackEnd:
                 season_pack=release_info.is_pack,
             )
         elif tracker is TrackerSelection.UTOPIA:
-            utp_payload = self.config.settings.trackers.utp
+            utp_payload = trackers.utp
             if not utp_payload.api_key:
                 raise TrackerError("Missing API key for UTP")
             return utp_uploader(
@@ -3526,7 +3531,7 @@ class ProcessBackEnd:
                 season_pack=release_info.is_pack,
             )
         elif tracker is TrackerSelection.YU_SCENE:
-            yuscene_payload = self.config.settings.trackers.yuscene
+            yuscene_payload = trackers.yuscene
             if not yuscene_payload.api_key:
                 raise TrackerError("Missing API key for Yu-scene")
             return yus_uploader(
@@ -3563,7 +3568,7 @@ class ProcessBackEnd:
                 ],
             )
         elif tracker is TrackerSelection.ANTHELION:
-            anthelion_payload = self.config.settings.trackers.anthelion
+            anthelion_payload = trackers.anthelion
             if not anthelion_payload.api_key or not anthelion_payload.announce_url:
                 raise TrackerError("Anthelion requires an API key and announce URL")
             if not isinstance(client, Anthelion):
@@ -3593,7 +3598,7 @@ class ProcessBackEnd:
                 anonymous=bool(anthelion_payload.anonymous),
             )
         elif tracker is TrackerSelection.FEAR_NO_PEER:
-            fearnopeer_payload = self.config.settings.trackers.fearnopeer
+            fearnopeer_payload = trackers.fearnopeer
             if not fearnopeer_payload.api_key:
                 raise TrackerError("Missing API key for FearNoPeer")
             return fnp_uploader(

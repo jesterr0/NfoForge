@@ -21,6 +21,7 @@
   import Modal from '../components/Modal.svelte'
   import PresetEditor from '../components/PresetEditor.svelte'
   import AudioCheck from '../components/release/AudioCheck.svelte'
+  import FinalCheck from '../components/release/FinalCheck.svelte'
   import NowBox from '../components/release/NowBox.svelte'
   import PresentationSection from '../components/release/PresentationSection.svelte'
   import ReleaseSection from '../components/release/ReleaseSection.svelte'
@@ -168,6 +169,8 @@
   let more = $state<HTMLElement | null>(null)
   const closed = () => void tick().then(() => more?.focus())
 
+  /** The last look is open, before it is uploaded or approved. */
+  let checking = $state<'upload' | 'approve' | null>(null)
   let listening = $state(false)
   let deleting = $state(false)
   async function remove() {
@@ -218,7 +221,7 @@
       title="Upload it later, together with the other approved ones"
       aria-keyshortcuts="A"
       data-key="approve"
-      onclick={() => void release.approve()}
+      onclick={() => (checking = 'approve')}
     >
       <CheckIcon />Approve
     </Button>
@@ -230,7 +233,7 @@
     aria-describedby="upload-plan"
     aria-keyshortcuts="Control+Enter"
     data-key="upload"
-    onclick={() => void release.upload()}
+    onclick={() => (checking = 'upload')}
   >
     <CloudUploadIcon />{sentTo.length
       ? `Upload to ${many(sentTo.length, 'tracker')}`
@@ -440,6 +443,15 @@
       closed()
     }}
   />{/if}
+
+{#if checking && !uploading}
+  <FinalCheck
+    {release}
+    approving={checking === 'approve'}
+    onclose={() => (checking = null)}
+    ondone={() => (checking = null)}
+  />
+{/if}
 
 {#if deleting}
   <Modal

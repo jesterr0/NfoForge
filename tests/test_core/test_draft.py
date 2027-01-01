@@ -198,6 +198,7 @@ def test_refreshing_the_match_asks_again_but_keeps_the_title(
         ({"image_host": "Disabled"}, ["review"]),
         ({"no_inject": True}, []),
         ({"tracker_uploads": {"AITHER": False}}, []),
+        ({"tracker_options": {"AITHER": {"anonymous": True}}}, []),
         ({"trackers": ["aither"]}, []),
     ],
 )
@@ -824,6 +825,32 @@ def test_whether_it_is_uploaded_is_said_for_one_release(
     assert _upload(draft, config, process).state is JobState.COMPLETE
     assert process.upload_overrides == {AITHER: False}
     assert config.settings.trackers.aither.upload_enabled
+
+
+def test_what_an_upload_says_of_itself_is_for_one_release(
+    config: ConfigManager, movie: Path
+) -> None:
+    process = NamedProcess()
+    draft = ReleaseDraft.create(_workflow(config, process), _request(movie))
+    _work(draft)
+    for given in (
+        {"NOPE": {"anonymous": True}},
+        {"AITHER": {"promo": "PROMO_50"}},
+        {"AITHER": {"api_key": "stolen"}},
+        {"AITHER": {"anonymous": "yes"}},
+    ):
+        with pytest.raises(ValueError):
+            draft.change({"tracker_options": given})
+    draft.approve()
+    said = {"AITHER": {"anonymous": True}}
+    draft.change({"tracker_options": said})
+    assert draft.ready and draft.approved is None
+    again = ReleaseDraft.open(_workflow(config, process), draft.path)
+    _work(again)
+    assert again.request.tracker_options == said
+    assert _upload(again, config, process).state is JobState.COMPLETE
+    assert process.tracker_options == said
+    assert not config.settings.trackers.aither.anonymous
 
 
 def test_ticking_other_trackers_for_new_uploads_redoes_nothing(

@@ -1,5 +1,17 @@
 import { expect, test } from '@playwright/test'
-import { fold, now, ready, record, section, sentTo, start, startAt, trackerRow, settledAxe } from './helpers.ts'
+import {
+  confirmUpload,
+  fold,
+  now,
+  ready,
+  record,
+  section,
+  sentTo,
+  start,
+  startAt,
+  trackerRow,
+  settledAxe,
+} from './helpers.ts'
 
 test('a release is started, reviewed, changed and uploaded', async ({ page }) => {
   await start(page, 'Start')
@@ -14,6 +26,7 @@ test('a release is started, reviewed, changed and uploaded', async ({ page }) =>
   await expect(page.getByRole('button', { name: 'Upload to 2 trackers' })).toBeEnabled()
 
   await page.getByRole('button', { name: 'Upload to 2 trackers' }).click()
+  await confirmUpload(page)
   await expect(page.getByText('Uploaded to 2 trackers')).toBeVisible()
   const sent = (await record(page)).uploads.filter((u) => u.release.startsWith('Start'))
   expect(sent).toHaveLength(1)
@@ -89,6 +102,7 @@ test('an upload that fails is a draft again and says why', async ({ page }) => {
   await start(page, 'Broken')
   await ready(page)
   await page.getByRole('button', { name: 'Upload to 2 trackers' }).click()
+  await confirmUpload(page)
   await expect(page.getByText('The pretend tracker is down').first()).toBeVisible()
   await page.reload()
   await expect(page.getByText('The upload stopped before anything reached a tracker.')).toBeVisible()
@@ -188,6 +202,7 @@ test('approved releases go out together', async ({ page }) => {
     await start(page, release)
     await ready(page)
     await page.getByRole('button', { name: 'Approve', exact: true }).click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Approve for 2 trackers' }).click()
     await expect(page.getByRole('button', { name: 'Take back' })).toBeVisible()
   }
   expect(await sentTo(page, 'Approve')).toEqual([])
@@ -288,6 +303,7 @@ test('finished releases are found, picked and deleted at once, and what is picke
     await start(page, release)
     await ready(page)
     await page.getByRole('button', { name: /^Upload to/ }).click()
+    await confirmUpload(page)
     await expect(page.getByText('Uploaded to 2 trackers')).toBeVisible()
   }
   // other tests leave some

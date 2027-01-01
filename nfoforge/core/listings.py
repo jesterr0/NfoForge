@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass, fields
+from dataclasses import dataclass, field, fields
 from pathlib import Path
 from typing import Any, cast
 
@@ -24,6 +24,7 @@ from nfoforge.core.metadata.resolve import (
     run_id_search,
     run_media_search,
 )
+from nfoforge.core.trackers.options import upload_options
 from nfoforge.core.trackers.validate import resolve_tracker_names
 from nfoforge.core.workflow.steps import collect_media_files
 from nfoforge.enums.tracker_selection import TrackerSelection
@@ -43,6 +44,8 @@ class TrackerRow:
     nfo_template: str
     ticked: bool = False
     """Picked for a new upload until somebody says otherwise."""
+    options: list[dict[str, Any]] = field(default_factory=list)
+    """What an upload says of itself, as the profile has it (`upload_options`)."""
 
 
 def usual_trackers(config: ConfigManager) -> list[str]:
@@ -88,6 +91,7 @@ def tracker_rows(config: ConfigManager) -> list[TrackerRow]:
                 credentials=credentials_state(tracker, info),
                 nfo_template=info.nfo_template or "",
                 ticked=bool(info.enabled),
+                options=upload_options(tracker, info),
             )
         )
     return rows

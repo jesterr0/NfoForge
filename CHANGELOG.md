@@ -1,5 +1,17 @@
 # Changelog
 
+## [3.0.11] - 2027-1-1
+
+### Added
+
+- Web UI: **Upload** and **Approve** open a last check of what each tracker gets: its title, NFO, screenshots, possible dupes and upload options. Nothing goes out before you confirm it.
+- Web UI: that check shows the NFO about as the tracker's page will, with its colors and the release's screenshots in place. Its exact text is one press away, and can be edited there.
+- Web UI: live or draft, promo, anonymous and whatever else a tracker's upload can say are changed per release, in that check or under the tracker. Settings has what each release starts with.
+
+### Changed
+
+- Web UI: **Upload** on a release's page no longer sends at once.
+
 ## [3.0.10] - 2026-12-31
 
 ### Added

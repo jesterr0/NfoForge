@@ -103,7 +103,8 @@ def _media() -> Path:
         encoding="utf-8",
     )
     write_sample_media(more / "By.Hand.2024.1080p.BluRay.x264-GRP.mkv")
-    for name in ("Gone", "Gone.Elsewhere", "Gone.Not", "Gone.Cut.Off", "Gone.Back"):
+    gone = ("Gone", "Gone.Elsewhere", "Gone.Not", "Gone.Cut.Off", "Gone.Back")
+    for name in (*gone, "Final.One", "Final.Two", "Final.Three"):
         write_sample_media(more / f"{name}.2024.1080p.BluRay.x264-GRP.mkv")
     for number in range(1, 13):
         if number != 2:
@@ -136,7 +137,7 @@ def _profile() -> None:
         "series_management.tvr_standard_title_token": f"{SEASON} {{hybrid}}",
         "series_management.tvr_season_folder_token": f"{SEASON} {{hybrid}}",
     }
-    for tracker in ("aither", "huno", "anthelion"):
+    for tracker in ("aither", "huno", "anthelion", "beyond_hd"):
         for field in form.fields().values():
             if not field.path.startswith(f"tracker.{tracker}."):
                 continue
@@ -149,8 +150,8 @@ def _profile() -> None:
             elif field.key == "upload_enabled":
                 changes[field.path] = True
             elif field.key == "enabled":
-                # Anthelion is there to be picked, and not a usual one
-                changes[field.path] = tracker != "anthelion"
+                # the others are there to be picked, and not usual ones
+                changes[field.path] = tracker in ("aither", "huno")
     known = form.fields()
     save_changes(
         "config", path, form.version, {k: v for k, v in changes.items() if k in known}
@@ -324,6 +325,7 @@ def _serve(uvicorn: Any, media: Path, port: int) -> None:
                     "release": name,
                     "trackers": list(self.uploaded),
                     "nfos": {str(k.name): v for k, v in self.edits.items()},
+                    "options": self.tracker_options,
                 }
             )
 

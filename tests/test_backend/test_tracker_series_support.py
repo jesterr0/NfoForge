@@ -36,6 +36,7 @@ from nfoforge.backend.trackers.unit3d_base import Unit3dBaseUploader
 from nfoforge.backend.trackers.uploadcx import UploadCXUploader
 from nfoforge.backend.trackers.utp import UTPUploader
 from nfoforge.backend.trackers.yuscene import YuSceneUploader
+from nfoforge.config.config import ConfigManager
 from nfoforge.context.processing_context import ProcessingContext
 from nfoforge.enums.media_type import MediaType
 from nfoforge.enums.series import EpisodeFormat
@@ -54,6 +55,7 @@ from nfoforge.payloads.media_inputs import MediaInputPayload
 from nfoforge.payloads.media_search import MediaSearchPayload
 from nfoforge.payloads.series import SeriesReleaseInfo, build_series_release_info
 from nfotokens.utils.anime import is_anime_release
+from tests.repo_paths import build_app_paths
 
 
 @pytest.mark.parametrize(
@@ -199,6 +201,7 @@ def test_torrentleech_upload_receives_derived_anime_signal(
 ) -> None:
     process = object.__new__(ProcessBackEnd)
     process.config = MagicMock()
+    process.tracker_options = {}
     process.config.settings.trackers.torrent_leech.torrent_passkey = "announce-key"
     process.config.settings.general.timeout = 60
 
@@ -509,6 +512,7 @@ def _process_backend() -> ProcessBackEnd:
     backend.config.settings.trackers.pass_the_popcorn.api_user = ""
     backend.config.settings.trackers.reelflix.api_key = ""
     backend.config.settings.trackers.anthelion.api_key = ""
+    backend.tracker_options = {}
     return backend
 
 
@@ -716,6 +720,40 @@ def test_non_unit3d_series_uploads_are_not_blocked_by_the_episode_guard(
         )
 
     assert dispatched.call_count == 1
+
+
+def test_an_upload_says_what_was_chosen_for_the_release(
+    series_context: _UploadFixture, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(
+        "nfoforge.config.config.FindDependencies.update_dependencies",
+        lambda self, dependencies: None,
+    )
+    backend = _process_backend()
+    backend.config = ConfigManager("test", build_app_paths(tmp_path / "config"))
+    profile = backend.config.settings.trackers.beyond_hd
+    profile.api_key = "api-key"
+    backend.tracker_options = {
+        "BEYOND_HD": {"live_release": "DRAFT", "promo": "PROMO_50", "internal": True}
+    }
+    with patch(
+        "nfoforge.backend.process.bhd_uploader", return_value=True
+    ) as dispatched:
+        backend.upload(
+            tracker=TrackerSelection.BEYOND_HD,
+            torrent_file=series_context.torrent_file,
+            nfo="",
+            tracker_title="Show S01E01",
+            context=series_context.context,
+            release_info=series_context.release_info,
+        )
+    sent = dispatched.call_args.kwargs
+    assert sent["live_release"] is BHDLiveRelease.DRAFT
+    assert sent["promo"] is BHDPromo.PROMO_50
+    assert sent["internal"] is True
+    assert sent["anonymous"] is False
+    assert profile.live_release is BHDLiveRelease.LIVE
+    assert profile.promo is BHDPromo.NO_PROMO
 
 
 def test_a_resolved_series_upload_passes_the_episode_guard(
