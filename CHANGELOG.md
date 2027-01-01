@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [3.0.11] - 2027-1-1
 
 ### Added
 
