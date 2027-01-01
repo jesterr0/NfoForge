@@ -11,7 +11,7 @@ sure that none is sent after the cancel, and tells whether one was before it.
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Callable, Coroutine, Iterator
+from collections.abc import Callable, Coroutine, Generator
 from contextlib import contextmanager
 from contextvars import ContextVar, copy_context
 import subprocess
@@ -103,7 +103,7 @@ _upload: ContextVar[_Upload | None] = ContextVar("cancellable_upload", default=N
 
 
 @contextmanager
-def use(cancellation: Cancellation) -> Iterator[None]:
+def use(cancellation: Cancellation) -> Generator[None]:
     """Have what this thread does be cancelled by `cancellation`."""
     token = _current.set(cancellation)
     try:

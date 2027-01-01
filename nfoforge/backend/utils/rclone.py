@@ -6,7 +6,7 @@ own configuration, and never in NfoForge's.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable, Iterator
+from collections.abc import Callable, Generator, Iterable
 from contextlib import contextmanager
 from dataclasses import dataclass
 import json
@@ -52,7 +52,7 @@ def join(folder: str, name: str) -> str:
 
 
 @contextmanager
-def _list_file(names: Iterable[str]) -> Iterator[str]:
+def _list_file(names: Iterable[str]) -> Generator[str]:
     """The names in a file, which rclone takes as they are: brackets and other
     wildcards in a release's name are not read as such."""
     with tempfile.TemporaryDirectory(prefix="nfoforge-") as folder:

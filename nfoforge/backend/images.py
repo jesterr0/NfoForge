@@ -1101,20 +1101,17 @@ class FrameForgeImageGeneration(ImageGeneration):
                         )
                         LOG.info(LOG.LOG_SOURCE.BE, detect_crop_msg)
                         signal.emit(detect_crop_msg, 0)
-                    if auto_crop_values:
-                        # FrameForge takes crop amounts, never negative
-                        generate_args.extend(
-                            ["--left-crop", str(abs(auto_crop_values.left))]
-                        )
-                        generate_args.extend(
-                            ["--right-crop", str(abs(auto_crop_values.right))]
-                        )
-                        generate_args.extend(
-                            ["--top-crop", str(abs(auto_crop_values.top))]
-                        )
-                        generate_args.extend(
-                            ["--bottom-crop", str(abs(auto_crop_values.bottom))]
-                        )
+                    # FrameForge takes crop amounts, never negative
+                    generate_args.extend(
+                        ["--left-crop", str(abs(auto_crop_values.left))]
+                    )
+                    generate_args.extend(
+                        ["--right-crop", str(abs(auto_crop_values.right))]
+                    )
+                    generate_args.extend(["--top-crop", str(abs(auto_crop_values.top))])
+                    generate_args.extend(
+                        ["--bottom-crop", str(abs(auto_crop_values.bottom))]
+                    )
                 else:
                     crop_detection_failed_msg = f"Crop detection failed, could not determine crop ({detect_crop})..."
                     LOG.warning(LOG.LOG_SOURCE.BE, crop_detection_failed_msg)

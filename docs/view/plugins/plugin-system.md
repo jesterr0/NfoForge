@@ -57,7 +57,7 @@ plugin = PluginDefinition(
 )
 ```
 
-Plugin code should import its public contracts from `nfoforge.plugins.api`. Assigning a function with the wrong signature to `PluginDefinition` is reported by BasedPyright without requiring NfoForge to inspect annotations at runtime.
+Plugin code should import its public contracts from `nfoforge.plugins.api`. Assigning a function with the wrong signature to `PluginDefinition` is reported by ty without requiring NfoForge to inspect annotations at runtime.
 
 The current runtime contract is plugin API version 3, and a plugin made for another one is not loaded. Version 2 replaced the live `ProcessingContext` previously exposed to metadata transformers with the isolated `MetadataTransformContext` snapshot documented under Metadata Transformers.
 
@@ -223,7 +223,7 @@ Give the same list to `request.show_pairs(pairs)` too, before the checks can fai
 
 `request.offer(decision)` returns the answer to a question the preparer gets by without, or `None`. It never asks. A `fix` needs it: offer a `TEXT` question with that `id`, `context["optional"]` and, in `context["reopens"]`, the ids of the questions a new source makes outdated, which are then asked again. On the command line it is answered with `--answer`. `offer` and `show_pairs` were added after NfoForge 2.0.1, so use `getattr(request, "offer", None)` in a plugin that should work with an older one.
 
-Read files with `read_media_info(path)` from `nfoforge.plugins.api`, never with `MediaInfo.parse`: two reads at the same time can get each other's output, and NfoForge only keeps its own apart. It remembers what a file said until its size or modification time changes, also after it was moved, so a preparer that runs again after an answer does not wait for a slow share again. `read_media_info_ahead(paths, on_read)` reads several first; `on_read(done, total)` is for the progress. Both were added after NfoForge 2.0.1.
+Read files with `read_media_info(path)` from `nfoforge.plugins.api`, never with `MediaInfo.parse`: two reads at the same time can get each other's output, and NfoForge only keeps its own apart. It remembers what a file said until its size or modification time changes, also after it was moved, so a preparer that runs again after an answer, or after NfoForge was restarted, does not wait for a slow share again. A file that cannot be read is tried twice more before it raises. `read_media_info_ahead(paths, on_read)` reads several first; `on_read(done, total)` is for the progress. Both were added after NfoForge 2.0.1.
 
 Use plain values only: a saved job keeps them as JSON. The terminal shows `context["files"]`, so give a short form there too. An older NfoForge ignores `pairs`.
 

@@ -3,6 +3,7 @@
 from collections.abc import Mapping
 from dataclasses import replace
 from pathlib import Path
+import re
 from types import SimpleNamespace
 from typing import Any, cast
 
@@ -210,6 +211,22 @@ def test_a_change_redoes_what_depends_on_it(
     assert _work(draft) == redone
     assert list(draft.view(seq)["parts"]) == redone
     assert draft.ready
+
+
+def test_a_page_from_before_a_restart_gets_all_of_the_draft(
+    config: ConfigManager, movie: Path
+) -> None:
+    draft = ReleaseDraft.create(_workflow(config, NamedProcess()), _request(movie))
+    _work(draft)
+    for notes in ("One.", "Two.", "Three."):
+        draft.change({"release_notes": notes})
+        _work(draft)
+    seen = draft.seq
+
+    again = ReleaseDraft.open(_workflow(config, NamedProcess()), draft.path)
+
+    assert again.seq > seen
+    assert list(again.view(seen)["parts"]) == [str(part) for part in Part]
 
 
 @pytest.mark.parametrize(
@@ -491,6 +508,31 @@ def test_a_change_during_work_is_worked_out_again(
     draft.redo(Part.REVIEW)
     assert _work(draft) == ["review", "notes", "review"]
     assert draft.nfo("AITHER")["made"].endswith("Late.")
+
+
+def test_the_log_says_how_long_each_part_took_and_how_it_ended(
+    config: ConfigManager,
+    movie: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level("DEBUG")
+    draft = ReleaseDraft.create(
+        _workflow(config, NamedProcess()), _request(movie, trackers=("aither",))
+    )
+    _work(draft)
+    assert re.search(r": input started", caplog.text)
+    assert re.search(r": input done in \d+\.\d s", caplog.text)
+    assert "Reading 1 file(s) from" in caplog.text
+
+    def fails(_run: Run) -> None:
+        raise RuntimeError("the share is gone")
+
+    monkeypatch.setattr("nfoforge.core.workflow.draft.identify", fails)
+    draft.redo(Part.MATCH)
+    _work(draft)
+    assert re.search(r"match failed after \d+\.\d s: .*the share is gone", caplog.text)
+    assert "Traceback" in caplog.text
 
 
 def test_a_problem_is_on_its_part_and_redo_tries_again(

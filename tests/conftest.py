@@ -74,6 +74,8 @@ def _sandbox_every_data_root(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) ->
     """
     monkeypatch.setenv(DATA_DIR_ENV_VAR, str(tmp_path / "user_data"))
     monkeypatch.delenv(DEV_PLUGINS_ENV_VAR, raising=False)
+    # a test does not wait for a share to come back
+    monkeypatch.setattr("nfoforge.backend.media_info_reader._RETRY_AFTER", (0.0, 0.0))
     # VideoForge's records on the developer's computer are not a test's
     monkeypatch.setattr(
         "nfoforge.backend.utils.encode_log.videoforge_data_dir", lambda: None

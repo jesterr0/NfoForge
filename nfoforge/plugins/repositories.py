@@ -7,7 +7,7 @@ until somebody adds one, since adding one is trusting whoever runs it.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Callable, Generator, Iterator, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from dataclasses import asdict, dataclass, field, replace
@@ -95,7 +95,7 @@ class PluginSettingsFile:
             raise IndexProblem(f"{self.path} cannot be read: {error}") from error
 
     @contextmanager
-    def change(self) -> Iterator[PluginSettings]:
+    def change(self) -> Generator[PluginSettings]:
         """The settings to change; written when the block ends without an error."""
         with self._lock:
             settings = self.read()

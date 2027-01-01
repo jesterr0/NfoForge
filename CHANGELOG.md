@@ -1,5 +1,25 @@
 # Changelog
 
+## [3.0.10] - 2026-12-31
+
+### Added
+
+- Web UI: a release's episode list sets the season of all its files in one go, and can number their episodes from a first one. One button takes them all back to how they were matched.
+- What MediaInfo says of a file is kept on disk, so a pack on a slow share is not read again after a restart or an error.
+- The log says when each part of a release starts, how long it took, what it waits for, and why it failed.
+
+### Changed
+
+- A file MediaInfo cannot read, as when a network share drops out for a moment, is tried twice more before the release stops.
+- Updated deluge-web-client to 2.1.3.
+- Development: types are checked with ty instead of BasedPyright, and warnings fail the check. `poe typecheck` runs it as before.
+
+### Fixed
+
+- Web UI: the address of an upload from before a restart no longer stays at _reconnecting_. It leads to the Upload page, and that of a deleted release to the list of releases, with a word on why. A release deleted in another window closes as well.
+- Web UI: a release that is open while NfoForge restarts shows what changes after that, without a reload of the page.
+- Series: a year in a file name is no longer taken for the season. _Show (2023) - 05_, or an encode named `S2023E05` after it, gets the season its folder names, or the one that aired that year. Shows whose seasons TVDB numbers by year keep them.
+
 ## [3.0.9] - 2026-12-31
 
 ### Added

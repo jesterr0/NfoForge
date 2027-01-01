@@ -14,7 +14,7 @@ import hashlib
 import inspect
 from pathlib import Path
 import re
-from typing import Any
+from typing import Any, cast
 
 from jinja2 import Environment
 from jinja2.exceptions import TemplateError, TemplateSyntaxError
@@ -332,7 +332,7 @@ def preview(
     ).as_override_tokens()
     # the example is no file on disk: its MediaInfo is registered as a restored
     # job's is, before each preview since a run starting clears it
-    example_file = data.EXAMPLE_MEDIA_INPUT_PAYLOAD.input_path
+    example_file = cast(Path, data.EXAMPLE_MEDIA_INPUT_PAYLOAD.input_path)
     cache_full_mi_str(example_file, data.EXAMPLE_MEDIAINFO_OUTPUT_STR)
     cache_mediainfo_obj(example_file, data.EXAMPLE_MEDIAINFO_OBJ)
     # the payloads a template can reach by name, those of the example

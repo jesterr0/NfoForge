@@ -30,8 +30,10 @@ from enum import StrEnum
 import hashlib
 import json
 from pathlib import Path
+import re
 import shutil
 import threading
+import time
 import traceback
 from typing import Any
 
@@ -115,7 +117,13 @@ from nfoforge.core.workflow.decisions import (
     Resolution,
 )
 from nfoforge.core.workflow.engine import NO_BASE_TORRENT, Workflow, routing_for
-from nfoforge.core.workflow.events import Event, LogLevel, LogLine, ProgressEvent
+from nfoforge.core.workflow.events import (
+    Event,
+    LoggingSink,
+    LogLevel,
+    LogLine,
+    ProgressEvent,
+)
 from nfoforge.core.workflow.pairs import clean_pairs
 from nfoforge.core.workflow.request import ReleaseRequest
 from nfoforge.core.workflow.review import dupes_shown, overview_decision, renames_shown
@@ -483,7 +491,9 @@ class ReleaseDraft:
         """Use `create` or `open`."""
         self.lock = threading.Condition(threading.RLock())
         self.path = path
-        self.seq = 0
+        self.seq = time.time_ns() // 1_000_000
+        """Raised with each change. It starts at the time in milliseconds, so a
+        page that followed this draft before a restart is behind, not ahead."""
         self.events: list[dict[str, Any]] = []
         self.progress: dict[str, Any] | None = None
         self.uploading = False
@@ -694,6 +704,9 @@ class ReleaseDraft:
         """The trackers it was approved for, when, and what was reviewed."""
         folder = saved.get("screenshots")
         self._screenshots: Path | None = Path(folder) if folder else None
+        self._logged_progress = ""
+        for record in self._parts.values():
+            record.seq = self.seq
         if not job.context:
             self._invalidate(Part.INPUT, drop_answers=False)
         elif self._parts[Part.TRACKERS].state is PartState.READY:
@@ -1038,6 +1051,9 @@ class ReleaseDraft:
             self._touch()
             record.seq = self.seq
         self._shown = None
+        self._logged_progress = ""
+        started = time.monotonic()
+        LOG.info(LOG.LOG_SOURCE.BE, f"{self._job.name}: {part} started")
 
         state, problem, question = PartState.READY, "", None
         try:
@@ -1059,6 +1075,7 @@ class ReleaseDraft:
         except WorkflowError as error:
             state, problem, details = PartState.ERROR, str(error), self._shown
         except _SAVE_ERRORS as error:
+            self._emit(LogLine(scrub_secrets(traceback.format_exc()), LogLevel.DEBUG))
             state, problem, details = PartState.ERROR, str(error), self._shown
         except Exception as error:
             self._emit(LogLine(scrub_secrets(traceback.format_exc()), LogLevel.DEBUG))
@@ -1067,6 +1084,7 @@ class ReleaseDraft:
 
         if part is Part.INPUT and state is not PartState.READY:
             self._context = None  # half read; it starts over
+        self._log_outcome(part, time.monotonic() - started, state, problem, question)
         with self.lock:
             self.progress = None
             if state is PartState.ERROR and fresh:
@@ -1089,6 +1107,28 @@ class ReleaseDraft:
             self._check_approval()
             self._write()
         return True
+
+    def _log_outcome(
+        self,
+        part: Part,
+        seconds: float,
+        state: PartState,
+        problem: str,
+        question: Decision | None,
+    ) -> None:
+        """Say in the log how a part ended, and how long it took."""
+        said = f"{self._job.name}: {part}"
+        if state is PartState.ERROR:
+            LOG.error(
+                LOG.LOG_SOURCE.BE, f"{said} failed after {seconds:.1f} s: {problem}"
+            )
+        elif question is not None:
+            LOG.info(
+                LOG.LOG_SOURCE.BE,
+                f"{said} waits for an answer after {seconds:.1f} s: {question.prompt}",
+            )
+        else:
+            LOG.info(LOG.LOG_SOURCE.BE, f"{said} done in {seconds:.1f} s")
 
     def _remember_uploads(self, context: ProcessingContext) -> None:
         """Keep where the screenshots of `context` are online by what is in
@@ -1182,7 +1222,18 @@ class ReleaseDraft:
             fresh_screenshots=fresh_screenshots,
         )
 
+    def _log_event(self, event: Event) -> None:
+        if isinstance(event, LogLine):
+            LoggingSink().emit(event)
+        elif isinstance(event, ProgressEvent):
+            # each step once, not every count of it
+            step = re.sub(r"\d+", "", event.message)
+            if step != self._logged_progress:
+                self._logged_progress = step
+                LOG.debug(LOG.LOG_SOURCE.BE, event.message)
+
     def _emit(self, event: Event) -> None:
+        self._log_event(event)
         with self.lock:
             if isinstance(event, ProgressEvent):
                 self.progress = event.to_dict()

@@ -9,7 +9,7 @@ be taken back. Installing itself, and keeping the copy that is replaced, is
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 from dataclasses import dataclass
 import hashlib
@@ -366,7 +366,7 @@ class PluginStore:
         return change
 
     @contextmanager
-    def _staging(self, change: Change) -> Iterator[Path]:
+    def _staging(self, change: Change) -> Generator[Path]:
         """A folder to prepare `change` in. It takes the place of an earlier
         change to the same plugin once it is whole."""
         with self._lock:

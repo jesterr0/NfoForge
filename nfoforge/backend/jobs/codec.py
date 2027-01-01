@@ -100,7 +100,9 @@ def _enum_from_name[EnumT: Enum](enum_cls: type[EnumT], name: Any) -> EnumT | No
 _LEGACY_CHEVERETO_INSTANCE_ID = "1"
 
 
-def _registered_enum(raw_name: Any, *allowed: type[Enum]) -> type[Enum] | None:
+def _registered_enum[EnumT: Enum](
+    raw_name: Any, *allowed: type[EnumT]
+) -> type[EnumT] | None:
     """Look a stored enum class up, refusing one this field does not accept.
 
     `ENUM_REGISTRY` covers every enum a job can carry, so a field storing its
@@ -109,7 +111,7 @@ def _registered_enum(raw_name: Any, *allowed: type[Enum]) -> type[Enum] | None:
     all and be believed.
     """
     enum_cls = ENUM_REGISTRY.get(str(raw_name))
-    return enum_cls if enum_cls in allowed else None
+    return next((cls for cls in allowed if cls is enum_cls), None)
 
 
 def _json_safe_mapping(
@@ -619,7 +621,7 @@ def _media_search_from_dict(
                 continue
             genre = _enum_from_name(genre_cls, entry.get("name"))
             if genre is not None:
-                restored.genres.append(genre)  # pyright: ignore[reportArgumentType]
+                restored.genres.append(genre)
 
     genre_names = document.get("genre_names")
     if isinstance(genre_names, list):

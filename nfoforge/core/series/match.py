@@ -10,6 +10,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime
+from functools import lru_cache
 from pathlib import Path
 import re
 from typing import Any
@@ -35,6 +36,10 @@ EpisodeMapping = dict[str, Any]
 #: flagged rather than discarded -- see ``_store_unverified_parse``.
 UNVERIFIED_PARSE_METHOD = "parsed (no TVDB match)"
 UNVERIFIED_PARSE_CONFIDENCE = 0.6
+
+#: A season from here on is as likely the show's year: GuessIt reads
+#: "Show (2023) - 05" as season 2023, and encodes get named S2023E05 after it.
+FIRST_YEAR = 1900
 
 
 def match_by_absolute(
@@ -189,6 +194,20 @@ def parse_episode_file(file_path: Path) -> EpisodeData:
             parsed["season"] = season
 
     return parsed
+
+
+@lru_cache(maxsize=256)
+def _folder_season(name: str) -> int | None:
+    """The one season a folder's name says it holds, if it says one."""
+    try:
+        parsed = guessit(name, options={"type": "episode"})
+    except Exception:
+        return None
+    season = parsed.get("season")
+    # with an episode it is some number read as both ("Show 207")
+    if not isinstance(season, int) or parsed.get("episode") is not None:
+        return None
+    return season if season < FIRST_YEAR else None
 
 
 def coerce_season(value: Any) -> int | None:
@@ -365,8 +384,53 @@ class EpisodeMatcher:
         parsed_data = self.parsed.get(file_path)
         if parsed_data is None:
             parsed_data = parse_episode_file(file_path)
+            season = self._season_for_year(file_path, parsed_data)
+            if season is not None:
+                parsed_data["season"] = season
             self.parsed[file_path] = parsed_data
         return parsed_data
+
+    def _season_for_year(self, file_path: Path, parsed_data: EpisodeData) -> int | None:
+        """The season meant where a file name's season is really a year.
+
+        None leaves the season as it is: it is no year, TVDB numbers this
+        show's seasons by year, or nothing says which season it is.
+        """
+        year = coerce_season(parsed_data.get("season"))
+        if year is None or year < FIRST_YEAR:
+            return None
+        orderings = {
+            type_id: episodes_for_ordering(self.episodes_by_type, type_id)
+            for type_id in self.episodes_by_type
+        }
+        if any(year in seasons for seasons in orderings.values()):
+            return None
+
+        for folder in file_path.parents[:2]:
+            if (season := _folder_season(folder.name)) is not None:
+                return season
+
+        # the season that had this episode on air that year, if only one had
+        aired = next(
+            (
+                orderings[type_id]
+                for type_id, data in self.episodes_by_type.items()
+                if str(data.get("type", "")).lower() in ("official", "default")
+            ),
+            {},
+        )
+        numbers = parsed_file_summary(parsed_data).episodes
+        found = [
+            season
+            for season, episodes in aired.items()
+            if season != 0
+            and numbers
+            and all(
+                str(episodes.get(number, {}).get("aired") or "").startswith(f"{year}-")
+                for number in numbers
+            )
+        ]
+        return found[0] if len(found) == 1 else None
 
     def use_ordering(self, type_id: Any) -> None:
         """Match against another of TVDB's orderings from now on."""

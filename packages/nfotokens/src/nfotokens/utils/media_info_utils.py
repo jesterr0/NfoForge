@@ -1,4 +1,4 @@
-from collections.abc import Iterator, Mapping
+from collections.abc import Generator, Mapping
 from contextlib import contextmanager
 from os import PathLike
 from pathlib import Path
@@ -121,7 +121,7 @@ _PLANNED_NAMES: dict[Path, Path] = {}
 
 
 @contextmanager
-def planned_mediainfo_names(names: Mapping[Path, Path]) -> Iterator[None]:
+def planned_mediainfo_names(names: Mapping[Path, Path]) -> Generator[None]:
     """Let MediaInfo be asked for by names the files do not have yet.
 
     `names` is each planned path and the file it is for. The text is that

@@ -76,7 +76,7 @@ from nfoforge.backend.trackers.title_rules import (
 )
 from nfoforge.backend.utils.example_parsed_movie_data import (
     EXAMPLE_MEDIA_INPUT_PAYLOAD,
-    EXAMPLE_SEARCH_PAYLOAD,
+    EXAMPLE_SEARCH_PAYLOAD as MOVIE_SEARCH_PAYLOAD,
 )
 from nfoforge.backend.utils.hdr_identity import resolve_hdr_identity
 from nfoforge.config.models import ClaimSwitches
@@ -89,6 +89,9 @@ from nfoforge.payloads.series import build_series_release_info
 from nfotokens.enums import EpisodeFormat
 from nfotokens.tokens import FileToken
 from nfotokens.utils.filename_claims import detect_filename_claims
+
+# the example is from the current year, the names below are not
+EXAMPLE_SEARCH_PAYLOAD = replace(MOVIE_SEARCH_PAYLOAD, year=2026)
 
 # The release shapes the rules distinguish. Only the *name* matters here: it
 # drives the filename attributes (REMUX/HYBRID/REPACK) and the source guess,

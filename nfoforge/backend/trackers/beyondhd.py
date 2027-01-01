@@ -573,7 +573,7 @@ class BHDSearch:
     def _handle_date(timestamp: str | None) -> datetime | None:
         if timestamp:
             return datetime.strptime(timestamp, "%Y-%m-%d %H:%M:%S")
-        return timestamp if timestamp else None
+        return None
 
     @staticmethod
     def _tmdb_id_format(id_str: str | None) -> str | None:

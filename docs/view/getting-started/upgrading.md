@@ -24,6 +24,7 @@ Inside it:
 | `plugins/`            | Your plugins                                      |
 | `tools/`              | Bundled tools such as FrameForge                  |
 | `logs/`               | Logs                                              |
+| `cache/`              | What MediaInfo said of files; safe to delete      |
 | `workspace/`          | Saved jobs and run output                         |
 
 ## When the upgrade happens

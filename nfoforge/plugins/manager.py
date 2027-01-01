@@ -6,7 +6,7 @@ from dataclasses import dataclass, replace
 from importlib import import_module
 import re
 import threading
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 from jinja2 import Environment
 
@@ -69,7 +69,7 @@ def resolve_input_preparer(preparer: InputPreparer | str) -> InputPreparer:
             ) from error
     if not callable(resolved):
         raise PluginError("input_preparer must be a function")
-    return resolved  # type: ignore[return-value]
+    return cast(InputPreparer, resolved)
 
 
 def validate_plugin_id(plugin_id: str) -> None:

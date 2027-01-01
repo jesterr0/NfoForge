@@ -103,6 +103,8 @@ def _media() -> Path:
         encoding="utf-8",
     )
     write_sample_media(more / "By.Hand.2024.1080p.BluRay.x264-GRP.mkv")
+    for name in ("Gone", "Gone.Elsewhere", "Gone.Not", "Gone.Cut.Off", "Gone.Back"):
+        write_sample_media(more / f"{name}.2024.1080p.BluRay.x264-GRP.mkv")
     for number in range(1, 13):
         if number != 2:
             write_sample_media(pack / f"Season.Gap.S01E{number:02}.1080p.mkv")
@@ -391,6 +393,10 @@ def _serve(uvicorn: Any, media: Path, port: int) -> None:
         drafts._open[draft].prepare_upload(["AITHER", "HUNO"])
         del drafts._open[draft]
 
+    def reopen(draft: str) -> None:
+        """Have the draft read from disk again, as after a restart."""
+        del app.state.drafts._open[draft]
+
     def radarr() -> dict[str, str]:
         return {"appName": "Radarr", "version": "5.1"}
 
@@ -423,6 +429,7 @@ def _serve(uvicorn: Any, media: Path, port: int) -> None:
             APIRoute("/api/tests/enc0re", enc0re_owner, methods=["POST"]),
             APIRoute("/api/tests/new-version/{version}", new_version, methods=["POST"]),
             APIRoute("/api/tests/cut-off/{draft}", cut_off, methods=["POST"]),
+            APIRoute("/api/tests/reopen/{draft}", reopen, methods=["POST"]),
         ]
         print(json.dumps({"sandbox": str(SANDBOX)}), flush=True)
         uvicorn.run(app, host="127.0.0.1", port=port, log_level="warning")

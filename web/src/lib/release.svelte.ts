@@ -2,6 +2,7 @@
 // goes to the server at once; the parts it made stale come back over the stream as each is worked out again.
 import {
   api,
+  ApiError,
   followDraft,
   type DraftChanges,
   type DraftParts,
@@ -43,10 +44,13 @@ export class Release {
 
   #queue: Promise<unknown> = Promise.resolve()
   #stop: () => void
+  #closed = false
 
   constructor(
     readonly profile: string,
     view: DraftView,
+    /** It was deleted elsewhere, or is no draft any more. */
+    readonly ongone: () => void,
   ) {
     this.view = view
     this.parts = view.parts as DraftParts
@@ -61,11 +65,13 @@ export class Release {
         this.#take(next)
       },
       () => (this.lost = true),
+      ongone,
     )
     void this.loadOptions()
   }
 
   close(): void {
+    this.#closed = true
     this.#stop()
   }
 
@@ -182,7 +188,18 @@ export class Release {
     const fresh = next.events.filter((event) => event.seq > seen)
     if (fresh.length) this.events = [...this.events, ...fresh]
     this.view = next
-    if (next.state === 'closed') this.forgetTicks()
+    if (next.state !== 'closed') return
+    this.forgetTicks()
+    void this.#lookIfDeleted()
+  }
+
+  /** It closes once it is uploaded, and also when it is deleted in another window. */
+  async #lookIfDeleted(): Promise<void> {
+    try {
+      await api.job(this.profile, this.id)
+    } catch (err) {
+      if (!this.#closed && err instanceof ApiError && err.status === 404) this.ongone()
+    }
   }
 
   /** One request at a time, so a change is made on top of the one before it. Resolves to whether it was taken. */
@@ -224,10 +241,18 @@ export class Release {
   }
 
   /** Says what a file is, or with null goes back to how it was matched. Throws why, when it does not fit. */
-  async setEpisode(file: string, edit: EpisodeEdit | null): Promise<void> {
+  setEpisode(file: string, edit: EpisodeEdit | null): Promise<void> {
+    return this.setEpisodes({ [file]: edit })
+  }
+
+  /** The same for several files at once: all are taken, or none. */
+  async setEpisodes(edits: Record<string, EpisodeEdit | null>): Promise<void> {
     await this.#send(() => {
-      const { [file]: before, ...rest } = this.request.episode_map
-      const episode_map = edit ? { ...rest, [file]: { ...before, ...edit } } : rest
+      const episode_map = { ...this.request.episode_map }
+      for (const [file, edit] of Object.entries(edits)) {
+        if (edit) episode_map[file] = { ...episode_map[file], ...edit }
+        else delete episode_map[file]
+      }
       return api.changeDraft(this.profile, this.id, { episode_map })
     }, true)
   }

@@ -146,6 +146,11 @@ class AppPaths:
         return self.state_root / "logs"
 
     @property
+    def cache(self) -> Path:
+        """What can be made again, and so deleted at any time."""
+        return self.state_root / "cache"
+
+    @property
     def plugins(self) -> Path:
         """Plugins the user installed, which are theirs and survive a release.
 

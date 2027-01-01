@@ -669,6 +669,38 @@ test('a title TMDB does not find is picked where that is said', async ({ page })
   await expect(section(page, 'Release')).toContainText('Set by you.')
 })
 
+test('several files are given their season and episodes in one go', async ({ page }) => {
+  const { media } = await record(page)
+  await startAt(page, `${media}/../series/Season.Show.S01.1080p.WEB-DL-GRP`)
+  await expect(now(page)).toContainText('2 files have no episode yet')
+  const bulk = now(page).getByRole('form', { name: 'Set all 2 files listed here' })
+  await bulk.getByLabel('Season').fill('1')
+  // nothing is sent while a file would be left without an episode
+  await bulk.getByRole('button', { name: 'Set 2 files' }).click()
+  await expect(bulk.getByRole('alert')).toContainText('2 files have no episode')
+  const { violations } = await (await settledAxe(page)).analyze()
+  expect(violations.map((v) => `${v.id} ${v.nodes.map((n) => n.target).join(' ')}`)).toEqual([])
+  await bulk.getByLabel('First episode').fill('2')
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/bulk.png` })
+  const sent: unknown[] = []
+  page.on('request', (request) => request.method() === 'PATCH' && sent.push(request.postDataJSON()))
+  await bulk.getByLabel('First episode').press('Enter')
+  await ready(page)
+  expect(sent).toEqual([
+    {
+      episode_map: {
+        'Unnumbered.A.Hybrid.mkv': { season: 1, episodes: [2] },
+        'Unnumbered.B.Hybrid.mkv': { season: 1, episodes: [3] },
+      },
+    },
+  ])
+
+  const episodes = await fold(page, 'Episodes')
+  await expect(episodes.getByText('set by you', { exact: true })).toHaveCount(2)
+  await episodes.getByRole('button', { name: 'Back to how they were matched' }).click()
+  await expect(now(page)).toContainText('2 files have no episode yet')
+})
+
 test('files without an episode are given one, one after the other, and a change moves nothing', async ({ page }) => {
   const { media } = await record(page)
   await startAt(page, `${media}/../series/Season.Show.S01.1080p.WEB-DL-GRP`)
